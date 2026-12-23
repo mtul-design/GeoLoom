@@ -49,7 +49,7 @@ function raster(id,active){
  if(!map.getSource(id)){
   const sat=id==='satellite';
   map.addSource(id,{type:'raster',tiles:[config.url],maxzoom:config.maxzoom,tileSize:256,attribution:config.attribution});
-  const before=sat&&map.getLayer('night')?'night':'lakes';
+  const before=map.getLayer('bathy')?'bathy':(sat&&map.getLayer('night')?'night':'lakes');
   map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':120}},before)
  }
  if(id==='night')map.setPaintProperty('night','raster-opacity',Number($('nightOpacity').value)/100)
