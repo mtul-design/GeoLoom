@@ -92,7 +92,8 @@ canvas.addEventListener('pointerdown',e=>{
  e.preventDefault();map.stop();
  let p=xy(e),ll=surface(p);
  if(!ll){p=map.transform.centerPoint;ll=map.getCenter()}
- orbit={id:e.pointerId,p,ll,x:e.clientX,y:e.clientY};
+ const h=map.terrain&&ll?map.queryTerrainElevation(ll):null;
+ orbit={id:e.pointerId,p,ll,h:Number.isFinite(h)?h:null,x:e.clientX,y:e.clientY};
  canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';dot(p);
  if(e.isTrusted&&canvas.requestPointerLock){
   try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
@@ -115,7 +116,20 @@ canvas.addEventListener('pointermove',e=>{
  while(!t.isPointOnMapSurface(p)&&p.dist(mid)>1)p=p.add(mid).mult(.5);
  if(p.dist(mid)<1)p=mid;
  let solved=false;
- if(t.isPointOnMapSurface(p)){
+ if(map.terrain&&Number.isFinite(a.h)){
+  const fake={getElevationForLngLatZoom:()=>a.h,getElevationForLngLat:()=>a.h};
+  for(let i=0;i<5;i++){
+   const q=t.locationToScreenPoint(a.ll,fake);
+   if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y))break;
+   const ex=p.x-q.x,ey=p.y-q.y;
+   if(Math.hypot(ex,ey)<.25){solved=true;break}
+   const target=t.locationToScreenPoint(a.ll).add(new maplibregl.Point(ex,ey));
+   if(!t.isPointOnMapSurface(target))break;
+   t.setLocationAtPoint(a.ll,target)
+  }
+  if(!solved){const q=t.locationToScreenPoint(a.ll,fake);if(q&&q.dist(p)<1)solved=true}
+ }
+ if(!solved&&t.isPointOnMapSurface(p)){
   t.setLocationAtPoint(a.ll,p);
   // Refine against the actual elevation, not only the zero-height plane.
   for(let i=0;i<3;i++){

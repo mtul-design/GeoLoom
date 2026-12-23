@@ -5,7 +5,7 @@ const providers={
  night:{maxzoom:8,url:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_CityLights_2012/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
  attribution:'VIIRS 2012 · NASA Earth Observatory / NOAA via NASA GIBS',exportAllowed:false}
 };
-let detailAvailable=true;
+let detailAvailable=true,retryTimer=0,retryStep=0;
 function detailWanted(){
  return preferences.base==='satellite'&&!options.offline&&detailAvailable&&map.getZoom()>=4.5
 }
@@ -19,11 +19,20 @@ window.addEventListener('online',()=>{detailAvailable=true;applyLayers()});
 const baseNames={physical:'Физическая',vector:'Контурная',satellite:'Спутник'};
 function tileFailure(id){
  if(!map.getSource(id))return;
- if(id==='satellite')detailAvailable=false;
- else preferences.night=false;
- applyLayers();
- notify(id==='satellite'?'Онлайн-снимки недоступны. Остаётся локальная подложка Esri.':'Не удалось загрузить ночные огни. Слой отключён.')
+ if(id==='satellite'){
+  detailAvailable=false;applyLayers();
+  clearTimeout(retryTimer);
+  retryTimer=setTimeout(()=>{
+   if(options.offline||preferences.base!=='satellite')return;
+   detailAvailable=true;satelliteDetail()
+  },[4000,12000,30000][Math.min(retryStep++,2)]);
+  notify('Онлайн-снимки временно недоступны. Остаётся локальная подложка Esri, повторю загрузку автоматически.')
+ }else{
+  preferences.night=false;applyLayers();
+  notify('Не удалось загрузить ночные огни. Слой отключён.')
+ }
 }
+map.on('sourcedata',e=>{if(e.sourceId==='satellite'&&e.tile&&retryStep)retryStep=0});
 function handleTileError(e){
  const id=e.sourceId||e.tile?.source;
  if(!Object.hasOwn(providers,id))return false;
