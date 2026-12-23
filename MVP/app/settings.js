@@ -30,7 +30,7 @@ function applySettings(){
  document.querySelector('.maplibregl-ctrl-scale').hidden=!options.scaleVisible;
  scaleBar.setUnit(options.units);
  if(map.getLayer('cities'))map.setLayoutProperty('cities','text-size',Number(options.fontSize));
- $('coords').textContent=format(map.getCenter().wrap().toArray());
+ updateCoords(map.getCenter());
  renderLibrary();updateMetric()
 }
 function setupSettings(){

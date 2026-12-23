@@ -32,10 +32,32 @@ $('world').onclick=()=>map.flyTo({...home,duration:1300});
 function goDon(){map.flyTo({center:[40.2,50.7],zoom:5.35,duration:1450,pitch:0,bearing:0})}
 $('plus').onclick=()=>map.zoomIn();$('minus').onclick=()=>map.zoomOut();$('north').onclick=()=>map.resetNorthPitch();
 function format(p){if(options.notation==='dms')return sexagesimal(p);return p[1].toFixed(4)+'°, '+p[0].toFixed(4)+'°'}
+function fmtAlt(m){
+ if(!Number.isFinite(m))return '—';
+ if(Math.abs(m)>=10000)return (m/1000).toLocaleString('ru-RU',{maximumFractionDigits:1})+' км';
+ return Math.round(m).toLocaleString('ru-RU')+' м'
+}
+function updateCoords(ll){
+ if(!ll){$('coords').textContent='—';$('elevation').textContent='высота —';return}
+ const p=ll.wrap?ll.wrap():new maplibregl.LngLat(ll[0],ll[1]);
+ $('coords').textContent=format(p.toArray());
+ const h=map.terrain?map.queryTerrainElevation(p):null;
+ $('elevation').textContent='высота '+(Number.isFinite(h)?Math.round(h).toLocaleString('ru-RU')+' м':'—')
+}
+function cameraAltitude(){
+ const t=map.transform,built=t.getCameraAltitude?.();
+ if(Number.isFinite(built))return built;
+ const cp=t._verticalPerspectiveTransform?.cameraPosition;
+ if(cp){const mag=Math.hypot(cp[0],cp[1],cp[2]);if(Number.isFinite(mag))return (mag-1)*6371008.8}
+ return null
+}
 let coordStamp=0;
-map.on('mousemove',e=>{const now=performance.now();if(now-coordStamp<100)return;coordStamp=now;const ll=surface(e.point);$('coords').textContent=ll?format(ll.wrap().toArray()):'—'});
+map.on('mousemove',e=>{const now=performance.now();if(now-coordStamp<100)return;coordStamp=now;updateCoords(surface(e.point))});
 function level(){
  $('level').textContent='z '+map.getZoom().toFixed(1);
+ const ca=cameraAltitude();
+ $('cameraAlt').textContent='камера '+fmtAlt(ca);
+ $('cameraAlt').title='Высота камеры над уровнем моря'+(Number.isFinite(ca)?': '+Math.round(ca).toLocaleString('ru-RU')+' м':'');
  if(!fail){
  $('status').hidden=map.getZoom()<6 || !$('physical').classList.contains('on');
  $('status').textContent='[!] Обзорная карта · без детальных снимков'

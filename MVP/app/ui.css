@@ -80,8 +80,8 @@ select,#form input:not([type=checkbox]),textarea{background:var(--bg);border:1px
 label{cursor:pointer;gap:8px;border-radius:var(--r-control);min-height:32px}
 label svg{color:var(--muted);width:15px}label:first-of-type svg,label:last-of-type svg{color:var(--water)}
 input[type=checkbox]{accent-color:var(--water);cursor:pointer;width:15px;height:15px;margin:0 0 0 auto}
-footer,#drawing,#intro,#toast,#status{left:50%;transform:translateX(-50%)}
-footer{bottom:6px;gap:10px;font:11px var(--mono);color:var(--muted);background:var(--surface);border-radius:5px;padding:2px 6px;pointer-events:none}
+#drawing,#intro,#toast,#status{left:50%;transform:translateX(-50%)}
+footer{left:var(--gap);bottom:32px;gap:8px;font:11px var(--mono);color:var(--muted);background:var(--surface);border-radius:5px;padding:2px 6px;pointer-events:none;white-space:nowrap}
 #level{font:inherit}#coords{color:var(--text)}
 #drawing,#intro{top:12px;gap:4px;white-space:nowrap;padding:3px 6px;min-height:40px}
 #intro{padding:0 12px}#metric{font:12px var(--mono);padding:0 4px}
@@ -122,7 +122,7 @@ dialog{max-width:396px;line-height:1.55;padding:16px}dialog::backdrop{background
 #dock{bottom:calc(34px + var(--creditGap,0px))}
 @media(max-width:1050px){#drawing,#intro{top:auto;bottom:46px}}
 
-.onlineMap footer{bottom:calc(30px + var(--creditGap,0px))}
+.onlineMap footer{bottom:32px}
 .onlineMap #status{bottom:calc(56px + var(--creditGap,0px))}
 .onlineMap #layers{max-height:calc(100vh - 144px - var(--creditGap,0px))}
 .onlineMap .maplibregl-ctrl-attrib{max-width:calc(100vw - 150px);overflow-wrap:anywhere}
