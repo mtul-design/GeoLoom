@@ -1,0 +1,46 @@
+:root{
+  --ui:'IBM Plex Sans', sans-serif;
+  --mono:'IBM Plex Mono', monospace;
+  --r-control:6px;
+  --r-panel:10px;
+  --hit:44px;
+  --size12:12px;
+  --size14:14px;
+  --size16:16px;
+  --size20:20px;
+  --size28:28px;
+  --space4:4px;
+  --space8:8px;
+  --space12:12px;
+  --space16:16px;
+  --space24:24px;
+  --space32:32px;
+}
+:root{
+  --bg:#eef1ec;
+  --surface:#fbfcfa;
+  --text:#16261f;
+  --muted:#4d5f55;
+  --border:#728279;
+  --primary:#16261f;
+  --on:#fbfcfa;
+  --water:#1857c4;
+  --accent:#a8390b;
+  --success:#2f6b3f;
+  --warning:#7a5200;
+  --danger:#a3241d;
+}
+:root[data-theme=dark]{
+  --bg:#101a15;
+  --surface:#17241e;
+  --text:#e8efe6;
+  --muted:#a7b8ac;
+  --border:#708479;
+  --primary:#e8efe6;
+  --on:#101a15;
+  --water:#86b4ff;
+  --accent:#ff9a6b;
+  --success:#86cf98;
+  --warning:#e6b85c;
+  --danger:#ff948c;
+}

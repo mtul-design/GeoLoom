@@ -1,0 +1,75 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="ui.css"><link rel="icon" href="GeoLoom.ico">
+<script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
+<div id="map"></div>
+<header>
+<div class="brand">GeoLoom<button id="panel" title="Боковая панель" data-icon="panel" aria-expanded="true"></button></div>
+<nav aria-label="Инструменты">
+<button id="hand" class="on" data-icon="hand">Обзор</button>
+<button id="pin" data-icon="pin">Метка</button>
+<button id="path" data-icon="ruler" title="Измерить и сохранить путь">Путь</button>
+<i></i>
+<button id="world" data-icon="globe">Весь мир</button>
+<button id="don" data-icon="river">К Дону</button>
+</nav>
+<div class="search" data-icon="search"><input type="search" placeholder="Город или координаты" id="search" aria-label="Поиск на карте"><div id="hits"></div></div>
+<button id="theme" title="Сменить тему"></button>
+<button id="help" data-icon="help" title="Управление"></button>
+</header>
+<aside>
+<div class="libtitle"><h2 id="libHeading">Мои объекты</h2><span id="amount">0</span></div>
+<div class="search" data-icon="search"><input type="search" id="query" placeholder="Найти в библиотеке" aria-label="Поиск в библиотеке"></div>
+<div class="tabs"><button class="on" data-type="all">Все</button><button data-type="pin">Метки</button><button data-type="path">Пути</button><button data-type="star" title="Избранное" data-icon="star"></button></div>
+<div class="filters"><select id="group" aria-label="Папка"></select><button id="order" title="Порядок сортировки">Новые ↓</button></div>
+<div id="objects"></div>
+<div class="libbottom">
+<button id="trash" data-icon="trash">Корзина</button><span id="storage" role="status">На устройстве</span>
+</div>
+<div class="files"><button id="import" data-icon="upload">Импорт</button><button id="save" data-icon="save" title="Все объекты без корзины в GeoJSON">Экспорт</button></div>
+<input id="file" type="file" accept=".json,.geojson" hidden>
+</aside>
+<div id="dock">
+<div id="layers" hidden><div class="libtitle"><h2>Карта и слои</h2><button id="hideLayers" title="Закрыть" data-icon="cross"></button></div>
+<section><h3>Основная карта</h3>
+<div class="cards"><button id="physical" class="on"><div></div>Физическая</button><button id="vector"><div></div>Контурная</button></div>
+</section>
+<section><h3>Слои карты</h3>
+<label data-icon="river">Реки и озёра <input id="water" type="checkbox" checked></label>
+<label data-icon="border">Границы <input id="line" type="checkbox" checked></label>
+<label data-icon="city">Города <input id="city" type="checkbox" checked></label>
+<label data-icon="focus">Дон и Северский Донец <input id="highlight" type="checkbox" checked></label>
+</section>
+<label data-icon="eye">Мои объекты <input type="checkbox" id="mine" checked></label>
+<small>Данные Natural Earth · локально</small></div>
+<button id="layersBtn" data-icon="layers" aria-expanded="false" aria-controls="layers">Карта и слои</button></div>
+<div id="drawing" hidden><strong id="metric"></strong><button id="undo" data-icon="undo" title="Убрать последнюю точку"></button><button id="finish">Готово</button><button id="cancel" title="Отменить построение" data-icon="cross"></button></div>
+<dialog id="edit"><form id="form">
+<div class="libtitle"><h2 id="editTitle"></h2><button type="button" id="exitEdit" data-icon="cross" title="Закрыть"></button></div>
+<div id="meta"></div>
+<label>Название<input id="name" maxlength="100" required></label>
+<label>Папка<input id="folder" list="folders" maxlength="64" placeholder="Без папки или новая папка"></label><datalist id="folders"></datalist>
+<label>Заметка<textarea id="note" rows="3" maxlength="1500" placeholder="Что важно об этом месте?"></textarea></label>
+<label class="fav"><input type="checkbox" id="favorite"> В избранное</label>
+<div class="actions"><button type="button" id="remove" title="В корзину" data-icon="trash"></button><button type="button" id="single" title="Экспорт объекта" data-icon="save"></button><button type="button" id="locate">На карте</button><button type="submit" class="on">Сохранить</button></div>
+</form></dialog>
+<div id="toast" role="status" hidden></div>
+<div class="zoom"><button id="north" title="Север сверху"><svg viewBox="0 0 24 24"><path d="M12 1L4 20L12 16Z" fill="#ff856f"/><path d="M12 1L20 20L12 16Z" fill="#d2e3ef"/></svg></button><button id="plus" data-icon="plus" title="Приблизить"></button><button id="minus" data-icon="minus" title="Отдалить"></button></div>
+<footer><span id="coords">—</span><small id="level"></small><span id="intro">ЛКМ — сдвиг · Зажатое колесо — вращение · ПКМ — меню точки</span><span id="summary"></span></footer>
+<div id="status" role="status">Загружаю локальный атлас…</div>
+<dialog id="guide"><button id="close" aria-label="Закрыть">×</button><h2>Управление картой</h2>
+<p>Левая кнопка — перемещение. В режиме метки нажмите на карту и задайте название. Для пути укажите точки и нажмите «Готово» или Enter.</p>
+<p>Колесо меняет масштаб. Зажмите его и двигайте мышь в стороны для поворота, вверх и вниз для наклона.</p>
+<p>Правая кнопка открывает меню точки. Esc возвращает в режим обзора. Стрелка компаса сбрасывает поворот и наклон.</p>
+<p>В поиске укажите город или широту и долготу через запятую. Длина пути рассчитывается по сфере.</p></dialog>
+<div id="pivot" hidden></div>
+<div id="places" hidden>
+<div id="placeCoords"></div>
+<button data-action="pin">Поставить метку</button>
+<button data-action="path">Добавить в путь</button>
+<button data-action="copy">Скопировать координаты</button>
+<button data-action="center">В центр карты</button>
+<button data-action="zoom">Приблизить сюда</button>
+</div>
+<script src="vendor/maplibre-gl.js"></script><script src="data/earth.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="atlas.js"></script><script src="library.js"></script><script src="navigation.js"></script><script src="ui.js"></script></html>
+

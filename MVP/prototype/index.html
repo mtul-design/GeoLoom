@@ -1,0 +1,21 @@
+﻿<!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Долина</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f5fbf8;font:14px "Segoe UI",sans-serif;background:#143431}canvas{width:100vw;height:100vh;display:block}header,aside,footer,#info{position:fixed;left:24px;background:#102625ed;border:1px solid #ffffff24;border-radius:16px;padding:17px 20px;box-shadow:0 6px 24px #10262529}header{top:22px;font-size:21px;font-weight:650}b{color:#acf3c9}small{font-size:12px;color:#bed5ce}aside{left:auto;right:24px;top:22px;width:300px;max-height:88vh;overflow:auto}summary{cursor:pointer;font-size:17px;font-weight:600}label,section{display:flex;align-items:center;justify-content:space-between;margin-top:16px;gap:5px}button,select{background:#ffffff12;border:1px solid #ffffff21;color:white;border-radius:9px;padding:9px;cursor:pointer;font:inherit}option{background:#143431}button:hover,button.active,#bench{background:#adf1ca;color:#123530}input{accent-color:#9cecc0;width:112px}input[type=checkbox]{width:18px;height:18px}footer{bottom:22px}#info{top:115px;line-height:1.6;max-width:320px}hr{border:0;border-top:1px solid #ffffff25;margin:18px 0}#bench{width:100%;margin:16px 0 6px}#result{white-space:pre-line}button:disabled{opacity:.6}
+</style>
+<canvas id="view"></canvas>
+<header><b>◈</b> GeoLoom　<small>ТЕСТОВАЯ ДОЛИНА</small><br><small>Процедурная сцена · условные данные</small></header>
+<div id="info">Подготовка рельефа…</div>
+<aside><details open><summary>Настройки графики</summary>
+<section><button>Низкие</button><button>Средние</button><button>Высокие</button></section>
+<label>Разрешение<select id="res"><option value=".6">60%</option><option value=".8">80%</option><option value="1">100%</option><option value="hd">1920 × 1080</option></select></label>
+<label>Сетка рельефа<select id="grid"><option>128</option><option>256</option><option>384</option></select></label>
+<label>Плотность <span id="pct"></span><input id="trees" type="range" min="0" max="800" step="10"></label>
+<label>Объём крон вблизи<input type="checkbox" id="detail"></label>
+<label>Атмосферная дымка<input type="checkbox" id="fog"></label>
+<label>Облака<input type="checkbox" id="cloud"></label>
+<label>Высота солнца<input id="sun" type="range" min="5" max="85" value="28"></label>
+<hr><section><button id="fly">▶ Полёт</button><button id="reset">К началу</button></section>
+<button id="bench">Тест производительности · 60 с</button>
+<small id="result">Для сравнения выберите другой пресет и повторите тест.</small></details></aside>
+<footer>Мышь — обзор　 ·　 Колесо — высота　 ·　 WASD — движение　 ·　 Пробел — полёт</footer>
+<script src="scene.js"></script></html>
