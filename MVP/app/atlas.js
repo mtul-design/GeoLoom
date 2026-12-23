@@ -6,7 +6,7 @@ maplibregl.addProtocol('localearth',async({url})=>{
  const bytes=atob(earth[url.slice('localearth://'.length)]);
  return {data:Uint8Array.from(bytes,ch=>ch.charCodeAt(0)).buffer}
 });
-const sources={marble:{type:'raster',tiles:[new URL('data/esri/',location.href).href+'{z}-{x}-{y}.jpg'],tileSize:256,maxzoom:4,attribution:'Esri World Imagery · Esri, Maxar, Earthstar Geographics, GIS User Community'},relief:{type:'raster',tiles:['localearth://{z}/{x}/{y}'],tileSize:512,maxzoom:4,attribution}};
+const sources={marble:{type:'raster',tiles:[new URL('data/sentinel/',location.href).href+'{z}-{x}-{y}.jpg'],tileSize:256,maxzoom:4,attribution:'EOX::Maps · EOxCloudless Sentinel-2 2016 · CC BY 4.0'},relief:{type:'raster',tiles:['localearth://{z}/{x}/{y}'],tileSize:512,maxzoom:4,attribution}};
 sources.marbleWorld={...sources.marble,maxzoom:0};
 for(const [id,data] of Object.entries({land:landData,lakes:lakesData,borders:bordersData,rivers:riversData,cities:citiesData})){
  sources[id]={type:'geojson',data,maxzoom:8,tolerance:.55,attribution};

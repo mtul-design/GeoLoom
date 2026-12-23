@@ -42,11 +42,11 @@
  <div class="layer-list" role="radiogroup" aria-label="Основная карта">
   <button id="physical" class="layer-option on" role="radio" aria-checked="true"><div class="layer-thumb"></div><span class="layer-copy"><strong>Физическая</strong><small>Natural Earth · офлайн</small></span><span class="layer-radio" aria-hidden="true"></span></button>
   <button id="vector" class="layer-option" role="radio" aria-checked="false"><div class="layer-thumb"></div><span class="layer-copy"><strong>Контурная</strong><small>Natural Earth · офлайн</small></span><span class="layer-radio" aria-hidden="true"></span></button>
-  <button id="satellite" class="layer-option" role="radio" aria-checked="false" title="Esri World Imagery: локальная подложка z0–4 и онлайн-снимки до z19"><div class="layer-thumb"></div><span class="layer-copy"><strong>Спутник</strong><small>Esri World Imagery · офлайн + онлайн</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+  <button id="satellite" class="layer-option" role="radio" aria-checked="false" title="Sentinel-2 2016: локальная подложка z0–4, онлайн z5–14 и офлайн-кэш до 500 МБ"><div class="layer-thumb"></div><span class="layer-copy"><strong>Спутник</strong><small>Sentinel-2 · офлайн + онлайн</small></span><span class="layer-radio" aria-hidden="true"></span></button>
  </div>
  <small id="sourceInfo" class="panel-note"></small>
- <div class="panel-actions"><button id="openLayerList" type="button" class="panel-action" data-icon="layers">Настроить слои</button></div>
- <div class="panel-foot"><button id="sourcesBtn">Источники и условия</button></div>
+ <div class="panel-actions"><button id="openLayerList" type="button" class="panel-action" data-icon="layers">Настроить слои</button><button id="downloadView" type="button" class="panel-action" data-icon="save">Скачать вид в офлайн</button></div>
+ <div class="panel-foot"><small id="cacheStatus" class="panel-note">Офлайн-кэш Sentinel: 0 / 500 МБ</small><button id="sourcesBtn">Источники и условия</button></div>
 </div>
 <button id="layersBtn" data-icon="layers" aria-expanded="false" aria-controls="layers" aria-label="Карта и слои">Слои</button></div>
 <dialog id="layerDialog" aria-label="Слои карты"><form method="dialog" id="layersForm">
@@ -121,7 +121,7 @@
   2015. All rights reserved;
 * United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data
   courtesy of the U.S. Geological Survey.</pre></details><p><strong>Natural Earth</strong> · локальные карты и подписи. Границы и русла показаны с обобщением.</p>
-<p><strong>Спутник · Esri World Imagery</strong><br>Локальная подложка z0–4 (скачана для офлайна) и онлайн-снимки высокого разрешения Esri, Maxar, Earthstar Geographics и сообщества GIS User Community. Разрешение и доступность онлайн-снимков зависят от региона и условий Esri.</p>
+<p><strong>Спутник · Sentinel-2 2016</strong><br>EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0. Локальная подложка z0–4 (скачана для офлайна), онлайн-снимки z5–14 и автоматический офлайн-кэш просмотренных тайлов до 500 МБ.</p>
 <p><strong>Ночные огни · 2012</strong><br>VIIRS · NASA Earth Observatory / NOAA. Архивный слой низкого разрешения. Ползунок меняет его непрозрачность.</p>
 <p>We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).</p>
 </dialog>

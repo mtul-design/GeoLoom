@@ -41,7 +41,7 @@ IBM Plex Sans и IBM Plex Mono из Google Fonts поставляются лок
 
 ## Онлайн-слои · проверка 23.12.2026
 
-- Слой EOX Sentinel-2 2016 удалён 24.12.2026 при объединении в единый слой «Спутник» на Esri World Imagery; старые условия EOX::Maps/CC BY 4.0 больше не применяются к текущей сборке.
+- [EOX::Maps](https://maps.eox.at/) и [WMTS](https://tiles.maps.eox.at/wmts/1.0.0/WMTSCapabilities.xml), идентификатор s2cloudless_3857, матрица g. EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Используется как единый слой «Спутник»: локальная подложка z0–4, онлайн-тайлы z5–14 и автоматический офлайн-кэш просмотренных тайлов до 500 МБ в профиле приложения. Атрибуция EOX и CC BY выводится на карте; экспорт растра отключён.
 - [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/), [WMTS](https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml), VIIRS_CityLights_2012, GoogleMapsCompatible_Level8. Атрибуция NASA Earth Observatory / NOAA, VIIRS 2012 via NASA GIBS. We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS). [Условия NASA](https://www.nasa.gov/nasa-brand-center/images-and-media/). Открытая визуализация с указанием источника. Отдельно проверить права сторонних правообладателей до коммерческого распространения, создания постоянного кэша и экспорта. В этой версии только просмотр, экспорт растра отключён.
 
 Онлайн-сервисы получают адреса тайлов видимой территории и IP при выборе пользователем. В GeoJSON попадает только пользовательская геометрия с её свойствами.
@@ -52,16 +52,12 @@ IBM Plex Sans и IBM Plex Mono из Google Fonts поставляются лок
 
 [Mapterhorn Terrain](https://mapterhorn.com/) — резервный источник Terrarium-высот (`tiles.mapterhorn.com/{z}/{x}/{y}.webp`, tileSize 512): глобальные 30 м и более детальные национальные данные, открытые лицензии с обязательной атрибуцией [Mapterhorn](https://mapterhorn.com/attribution). Загружается только при ошибке основного источника Mapzen; сервер получает номера видимых тайлов.
 
-Локальная подложка «Спутник»: тайлы Esri World Imagery z0–4 (341 JPEG, около 2,9 МБ) скачаны в `MVP/app/data/esri/` для офлайн-показа и совпадают по цвету с онлайн-слоем Esri. Атрибуция: Esri, Maxar, Earthstar Geographics, and the GIS User Community. Перед коммерческим распространением или постоянным кэшированием проверить условия Esri; экспорт растра выключен.
+Локальная подложка «Спутник»: тайлы Sentinel-2 2016 (EOX s2cloudless) z0–4 (341 JPEG, около 2,4 МБ) скачаны в `MVP/app/data/sentinel/` для офлайн-показа и совпадают по цвету с онлайн-слоем Sentinel. Атрибуция: EOX::Maps · EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016) · CC BY 4.0. Просмотренные онлайн-тайлы сохраняются в IndexedDB профиля с лимитом 500 МБ; перед коммерческим распространением проверить условия EOX для постоянного хранения.
 
 ## Ночное небо · 24.12.2026
 
 [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/), NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC. Панорама неба взята из [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Deep_Star_Maps_2020_%E2%80%93_Starmap_2020_64k_gal.jpg), уменьшена и немного осветлена для фона приложения. Материалы NASA используются по [рекомендациям NASA по использованию изображений](https://www.nasa.gov/nasa-brand-center/images-and-media/), без логотипов и без заявления о поддержке NASA. [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720/), NASA/Goddard Space Flight Center Scientific Visualization Studio, карта `lroc_color_poles_1k.jpg` по данным Lunar Reconnaissance Orbiter Camera (LROC/LRO); текстура используется для локального 3D-шара Луны. Внешние запросы для неба и Луны не нужны.
 
-## Спутник · Esri World Imagery · 24.12.2026
+## Спутник · Sentinel-2 2016 · 24.12.2026
 
-[Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer) — единый слой «Спутник»: локальная подложка z0–4 в `data/esri/` и онлайн-догрузка тайлов высокого разрешения z5–19 по запросу. Атрибуция Esri, Maxar, Earthstar Geographics и сообщества GIS User Community выводится на карте. Условия Esri ограничивают использование и распространение снимков: перед коммерческим использованием, кэшированием или распространением проверить актуальные условия Esri для World Imagery. Экспорт растра отключён.
-
-## Поверхность моря и глубины · 24.12.2026
-
-Океан в 3D-режиме строится как плоская поверхность на 0 м: отрицательные высоты DEM приглушаются при загрузке рельефа. Отдельный слой глубин рассчитывается локально из исходных Terrarium-тайлов (ETOPO1 в составе Mapzen Terrain Tiles) и показывает мелководье прозрачным светлым, а большие глубины — всё более непрозрачным тёмно-синим (видимость уменьшается с глубиной). Данные и атрибуция те же, что у рельефа Mapzen; слой не экспортируется.
+Единый слой «Спутник» переведён обратно на EOX Sentinel-2 2016 (s2cloudless_3857): локальная подложка z0–4 в `data/sentinel/`, онлайн-догрузка z5–14 через `sentinel://` и автоматическое сохранение просмотренных тайлов в IndexedDB с лимитом 500 МБ. Esri World Imagery в текущей сборке не используется. Условия EOX/CC BY 4.0 требуют указания авторства, лицензии и изменений; экспорт растра отключён.
