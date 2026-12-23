@@ -38,3 +38,10 @@ MapLibre GL JS 5.15.0 — BSD-3-Clause, локальная поставка бе
 
 Microsoft.Web.WebView2 1.0.3537.50 согласован для Windows. Условия и уведомления поставляются в GeoLoom/WebView2-LICENSE.txt и GeoLoom/WebView2-NOTICE.txt.
 IBM Plex Sans и IBM Plex Mono из Google Fonts поставляются локально. Тексты SIL Open Font License приложены в app/fonts/ibmplexsans-OFL.txt и app/fonts/ibmplexmono-OFL.txt.
+
+## Онлайн-слои · проверка 23.12.2026
+
+- [EOX::Maps](https://maps.eox.at/) и [описание WMTS](https://tiles.maps.eox.at/wmts/1.0.0/WMTSCapabilities.xml), идентификатор s2cloudless_3857, матрица g. EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016). [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) по действующему описанию именно этой мозаики. Коммерческое использование, хранение и экспорт данных допускаются с указанием авторства, лицензии и изменений. Права на данные не гарантируют доступность сервера. Используем только интерактивный просмотр, без массового скачивания и постоянного архива. Экспорт растра в приложении выключен. Другие годы имеют отдельные условия.
+- [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/), [WMTS](https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml), VIIRS_CityLights_2012, GoogleMapsCompatible_Level8. Атрибуция NASA Earth Observatory / NOAA, VIIRS 2012 via NASA GIBS. We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS). [Условия NASA](https://www.nasa.gov/nasa-brand-center/images-and-media/). Открытая визуализация с указанием источника. Отдельно проверить права сторонних правообладателей до коммерческого распространения, создания постоянного кэша и экспорта. В этой версии только просмотр, экспорт растра отключён.
+
+Оба сервиса получают адреса тайлов видимой территории и IP при выборе пользователем. В GeoJSON попадает только пользовательская геометрия с её свойствами.

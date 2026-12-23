@@ -18,6 +18,7 @@
 <button id="world" data-icon="globe" title="Весь мир"></button>
 <button id="don" data-icon="river" title="Перейти к Дону"></button>
 <i></i>
+<button id="settingsBtn" data-icon="settings" title="Настройки"></button>
 <button id="theme" title="Сменить тему"></button>
 <button id="help" data-icon="help" title="Управление"></button>
 </nav>
@@ -36,7 +37,8 @@
 <div id="dock">
 <div id="layers" hidden><div class="libtitle"><h2>Карта и слои</h2><button id="hideLayers" title="Закрыть" data-icon="cross"></button></div>
 <section><h3>Основная карта</h3>
-<div class="cards"><button id="physical" class="on"><div></div>Физическая</button><button id="vector"><div></div>Контурная</button></div>
+<div class="cards"><button id="physical" class="on"><div></div>Физическая</button><button id="vector"><div></div>Контурная</button><button id="satellite" title="Спутниковые снимки Sentinel-2 · 2016, онлайн"><div></div>Спутник</button></div>
+<small id="sourceInfo"></small>
 </section>
 <section><h3>Слои карты</h3>
 <label data-icon="river">Реки и озёра <input id="water" type="checkbox" checked></label>
@@ -45,7 +47,10 @@
 <label data-icon="focus">Дон и Северский Донец <input id="highlight" type="checkbox" checked></label>
 </section>
 <label data-icon="eye">Мои объекты <input type="checkbox" id="mine" checked></label>
-<small>Данные Natural Earth · локально</small></div>
+<label data-icon="moon">Огни ночью · 2012<input type="checkbox" id="night"></label>
+<label id="lightLevel" hidden>Яркость слоя<input type="range" id="nightOpacity" min="10" max="100" step="5" value="65"></label>
+<small id="networkHint">Спутник и ночные огни требуют интернета.</small>
+<button id="sourcesBtn">Источники и условия</button></div>
 <button id="layersBtn" data-icon="layers" aria-expanded="false" aria-controls="layers" aria-label="Карта и слои">Слои</button></div>
 <div id="drawing" hidden><strong id="metric"></strong><button id="undo" data-icon="undo" title="Убрать последнюю точку"></button><button id="finish">Готово</button><button id="cancel" title="Отменить построение" data-icon="cross"></button></div>
 <dialog id="edit"><form id="form">
@@ -62,6 +67,33 @@
 <footer><span id="coords">—</span><small id="level"></small></footer>
 <div id="intro" hidden></div>
 <div id="status" role="status">Загружаю локальный атлас…</div>
+<dialog id="options">
+<form id="settingsForm">
+<div class="libtitle"><h2>Настройки</h2><button type="button" id="closeOptions" data-icon="cross" title="Закрыть без сохранения"></button></div>
+<h3>Карта и интерфейс</h3>
+<label>Тема<select id="appearance"><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
+<label>При запуске<select id="startup"><option value="world">Весь мир</option><option value="don">Бассейн Дона</option><option value="last">Последний вид</option></select></label>
+<label>Снимки Sentinel-2<select id="quality"><option value="sharp">Детально + резкость</option><option value="detail">Детально</option><option value="normal">Экономия трафика</option></select></label>
+<label>Подписи городов<select id="fontSize"><option value="11">Мелкие</option><option value="12">Обычные</option><option value="15">Крупные</option><option value="18">Очень крупные</option></select></label>
+<label>Координаты<select id="notation"><option value="decimal">Десятичные градусы</option><option value="dms">Градусы, минуты, секунды</option></select></label>
+<label>Расстояния<select id="units"><option value="metric">Метры и километры</option><option value="imperial">Футы и мили</option><option value="nautical">Морские мили</option></select></label>
+<h3>Управление</h3>
+<label>Скорость вращения<select id="sensitivity"><option value="0.5">Медленно</option><option value="1">Обычно</option><option value="1.75">Быстро</option></select></label>
+<label>Обратный наклон камеры<input type="checkbox" id="invert"></label>
+<label>Показывать масштаб<input type="checkbox" id="scaleVisible"></label>
+<label>Показывать координаты<input type="checkbox" id="coordsVisible"></label>
+<h3>Сеть</h3>
+<label>Только локальные карты<input type="checkbox" id="offline"></label>
+<small>При выборе онлайн-слоя сервер получает IP-адрес и номера тайлов видимой территории. Метки и заметки остаются на устройстве.</small>
+<div class="actions"><button id="defaults" type="button">Сбросить настройки</button><button class="on" type="submit">Сохранить</button></div>
+</form></dialog>
+<dialog id="sourcesDialog"><div class="libtitle"><h2>Источники карт</h2><button id="closeSources" data-icon="cross" title="Закрыть"></button></div>
+<p><strong>Natural Earth</strong> · локальные карты и подписи. Границы и русла показаны с обобщением.</p>
+<p><strong>Спутник · 2016</strong><br>EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016). Мозаика снимков Sentinel-2. Архивные данные, без обновления в реальном времени. В режиме «Детально + резкость» контраст мелких деталей усилен локально. Разрешение исходной съёмки около 10 м.</p>
+<p>https://maps.eox.at/<br>https://cloudless.eox.at/<br>https://creativecommons.org/licenses/by/4.0/</p>
+<p><strong>Ночные огни · 2012</strong><br>VIIRS · NASA Earth Observatory / NOAA. Архивный слой низкого разрешения. Ползунок меняет его непрозрачность.</p>
+<p>We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).</p>
+</dialog>
 <dialog id="guide"><button id="close" aria-label="Закрыть">×</button><h2>Управление картой</h2>
 <p>Кнопка ☰ слева от поиска открывает метки, пути и импорт. Меню «Слои» внизу справа меняет карту.</p><p>Левая кнопка — перемещение. В режиме метки нажмите на карту и задайте название. Для пути укажите точки и нажмите «Готово» или Enter.</p>
 <p>Колесо меняет масштаб. Зажмите его и двигайте мышь в стороны для поворота, вверх и вниз для наклона.</p>
@@ -76,5 +108,5 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="data/earth.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="atlas.js"></script><script src="library.js"></script><script src="navigation.js"></script><script src="ui.js"></script></body></html>
+<script src="vendor/maplibre-gl.js"></script><script src="data/earth.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="settings.js"></script><script src="atlas.js"></script><script src="library.js"></script><script src="navigation.js"></script><script src="ui.js"></script><script src="imagery.js"></script></body></html>
 

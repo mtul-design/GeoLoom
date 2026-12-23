@@ -53,6 +53,8 @@ function patch(r,fields){return commit(rows.map(x=>x.id===r.id?{...x,...fields}:
 function distance(pts){
  let m=0;
  for(let i=1;i<pts.length;i++)m+=maplibregl.LngLat.convert(pts[i-1]).distanceTo(maplibregl.LngLat.convert(pts[i]));
+ if(options.units==='nautical')return (m/1852).toLocaleString('ru',{maximumFractionDigits:3})+' мор. миль';
+ if(options.units==='imperial')return m<1609.344?Math.round(m/.3048)+' фут.':(m/1609.344).toLocaleString('ru',{maximumFractionDigits:2})+' миль';
  return m<1000?Math.round(m)+' м':(m/1000).toLocaleString('ru',{maximumFractionDigits:2})+' км';
 }
 function feature(r){
@@ -184,20 +186,19 @@ $('file').onchange=async()=>{
 const toggles={city:['cities'],water:['rivers','lakes'],line:['borders'],highlight:['don','halo']};
 let preferences={physical:true};
 try{Object.assign(preferences,JSON.parse(localStorage[layerKey]))}catch{}
+if(!['vector','satellite','physical'].includes(preferences.base))preferences.base=preferences.physical?'physical':'vector';
 for(const id of [...Object.keys(toggles),'mine']){
  $(id).checked=preferences[id]!==false;$(id).onchange=applyLayers
 }
 function applyLayers(){
  for(const id of [...Object.keys(toggles),'mine'])preferences[id]=$(id).checked;
  if(map.getLayer('land')){
-  base(preferences.physical);
+  applyImagery();
   for(const [id,names] of Object.entries(toggles))show(names,preferences[id]);
   draw()
  }
- $('layersBtn').title='Карта и слои · '+(preferences.physical?'Физическая':'Контурная');
  try{localStorage.setItem(layerKey,JSON.stringify(preferences))}catch{notify('Настройки слоёв не сохранены')}
 }
-for(const id of ['physical','vector'])$(id).onclick=()=>{preferences.physical=id==='physical';applyLayers()};
 function layersOpen(open){
  if(open&&innerWidth<880)toggleLibrary(false);
  $('layers').hidden=!open;$('layersBtn').setAttribute('aria-expanded',String(open));

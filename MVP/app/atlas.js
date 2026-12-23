@@ -21,18 +21,15 @@ const layers=[
  {id:'cities',type:'symbol',source:'cities',minzoom:1.5,filter:['step',['zoom'],['<=',['get','rank'],1],3,['<=',['get','rank'],4],5,true],layout:{'symbol-sort-key':['get','rank'],'text-field':['get','title'],'text-font':['Arial Regular'],'text-size':12,'text-padding':10},paint:{'text-color':'#152b36','text-halo-color':'#f1f3e7','text-halo-width':1.5}}
 ];
 const home={center:[36,37],zoom:Math.max(-1,Math.log2(Math.min(innerHeight,innerWidth)/206)),bearing:0,pitch:0};
-const map=new maplibregl.Map({container:'map',style:{version:8,projection:{type:'globe'},sources,layers},...home,minZoom:-1.6,maxZoom:9,localFontFamily:'IBM Plex Sans',attributionControl:false,renderWorldCopies:false});
-map.addControl(new maplibregl.AttributionControl({compact:false})).addControl(new maplibregl.ScaleControl(),'bottom-left');
-map.on('error',e=>window.onerror(e.error.message));
+const map=new maplibregl.Map({container:'map',style:{version:8,projection:{type:'globe'},sources,layers},...initialCamera(home),minZoom:-1.6,maxZoom:16,localFontFamily:'IBM Plex Sans',attributionControl:false,renderWorldCopies:false});
+const scaleBar=new maplibregl.ScaleControl({unit:options.units});
+map.addControl(new maplibregl.AttributionControl({compact:false})).addControl(scaleBar,'bottom-left');
+map.on('error',e=>{if(!handleTileError(e))window.onerror(e.error.message)});
 function show(ids,b){for(const id of ids)map.setLayoutProperty(id,'visibility',b?'visible':'none')}
-function base(physical){
- show(['earth'],physical);show(['land'],true);
- $('physical').classList.toggle('on',physical);$('vector').classList.toggle('on',!physical);level()
-}
 $('world').onclick=()=>map.flyTo({...home,duration:1300});
 $('don').onclick=()=>map.flyTo({center:[40.2,50.7],zoom:5.35,duration:1450,pitch:0,bearing:0});
 $('plus').onclick=()=>map.zoomIn();$('minus').onclick=()=>map.zoomOut();$('north').onclick=()=>map.resetNorthPitch();
-function format(p){return p[1].toFixed(4)+'°, '+p[0].toFixed(4)+'°'}
+function format(p){if(options.notation==='dms')return sexagesimal(p);return p[1].toFixed(4)+'°, '+p[0].toFixed(4)+'°'}
 map.on('mousemove',e=>{$('coords').textContent=map.project(e.lngLat).dist(e.point)<2?format(e.lngLat.wrap().toArray()):'—'});
 function level(){
  $('level').textContent='z '+map.getZoom().toFixed(1);

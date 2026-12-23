@@ -38,8 +38,8 @@ canvas.addEventListener('pointermove',e=>{
  a.x=e.clientX;a.y=e.clientY;
  // Solve the center before applying the camera. Reject a step past the horizon.
  const t=map.transform.clone();
- t.setBearing(map.getBearing()+dx*.35);
- t.setPitch(Math.max(0,Math.min(map.getMaxPitch(),map.getPitch()-dy*.3)));
+ t.setBearing(map.getBearing()+dx*.35*options.sensitivity);
+ t.setPitch(Math.max(0,Math.min(map.getMaxPitch(),map.getPitch()-dy*.3*options.sensitivity*(options.invert?-1:1))));
  if(!t.isPointOnMapSurface(a.p))return;
  t.setLocationAtPoint(a.ll,a.p);
  const err=t.locationToScreenPoint(a.ll).dist(a.p);
