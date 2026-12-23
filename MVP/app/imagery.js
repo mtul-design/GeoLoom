@@ -57,7 +57,7 @@ function applyImagery(){
  $('sourceInfo').textContent=sat?(options.offline||!detailAvailable?'Esri World Imagery · локальная подложка z0–4':'Esri World Imagery · локальная подложка + онлайн z5–19'):'Natural Earth · локальная карта';
  $('layersBtn').title='Карта и слои · '+baseNames[id];
  for(const n of Object.keys(baseNames)){
-  $(n).classList.toggle('on',id===n);$(n).setAttribute('aria-pressed',String(n===id))
+  $(n).classList.toggle('on',id===n);$(n).setAttribute('aria-pressed',String(n===id));$(n).setAttribute('aria-checked',String(n===id))
  }
  show(['earth'],id==='physical');
  show(['marbleWorld','marble'],sat);

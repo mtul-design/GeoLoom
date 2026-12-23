@@ -206,6 +206,13 @@ function layersOpen(open){
  $('layersBtn').classList.toggle('on',open)
 }
 $('layersBtn').onclick=()=>layersOpen($('layers').hidden);$('hideLayers').onclick=()=>layersOpen(false);
+$('openLayerList').onclick=()=>{$('layerDialog').showModal();layersOpen(false)};
+$('closeLayerDialog').onclick=()=>$('layerDialog').close();
+$('resetLayers').onclick=()=>{
+ for(const id of ['water','line','city','mine'])$(id).checked=true;
+ $('terrainCheck').checked=false;$('space').checked=true;$('night').checked=false;$('nightOpacity').value=65;
+ applyLayers()
+};
 document.addEventListener('pointerdown',e=>{
  if(!$('dock').contains(e.target))layersOpen(false);
  if(!$('search').parentElement.contains(e.target))$('hits').replaceChildren()

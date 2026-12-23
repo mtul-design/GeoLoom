@@ -21,38 +21,53 @@
 <button id="settingsBtn" data-icon="settings" title="Настройки"></button>
 <button id="help" data-icon="help" title="Управление"></button>
 </nav>
-<aside id="library">
-<div class="libtitle"><h2 id="libHeading">Мои объекты</h2><span id="amount">0</span><button id="hideLibrary" data-icon="cross" title="Свернуть библиотеку"></button></div>
-<div class="search" data-icon="search"><input type="search" id="query" placeholder="Найти в библиотеке" aria-label="Поиск в библиотеке"></div>
-<div class="tabs"><button class="on" data-type="all">Все</button><button data-type="pin">Метки</button><button data-type="path">Пути</button><button data-type="star" title="Избранное" data-icon="star"></button></div>
-<div class="filters"><select id="group" aria-label="Папка"></select><button id="order" title="Порядок сортировки">Новые ↓</button></div>
-<div id="objects"></div>
-<div class="libbottom">
-<button id="trash" data-icon="trash">Корзина</button><span id="storage" role="status">На устройстве</span>
+<aside id="library" aria-label="Мои объекты">
+<div class="lib-head">
+ <div class="libtitle"><div class="lib-heading"><h2 id="libHeading">Мои объекты</h2><span id="amount">0</span></div><button id="hideLibrary" class="icon-btn" data-icon="cross" title="Свернуть библиотеку"></button></div>
+ <div class="search" data-icon="search"><input type="search" id="query" placeholder="Найти в библиотеке" aria-label="Поиск в библиотеке"></div>
+ <div class="tabs" role="tablist"><button class="on" data-type="all">Все</button><button data-type="pin">Метки</button><button data-type="path">Пути</button><button data-type="star" title="Избранное" data-icon="star" aria-label="Избранное"></button></div>
+ <div class="filters"><select id="group" aria-label="Папка"></select><button id="order" title="Порядок сортировки">Новые ↓</button></div>
+ <label class="visibility-switch"><span>Показывать объекты на карте</span><input id="mine" type="checkbox" checked></label>
 </div>
-<div class="files"><button id="import" data-icon="upload">Импорт</button><button id="save" data-icon="save" title="Все объекты без корзины в GeoJSON">Экспорт</button></div>
+<div id="objects"></div>
+<div class="lib-foot">
+ <div class="libbottom"><button id="trash" data-icon="trash">Корзина · 0</button><span id="storage" role="status">На устройстве</span></div>
+ <div class="files"><button id="import" data-icon="upload">Импорт</button><button id="save" data-icon="save" title="Все объекты без корзины в GeoJSON">Экспорт</button></div>
+</div>
 <input id="file" type="file" accept=".json,.geojson" hidden>
 </aside>
 <div id="dock">
-<div id="layers" hidden><div class="libtitle"><h2>Карта и слои</h2><button id="hideLayers" title="Закрыть" data-icon="cross"></button></div>
-<section><h3>Основная карта</h3>
-<div class="cards"><button id="physical" class="on"><div></div>Физическая</button><button id="vector"><div></div>Контурная</button><button id="satellite" title="Esri World Imagery: локальная подложка z0–4 и онлайн-снимки до z19"><div></div>Спутник</button></div>
-<small id="sourceInfo"></small>
-</section>
-<section><h3>Слои карты</h3>
-<label data-icon="river">Реки и озёра <input id="water" type="checkbox" checked></label>
-<label data-icon="border">Границы <input id="line" type="checkbox" checked></label>
-<label data-icon="city">Города <input id="city" type="checkbox" checked></label>
-</section>
-<label data-icon="eye">Мои объекты <input type="checkbox" id="mine" checked></label>
-<label data-icon="mountain">3D-рельеф<input id="terrainCheck" type="checkbox"></label>
-<small id="terrainStatus" role="status" hidden></small>
-<label data-icon="star">Ночное небо и Луна<input id="space" type="checkbox" checked></label>
-<label data-icon="moon">Огни ночью · 2012<input type="checkbox" id="night"></label>
-<label id="lightLevel" hidden>Яркость слоя<input type="range" id="nightOpacity" min="10" max="100" step="5" value="65"></label>
-<small id="networkHint">Спутник и ночные огни требуют интернета.</small>
-<button id="sourcesBtn">Источники и условия</button></div>
+<div id="layers" role="dialog" aria-label="Карта и подложка" hidden>
+ <div class="panel-head"><div><span class="panel-eyebrow">Карта</span><h2>Подложка</h2></div><button id="hideLayers" class="icon-btn" title="Закрыть" data-icon="cross"></button></div>
+ <div class="layer-list" role="radiogroup" aria-label="Основная карта">
+  <button id="physical" class="layer-option on" role="radio" aria-checked="true"><div class="layer-thumb"></div><span class="layer-copy"><strong>Физическая</strong><small>Natural Earth · офлайн</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+  <button id="vector" class="layer-option" role="radio" aria-checked="false"><div class="layer-thumb"></div><span class="layer-copy"><strong>Контурная</strong><small>Natural Earth · офлайн</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+  <button id="satellite" class="layer-option" role="radio" aria-checked="false" title="Esri World Imagery: локальная подложка z0–4 и онлайн-снимки до z19"><div class="layer-thumb"></div><span class="layer-copy"><strong>Спутник</strong><small>Esri World Imagery · офлайн + онлайн</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+ </div>
+ <small id="sourceInfo" class="panel-note"></small>
+ <div class="panel-actions"><button id="openLayerList" type="button" class="panel-action" data-icon="layers">Настроить слои</button></div>
+ <div class="panel-foot"><button id="sourcesBtn">Источники и условия</button></div>
+</div>
 <button id="layersBtn" data-icon="layers" aria-expanded="false" aria-controls="layers" aria-label="Карта и слои">Слои</button></div>
+<dialog id="layerDialog" aria-label="Слои карты"><form method="dialog" id="layersForm">
+ <div class="panel-head"><div><span class="panel-eyebrow">Видимость</span><h2>Слои карты</h2></div><button type="button" id="closeLayerDialog" class="icon-btn" title="Закрыть" data-icon="cross"></button></div>
+ <div class="sheet-body">
+  <section class="check-group"><h3>Карта</h3>
+   <label class="check-row" data-icon="river"><span>Реки и озёра</span><input id="water" type="checkbox" checked></label>
+   <label class="check-row" data-icon="border"><span>Границы</span><input id="line" type="checkbox" checked></label>
+   <label class="check-row" data-icon="city"><span>Города</span><input id="city" type="checkbox" checked></label>
+  </section>
+  <section class="check-group"><h3>Рельеф и атмосфера</h3>
+   <label class="check-row" data-icon="mountain"><span>3D-рельеф</span><input id="terrainCheck" type="checkbox"></label>
+   <small id="terrainStatus" class="panel-note" role="status" hidden></small>
+   <label class="check-row" data-icon="star"><span>Ночное небо и Луна</span><input id="space" type="checkbox" checked></label>
+   <label class="check-row" data-icon="moon"><span>Огни ночью · 2012</span><input id="night" type="checkbox"></label>
+   <label id="lightLevel" hidden><span>Яркость огней</span><input type="range" id="nightOpacity" min="10" max="100" step="5" value="65"></label>
+  </section>
+  <small id="networkHint" class="panel-note">Спутник, рельеф и ночные огни требуют интернета.</small>
+ </div>
+ <div class="dialog-actions"><button type="button" id="resetLayers" class="ghost">Сбросить</button><button type="submit" class="on">Готово</button></div>
+</form></dialog>
 <div id="drawing" hidden><strong id="metric"></strong><button id="undo" data-icon="undo" title="Убрать последнюю точку"></button><button id="finish">Готово</button><button id="cancel" title="Отменить построение" data-icon="cross"></button></div>
 <dialog id="edit"><form id="form">
 <div class="libtitle"><h2 id="editTitle"></h2><button type="button" id="exitEdit" data-icon="cross" title="Закрыть"></button></div>
