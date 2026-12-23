@@ -1,4 +1,29 @@
-﻿// Navigation for the pinned MapLibre 5.15.0 build.
+// Navigation for the pinned MapLibre 5.15.0 build.
+// Globe panning that can cross both poles instead of stopping at Mercator latitude.
+const poleConstrain=(c,z)=>{
+ const globe=z<11.5,lim=globe?89.9:85.051129,lat=Math.max(-lim,Math.min(lim,c.lat));
+ const minZ=map.getMinZoom()+(globe?Math.log2(Math.max(.001,Math.cos(lat*Math.PI/180))):0);
+ return {center:new maplibregl.LngLat(c.lng,lat),zoom:Math.max(minZ,Math.min(map.getMaxZoom(),z))}
+};
+map.transform.setConstrainOverride(poleConstrain);map.transform.constrainOverride=poleConstrain;
+const globeHelper=map.cameraHelper,mercatorPan=globeHelper.handleMapControlsPan.bind(globeHelper);
+globeHelper.handleMapControlsPan=function(d,t,around){
+ if(!d.panDelta||!globeHelper.useGlobeControls)return mercatorPan(d,t,around);
+ const p=new maplibregl.Point(d.panDelta.x,d.panDelta.y).rotate(t.bearingInRadians);
+ const deg=360/t.worldSize,east=-p.x*deg,north=p.y*deg;
+ const lat=t.center.lat,lng=t.center.lng,phi=lng*Math.PI/180,lam=lat*Math.PI/180,sl=Math.sin(lam),cl=Math.cos(lam);
+ const c=[cl*Math.cos(phi),cl*Math.sin(phi),sl];
+ const e=[-Math.sin(phi),Math.cos(phi),0],n=[-sl*Math.cos(phi),-sl*Math.sin(phi),cl];
+ const er=east*Math.PI/180,nr=north*Math.PI/180,ang=Math.hypot(er,nr);
+ if(!ang)return;
+ const dir=[(er*e[0]+nr*n[0])/ang,(er*e[1]+nr*n[1])/ang,(er*e[2]+nr*n[2])/ang];
+ const c2=[c[0]*Math.cos(ang)+dir[0]*Math.sin(ang),c[1]*Math.cos(ang)+dir[1]*Math.sin(ang),c[2]*Math.cos(ang)+dir[2]*Math.sin(ang)];
+ const nlat=Math.asin(Math.max(-1,Math.min(1,c2[2])))*180/Math.PI,nlng=Math.atan2(c2[1],c2[0])*180/Math.PI;
+ const dl=((nlng-lng+540)%360)-180;
+ if(Math.abs(lat)>84&&Math.abs(dl)>90)t.setBearing(t.bearing+180);
+ t.setCenter(new maplibregl.LngLat(nlng,nlat));
+ t.setZoom(t.zoom+Math.log2(Math.cos(nlat*Math.PI/180)/Math.cos(lat*Math.PI/180)))
+};
 const canvas=map.getCanvas(), menu=$('places'), pivot=$('pivot');
 let orbit=null, target=null;
 map.dragRotate.disable();
@@ -7,9 +32,9 @@ function xy(e){
  return new maplibregl.Point(e.clientX-r.left,e.clientY-r.top);
 }
 function surface(p){
- if(!map.transform.isPointOnMapSurface(p))return null;
- const ll=map.unproject(p);
- return map.project(ll).dist(p)<2?ll:null;
+ if(!map.transform.isPointOnMapSurface(p,map.terrain))return null;
+ const ll=map.transform.screenPointToLocation(p,map.terrain);
+ return ll&&(map.terrain||map.project(ll).dist(p)<2)?ll:null;
 }
 function dot(p){
  pivot.hidden=!p;
@@ -19,6 +44,7 @@ function dismiss(){menu.hidden=true;if(!orbit)dot(null)}
 function finish(){
  if(!orbit)return;
  const id=orbit.id;orbit=null;
+ if(document.pointerLockElement===canvas)document.exitPointerLock();
  if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
  canvas.style.cursor=mode?'crosshair':'';dot(null)
 }
@@ -26,27 +52,59 @@ document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))dismiss(
 canvas.addEventListener('pointerdown',e=>{
  if(e.button!==1||orbit)return;
  e.preventDefault();map.stop();
- const p=xy(e),ll=surface(p);
- if(!ll)return;
+ let p=xy(e),ll=surface(p);
+ if(!ll){p=map.transform.centerPoint;ll=map.getCenter()}
  orbit={id:e.pointerId,p,ll,x:e.clientX,y:e.clientY};
- canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';dot(p)
+ canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';dot(p);
+ if(e.isTrusted&&canvas.requestPointerLock){
+  try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
+ }
 });
 canvas.addEventListener('pointermove',e=>{
  if(!orbit||e.pointerId!==orbit.id)return;
  if(!(e.buttons&4)){finish();return}
- const a=orbit,dx=e.clientX-a.x,dy=e.clientY-a.y;
+ const a=orbit,locked=document.pointerLockElement===canvas;
+ const dx=locked?e.movementX:e.clientX-a.x,dy=locked?e.movementY:e.clientY-a.y;
  a.x=e.clientX;a.y=e.clientY;
- // Solve the center before applying the camera. Reject a step past the horizon.
+ if(!dx&&!dy)return;
  const t=map.transform.clone();
- t.setBearing(map.getBearing()+dx*.35*options.sensitivity);
- t.setPitch(Math.max(0,Math.min(map.getMaxPitch(),map.getPitch()-dy*.3*options.sensitivity*(options.invert?-1:1))));
- if(!t.isPointOnMapSurface(a.p))return;
- t.setLocationAtPoint(a.ll,a.p);
- const err=t.locationToScreenPoint(a.ll).dist(a.p);
- if(!Number.isFinite(err)||err>2)return;
- map.jumpTo({center:t.center,zoom:t.zoom,bearing:t.bearing,pitch:t.pitch});
+ const bearing=map.getBearing()+dx*.48*options.sensitivity;
+ const pitch=Math.max(0,Math.min(map.getMaxPitch(),map.getPitch()-dy*.38*options.sensitivity*(options.invert?-1:1)));
+ t.setBearing(bearing);t.setPitch(pitch);
+ // Move the pivot away from sky at grazing angles; never drop the entire drag.
+ const mid=t.centerPoint;
+ let p=a.p.clone();
+ while(!t.isPointOnMapSurface(p)&&p.dist(mid)>1)p=p.add(mid).mult(.5);
+ if(p.dist(mid)<1)p=mid;
+ let solved=false;
+ if(t.isPointOnMapSurface(p)){
+  t.setLocationAtPoint(a.ll,p);
+  // Refine against the actual elevation, not only the zero-height plane.
+  for(let i=0;i<3;i++){
+   const actual=t.locationToScreenPoint(a.ll,map.terrain);
+   const err=actual.dist(p);
+   if(!Number.isFinite(err)||err>canvas.clientHeight)break;
+   if(err<2){solved=true;break}
+   const correction=t.locationToScreenPoint(a.ll).add(p.sub(actual));
+   if(!t.isPointOnMapSurface(correction))break;
+   t.setLocationAtPoint(a.ll,correction)
+  }
+ }
+ if(!solved){p=mid;t.setCenter(a.ll)}
+ a.p=p;
+ map.jumpTo({center:t.center,zoom:t.zoom,bearing,pitch});
+ dot(p)
 });
-for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(orbit?.id===e.pointerId)finish()});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{
+ if(orbit?.id!==e.pointerId)return;
+ if(event==='lostpointercapture'&&document.pointerLockElement===canvas)return;
+ finish()
+});
+document.addEventListener('pointerlockchange',()=>{
+ if(document.pointerLockElement===canvas){if(!orbit)document.exitPointerLock();else orbit.locked=true}
+ else if(orbit?.locked)finish()
+});
+document.addEventListener('mouseup',e=>{if(e.button===1)finish()});
 window.addEventListener('blur',()=>{finish();dismiss()});
 window.addEventListener('resize',()=>{finish();dismiss()});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'){finish();dismiss()}});

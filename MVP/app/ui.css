@@ -1,4 +1,4 @@
-﻿@import url("fonts/plex.css");
+@import url("fonts/plex.css");
 @import url("tokens.css");
 :root{--hit:32px;--gap:12px;--left:300px;--rule:color-mix(in srgb,var(--border) 32%,var(--surface));--shadow:0 1px 5px #101a1525,0 3px 14px #101a1512;color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark;--shadow:0 1px 6px #0005}
@@ -74,7 +74,7 @@ select,#form input:not([type=checkbox]),textarea{background:var(--bg);border:1px
 #layers{width:256px;padding:8px 12px 12px;max-height:calc(100vh - 144px);overflow:auto}
 #layers section{padding:8px 0;border-bottom:1px solid var(--rule)}
 #layers small{display:block;margin-top:8px}
-.cards{display:flex;gap:8px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .cards button{flex:1;flex-direction:column;padding:3px 3px 5px;font-size:12px;border:1px solid var(--rule)}
 .cards div{width:100%;height:44px;border-radius:4px;background:var(--bg) center/cover}
 label{cursor:pointer;gap:8px;border-radius:var(--r-control);min-height:32px}
@@ -112,7 +112,7 @@ dialog{max-width:396px;line-height:1.55;padding:16px}dialog::backdrop{background
 #settingsForm .actions{position:sticky;bottom:-16px;background:var(--surface);padding-bottom:10px}
 #layers{width:284px}
 #layers .cards{gap:4px}
-#layers .cards button{font-size:11px}
+#layers .cards button{font-size:10px;line-height:1.15}
 #satellite div{background:linear-gradient(130deg,#344d34 0%,#68824e 33%,#33472e 36%,#829652 47%,#345636 48%,#226376 51%,#245574 68%,#153354 100%)}
 #lightLevel{justify-content:space-between;font-size:12px}
 #nightOpacity{width:52%;accent-color:var(--water)}
@@ -127,3 +127,12 @@ dialog{max-width:396px;line-height:1.55;padding:16px}dialog::backdrop{background
 .onlineMap #layers{max-height:calc(100vh - 144px - var(--creditGap,0px))}
 .onlineMap .maplibregl-ctrl-attrib{max-width:calc(100vw - 150px);overflow-wrap:anywhere}
 @media(max-width:1050px){.onlineMap #drawing,.onlineMap #intro{bottom:calc(72px + var(--creditGap,0px))}}
+#terrainBtn{font:600 13px var(--ui);margin-bottom:6px}
+#terrainBtn.on{color:var(--on);background:var(--primary)}
+#terrainBtn.loading{box-shadow:0 0 0 2px var(--water)}
+#sourcesDialog pre{white-space:pre-wrap;font:12px/1.5 var(--ui)}
+#sourcesDialog summary{cursor:pointer;color:var(--water)}
+
+#sky{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;background:#03050c}
+#moonBack,#moonFront{position:fixed;left:0;top:0;width:64px;height:64px;pointer-events:none;will-change:transform;display:none}
+body.space #map{background:transparent}

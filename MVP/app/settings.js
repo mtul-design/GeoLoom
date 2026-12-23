@@ -1,4 +1,4 @@
-﻿const defaultOptions={quality:'sharp',startup:'world',fontSize:'12',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true,offline:false};
+const defaultOptions={quality:'detail',startup:'last',fontSize:'12',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true,offline:false};
 let options={...defaultOptions};
 try{Object.assign(options,JSON.parse(localStorage.geoOptions||'{}'))}catch{}
 function initialCamera(home){
@@ -49,5 +49,6 @@ function setupSettings(){
   rememberView();syncTheme();applySettings();applyLayers();$('options').close()
  };
  map.on('moveend',rememberView);
+ window.addEventListener('pagehide',rememberView);
  map.on('load',applySettings);
 }

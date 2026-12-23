@@ -183,7 +183,7 @@ $('file').onchange=async()=>{
  }catch(e){notify(e instanceof SyntaxError?'Не удалось прочитать GeoJSON':e.message)}
  finally{$('file').value=''}
 };
-const toggles={city:['cities'],water:['rivers','lakes'],line:['borders'],highlight:['don','halo']};
+const toggles={city:['cities'],water:['rivers','lakes'],line:['borders']};
 let preferences={physical:true};
 try{Object.assign(preferences,JSON.parse(localStorage[layerKey]))}catch{}
 if(!['vector','satellite','physical'].includes(preferences.base))preferences.base=preferences.physical?'physical':'vector';
@@ -194,6 +194,7 @@ function applyLayers(){
  for(const id of [...Object.keys(toggles),'mine'])preferences[id]=$(id).checked;
  if(map.getLayer('land')){
   applyImagery();
+  syncSpace();
   for(const [id,names] of Object.entries(toggles))show(names,preferences[id]);
   draw()
  }
@@ -244,7 +245,7 @@ $('path').onclick=()=>choose('path');$('pin').onclick=()=>choose('pin');
 $('finish').onclick=()=>{if(route.length>1)editor(item('path',route.slice(),nextName('path')))};
 $('undo').onclick=()=>{route.pop();updateMetric()};$('cancel').onclick=()=>choose('');
 map.on('click',e=>{
- if((e.originalEvent?.button??0)!==0||map.project(e.lngLat).dist(e.point)>=2)return;
+ if((e.originalEvent?.button??0)!==0||!(map.terrain?map.transform.isPointOnMapSurface(e.point,map.terrain):map.project(e.lngLat).dist(e.point)<2))return;
  const pos=e.lngLat.wrap().toArray();
  if(mode==='pin')createPin(pos);
  else if(mode==='path')addVertex(pos);

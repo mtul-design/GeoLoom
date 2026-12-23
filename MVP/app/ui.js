@@ -1,4 +1,5 @@
-﻿const symbols={
+const symbols={
+ mountain:'M2 20L10 4L15 14L18 9L23 20Z M7 10L10 12L13 10',
  settings:'M9 2h6l.6 3 2 1.2 3-.8 2.4 4.3-2.3 2v1.5l2.3 2-2.4 4.2-3-.8-2 1.1-.6 2.3H9l-.6-2.3-2-1.1-3 .8L1 15.2l2.3-2v-1.5L1 9.7l2.4-4.3 3 .8L8.4 5ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
  menu:'M3 5H21M3 12H21M3 19H21',
  layers:'M2 7L12 2L22 7L12 12Z M2 12L12 17L22 12 M2 17L12 22L22 17',
@@ -64,21 +65,11 @@ $('help').onclick=()=>$('guide').showModal();
 $('close').onclick=()=>$('guide').close();
 map.on('rotate',()=>{$('north').firstChild.style.transform='rotate('+(-map.getBearing())+'deg)'});
 function syncTheme(){
- const dark=document.documentElement.dataset.theme==='dark';
- const b=$('theme');b.replaceChildren(icon(dark?'sun':'moon'));
- b.title=dark?'Включить светлую тему':'Включить тёмную тему';
- b.setAttribute('aria-label',b.title);
  const colors=getComputedStyle(document.documentElement);
- for(const [id,key,token] of [['don','line-color','water'],['halo','line-color','surface'],['path','line-color','accent'],['points','circle-color','accent'],['points','circle-stroke-color','surface']]){
+ for(const [id,key,token] of [['path','line-color','accent'],['points','circle-color','accent'],['points','circle-stroke-color','surface']]){
   if(map.getLayer(id))map.setPaintProperty(id,key,colors.getPropertyValue('--'+token).trim());
  }
 }
-$('theme').onclick=()=>{
- const root=document.documentElement;
- root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';
- try{localStorage.geoTheme=root.dataset.theme}catch{}
- syncTheme()
-};
 syncTheme();map.on('load',syncTheme);
 
 renderLibrary();
