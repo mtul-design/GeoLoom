@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 const libKey='geo.library.v2', layerKey='geo.layers', backupKey='geo.library.previous';
 const valid=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<=180&&Math.abs(p[1])<=90;
 let seq=0;
@@ -72,7 +72,7 @@ function draw(){
 function locate(r){
  if(r.hidden&&!patch(r,{hidden:false}))return;
  if(!$('mine').checked){$('mine').checked=true;applyLayers()}
- selected=r.id;draw();renderLibrary();
+ selected=r.id;draw();renderLibrary();toggleLibrary(false);
  if(r.kind==='pin')map.flyTo({center:r.pts[0],zoom:Math.max(map.getZoom(),6),duration:700});
  else{
   const bounds=new maplibregl.LngLatBounds();for(const pt of r.pts)bounds.extend(pt);
@@ -194,11 +194,12 @@ function applyLayers(){
   for(const [id,names] of Object.entries(toggles))show(names,preferences[id]);
   draw()
  }
- $('layersBtn').title=preferences.physical?'Физическая карта':'Контурная карта';
+ $('layersBtn').title='Карта и слои · '+(preferences.physical?'Физическая':'Контурная');
  try{localStorage.setItem(layerKey,JSON.stringify(preferences))}catch{notify('Настройки слоёв не сохранены')}
 }
 for(const id of ['physical','vector'])$(id).onclick=()=>{preferences.physical=id==='physical';applyLayers()};
 function layersOpen(open){
+ if(open&&innerWidth<880)toggleLibrary(false);
  $('layers').hidden=!open;$('layersBtn').setAttribute('aria-expanded',String(open));
  $('layersBtn').classList.toggle('on',open)
 }
@@ -213,9 +214,11 @@ function choose(next){
   route=[];draw()
  }
  mode=next;
+ if(mode){toggleLibrary(false);$('map').querySelector('canvas').focus()}
  for(const id of ['hand','pin','path'])$(id).classList.toggle('on',id===(mode||'hand'));
  map.getCanvas().style.cursor=mode?'crosshair':'';
  $('drawing').hidden=mode!=='path';
+ $('intro').hidden=mode!=='pin';
  $('intro').textContent=mode==='pin'?'Отметьте место на карте · Esc — отмена':mode==='path'?'Укажите точки пути · Enter — завершить':'ЛКМ — сдвиг · Зажатое колесо — вращение · ПКМ — меню точки';
  updateMetric();return true
 }
@@ -255,6 +258,8 @@ window.addEventListener('keydown',e=>{
  if(e.key==='Escape'){
   if(!$('layers').hidden){layersOpen(false);return}
   if(!$('places').hidden)return;
+  if($('hits').childNodes.length){$('hits').replaceChildren();$('search').blur();return}
+  if(!document.body.classList.contains('fold')){toggleLibrary(false);return}
   $('hits').replaceChildren();choose('');
  }
  if(e.target.matches('input,textarea,select,button'))return;

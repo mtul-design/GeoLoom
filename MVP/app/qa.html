@@ -2,23 +2,27 @@
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="ui.css"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
+<body class="fold">
 <div id="map"></div>
 <header>
-<div class="brand">GeoLoom<button id="panel" title="Боковая панель" data-icon="panel" aria-expanded="true"></button></div>
+<button id="panel" title="Мои объекты" aria-label="Мои объекты" data-icon="menu" aria-expanded="false" aria-controls="library"></button>
+<input type="search" placeholder="Поиск на карте" id="search" aria-label="Город или координаты" autocomplete="off">
+<button id="find" data-icon="search" title="Найти город или координаты"></button>
+<div id="hits"></div>
+</header>
 <nav aria-label="Инструменты">
-<button id="hand" class="on" data-icon="hand">Обзор</button>
-<button id="pin" data-icon="pin">Метка</button>
-<button id="path" data-icon="ruler" title="Измерить и сохранить путь">Путь</button>
+<button id="hand" class="on" data-icon="hand" title="Перемещение"></button>
+<button id="pin" data-icon="pin" title="Поставить метку"></button>
+<button id="path" data-icon="ruler" title="Измерить и сохранить путь"></button>
 <i></i>
-<button id="world" data-icon="globe">Весь мир</button>
-<button id="don" data-icon="river">К Дону</button>
-</nav>
-<div class="search" data-icon="search"><input type="search" placeholder="Город или координаты" id="search" aria-label="Поиск на карте"><div id="hits"></div></div>
+<button id="world" data-icon="globe" title="Весь мир"></button>
+<button id="don" data-icon="river" title="Перейти к Дону"></button>
+<i></i>
 <button id="theme" title="Сменить тему"></button>
 <button id="help" data-icon="help" title="Управление"></button>
-</header>
-<aside>
-<div class="libtitle"><h2 id="libHeading">Мои объекты</h2><span id="amount">0</span></div>
+</nav>
+<aside id="library">
+<div class="libtitle"><h2 id="libHeading">Мои объекты</h2><span id="amount">0</span><button id="hideLibrary" data-icon="cross" title="Свернуть библиотеку"></button></div>
 <div class="search" data-icon="search"><input type="search" id="query" placeholder="Найти в библиотеке" aria-label="Поиск в библиотеке"></div>
 <div class="tabs"><button class="on" data-type="all">Все</button><button data-type="pin">Метки</button><button data-type="path">Пути</button><button data-type="star" title="Избранное" data-icon="star"></button></div>
 <div class="filters"><select id="group" aria-label="Папка"></select><button id="order" title="Порядок сортировки">Новые ↓</button></div>
@@ -42,7 +46,7 @@
 </section>
 <label data-icon="eye">Мои объекты <input type="checkbox" id="mine" checked></label>
 <small>Данные Natural Earth · локально</small></div>
-<button id="layersBtn" data-icon="layers" aria-expanded="false" aria-controls="layers">Карта и слои</button></div>
+<button id="layersBtn" data-icon="layers" aria-expanded="false" aria-controls="layers" aria-label="Карта и слои">Слои</button></div>
 <div id="drawing" hidden><strong id="metric"></strong><button id="undo" data-icon="undo" title="Убрать последнюю точку"></button><button id="finish">Готово</button><button id="cancel" title="Отменить построение" data-icon="cross"></button></div>
 <dialog id="edit"><form id="form">
 <div class="libtitle"><h2 id="editTitle"></h2><button type="button" id="exitEdit" data-icon="cross" title="Закрыть"></button></div>
@@ -55,10 +59,11 @@
 </form></dialog>
 <div id="toast" role="status" hidden></div>
 <div class="zoom"><button id="north" title="Север сверху"><svg viewBox="0 0 24 24"><path d="M12 1L4 20L12 16Z" fill="#ff856f"/><path d="M12 1L20 20L12 16Z" fill="#d2e3ef"/></svg></button><button id="plus" data-icon="plus" title="Приблизить"></button><button id="minus" data-icon="minus" title="Отдалить"></button></div>
-<footer><span id="coords">—</span><small id="level"></small><span id="intro">ЛКМ — сдвиг · Зажатое колесо — вращение · ПКМ — меню точки</span><span id="summary"></span></footer>
+<footer><span id="coords">—</span><small id="level"></small></footer>
+<div id="intro" hidden></div>
 <div id="status" role="status">Загружаю локальный атлас…</div>
 <dialog id="guide"><button id="close" aria-label="Закрыть">×</button><h2>Управление картой</h2>
-<p>Левая кнопка — перемещение. В режиме метки нажмите на карту и задайте название. Для пути укажите точки и нажмите «Готово» или Enter.</p>
+<p>Кнопка ☰ слева от поиска открывает метки, пути и импорт. Меню «Слои» внизу справа меняет карту.</p><p>Левая кнопка — перемещение. В режиме метки нажмите на карту и задайте название. Для пути укажите точки и нажмите «Готово» или Enter.</p>
 <p>Колесо меняет масштаб. Зажмите его и двигайте мышь в стороны для поворота, вверх и вниз для наклона.</p>
 <p>Правая кнопка открывает меню точки. Esc возвращает в режим обзора. Стрелка компаса сбрасывает поворот и наклон.</p>
 <p>В поиске укажите город или широту и долготу через запятую. Длина пути рассчитывается по сфере.</p></dialog>
@@ -79,10 +84,12 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  for(const [theme,color] of [['dark','rgb(23, 36, 30)'],['light','rgb(251, 252, 250)']]){
   if(document.documentElement.dataset.theme!==theme)$('theme').click();
   if(getComputedStyle(document.querySelector('header')).backgroundColor!==color)throw Error('theme');
-  if($('panel').getBoundingClientRect().height<44)throw Error('height')
+  if($('panel').getBoundingClientRect().height<32)throw Error('height')
  }
  const rect=canvas.getBoundingClientRect();
- $('panel').click();if(canvas.clientWidth<=rect.width)throw Error('panel');
+ if(rect.width!==innerWidth||rect.height!==innerHeight||$('library').offsetWidth)throw Error('fullscreen');
+ if($('panel').getBoundingClientRect().right>document.querySelector('nav').getBoundingClientRect().left)throw Error('overlap');
+ $('panel').click();if($('library').offsetWidth<240||canvas.clientWidth!==rect.width)throw Error('panel');
  $('panel').click();$('help').click();$('close').click();
  function checkOrbit(z){
  map.jumpTo({center:[40,50],zoom:z,pitch:0,bearing:0});
@@ -141,14 +148,8 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  $('layersBtn').click();$('mine').click();$('mine').click();
  if($('layers').hidden||!preferences.mine)throw Error('layers');
   $('physical').click();document.title='Atlas QA World';
- setTimeout(()=>{$('don').click();map.getCanvas().style.pointerEvents='none';map.once('idle',()=>{layersOpen(true);document.title=fail?'Atlas QA error':'Atlas QA Don'})},700)
+ setTimeout(()=>{$('don').click();map.getCanvas().style.pointerEvents='none';map.once('idle',()=>{layersOpen(false);document.title=fail?'Atlas QA error':'Atlas QA Don'})},700)
  }catch(e){document.title='QA '+e.message}
 })
-</script>
-</html>
-
-
-
-
-
+</script></body></html>
 

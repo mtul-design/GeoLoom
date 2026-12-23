@@ -20,7 +20,7 @@ const layers=[
  ...[['halo','#113851',5],['don','#61efff',2.6]].map(([id,color,width])=>({id,type:'line',source:'rivers',filter:['==',['get','don'],true],paint:{'line-color':color,'line-width':['interpolate',['linear'],['zoom'],0,width*.22,5,width]}})),
  {id:'cities',type:'symbol',source:'cities',minzoom:1.5,filter:['step',['zoom'],['<=',['get','rank'],1],3,['<=',['get','rank'],4],5,true],layout:{'symbol-sort-key':['get','rank'],'text-field':['get','title'],'text-font':['Arial Regular'],'text-size':12,'text-padding':10},paint:{'text-color':'#152b36','text-halo-color':'#f1f3e7','text-halo-width':1.5}}
 ];
-const home={center:[36,37],zoom:Math.max(-1,Math.log2(Math.min(innerHeight-106,innerWidth-285)/195)),bearing:0,pitch:0};
+const home={center:[36,37],zoom:Math.max(-1,Math.log2(Math.min(innerHeight,innerWidth)/206)),bearing:0,pitch:0};
 const map=new maplibregl.Map({container:'map',style:{version:8,projection:{type:'globe'},sources,layers},...home,minZoom:-1.6,maxZoom:9,localFontFamily:'IBM Plex Sans',attributionControl:false,renderWorldCopies:false});
 map.addControl(new maplibregl.AttributionControl({compact:false})).addControl(new maplibregl.ScaleControl(),'bottom-left');
 map.on('error',e=>window.onerror(e.error.message));
@@ -38,16 +38,16 @@ function level(){
  $('level').textContent='z '+map.getZoom().toFixed(1);
  if(!fail){
  $('status').hidden=map.getZoom()<6 || !$('physical').classList.contains('on');
- $('status').textContent='[!] Показаны контуры Natural Earth. Детальные снимки пока не подключены.'
+ $('status').textContent='[!] Обзорная карта · без детальных снимков'
  }}
 map.on('idle',level);map.on('moveend',level);
 $('search').oninput=()=>{
  const q=$('search').value.toLowerCase().trim(),box=$('hits');box.replaceChildren();if(q.length<2)return;
- const add=(name,center)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{map.flyTo({center,zoom:7});box.replaceChildren();$('search').value=name};box.append(b)};
+ const add=(name,center)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{toggleLibrary(false);map.flyTo({center,zoom:7});box.replaceChildren();$('search').value=name};box.append(b)};
  const pair=q.split(/[,; ]+/).map(Number);
  if(pair.length===2&&Math.abs(pair[0])<=90&&Math.abs(pair[1])<=180)add(format([...pair].reverse()),pair.reverse());
  if('дон'.startsWith(q)){add('Дон · река',[40.2,50.7]);box.lastChild.onclick=()=>{$('don').click();box.replaceChildren();$('search').value='Дон'}}
  for(const f of citiesData.features.filter(f=>f.properties.title.toLowerCase().includes(q)).slice(0,5))add(f.properties.title,f.geometry.coordinates);
  if(!box.children.length)box.textContent='Нет совпадений в обзорном атласе'
 };
-$('search').onkeydown=e=>{if(e.key==='Enter')$('hits').querySelector('button')?.click()};
+$('search').onkeydown=e=>{if(e.key==='Enter')$('find').click()};
