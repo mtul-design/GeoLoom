@@ -6,7 +6,7 @@ maplibregl.addProtocol('localearth',async({url})=>{
  const bytes=atob(earth[url.slice('localearth://'.length)]);
  return {data:Uint8Array.from(bytes,ch=>ch.charCodeAt(0)).buffer}
 });
-const sources={marble:{type:'raster',tiles:[new URL('data/blue/',location.href).href+'{z}-{x}-{y}.jpg'],tileSize:512,maxzoom:4,attribution:'NASA Earth Observatory · Blue Marble 2004'},relief:{type:'raster',tiles:['localearth://{z}/{x}/{y}'],tileSize:512,maxzoom:4,attribution}};
+const sources={marble:{type:'raster',tiles:[new URL('data/esri/',location.href).href+'{z}-{x}-{y}.jpg'],tileSize:512,maxzoom:4,attribution:'Esri World Imagery · Esri, Maxar, Earthstar Geographics, GIS User Community'},relief:{type:'raster',tiles:['localearth://{z}/{x}/{y}'],tileSize:512,maxzoom:4,attribution}};
 sources.marbleWorld={...sources.marble,maxzoom:0};
 for(const [id,data] of Object.entries({land:landData,lakes:lakesData,borders:bordersData,rivers:riversData,cities:citiesData})){
  sources[id]={type:'geojson',data,maxzoom:8,tolerance:.55,attribution};
@@ -32,7 +32,8 @@ $('world').onclick=()=>map.flyTo({...home,duration:1300});
 function goDon(){map.flyTo({center:[40.2,50.7],zoom:5.35,duration:1450,pitch:0,bearing:0})}
 $('plus').onclick=()=>map.zoomIn();$('minus').onclick=()=>map.zoomOut();$('north').onclick=()=>map.resetNorthPitch();
 function format(p){if(options.notation==='dms')return sexagesimal(p);return p[1].toFixed(4)+'°, '+p[0].toFixed(4)+'°'}
-map.on('mousemove',e=>{$('coords').textContent=(map.terrain?map.transform.isPointOnMapSurface(e.point,map.terrain):map.project(e.lngLat).dist(e.point)<2)?format(e.lngLat.wrap().toArray()):'—'});
+let coordStamp=0;
+map.on('mousemove',e=>{const now=performance.now();if(now-coordStamp<100)return;coordStamp=now;const ll=surface(e.point);$('coords').textContent=ll?format(ll.wrap().toArray()):'—'});
 function level(){
  $('level').textContent='z '+map.getZoom().toFixed(1);
  if(!fail){

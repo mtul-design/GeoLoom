@@ -1,9 +1,22 @@
-﻿const demURL='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
-let terrainActive=false, demReady=false, lightActive=false;
+const demProviders=[
+ {name:'Mapzen',tileSize:256,maxzoom:12,url:'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',attribution:'<a href="https://registry.opendata.aws/terrain-tiles/">Рельеф © Mapzen и поставщики</a>'},
+ {name:'Mapterhorn',tileSize:512,maxzoom:12,url:'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp',attribution:'<a href="https://mapterhorn.com/attribution">Рельеф © Mapterhorn</a>'}
+];
+let demIndex=0,terrainActive=false,demReady=false,demFailed=false,lightActive=false;
 const minTerrainZoom=6;
+function activeDem(){return demProviders[demIndex]}
+function removeSunlight(){
+ if(map.getLayer('sunlight'))map.removeLayer('sunlight');
+ lightActive=false
+}
 function handleTerrainError(e){
  if(e.sourceId!=='heightmap')return false;
- if(e.error?.name==='AbortError'||!terrainActive)return true;
+ if(e.error?.name==='AbortError'||!terrainActive||demFailed)return true;
+ demFailed=true;
+ if(demIndex+1<demProviders.length){
+  setTimeout(()=>switchDem(),0);
+  return true
+ }
  setTimeout(()=>{
   if(!terrainActive)return;
   preferences.terrain=false;applyLayers();
@@ -11,63 +24,85 @@ function handleTerrainError(e){
  },0);
  return true
 }
+function addTerrainSource(){
+ const d=activeDem();
+ map.addSource('heightmap',{type:'raster-dem',encoding:'terrarium',tileSize:d.tileSize,maxzoom:d.maxzoom,tiles:[d.url],attribution:d.attribution});
+ map.setTerrain({source:'heightmap',exaggeration:1})
+}
+function switchDem(){
+ if(demIndex+1>=demProviders.length||!terrainActive)return;
+ demIndex++;demReady=false;demFailed=false;
+ removeSunlight();
+ map.setTerrain(null);
+ if(map.getSource('heightmap'))map.removeSource('heightmap');
+ addTerrainSource();
+ $('terrainStatus').textContent='Загрузка высот · '+activeDem().name+'…'
+}
 function syncTerrainLight(){
  const lit=terrainActive&&preferences.space!==false;
  if(lit===lightActive)return;
  lightActive=lit;
- if(lit){
-  map.addLayer({id:'sunlight',type:'hillshade',source:'heightmap',paint:{
-   'hillshade-exaggeration':.24,
-   'hillshade-shadow-color':'rgba(12,26,36,0.34)',
-   'hillshade-highlight-color':'rgba(255,242,214,0.12)',
-   'hillshade-accent-color':'rgba(0,0,0,0)',
-   'hillshade-illumination-anchor':'viewport',
-   'hillshade-illumination-direction':315
-  }},'lakes')
- }else if(map.getLayer('sunlight'))map.removeLayer('sunlight')
+ if(lit)map.addLayer({id:'sunlight',type:'hillshade',source:'heightmap',paint:{
+  'hillshade-exaggeration':.24,
+  'hillshade-shadow-color':'rgba(12,26,36,0.34)',
+  'hillshade-highlight-color':'rgba(255,242,214,0.12)',
+  'hillshade-accent-color':'rgba(0,0,0,0)',
+  'hillshade-illumination-anchor':'viewport',
+  'hillshade-illumination-direction':315
+ }},'lakes');
+ else if(map.getLayer('sunlight'))map.removeLayer('sunlight')
 }
 function updateTerrain(){
  const active=!!preferences.terrain&&!options.offline&&map.getZoom()>=minTerrainZoom;
  if(active!==terrainActive){
-  terrainActive=active;demReady=false;
+  terrainActive=active;demReady=false;demFailed=false;
   if(active){
-   map.addSource('heightmap',{type:'raster-dem',encoding:'terrarium',tileSize:256,maxzoom:12,tiles:[demURL],attribution:'<a href="https://registry.opendata.aws/terrain-tiles/">Рельеф © Mapzen и поставщики</a>'});
-   map.setTerrain({source:'heightmap',exaggeration:1})
+   if(map.getProjection().type!=='mercator')map.setProjection({type:'mercator'});
+   addTerrainSource()
   }else{
-   if(map.getLayer('sunlight'))map.removeLayer('sunlight');
-   lightActive=false;
+   removeSunlight();
    map.setTerrain(null);
-   if(map.getSource('heightmap'))map.removeSource('heightmap')
+   map.transform.setElevation(0);
+   if(map.getSource('heightmap'))map.removeSource('heightmap');
+   if(map.getProjection().type!=='globe')map.setProjection({type:'globe'})
   }
  }
  syncTerrainLight();
- $('terrainStatus').textContent=!preferences.terrain?'':!active?'Приблизьте карту для загрузки высот':demReady?'Mapzen · высоты загружены':'Загрузка высот…';
- $('terrainBtn').classList.toggle('loading',active&&!demReady)
+ $('terrainStatus').textContent=!preferences.terrain?'':!active?'Приблизьте карту для загрузки высот':demReady?'Рельеф · '+activeDem().name:'Загрузка высот…';
+ $('terrainCheck').disabled=options.offline
 }
 function syncTerrain(){
  if(options.offline)preferences.terrain=false;
  const enabled=!!preferences.terrain;
  $('terrainCheck').checked=enabled;
  $('terrainStatus').hidden=!enabled;
- $('terrainBtn').classList.toggle('on',enabled);
- $('terrainBtn').setAttribute('aria-pressed',String(enabled));
- $('terrainBtn').textContent=enabled?'2D':'3D';
- $('terrainBtn').title=enabled?'Отключить рельеф и вернуть вид сверху':'Включить 3D-рельеф';
- for(const id of ['terrainCheck','terrainBtn'])$(id).disabled=options.offline;
+ $('terrainCheck').disabled=options.offline;
  updateTerrain()
 }
 function toggleTerrain(enabled){
  preferences.terrain=enabled;applyLayers();
  if(enabled){
   const z=map.getZoom();
-  map.easeTo({pitch:Math.max(58,map.getPitch()),zoom:z<minTerrainZoom?8.5:z,duration:800})
+  map.easeTo({pitch:Math.max(58,map.getPitch()),zoom:z<minTerrainZoom?8.5:z,duration:700})
  }else map.easeTo({pitch:0,duration:450})
 }
-$('terrainBtn').onclick=()=>toggleTerrain(!preferences.terrain);
 $('terrainCheck').onchange=()=>toggleTerrain($('terrainCheck').checked);
 map.on('zoomend',()=>{if(map.getLayer('land'))updateTerrain()});
 map.on('sourcedata',e=>{
- if(e.sourceId==='heightmap'&&e.tile&&terrainActive&&!demReady){
-  demReady=true;$('terrainStatus').textContent='Mapzen · высоты загружены';$('terrainBtn').classList.remove('loading')
+ if(e.sourceId==='heightmap'&&e.tile&&terrainActive){
+  demFailed=false;
+  if(!demReady){
+   demReady=true;$('terrainStatus').textContent='Рельеф · '+activeDem().name
+  }
  }
 });
+// Keep the camera above the real terrain while the center stays on the 0 m datum.
+map.transformCameraUpdate=tr=>{
+ if(!terrainActive||!map.terrain)return {};
+ const alt=tr.getCameraAltitude(),cam=tr.getCameraLngLat();
+ if(!cam||!Number.isFinite(alt))return {};
+ const ground=map.terrain.getElevationForLngLat(cam,tr)||0;
+ const want=ground+250,base=alt-tr.elevation;
+ if(alt>=want)return tr.elevation>0?{elevation:0}:{};
+ return {elevation:Math.max(0,want-base)}
+};

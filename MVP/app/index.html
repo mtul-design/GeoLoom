@@ -12,7 +12,7 @@
 <div id="hits"></div>
 </header>
 <nav aria-label="Инструменты">
-<button id="hand" class="on" data-icon="hand" title="Перемещение"></button>
+<button id="lock" data-icon="lock" aria-pressed="false" title="Заблокировать перемещение карты"></button>
 <button id="pin" data-icon="pin" title="Поставить метку"></button>
 <button id="path" data-icon="ruler" title="Измерить и сохранить путь"></button>
 <i></i>
@@ -36,7 +36,7 @@
 <div id="dock">
 <div id="layers" hidden><div class="libtitle"><h2>Карта и слои</h2><button id="hideLayers" title="Закрыть" data-icon="cross"></button></div>
 <section><h3>Основная карта</h3>
-<div class="cards"><button id="physical" class="on"><div></div>Физическая</button><button id="vector"><div></div>Контурная</button><button id="satellite" title="NASA Blue Marble · 2004 и Sentinel-2 · 2016"><div></div>Спутник</button><button id="hd" title="Высокодетальные спутниковые снимки Esri World Imagery, онлайн"><div></div>Спутник HD</button></div>
+<div class="cards"><button id="physical" class="on"><div></div>Физическая</button><button id="vector"><div></div>Контурная</button><button id="satellite" title="Esri World Imagery: локальная подложка z0–4 и онлайн-снимки до z19"><div></div>Спутник</button></div>
 <small id="sourceInfo"></small>
 </section>
 <section><h3>Слои карты</h3>
@@ -64,7 +64,7 @@
 <div class="actions"><button type="button" id="remove" title="В корзину" data-icon="trash"></button><button type="button" id="single" title="Экспорт объекта" data-icon="save"></button><button type="button" id="locate">На карте</button><button type="submit" class="on">Сохранить</button></div>
 </form></dialog>
 <div id="toast" role="status" hidden></div>
-<div class="zoom"><button id="terrainBtn" aria-pressed="false" title="Включить 3D-рельеф">3D</button><button id="north" title="Север сверху"><svg viewBox="0 0 24 24"><path d="M12 1L4 20L12 16Z" fill="#ff856f"/><path d="M12 1L20 20L12 16Z" fill="#d2e3ef"/></svg></button><button id="plus" data-icon="plus" title="Приблизить"></button><button id="minus" data-icon="minus" title="Отдалить"></button></div>
+<div class="zoom"><button id="north" title="Север сверху"><svg viewBox="0 0 24 24"><path d="M12 1L4 20L12 16Z" fill="#ff856f"/><path d="M12 1L20 20L12 16Z" fill="#d2e3ef"/></svg></button><button id="plus" data-icon="plus" title="Приблизить"></button><button id="minus" data-icon="minus" title="Отдалить"></button></div>
 <footer><span id="coords">—</span><small id="level"></small></footer>
 <div id="intro" hidden></div>
 <div id="status" role="status">Загружаю локальный атлас…</div>
@@ -74,7 +74,6 @@
 <h3>Карта и интерфейс</h3>
 <label>Тема<select id="appearance"><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
 <label>При запуске<select id="startup"><option value="world">Весь мир</option><option value="don">Бассейн Дона</option><option value="last">Последний вид</option></select></label>
-<label>Детализация спутника<select id="quality"><option value="sharp">Детально + резкость</option><option value="detail">Детально</option><option value="normal">Экономия трафика</option></select></label>
 <label>Подписи городов<select id="fontSize"><option value="11">Мелкие</option><option value="12">Обычные</option><option value="15">Крупные</option><option value="18">Очень крупные</option></select></label>
 <label>Координаты<select id="notation"><option value="decimal">Десятичные градусы</option><option value="dms">Градусы, минуты, секунды</option></select></label>
 <label>Расстояния<select id="units"><option value="metric">Метры и километры</option><option value="imperial">Футы и мили</option><option value="nautical">Морские мили</option></select></label>
@@ -89,7 +88,7 @@
 <div class="actions"><button id="defaults" type="button">Сбросить настройки</button><button class="on" type="submit">Сохранить</button></div>
 </form></dialog>
 <dialog id="sourcesDialog"><div class="libtitle"><h2>Источники карт</h2><button id="closeSources" data-icon="cross" title="Закрыть"></button></div>
-<details><summary>Ночное небо · Deep Star Maps 2020</summary><p>NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC. Локальная панорама звёздного неба; Луна и мягкое освещение добавлены приложением.</p></details><details><summary>3D-рельеф · Mapzen Terrain Tiles</summary><p>Данные AWS Open Data. Рельеф используется для визуализации. Масштаб высоты меняет только вид карты.</p><pre>* ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and
+<details><summary>Ночное небо · Deep Star Maps 2020</summary><p>NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC. Локальная панорама звёздного неба; Луна и мягкое освещение добавлены приложением.</p></details><details><summary>3D-рельеф · Mapzen / Mapterhorn</summary><p>Основной источник — Mapzen Terrain Tiles (AWS Open Data), резервный — Mapterhorn (Terrarium WebP). Рельеф используется для визуализации.</p><pre>* ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and
   funded under National Science Foundation awards 1043681, 1559691, and 1542736;
 * Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017;
 * Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM)
@@ -107,16 +106,14 @@
   2015. All rights reserved;
 * United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data
   courtesy of the U.S. Geological Survey.</pre></details><p><strong>Natural Earth</strong> · локальные карты и подписи. Границы и русла показаны с обобщением.</p>
-<p><strong>Обзорная спутниковая карта · июль 2004</strong><br>NASA Earth Observatory · Blue Marble Next Generation. Перепроецированная мозаика MODIS, доступная без интернета.</p><p><strong>Спутник HD · Esri World Imagery</strong><br>Онлайн-снимки высокого разрешения Esri, Maxar, Earthstar Geographics и сообщества GIS User Community. Разрешение и доступность зависят от региона и условий использования Esri.</p>
-<p><strong>Спутник · 2016</strong><br>EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016). Мозаика снимков Sentinel-2. Архивные данные, без обновления в реальном времени. В режиме «Детально + резкость» контраст мелких деталей усилен локально. Разрешение исходной съёмки около 10 м.</p>
-<p>https://maps.eox.at/<br>https://cloudless.eox.at/<br>https://creativecommons.org/licenses/by/4.0/</p>
+<p><strong>Спутник · Esri World Imagery</strong><br>Локальная подложка z0–4 (скачана для офлайна) и онлайн-снимки высокого разрешения Esri, Maxar, Earthstar Geographics и сообщества GIS User Community. Разрешение и доступность онлайн-снимков зависят от региона и условий Esri.</p>
 <p><strong>Ночные огни · 2012</strong><br>VIIRS · NASA Earth Observatory / NOAA. Архивный слой низкого разрешения. Ползунок меняет его непрозрачность.</p>
 <p>We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).</p>
 </dialog>
 <dialog id="guide"><button id="close" aria-label="Закрыть">×</button><h2>Управление картой</h2>
 <p>Кнопка ☰ слева от поиска открывает метки, пути и импорт. Меню «Слои» внизу справа меняет карту.</p><p>Левая кнопка — перемещение. В режиме метки нажмите на карту и задайте название. Для пути укажите точки и нажмите «Готово» или Enter.</p>
 <p>Колесо меняет масштаб. Зажмите его над поверхностью и двигайте мышь в стороны для поворота, вверх и вниз для наклона.</p>
-<p>Кнопка 3D включает онлайн-рельеф. На общем плане Земли приблизьтесь к региону. Галочка «Ночное небо» включает звёздный фон, Луну и мягкий свет. Компас возвращает вид сверху.</p><p>Правая кнопка открывает меню точки. Esc возвращает в режим обзора. Стрелка компаса сбрасывает поворот и наклон.</p>
+<p>Галочка «3D-рельеф» в слоях включает онлайн-высоты. Кнопка с замочком блокирует перемещение карты, чтобы удобно ставить метки и пути. Галочка «Ночное небо» включает звёздный фон и Луну. Компас возвращает вид сверху.</p><p>Правая кнопка открывает меню точки. Esc возвращает в режим обзора. Стрелка компаса сбрасывает поворот и наклон.</p>
 <p>В поиске укажите город или широту и долготу через запятую. Длина пути рассчитывается по сфере.</p></dialog>
 <div id="pivot" hidden></div>
 <div id="places" hidden>

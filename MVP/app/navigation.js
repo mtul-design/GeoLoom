@@ -1,7 +1,7 @@
 // Navigation for the pinned MapLibre 5.15.0 build.
 // Globe panning that can cross both poles instead of stopping at Mercator latitude.
 const poleConstrain=(c,z)=>{
- const globe=z<11.5,lim=globe?89.9:85.051129,lat=Math.max(-lim,Math.min(lim,c.lat));
+ const globe=map.getProjection?.()?.type!=='mercator'&&z<11.5,lim=globe?89.9:85.051129,lat=Math.max(-lim,Math.min(lim,c.lat));
  const minZ=map.getMinZoom()+(globe?Math.log2(Math.max(.001,Math.cos(lat*Math.PI/180))):0);
  return {center:new maplibregl.LngLat(c.lng,lat),zoom:Math.max(minZ,Math.min(map.getMaxZoom(),z))}
 };
@@ -27,14 +27,52 @@ globeHelper.handleMapControlsPan=function(d,t,around){
 const canvas=map.getCanvas(), menu=$('places'), pivot=$('pivot');
 let orbit=null, target=null;
 map.dragRotate.disable();
+let mapLocked=false;
+const lockBtn=$('lock');
+function setLocked(on){
+ mapLocked=on;
+ lockBtn.classList.toggle('on',on);
+ lockBtn.setAttribute('aria-pressed',String(on));
+ lockBtn.title=on?'Разблокировать перемещение карты':'Заблокировать перемещение карты';
+ if(on){
+  finish();map.stop();dismiss();
+  map.dragPan.disable();map.scrollZoom.disable();map.touchZoomRotate.disable();
+  map.boxZoom.disable();map.doubleClickZoom.disable();map.keyboard?.disable?.()
+ }else{
+  map.dragPan.enable();map.scrollZoom.enable();map.touchZoomRotate.enable();
+  map.boxZoom.enable();map.doubleClickZoom.enable();map.keyboard?.enable?.()
+ }
+}
+lockBtn.onclick=()=>setLocked(!mapLocked);
 function xy(e){
  const r=canvas.getBoundingClientRect();
  return new maplibregl.Point(e.clientX-r.left,e.clientY-r.top);
 }
+function terrainHit(p){
+ const t=map.transform;
+ let ll=t.screenPointToLocation(p);
+ if(!ll)return null;
+ for(let i=0;i<6;i++){
+  const h=map.queryTerrainElevation(ll)||0;
+  if(!h)break;
+  const fake={getElevationForLngLatZoom:()=>h,getElevationForLngLat:()=>h};
+  const q=t.locationToScreenPoint(ll,fake);
+  if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y))break;
+  const dx=p.x-q.x,dy=p.y-q.y;
+  if(Math.hypot(dx,dy)<.25)break;
+  const base=t.locationToScreenPoint(ll);
+  const next=t.screenPointToLocation(new maplibregl.Point(base.x+dx,base.y+dy));
+  if(!next)break;
+  ll=next
+ }
+ return ll
+}
 function surface(p){
- if(!map.transform.isPointOnMapSurface(p,map.terrain))return null;
- const ll=map.transform.screenPointToLocation(p,map.terrain);
- return ll&&(map.terrain||map.project(ll).dist(p)<2)?ll:null;
+ const t=map.transform;
+ if(!t.isPointOnMapSurface(p))return null;
+ if(map.terrain)return terrainHit(p);
+ const ll=map.unproject(p);
+ return ll&&map.project(ll).dist(p)<2?ll:null;
 }
 function dot(p){
  pivot.hidden=!p;
@@ -50,7 +88,7 @@ function finish(){
 }
 document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))dismiss()},true);
 canvas.addEventListener('pointerdown',e=>{
- if(e.button!==1||orbit)return;
+ if(mapLocked||e.button!==1||orbit)return;
  e.preventDefault();map.stop();
  let p=xy(e),ll=surface(p);
  if(!ll){p=map.transform.centerPoint;ll=map.getCenter()}

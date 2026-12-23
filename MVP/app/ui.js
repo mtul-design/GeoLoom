@@ -1,5 +1,6 @@
 const symbols={
  mountain:'M2 20L10 4L15 14L18 9L23 20Z M7 10L10 12L13 10',
+ lock:'M7 11V8a5 5 0 0 1 10 0v3M5 11H19V21H5ZM12 15V18',
  settings:'M9 2h6l.6 3 2 1.2 3-.8 2.4 4.3-2.3 2v1.5l2.3 2-2.4 4.2-3-.8-2 1.1-.6 2.3H9l-.6-2.3-2-1.1-3 .8L1 15.2l2.3-2v-1.5L1 9.7l2.4-4.3 3 .8L8.4 5ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
  menu:'M3 5H21M3 12H21M3 19H21',
  layers:'M2 7L12 2L22 7L12 12Z M2 12L12 17L22 12 M2 17L12 22L22 17',
@@ -42,7 +43,6 @@ for(const el of document.querySelectorAll('[data-icon]')){
 }
 $('physical').firstChild.style.backgroundImage='url(data:image/jpeg;base64,'+earth['3/4/2']+')';
 $('vector').firstChild.style.backgroundImage='url(contour.svg)';
-$('hand').onclick=()=>choose('');
 function toggleLibrary(open){
  document.body.classList.toggle('fold',!open);
  $('panel').setAttribute('aria-expanded',String(open));

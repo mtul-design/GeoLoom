@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 const libKey='geo.library.v2', layerKey='geo.layers', backupKey='geo.library.previous';
 const valid=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<=180&&Math.abs(p[1])<=90;
 let seq=0;
@@ -186,7 +186,7 @@ $('file').onchange=async()=>{
 const toggles={city:['cities'],water:['rivers','lakes'],line:['borders']};
 let preferences={physical:true};
 try{Object.assign(preferences,JSON.parse(localStorage[layerKey]))}catch{}
-if(!['vector','satellite','physical'].includes(preferences.base))preferences.base=preferences.physical?'physical':'vector';
+if(!['vector','satellite','physical'].includes(preferences.base))preferences.base='satellite';
 for(const id of [...Object.keys(toggles),'mine']){
  $(id).checked=preferences[id]!==false;$(id).onchange=applyLayers
 }
@@ -217,7 +217,7 @@ function choose(next){
  }
  mode=next;
  if(mode){toggleLibrary(false);$('map').querySelector('canvas').focus()}
- for(const id of ['hand','pin','path'])$(id).classList.toggle('on',id===(mode||'hand'));
+ for(const id of ['pin','path'])$(id).classList.toggle('on',id===mode);
  map.getCanvas().style.cursor=mode?'crosshair':'';
  $('drawing').hidden=mode!=='path';
  $('intro').hidden=mode!=='pin';
@@ -245,8 +245,10 @@ $('path').onclick=()=>choose('path');$('pin').onclick=()=>choose('pin');
 $('finish').onclick=()=>{if(route.length>1)editor(item('path',route.slice(),nextName('path')))};
 $('undo').onclick=()=>{route.pop();updateMetric()};$('cancel').onclick=()=>choose('');
 map.on('click',e=>{
- if((e.originalEvent?.button??0)!==0||!(map.terrain?map.transform.isPointOnMapSurface(e.point,map.terrain):map.project(e.lngLat).dist(e.point)<2))return;
- const pos=e.lngLat.wrap().toArray();
+ if((e.originalEvent?.button??0)!==0)return;
+ const ll=surface(e.point);
+ if(!ll)return;
+ const pos=ll.wrap().toArray();
  if(mode==='pin')createPin(pos);
  else if(mode==='path')addVertex(pos);
  else{

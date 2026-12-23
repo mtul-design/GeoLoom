@@ -1,4 +1,4 @@
-﻿const skyCanvas=$('sky'),moonBack=$('moonBack'),moonFront=$('moonFront');
+const skyCanvas=$('sky'),moonBack=$('moonBack'),moonFront=$('moonFront');
 const moonCanvases=[moonBack,moonFront];
 function renderMoonSphere(img){
  if(!img.complete||!img.naturalWidth)return;
@@ -80,7 +80,7 @@ void main(){
 const SKY_LON=0.0;
 function skyCamera(){
  const w=innerWidth,h=innerHeight,t=map.transform;
- if(!t||typeof t.getRayDirectionFromPixel!=='function')return null;
+ if(!t||typeof t.getRayDirectionFromPixel!=='function'||map.getProjection?.()?.type==='mercator')return null;
  const F=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,h/2));
  const Rr=t.getRayDirectionFromPixel(new maplibregl.Point(w,h/2));
  const Ut=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,0));
@@ -101,12 +101,16 @@ function drawSky(c){
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,skyTex);gl.uniform1i(skyU.uTex,0);
  gl.drawArrays(gl.TRIANGLES,0,3)
 }
-const R_EARTH=6371008.8,SIDEREAL_MONTH=27.321661*86400,ORBIT_R=1.55,MOON_R=.10,ORBIT_INC=23.44*Math.PI/180,ORBIT_NODE=2.15,MOON_PHASE=0.6;
+const R_EARTH=6371008.8,SIDEREAL_MONTH=27.321661*86400,MOON_R=.085,ORBIT_INC=23.44*Math.PI/180,ORBIT_NODE=2.15,MOON_PHASE=0.6;
 const OB=[Math.cos(ORBIT_NODE),0,-Math.sin(ORBIT_NODE)];
 const OV=[-Math.cos(ORBIT_INC)*Math.sin(ORBIT_NODE),Math.sin(ORBIT_INC),-Math.cos(ORBIT_INC)*Math.cos(ORBIT_NODE)];
+function orbitRadius(){
+ const r=512*Math.pow(2,map.getZoom())/(2*Math.PI);
+ return Math.max(1.12,Math.min(1.45,Math.min(innerWidth,innerHeight)*.45/Math.max(1,r)))
+}
 function moonPosition(){
- const a=MOON_PHASE+2*Math.PI*((Date.now()/1000)%SIDEREAL_MONTH)/SIDEREAL_MONTH;
- const c=Math.cos(a)*ORBIT_R,s=Math.sin(a)*ORBIT_R;
+ const a=MOON_PHASE+2*Math.PI*((Date.now()/1000)%SIDEREAL_MONTH)/SIDEREAL_MONTH,orb=orbitRadius();
+ const c=Math.cos(a)*orb,s=Math.sin(a)*orb;
  return [c*OB[0]+s*OV[0],c*OB[1]+s*OV[1],c*OB[2]+s*OV[2]]
 }
 function projectSpace(v){
@@ -169,5 +173,5 @@ initSky();
 $('space').onchange=()=>{preferences.space=$('space').checked;applyLayers()};
 map.on('rotate',queueSky);map.on('move',queueSky);
 window.addEventListener('resize',queueSky);
-setInterval(()=>{if(spaceOn&&!skyCovered)queueSky()},5000);
+setInterval(()=>{if(!spaceOn||skyCovered)return;const cam=skyCamera();if(cam)updateMoon(cam.F)},2000);
 syncSpace();
