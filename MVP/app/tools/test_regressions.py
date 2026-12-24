@@ -45,8 +45,8 @@ def terrain_flow(pw, url):
     fail['dem'] = False
     page.evaluate('window.dispatchEvent(new Event("online"))')
     page.wait_for_function('terrainActive && demReady', timeout=8000)
-    state = page.evaluate('({pref:preferences.terrain,label:$("terrainStatus").textContent,hasTerrain:!!map.terrain,statusHidden:$("status").hidden})')
-    assert state['pref'] and state['hasTerrain'] and 'Рельеф' in state['label'] and state['statusHidden'], state
+    state = page.evaluate('({pref:preferences.terrain,label:$("terrainStatus").textContent,hasTerrain:!!map.terrain,water:!!map.getLayer("water-surface"),statusHidden:$("status").hidden})')
+    assert state['pref'] and state['hasTerrain'] and state['water'] and 'Рельеф' in state['label'] and state['statusHidden'], state
     fail['dem'] = True
     state = page.evaluate('({bathyLayer:!!map.getLayer("bathy"),bathySource:!!map.getSource("bathy")})')
     assert not state['bathyLayer'] and not state['bathySource'], state
