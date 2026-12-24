@@ -412,7 +412,9 @@ function raster(id,active){
   const sat=id==='satellite'||id==='hd';
   map.addSource(id,{type:'raster',minzoom:sat?ONLINE_MIN_ZOOM:(config.minzoom??0),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize:256,attribution:id==='satellite'?'':config.attribution});
   if(sat)map.getSource(id).calculateTileZoom=viewLod;
-  const before=map.getLayer('bathy')?'bathy':(sat&&map.getLayer('night')?'night':'lakes');
+  // Zoom changes recreate the base tiles while overlays stay mounted.
+  const overlays=['night','worldcover','bathy','lakes'];
+  const before=overlays.slice(overlays.indexOf(id)+1).find(layer=>map.getLayer(layer));
   map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':sat?0:120}},before)
  }
  if(id==='night')map.setPaintProperty('night','raster-opacity',Number($('nightOpacity').value)/100)

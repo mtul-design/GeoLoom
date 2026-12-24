@@ -214,7 +214,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=19"></script><script src="atlas.js?v=19"></script><script src="osm.js?v=19"></script><script src="library.js?v=19"></script><script src="navigation.js?v=19"></script><script src="ui.js?v=19"></script><script src="terrain.js?v=19"></script><script src="contours.js?v=19"></script><script src="atmosphere.js?v=24"></script><script src="sky.js?v=21"></script><script src="imagery.js?v=19"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=19"></script><script src="atlas.js?v=19"></script><script src="osm.js?v=19"></script><script src="library.js?v=19"></script><script src="navigation.js?v=19"></script><script src="ui.js?v=19"></script><script src="terrain.js?v=19"></script><script src="contours.js?v=19"></script><script src="atmosphere.js?v=24"></script><script src="sky.js?v=21"></script><script src="imagery.js?v=20"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -270,6 +270,11 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  $('settingsBtn').click();$('defaults').click();$('settingsForm').requestSubmit();
  if($('terrainCheck').disabled||options.units!=='metric')throw Error('reset');
  if(map.getSource('osm')||map.getSource('satellite')||map.getSource('hd')||map.getSource('night'))throw Error('unexpected raster');
+ $('worldcover').click();
+ const checkCoverOrder=base=>{
+  const ids=map.getStyle().layers.map(layer=>layer.id);
+  if(ids.indexOf('worldcover')<=ids.indexOf(base))throw Error('WorldCover below '+base)
+ };
  let lo=6,hi=15;
  for(let k=0;k<18;k++){
   const mid=(lo+hi)/2;map.jumpTo({center:[37.6,55.75],zoom:mid,pitch:0,bearing:0});
@@ -277,8 +282,10 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  }
  map.jumpTo({center:[37.6,55.75],zoom:hi-.15,pitch:0,bearing:0});
  if(!map.getSource('satellite')||map.getSource('hd')||flatAltitude()<=35000||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('sentinel overview');
+ checkCoverOrder('satellite');
  map.jumpTo({center:[37.6,55.75],zoom:hi+.15,pitch:0,bearing:0});
  if(map.getSource('satellite')||!map.getSource('hd')||flatAltitude()>=35000||$('satellite').getAttribute('aria-pressed')!=='true')throw Error('esri detail');
+ checkCoverOrder('hd');$('worldcover').click();
  $('hybrid').click();
  if(map.getSource('satellite')||!map.getSource('hd')||!map.getSource('osm'))throw Error('hybrid detail');
  map.jumpTo({center:[37.6,55.75],zoom:hi-.15,pitch:0,bearing:0});
