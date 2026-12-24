@@ -120,6 +120,7 @@ function dot(p){
 function dismiss(){menu.hidden=true;if(!orbit)dot(null)}
 function finishLook(){
  if(!look)return;
+ flushCameraInput();
  const id=look.id;look=null;
  try{canvas.releasePointerCapture(id)}catch{}
  if(!orbit)canvas.style.cursor=mode?'crosshair':''
@@ -133,6 +134,7 @@ function lookRotation(){
 }
 function finish(){
  if(!orbit)return;
+ flushCameraInput();
  const id=orbit.id;orbit=null;
  if(document.pointerLockElement===canvas)document.exitPointerLock();
  if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
@@ -168,19 +170,38 @@ canvas.addEventListener('pointerdown',e=>{
  let p=xy(e),ll=surface(p);
  if(!ll){p=map.transform.centerPoint;ll=map.getCenter()}
  const h=map.terrain?map.queryTerrainElevation(ll)||0:0;
- orbit={id:e.pointerId,p,ll,h,depth:orbitDepth(map.transform,ll,h,p),x:e.clientX,y:e.clientY};
+ orbit={id:e.pointerId,p,ll,h,dx:0,dy:0,depth:orbitDepth(map.transform,ll,h,p),x:e.clientX,y:e.clientY};
  canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';dot(p);
  if(e.isTrusted&&canvas.requestPointerLock){
   try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
  }
 });
+// Apply the latest absolute look or accumulated relative orbit once per frame.
+let cameraFrame=null;
+function queueCameraInput(){
+ if(cameraFrame===null)cameraFrame=requestAnimationFrame(applyCameraInput)
+}
+function flushCameraInput(){
+ if(cameraFrame===null)return;
+ cancelAnimationFrame(cameraFrame);
+ applyCameraInput()
+}
+function applyCameraInput(){
+ cameraFrame=null;
+ if(look)lookRotation();
+ else if(orbit){
+  const {dx,dy}=orbit;
+  orbit.dx=orbit.dy=0;
+  if(dx||dy)rotateOrbit(orbit,dx,dy)
+ }
+}
 canvas.addEventListener('pointermove',e=>{
  if(look&&e.pointerId===look.id){
   if(!(e.buttons&1)){finishLook();return}
   const dx=e.clientX-look.x,dy=e.clientY-look.y;
   look.bearing=look.startBearing+dx*.48*options.sensitivity;
   look.pitch=Math.max(0,Math.min(map.getMaxPitch(),look.startPitch-dy*.38*options.sensitivity*(options.invert?-1:1)));
-  lookRotation();return
+  queueCameraInput();return
  }
  if(!orbit||e.pointerId!==orbit.id)return;
  if(!(e.buttons&4)){finish();return}
@@ -188,6 +209,10 @@ canvas.addEventListener('pointermove',e=>{
  const dx=locked?e.movementX:e.clientX-a.x,dy=locked?e.movementY:e.clientY-a.y;
  a.x=e.clientX;a.y=e.clientY;
  if(!dx&&!dy)return;
+ a.dx+=dx;a.dy+=dy;
+ queueCameraInput()
+});
+function rotateOrbit(a,dx,dy){
  const bearing=map.getBearing()+dx*.48*options.sensitivity;
  const pitch=Math.max(0,Math.min(map.getMaxPitch(),map.getPitch()-dy*.38*options.sensitivity*(options.invert?-1:1)));
  // Stop at the horizon instead of moving the grab point towards the center.
@@ -255,7 +280,7 @@ canvas.addEventListener('pointermove',e=>{
  // keep rotating the current view instead of freezing the gesture.
  if(t)map.jumpTo({center:t.center,zoom:t.zoom,bearing,pitch:t.pitch});
  else map.jumpTo({bearing,pitch})
-});
+}
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{
  if(look?.id===e.pointerId){finishLook();return}
  if(orbit?.id!==e.pointerId)return;
@@ -271,7 +296,7 @@ window.addEventListener('blur',()=>{finish();finishLook();dismiss()});
 window.addEventListener('resize',()=>{finish();finishLook();dismiss()});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'){finish();finishLook();dismiss()}});
 canvas.addEventListener('auxclick',e=>e.preventDefault());
-canvas.addEventListener('wheel',e=>{if(orbit){e.preventDefault();e.stopPropagation()}else dismiss()},{passive:false});
+canvas.addEventListener('wheel',e=>{if(orbit||look){e.preventDefault();e.stopPropagation()}else dismiss()},{passive:false});
 map.on('movestart',dismiss);
 canvas.addEventListener('contextmenu',e=>{
  e.preventDefault();e.stopPropagation();

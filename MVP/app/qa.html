@@ -401,7 +401,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  moveOrbit('pointerdown',0);
  const initialDepth=orbit.depth;
  for(let i=1;i<=45;i++){
-  moveOrbit('pointermove',i);
+  moveOrbit('pointermove',i);await new Promise(requestAnimationFrame);
   const {ll,h,p}=orbit;
   if(!(Math.abs(orbitDepth(map.transform,ll,h,p)-initialDepth)<.1&&map.project(ll).dist(p)<1))
    throw Error('orbit distance '+i)
@@ -411,7 +411,10 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  map.jumpTo({center:[37.6,55.75],zoom:12,pitch:35,bearing:20});
  const lookStartLL=map.transform.getCameraLngLat(),lookAlt=cameraAltitude();
  const lookEv=(type,dx,dy,b)=>canvas.dispatchEvent(new PointerEvent(type,{pointerId:9,button:0,buttons:b,ctrlKey:true,clientX:mx+dx+rect.left,clientY:my+dy+rect.top,bubbles:true,cancelable:true}));
- lookEv('pointerdown',0,0,1);lookEv('pointermove',70,-45,1);
+ lookEv('pointerdown',0,0,1);
+ for(let i=1;i<=70;i++)lookEv('pointermove',i,-45,1);
+ if(Math.abs(map.getBearing()-20)>.001)throw Error('look updated before frame');
+ await new Promise(requestAnimationFrame);
  if(!look||Math.abs(map.getBearing()-20)<20||Math.abs(map.getPitch()-35)<10)throw Error('look rotate');
  const lookEndLL=map.transform.getCameraLngLat();
  if(Math.hypot(lookEndLL.lng-lookStartLL.lng,lookEndLL.lat-lookStartLL.lat)>.0002||Math.abs(cameraAltitude()-lookAlt)>lookAlt*.01+5)throw Error('look anchor');
