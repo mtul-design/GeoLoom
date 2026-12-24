@@ -31,11 +31,13 @@ const syncAtmosphere=(()=>{
                0.5-asin(clamp(normal.y,-1.0,1.0))/3.14159265);
   vec2 dx=dFdx(uv),dy=dFdy(uv);
   dx.x-=round(dx.x);dy.x-=round(dy.x);
-  bool high=steps==24;
-  // Shared optical top, independent of quality. Distances use Earth radii.
-  const float radius=1.+90./6371.;
-  float nearView=1.-smoothstep(.012,.11,length(eye)-1.);
-  if((mid<=0.0&&nearView==0.)||b>radius+foot){result=vec4(0);return;}
+  // One static world-space shell shared by every zoom and quality level.
+  const float radius=1.+240./6371.;
+  const float haloScale=45.;
+  const float haloExtinction=.0009;
+  float halfChord=sqrt(max(0.,radius*radius-b*b));
+  float topExit=mid+halfChord;
+  if(b>radius+foot||topExit<=0.){result=vec4(0);return;}
   float mask=0.0;
   if(opacity>0.0&&b<cloudR+foot){
    float density=textureGrad(clouds,uv,dx,dy).r;
@@ -44,77 +46,56 @@ const syncAtmosphere=(()=>{
   vec3 rgb=vec3(.97,.985,1.0)*mask;
   float haze=0.0;
   if(steps>0){
-   vec3 tint=vec3(0);
-   if(nearView<1.&&mid>0.){
-    // Integrate an exponentially thinning shell up to the ground or far limb.
-    float outer=sqrt(max(0.0,radius*radius-b*b));
-    float end=b<1.0?-sqrt(1.0-b*b):outer;
-    float start=max(-mid,-outer);
-    vec3 light=normalize(normalize(U)-.85*normalize(R)-.48*F);
-    float sun=dot(tangent,light);
-    float depth=0.,aerosol=0.,lit=0.;
-    for(int i=0;i<sampleCount;i++){
-     // Concentrate samples near the surface on rays hitting the disk.
-     vec2 edges=(vec2(float(i))+vec2(0.,1.))/float(sampleCount);
-     if(b<1.)edges*=2.-edges;
-     float x=mix(start,end,(edges.x+edges.y)*.5);
-     float ds=(edges.y-edges.x)*(end-start)*6371.;
-     float h=max(0.,sqrt(b*b+x*x)-1.)*6371.;
-     float column=exp(-h/8.)*ds;
-     depth+=column;
-     if(high){
-      float illumination=smoothstep(-.4,.95,sun+x*dot(ray,light));
-      lit+=column*illumination;
-      aerosol+=exp(-h/2.5)*illumination*ds;
-     }
+   float disc=1.-b*b;
+   float distanceKm=mid>0.&&disc>=0.?max(0.,mid-sqrt(disc))*6371.:1e5;
+   if(depthProjection.y>0.){
+    // MapLibre terrainDepth packs clip z/w in base 256 into RGBA8.
+    vec4 packedDepth=texture(terrainDepth,p*.5+.5);
+    // The packed channels are multiples of 1/256 stored as UNORM8.
+    // Recover the high bit lost to rounding, otherwise distant terrain
+    // appears hundreds of km too close when z approaches one.
+    vec4 digits=packedDepth*255.+step(vec4(.5),packedDepth);
+    float z=dot(digits,vec4(1./16777216.,1./65536.,1./256.,1.))/256.;
+    if(z>0.){
+     float terrainKm=depthProjection.y/(max(1e-7,depthProjection.x-z)*dot(ray,F));
+     float altitudeKm=(length(eye)-1.)*6371.;
+     float weight=1.-smoothstep(20.,75.,altitudeKm);
+     if(distanceKm<1e5)distanceKm=mix(distanceKm,terrainKm,weight);
+     else if(terrainKm<mid*6371.)distanceKm=mix(topExit*6371.,terrainKm,weight);
     }
-    // Fade distant air into the atlas imagery, which already includes haze.
-    float daylight=high?lit/max(depth,1e-6):.5;
-    float optical=depth*(.0012+.0016*daylight)+aerosol*.0015;
-    haze=1.-exp(-optical);
-    vec3 blue=mix(vec3(.07,.20,.53),vec3(.23,.48,.86),daylight);
-    vec3 lower=mix(vec3(.32,.54,.87),vec3(.72,.83,.97),daylight);
-    tint=mix(blue,lower,smoothstep(.15,.80,haze));
    }
-   if(nearView>0.){
-    // Integrate in km from the camera to the first terrain hit or top of air.
-    float disc=1.-b*b;
-    float distanceKm=mid>0.&&disc>=0.?max(0.,mid-sqrt(disc))*6371.:1e5;
-    if(depthProjection.y>0.){
-     // MapLibre terrainDepth packs clip z/w in base 256 into RGBA8.
-     vec4 packedDepth=texture(terrainDepth,p*.5+.5);
-     // The packed channels are multiples of 1/256 stored as UNORM8.
-     // Recover the high bit lost to rounding, otherwise distant terrain
-     // appears hundreds of km too close when z approaches one.
-     vec4 digits=packedDepth*255.+step(vec4(.5),packedDepth);
-     float z=dot(digits,vec4(1./16777216.,1./65536.,1./256.,1.))/256.;
-     if(z>0.){
-      float terrainKm=depthProjection.y/(max(1e-7,depthProjection.x-z)*dot(ray,F));
-      float altitudeKm=(length(eye)-1.)*6371.;
-      // Fade the elevation correction to zero before the depth pass ends.
-      float weight=1.-smoothstep(20.,75.,altitudeKm);
-      if(distanceKm<1e5)distanceKm=mix(distanceKm,terrainKm,weight);
-      else if(terrainKm<mid*6371.)distanceKm=mix((mid+sqrt(max(0.,radius*radius-b*b)))*6371.,terrainKm,weight);
-     }
-    }
-    float halfChord=sqrt(max(0.,radius*radius-b*b));
-    float entry=max(0.,mid-halfChord)*6371.;
-    float exitKm=min(distanceKm,(mid+halfChord)*6371.);
-    float span=max(0.,exitKm-entry);
+   float entry=max(0.,mid-halfChord)*6371.;
+   float exitKm=min(distanceKm,topExit*6371.);
+   float span=max(0.,exitKm-entry);
+   if(span>0.){
     float transmittance=1.;
     vec3 incoming=vec3(0);
-    float shine=pow(max(0.,dot(ray,normalize(F-.48*normalize(R)+.2*normalize(U)))),12.);
-    // Quadratic spacing resolves the denser end of long paths.
-    bool descending=mid*6371.>(entry+exitKm)*.5;
+    // World-fixed highlight stays attached to the atmosphere while orbiting.
+    vec3 sun=normalize(vec3(.72,.42,.55));
+    float shine=pow(max(0.,dot(ray,sun)),12.);
+    float peakT=clamp(mid*6371.,entry,exitKm);
+    int sampleMode=peakT>=exitKm?1:(peakT<=entry?0:2);
+    // Exponential/cubic spacing resolves the dense ground, tangent or start
+    // with any sample count, so the shell stays equally visible while moving.
     for(int i=0;i<sampleCount;i++){
      float u=float(i)/float(sampleCount),v=float(i+1)/float(sampleCount);
-     float t0=descending?u*(2.-u):u*u,t1=descending?v*(2.-v):v*v;
-     float t=entry+span*(t0+t1)*.5;
+     float t0,t1;
+     if(sampleMode==2){
+      if(u<.5){float a=1.-2.*u;t0=entry+(peakT-entry)*(1.-a*a*a);}
+      else{float a=2.*u-1.;t0=peakT+(exitKm-peakT)*a*a*a;}
+      if(v<.5){float a=1.-2.*v;t1=entry+(peakT-entry)*(1.-a*a*a);}
+      else{float a=2.*v-1.;t1=peakT+(exitKm-peakT)*a*a*a;}
+     }else{
+      float q0=(exp(5.*u)-1.)/(exp(5.)-1.),q1=(exp(5.*v)-1.)/(exp(5.)-1.);
+      if(sampleMode==1){t0=exitKm-span*q1;t1=exitKm-span*q0;}
+      else{t0=entry+span*q0;t1=entry+span*q1;}
+     }
+     float t=(t0+t1)*.5;
      float h=max(0.,(length(eye+ray*(t/6371.))-1.)*6371.);
-     float molecular=.0075*exp(-h/8.);
-     float dust=(extinction0-.0075)*exp(-h/2.5);
+     float molecular=.0075*exp(-h/8.)+haloExtinction*exp(-h/haloScale);
+     float dust=max(0.,extinction0-.0075-haloExtinction)*exp(-h/2.5);
      float extinction=molecular+dust;
-     float absorbed=1.-exp(-extinction*span*(t1-t0));
+     float absorbed=1.-exp(-extinction*(t1-t0));
      vec3 air=mix(vec3(.16,.36,.74),vec3(.45,.65,.94),exp(-h/6.));
      vec3 mist=vec3(.60,.755,.95)+shine*vec3(.105,.075,.035);
      vec3 source=mix(air,mist,dust/max(1e-8,dust+molecular));
@@ -136,8 +117,7 @@ const syncAtmosphere=(()=>{
     float skyWeight=distanceKm>=1e5 ? .73 : 0.;
     float matchWeight=mix(skyWeight,.96,band*distant);
     incoming=mix(incoming,daylight*lowHaze,matchWeight*(1.-smoothstep(6.,28.,altitudeKm)));
-    // From above the lower atmosphere, keep the pale grazing band
-    // narrow and let the thicker air below it retain its blue color.
+    // From above the lower atmosphere, keep the grazing band blue.
     float upper=smoothstep(8.,50.,altitudeKm);
     float limb=exp(-abs(angle)*32.);
     vec3 aerial=mix(vec3(.32,.54,.88),vec3(.61,.79,.99),limb);
@@ -150,11 +130,9 @@ const syncAtmosphere=(()=>{
      incoming+=transmittance*day*daylight;
      lowHaze+=transmittance*day;
     }
-    float blend=mix(haze,lowHaze,nearView);
-    tint=mix(tint*haze,incoming,nearView)/max(blend,1e-6);
-    haze=blend;
+    haze=lowHaze;
+    rgb=mix(rgb,incoming/max(haze,1e-6),haze);
    }
-   rgb=mix(rgb,tint,haze);
   }
   result=vec4(rgb,haze+mask*(1.0-haze));
  }`;
