@@ -125,12 +125,56 @@ function finishLook(){
  try{canvas.releasePointerCapture(id)}catch{}
  if(!orbit)canvas.style.cursor=mode?'crosshair':''
 }
+// MapLibre's getCameraLngLat uses Mercator even in globe mode. Keep the
+// actual eye and a tangent frame in globe coordinates (Y points north).
+function lookFrame(t){
+ const eye=Array.from(t.cameraPosition),radius=Math.hypot(...eye);
+ const up=eye.map(v=>v/radius);
+ const rad=Math.PI/180,l=t.center.lng*rad,a=t.center.lat*rad,b=t.bearing*rad;
+ const east=[Math.cos(l),0,-Math.sin(l)];
+ const north=[-Math.sin(l)*Math.sin(a),Math.cos(a),-Math.cos(l)*Math.sin(a)];
+ const right=east.map((v,i)=>v*Math.cos(b)-north[i]*Math.sin(b));
+ const [x,y,z]=up,[u,v,w]=right;
+ return {up,right,forward:[y*w-z*v,z*u-x*w,x*v-y*u],radius:radius*orbitEarthRadius,
+  elevation:t.elevation,yaw:0,pitch:t.pitch}
+}
 function lookRotation(){
- const o=map.transform.calculateCenterFromCameraLngLatAlt(look.camLL,look.alt,look.bearing,look.pitch);
- if(!o)return;
- const next={center:o.center,zoom:o.zoom,bearing:look.bearing,pitch:look.pitch};
- if(Number.isFinite(o.elevation))next.elevation=o.elevation;
- map.jumpTo(next)
+ const {up,right,forward,radius,yaw}=look,rad=Math.PI/180;
+ const c=Math.cos(yaw*rad),s=Math.sin(yaw*rad);
+ const dir=forward.map((v,i)=>v*c+right[i]*s);
+ const t=map.transform.clone(),scale=2*Math.PI*orbitEarthRadius*t.cameraToCenterDistance/t.tileSize;
+ let elevation=look.elevation,pitch=look.pitch;
+ for(let i=0;i<12;i++){
+  // The target lies on the reference sphere. Solve the eye-to-target
+  // distance without subtracting nearly equal radii at street level.
+  const base=orbitEarthRadius+elevation,vertical=base*Math.cos(pitch*rad);
+  const gap=(radius-base)*(radius+base);
+  if(gap<=0)return;
+  const length=gap/(Math.sqrt(vertical*vertical+gap)+vertical);
+  const sin=length*Math.sin(pitch*rad)/radius,cos=Math.sqrt(1-sin*sin);
+  const [x,y,z]=up.map((v,j)=>v*cos+dir[j]*sin);
+  const h=Math.hypot(x,z),lat=Math.atan2(y,h)/rad,lng=Math.atan2(x,z)/rad;
+  const pixels=scale*Math.max(h,Math.cos(poleLimit*rad));
+  const zoom=Math.log2(pixels/length);
+  // Respect the available range by limiting tilt, never by moving the eye.
+  const bounded=Math.max(pixels/2**map.getMaxZoom(),Math.min(scale/2**map.getMinZoom(),length));
+  if(Math.abs(bounded-length)>.00001){
+   const angle=Math.acos(Math.max(-1,Math.min(1,(gap/bounded-bounded)/(2*base))))/rad;
+   if(angle>map.getMaxPitch()+1e-6)return;
+   pitch=Math.min(map.getMaxPitch(),angle);continue
+  }
+  const [dx,dy,dz]=dir.map((v,j)=>v*cos-up[j]*sin);
+  const bearing=Math.atan2(dx*z-dz*x,dy*h*h-y*(dx*x+dz*z))/rad;
+  const center=new maplibregl.LngLat(lng,lat);
+  if(terrainActive&&map.terrain){
+   t.setCenter(center);t.setZoom(zoom);t.setBearing(bearing);t.setPitch(pitch);
+   const next=cameraFloor(t).elevation;
+   if(Math.abs(next-elevation)>.01){elevation=next;continue}
+  }
+  map.jumpTo({center,zoom,bearing,pitch,elevation});
+  look.pitch=pitch;
+  return
+ }
 }
 function finish(){
  if(!orbit)return;
@@ -156,8 +200,7 @@ canvas.addEventListener('pointerdown',e=>{
  if(mapLocked||orbit||look||!e.ctrlKey||e.button!==0)return;
  e.preventDefault();e.stopPropagation();map.stop();
  const t=map.transform;
- look={id:e.pointerId,x:e.clientX,y:e.clientY,camLL:t.getCameraLngLat(),alt:cameraAltitude(),
-  bearing:map.getBearing(),pitch:map.getPitch(),startBearing:map.getBearing(),startPitch:map.getPitch()};
+ look={id:e.pointerId,x:e.clientX,y:e.clientY,...lookFrame(t)};
  try{canvas.setPointerCapture(e.pointerId)}catch{}
  canvas.style.cursor='grabbing';dismiss();dot(null)
 },true);
@@ -199,8 +242,9 @@ canvas.addEventListener('pointermove',e=>{
  if(look&&e.pointerId===look.id){
   if(!(e.buttons&1)){finishLook();return}
   const dx=e.clientX-look.x,dy=e.clientY-look.y;
-  look.bearing=look.startBearing+dx*.48*options.sensitivity;
-  look.pitch=Math.max(0,Math.min(map.getMaxPitch(),look.startPitch-dy*.38*options.sensitivity*(options.invert?-1:1)));
+  look.x=e.clientX;look.y=e.clientY;
+  look.yaw+=dx*.48*options.sensitivity;
+  look.pitch=Math.max(0,Math.min(map.getMaxPitch(),look.pitch-dy*.38*options.sensitivity*(options.invert?-1:1)));
   queueCameraInput();return
  }
  if(!orbit||e.pointerId!==orbit.id)return;
