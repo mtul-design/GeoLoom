@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=3"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=4"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas><canvas id="moonBack" width="192" height="192" aria-hidden="true"></canvas>
@@ -45,6 +45,10 @@
   <button id="hybrid" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Гибрид</strong><small>Снимки + OSM</small></span><span class="layer-radio" aria-hidden="true"></span></button>
   <button id="osm" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Улицы</strong><small>OpenStreetMap</small></span><span class="layer-radio" aria-hidden="true"></span></button>
   <button id="osmDark" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Тёмная</strong><small>OpenStreetMap</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+  <button id="ggc250" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>GGC 250m</strong><small>ГосГИСЦентр</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+  <button id="ggc1000" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>GGC 1km</strong><small>ГосГИСЦентр</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+  <button id="topo1000" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Topo 1km</strong><small>Генштаб</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+  <button id="wikimapia" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Викимапия</strong><small>Wikimapia</small></span><span class="layer-radio" aria-hidden="true"></span></button>
  </div>
  <small id="sourceInfo" class="panel-note"></small>
  <section class="quick"><h3>Детали OpenStreetMap</h3><div>
@@ -52,6 +56,7 @@
   <button id="quick-rail" aria-pressed="false">Железные дороги</button>
   <button id="quick-buildings" aria-pressed="false">Здания</button>
   <button id="quick-names" aria-pressed="false">Названия улиц</button>
+  <button id="quick-contours" aria-pressed="false">Изолинии высот</button>
  </div></section>
  </div>
  <div class="panel-foot"><button id="sourcesBtn">Источники</button><button id="openLayerList" data-icon="settings">Все настройки</button></div>
@@ -65,6 +70,7 @@
    <label class="check-row"><span>Железные дороги</span><input id="rail" type="checkbox"></label>
    <label class="check-row"><span>Здания</span><input id="buildings" type="checkbox"></label>
    <label class="check-row"><span>Названия улиц</span><input id="names" type="checkbox"></label>
+   <label class="check-row"><span>Изолинии высот</span><input id="contours" type="checkbox" checked></label>
    <label id="osmStrength">Непрозрачность <output id="osmPercent"></output><input type="range" min="10" max="100" step="5" id="osmOpacity"></label>
    <small class="panel-note">Выбор сохраняется для этой карты. Улицы и здания видны при приближении.</small>
   </section>
@@ -140,6 +146,8 @@
 <p><strong>NASA Blue Marble Next Generation</strong> · обзор мира на устройстве. NASA Earth Observatory, июль 2004 года. Проекция и формат изменены для GeoLoom.</p>
 <p><strong>Спутник · Sentinel-2 2016</strong><br>EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0. Детали до z14 загружаются автоматически.</p>
 <p><strong>Спутник · Esri World Imagery</strong><br>Esri, Maxar, Earthstar Geographics, and the GIS User Community. Снимки Esri World Imagery используются на обзорных масштабах до z12, при приближении загружается Sentinel-2.</p>
+<p><strong>GGC 250m, GGC 1km, Topo 1km</strong><br>Тайлы предоставлены сервисом <a href="https://nakarte.me/">Nakarte.me</a>: карты ГосГИСЦентра (ГГЦ) и топографические карты Генштаба. Покрытие неполное, права на исходные карты не проверены; экспорт растров отключён.</p>
+<p><strong>Викимапия</strong><br>Тайлы <a href="https://wikimapia.org/">Wikimapia</a>, данные сообщества Wikimapia, CC BY-SA. Экспорт растров отключён.</p>
 <p><strong>© OpenStreetMap contributors</strong> · векторные данные Shortbread v1, ODbL 1.0. https://www.openstreetmap.org/copyright</p>
 <p><strong>Ночные огни · 2012</strong><br>VIIRS · NASA Earth Observatory / NOAA. Архивный слой низкого разрешения. Ползунок меняет его непрозрачность.</p>
 <p>We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).</p>
@@ -158,7 +166,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="settings.js?v=3"></script><script src="atlas.js?v=3"></script><script src="osm.js?v=3"></script><script src="library.js?v=3"></script><script src="navigation.js?v=3"></script><script src="ui.js?v=3"></script><script src="terrain.js?v=3"></script><script src="sky.js?v=3"></script><script src="imagery.js?v=3"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="settings.js?v=4"></script><script src="atlas.js?v=4"></script><script src="osm.js?v=4"></script><script src="library.js?v=4"></script><script src="navigation.js?v=4"></script><script src="ui.js?v=4"></script><script src="terrain.js?v=4"></script><script src="contours.js?v=4"></script><script src="sky.js?v=4"></script><script src="imagery.js?v=4"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -174,7 +182,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
   if($('panel').getBoundingClientRect().height<32)throw Error('height');
   layersOpen(true);
   const cards=document.querySelectorAll('.layer-option');
-  if(cards.length!==4||document.querySelectorAll('.layer-option.on').length!==1||
+  if(cards.length!==8||document.querySelectorAll('.layer-option.on').length!==1||
     [...cards].some(card=>getComputedStyle(card.firstChild).backgroundImage==='none'))throw Error('map previews '+theme);
   if(innerWidth>=720&&cards[0].offsetTop!==cards[1].offsetTop)throw Error('map columns '+theme);
   layersOpen(false)
@@ -198,7 +206,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  $('osmOpacity').value='55';$('osmOpacity').onchange();
  if(!$('layerDialog').open||preferences.osmOpacity!==55)throw Error('layer settings');
  $('resetLayers').click();$('closeLayerDialog').click();
- if(!$('roads').checked||$('osmOpacity').value!=='100')throw Error('layer defaults');
+ if(!$('roads').checked||$('osmOpacity').value!=='100'||!$('contours').checked)throw Error('layer defaults');
  $('hybrid').click();
  if(!map.getSource('osm')||map.getLayoutProperty('marble','visibility')!=='visible')throw Error('hybrid');
  $('satellite').click();
@@ -218,6 +226,24 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  map.jumpTo(home);
  $('satellite').click();
  if(map.getSource('satellite')||map.getSource('hd')||map.getLayoutProperty('marble','visibility')!=='visible')throw Error('satellite marble');
+ for(const [id,next] of [['ggc250','ggc1000'],['ggc1000','topo1000'],['topo1000','wikimapia'],['wikimapia','ggc250']]){
+  $(id).click();
+  if(!map.getSource(id)||map.getSource(next)||$('sourceInfo').textContent!==baseInfo[id])throw Error('map layer '+id);
+ }
+ $('osm').click();
+ if(map.getSource('wikimapia')||!map.getSource('osm')||!map.getLayer('contours')||!map.getSource('contours')||!$('contours').checked||$('quick-contours').getAttribute('aria-pressed')!=='true')throw Error('contours layer');
+ $('quick-contours').click();
+ if(map.getLayer('contours')||map.getSource('contours')||$('contours').checked||preferences.contours!==false)throw Error('contours off');
+ $('contours').click();
+ if(!map.getLayer('contours')||!map.getSource('contours')||!$('contours').checked||preferences.contours!==true)throw Error('contours on');
+ const th=new Float32Array([5,15,25,5,15,25,5,15,25]);
+ const tf=contourFeatures(th,3,3,[0,1,2],[0,1,2],10),l10=tf.find(f=>f.properties.elevation===10),l20=tf.find(f=>f.properties.elevation===20);
+ if(tf.length!==2||!l10||!l20||tf.some(f=>f.properties.major||f.geometry.type!=='LineString')||l10.geometry.coordinates.length!==3||!l10.geometry.coordinates.every(([x])=>Math.abs(x-.5)<.0001)||!l20.geometry.coordinates.every(([x])=>Math.abs(x-1.5)<.0001))throw Error('contour math');
+ map.jumpTo({center:[40,50],zoom:8,pitch:0});
+ await new Promise(resolve=>setTimeout(resolve,100));
+ $('satellite').click();
+ if(map.getLayer('contours')||map.getSource('contours')||map.getSource('osm'))throw Error('contours cleanup');
+ map.jumpTo(home);
  if(!document.body.classList.contains('space')||$('sky').hidden||!$('moonBack')||!$('moonFront')||!$('space').checked||!skyReady)throw Error('sky');
  const moonBefore=$('moonBack').style.transform+'|'+$('moonFront').style.transform;
  map.jumpTo({center:map.getCenter(),zoom:map.getZoom(),bearing:45});

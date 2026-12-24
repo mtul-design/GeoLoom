@@ -4,8 +4,37 @@ const providers={
  hd:{maxzoom:19,url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
  attribution:'<a href="https://www.esri.com/">Esri World Imagery</a> · Esri, Maxar, Earthstar Geographics, and the GIS User Community',exportAllowed:false},
  night:{maxzoom:8,url:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_CityLights_2012/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
- attribution:'VIIRS 2012 · NASA Earth Observatory / NOAA via NASA GIBS',exportAllowed:false}
+ attribution:'VIIRS 2012 · NASA Earth Observatory / NOAA via NASA GIBS',exportAllowed:false},
+ ggc250:{minzoom:7,maxzoom:15,url:'nakarte://ggc250/{z}/{x}/{y}',
+ attribution:'<a href="https://nakarte.me/">Nakarte.me</a> · GGC 250m (ГосГИСЦентр)',exportAllowed:false},
+ ggc1000:{minzoom:7,maxzoom:13,url:'nakarte://ggc1000/{z}/{x}/{y}',
+ attribution:'<a href="https://nakarte.me/">Nakarte.me</a> · GGC 1km (ГосГИСЦентр)',exportAllowed:false},
+ topo1000:{minzoom:7,maxzoom:13,url:'nakarte://topo1000/{z}/{x}/{y}',
+ attribution:'<a href="https://nakarte.me/">Nakarte.me</a> · Topo 1km (Генштаб)',exportAllowed:false},
+ wikimapia:{minzoom:1,maxzoom:18,url:'wikimapia://{z}/{x}/{y}',
+ attribution:'<a href="https://wikimapia.org/">Wikimapia</a> · CC BY-SA',exportAllowed:false}
 };
+const rasterMaps=['ggc250','ggc1000','topo1000','wikimapia'];
+// Empty tiles outside the partial coverage of paper maps.
+const BLANK_TILE=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg=='),c=>c.charCodeAt(0)).buffer;
+async function fetchTileBuffer(url,signal){
+ const res=await fetch(url,{signal});
+ if(res.status===404||res.status===410)return BLANK_TILE.slice(0);
+ if(!res.ok)throw Error('Tile HTTP '+res.status);
+ return res.arrayBuffer()
+}
+maplibregl.addProtocol('nakarte',async({url},controller)=>{
+ const m=url.match(/^nakarte:\/\/(ggc250|ggc1000|topo1000)\/(\d+)\/(\d+)\/(\d+)$/);
+ if(!m)throw Error('Некорректный адрес карты Nakarte');
+ const [,layer,z,x,y]=m,tmsY=2**z-1-(+y);
+ return {data:await fetchTileBuffer(`https://tiles.nakarte.me/${layer}/${z}/${x}/${tmsY}`,controller.signal)}
+});
+maplibregl.addProtocol('wikimapia',async({url},controller)=>{
+ const m=url.match(/^wikimapia:\/\/(\d+)\/(\d+)\/(\d+)$/);
+ if(!m)throw Error('Некорректный адрес Викимапии');
+ const [,z,x,y]=m.map(Number),host='i'+((x%4)+(y%4)*4)+'.wikimapia.org';
+ return {data:await fetchTileBuffer(`https://${host}/?x=${x}&y=${y}&zoom=${z}`,controller.signal)}
+});
 const TILE_LIMIT=500*1024*1024;
 let retryTimer=0,retryStep=0,tileDBPromise=null,cacheBytes=0;
 function tileDB(){
@@ -149,26 +178,26 @@ function satelliteDetail(){
 map.on('zoomend',()=>{if(map.getLayer('land'))satelliteDetail()});
 function refreshSatellite(){
  clearTimeout(retryTimer);retryTimer=0;
- for(const id of ['satellite','hd']){
+ for(const id of ['satellite','hd',...rasterMaps]){
   const source=map.getSource(id);
-  if(source)source.setTiles([id==='satellite'?'sentinel://{z}/{x}/{y}':providers.hd.url])
+  if(source)source.setTiles([id==='satellite'?'sentinel://{z}/{x}/{y}':providers[id].url])
  }
 }
 window.addEventListener('online',()=>{refreshSatellite()});
 
 function tileFailure(id){
  if(!map.getSource(id))return;
- if(id==='satellite'||id==='hd'){
+ if(id==='satellite'||id==='hd'||rasterMaps.includes(id)){
   // Keep successful tiles visible while failed requests wait for a retry.
   if(retryTimer)return;
   retryTimer=setTimeout(refreshSatellite,[4000,12000,30000][Math.min(retryStep++,2)]);
-  notify(id==='hd'?'Часть детальных снимков HD не загрузилась. Повторю загрузку автоматически.':'Часть снимков Sentinel не загрузилась. Повторю загрузку автоматически.')
+  notify(id==='satellite'?'Часть снимков Sentinel не загрузилась. Повторю загрузку автоматически.':id==='hd'?'Часть снимков Esri не загрузилась. Повторю загрузку автоматически.':'Часть тайлов карты не загрузилась. Повторю загрузку автоматически.')
  }else{
   preferences.night=false;applyLayers();
   notify('Не удалось загрузить ночные огни. Слой отключён.')
  }
 }
-map.on('sourcedata',e=>{if(['satellite','hd'].includes(e.sourceId)&&!retryTimer&&e.isSourceLoaded&&retryStep)retryStep=0});
+map.on('sourcedata',e=>{if((e.sourceId==='satellite'||e.sourceId==='hd'||rasterMaps.includes(e.sourceId))&&!retryTimer&&e.isSourceLoaded&&retryStep)retryStep=0});
 function handleTileError(e){
  const id=e.sourceId||e.tile?.source;
  if(id==='osm'){
@@ -190,17 +219,25 @@ function raster(id,active){
  }
  if(!map.getSource(id)){
   const sat=id==='satellite'||id==='hd';
-  map.addSource(id,{type:'raster',minzoom:sat?5:0,tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize:256,attribution:config.attribution});
+  map.addSource(id,{type:'raster',minzoom:sat?5:(config.minzoom??0),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize:256,attribution:config.attribution});
   if(sat)map.getSource(id).calculateTileZoom=viewLod;
   const before=map.getLayer('bathy')?'bathy':(sat&&map.getLayer('night')?'night':'lakes');
   map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':sat?0:120}},before)
  }
  if(id==='night')map.setPaintProperty('night','raster-opacity',Number($('nightOpacity').value)/100)
 }
+function syncRasterBase(){
+ const base=preferences.base;
+ for(const id of rasterMaps){
+  const on=id===base;
+  if(on&&!map.getSource(id))raster(id,true);
+  else if(!on&&map.getSource(id))raster(id,false)
+ }
+}
 function applyImagery(){
- const id=preferences.base,night=!!preferences.night,sat=id==='satellite'||id==='hybrid';
+ const id=preferences.base,night=!!preferences.night,sat=id==='satellite'||id==='hybrid',paper=rasterMaps.includes(id);
  $('sourceInfo').textContent=baseInfo[id];
- document.body.classList.toggle('onlineMap',sat||usesOSM()||night||!!preferences.terrain);
+ document.body.classList.toggle('onlineMap',sat||paper||usesOSM()||night||!!preferences.terrain);
  $('night').checked=night;$('lightLevel').hidden=!night;
  $('layersBtn').title='Карта и слои · '+baseNames[id];
  for(const n of Object.keys(baseNames)){
@@ -209,14 +246,14 @@ function applyImagery(){
  show(['marbleWorld','marble'],sat);
  show(['land'],!sat);
  map.setPaintProperty('sea','background-color',sat?'#020617':'#28556f');
- satelliteDetail();raster('night',night);
+ satelliteDetail();syncRasterBase();raster('night',night);
  const fade=['interpolate',['linear'],['zoom'],7,1,10,0];
  map.setPaintProperty('rivers','line-opacity',sat?fade:1);
  map.setPaintProperty('lakes','fill-opacity',sat?['interpolate',['linear'],['zoom'],7,.18,10,0]:(night ? .18 : 1));
  map.setPaintProperty('cities','text-color',sat||night?'#ffffff':'#152b36');
  map.setPaintProperty('cities','text-halo-color',sat||night?'#102136':'#f1f3e7');
  map.setPaintProperty('borders','line-color',sat||night?'#f7f5de':'#493b45');
- syncTerrain();syncOSM();level()
+ syncTerrain();syncOSM();syncContours();level()
 }
 for(const id of Object.keys(baseNames))$(id).onclick=()=>{preferences.base=id;applyLayers()};
 $('night').onchange=()=>{preferences.night=$('night').checked;applyLayers()};

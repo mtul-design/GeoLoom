@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=3"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=4"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas><canvas id="moonBack" width="192" height="192" aria-hidden="true"></canvas>
@@ -45,6 +45,10 @@
   <button id="hybrid" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Гибрид</strong><small>Снимки + OSM</small></span><span class="layer-radio" aria-hidden="true"></span></button>
   <button id="osm" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Улицы</strong><small>OpenStreetMap</small></span><span class="layer-radio" aria-hidden="true"></span></button>
   <button id="osmDark" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Тёмная</strong><small>OpenStreetMap</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+  <button id="ggc250" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>GGC 250m</strong><small>ГосГИСЦентр</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+  <button id="ggc1000" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>GGC 1km</strong><small>ГосГИСЦентр</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+  <button id="topo1000" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Topo 1km</strong><small>Генштаб</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+  <button id="wikimapia" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Викимапия</strong><small>Wikimapia</small></span><span class="layer-radio" aria-hidden="true"></span></button>
  </div>
  <small id="sourceInfo" class="panel-note"></small>
  <section class="quick"><h3>Детали OpenStreetMap</h3><div>
@@ -52,6 +56,7 @@
   <button id="quick-rail" aria-pressed="false">Железные дороги</button>
   <button id="quick-buildings" aria-pressed="false">Здания</button>
   <button id="quick-names" aria-pressed="false">Названия улиц</button>
+  <button id="quick-contours" aria-pressed="false">Изолинии высот</button>
  </div></section>
  </div>
  <div class="panel-foot"><button id="sourcesBtn">Источники</button><button id="openLayerList" data-icon="settings">Все настройки</button></div>
@@ -65,6 +70,7 @@
    <label class="check-row"><span>Железные дороги</span><input id="rail" type="checkbox"></label>
    <label class="check-row"><span>Здания</span><input id="buildings" type="checkbox"></label>
    <label class="check-row"><span>Названия улиц</span><input id="names" type="checkbox"></label>
+   <label class="check-row"><span>Изолинии высот</span><input id="contours" type="checkbox" checked></label>
    <label id="osmStrength">Непрозрачность <output id="osmPercent"></output><input type="range" min="10" max="100" step="5" id="osmOpacity"></label>
    <small class="panel-note">Выбор сохраняется для этой карты. Улицы и здания видны при приближении.</small>
   </section>
@@ -140,6 +146,8 @@
 <p><strong>NASA Blue Marble Next Generation</strong> · обзор мира на устройстве. NASA Earth Observatory, июль 2004 года. Проекция и формат изменены для GeoLoom.</p>
 <p><strong>Спутник · Sentinel-2 2016</strong><br>EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0. Детали до z14 загружаются автоматически.</p>
 <p><strong>Спутник · Esri World Imagery</strong><br>Esri, Maxar, Earthstar Geographics, and the GIS User Community. Снимки Esri World Imagery используются на обзорных масштабах до z12, при приближении загружается Sentinel-2.</p>
+<p><strong>GGC 250m, GGC 1km, Topo 1km</strong><br>Тайлы предоставлены сервисом <a href="https://nakarte.me/">Nakarte.me</a>: карты ГосГИСЦентра (ГГЦ) и топографические карты Генштаба. Покрытие неполное, права на исходные карты не проверены; экспорт растров отключён.</p>
+<p><strong>Викимапия</strong><br>Тайлы <a href="https://wikimapia.org/">Wikimapia</a>, данные сообщества Wikimapia, CC BY-SA. Экспорт растров отключён.</p>
 <p><strong>© OpenStreetMap contributors</strong> · векторные данные Shortbread v1, ODbL 1.0. https://www.openstreetmap.org/copyright</p>
 <p><strong>Ночные огни · 2012</strong><br>VIIRS · NASA Earth Observatory / NOAA. Архивный слой низкого разрешения. Ползунок меняет его непрозрачность.</p>
 <p>We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).</p>
@@ -158,5 +166,5 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="settings.js?v=3"></script><script src="atlas.js?v=3"></script><script src="osm.js?v=3"></script><script src="library.js?v=3"></script><script src="navigation.js?v=3"></script><script src="ui.js?v=3"></script><script src="terrain.js?v=3"></script><script src="sky.js?v=3"></script><script src="imagery.js?v=3"></script></body></html>
+<script src="vendor/maplibre-gl.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="settings.js?v=4"></script><script src="atlas.js?v=4"></script><script src="osm.js?v=4"></script><script src="library.js?v=4"></script><script src="navigation.js?v=4"></script><script src="ui.js?v=4"></script><script src="terrain.js?v=4"></script><script src="contours.js?v=4"></script><script src="sky.js?v=4"></script><script src="imagery.js?v=4"></script></body></html>
 

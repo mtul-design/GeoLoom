@@ -66,6 +66,18 @@ IBM Plex Sans и IBM Plex Mono из Google Fonts поставляются лок
 
 [Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer) — слой «Спутник» и снимки «Гибрида»: на обзорных масштабах до z12 по запросу загружаются тайлы Esri World Imagery до z19 (карта ограничена z16), с z12 используется Sentinel-2. Атрибуция Esri, Maxar, Earthstar Geographics и сообщества GIS User Community выводится на карте. Условия Esri ограничивают использование и распространение снимков: перед коммерческим использованием, кэшированием или распространением проверить актуальные условия Esri для World Imagery. Экспорт растра отключён; сервис получает номера запрошенных тайлов и IP-адрес.
 
+## GGC 250m, GGC 1km, Topo 1km · Nakarte.me · 24.12.2026
+
+Публичные тайлы сервиса [Nakarte.me](https://nakarte.me/), исходники слоёв: [wladich/nakarte](https://github.com/wladich/nakarte). Схема TMS: `https://tiles.nakarte.me/ggc250|ggc1000|topo1000/{z}/{x}/{-y}` (y снизу). GGC 250m и GGC 1km — карты ГосГИСЦентра (ГГЦ), Topo 1km — топографические карты Генштаба. Покрытие неполное: отсутствующие тайлы (404) заменяются прозрачным тайлом и показывают подложку. Правообладатели и условия распространения исходных карт не подтверждены; до публичного или коммерческого распространения проверить права у первоисточников. Экспорт растров отключён; сервис получает IP-адрес и номера запрошенных тайлов только при выборе слоя.
+
+## Викимапия · Wikimapia · 24.12.2026
+
+Тайлы [Wikimapia](https://wikimapia.org/): `https://i0…i15.wikimapia.org/?x={x}&y={y}&zoom={z}`, поддомен вычисляется из координат тайла по правилу сервиса. Данные сообщества Wikimapia распространяются под [CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/); перед публичным использованием проверить актуальные условия и атрибуцию сервиса. Загружаются только видимые тайлы, экспорт растров отключён.
+
+## Изолинии высот · 24.12.2026
+
+Строятся в браузере из тех же DEM-тайлов Mapzen Terrain Tiles / Mapterhorn (см. раздел «Рельеф»), без дополнительного источника данных. Линии и высоты приблизительные, зависят от разрешения DEM и не являются измерением. Экспорт растров отключён.
+
 ## Высоты Айси-Бей, Аляска
 
 [Copernicus DEM GLO-90, AWS](https://registry.opendata.aws/copernicus-dem/), 24.12.2026. [Лицензия](https://dataspace.copernicus.eu/sites/default/files/media/files/2025-06/copernicus_contributing_mission_data_access_v2_cop_dem_licenses.pdf). Числовая сетка в app/data/icy-bay.bin получена из N59 и N60 W142 скриптом app/tools/icy_bay.py. Высоты интерполированы и округлены до метра.

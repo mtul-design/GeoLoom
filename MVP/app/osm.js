@@ -1,9 +1,13 @@
-const baseNames={satellite:'Спутник',hybrid:'Гибрид',osm:'Улицы',osmDark:'Тёмная'};
+const baseNames={satellite:'Спутник',hybrid:'Гибрид',osm:'Улицы',osmDark:'Тёмная',ggc250:'GGC 250m',ggc1000:'GGC 1km',topo1000:'Topo 1km',wikimapia:'Викимапия'};
 const baseInfo={
  satellite:'NASA Blue Marble · До z5,5 — обзор, до z12 — Esri World Imagery, с z12 — Sentinel-2.',
  hybrid:'Снимки и OpenStreetMap · До z12 — Esri World Imagery, с z12 — Sentinel-2; дороги и подписи поверх.',
  osm:'OpenStreetMap · Светлая карта улиц, зданий и водоёмов.',
  osmDark:'OpenStreetMap · Тёмная карта с контрастными дорогами.',
+ ggc250:'GGC 250m · Карты ГосГИСЦентра (тайлы Nakarte.me). Покрытие неполное: вне листов видна подложка.',
+ ggc1000:'GGC 1km · Карты ГосГИСЦентра (тайлы Nakarte.me). Покрытие неполное: вне листов видна подложка.',
+ topo1000:'Topo 1km · Топографические карты Генштаба (тайлы Nakarte.me). Покрытие неполное: вне листов видна подложка.',
+ wikimapia:'Викимапия · Карта Wikimapia (CC BY-SA). Тайлы загружаются по мере просмотра.',
 };
 const osmGroups=['roads','rail','buildings','names'];
 let osmWarning=false,osmStyle='';
