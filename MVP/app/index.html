@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=35"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=36"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -69,6 +69,13 @@
   <div id="overlays"></div>
  </div>
  <div class="panel-foot"><button id="sourcesBtn">Источники</button><button id="resetLayers">Сбросить слои</button></div>
+</div>
+<div id="satelliteMenu" role="menu" aria-label="Спутник" hidden>
+ <button type="button" role="menuitemradio" aria-checked="false" data-satellite-mode="both"><span class="sat-mark" aria-hidden="true"></span>Sentinel-2 и Esri</button>
+ <button type="button" role="menuitemradio" aria-checked="false" data-satellite-mode="sentinel"><span class="sat-mark" aria-hidden="true"></span>Только Sentinel-2</button>
+ <button type="button" role="menuitemradio" aria-checked="false" data-satellite-mode="esri"><span class="sat-mark" aria-hidden="true"></span>Только Esri</button>
+ <div class="menu-sep" role="separator"></div>
+ <button type="button" role="menuitem" id="satelliteSources">Источники карт</button>
 </div>
 <dialog id="layerDetails" aria-labelledby="detailTitle">
  <div class="libtitle"><h2 id="detailTitle"></h2><button id="closeDetails" data-icon="cross" title="Закрыть"></button></div>
@@ -217,5 +224,5 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="logs.js?v=2"></script><script src="settings.js?v=21"></script><script src="atlas.js?v=29"></script><script src="menus.js?v=6"></script><script src="osm.js?v=29"></script><script src="library.js?v=35"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=31"></script><script src="contours.js?v=31"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=25"></script><script src="weather.js?v=3"></script><script src="imagery.js?v=30"></script></body></html>
+<script src="vendor/maplibre-gl.js"></script><script src="logs.js?v=2"></script><script src="settings.js?v=21"></script><script src="atlas.js?v=29"></script><script src="menus.js?v=7"></script><script src="osm.js?v=29"></script><script src="library.js?v=35"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=31"></script><script src="contours.js?v=31"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=25"></script><script src="weather.js?v=3"></script><script src="imagery.js?v=31"></script></body></html>
 

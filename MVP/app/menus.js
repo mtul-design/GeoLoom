@@ -116,12 +116,35 @@ for(const group of layerGroups){
  }else for(const id of group.ids)body.append(layerRow(id));
  $('overlays').append(box)
 }
-for(const [base,id] of [['osm','osmOverlay'],['satellite',null]]){
- $(base).oncontextmenu=e=>{
-  e.preventDefault();
-  if(id&&streetBase())layerDetails(id);else $('sourcesDialog').showModal()
- }
+const satMenu=$('satelliteMenu');
+function syncSatelliteMenu(){
+ const mode=typeof satelliteMode==='function'?satelliteMode():'both';
+ for(const item of satMenu.querySelectorAll('[data-satellite-mode]'))
+  item.setAttribute('aria-checked',String(item.dataset.satelliteMode===mode));
 }
+function closeSatelliteMenu(){satMenu.hidden=true}
+$('satellite').addEventListener('contextmenu',e=>{
+ e.preventDefault();e.stopPropagation();
+ syncSatelliteMenu();satMenu.hidden=false;
+ const pad=8,r=satMenu.getBoundingClientRect();
+ satMenu.style.left=Math.max(pad,Math.min(e.clientX||0,innerWidth-r.width-pad))+'px';
+ satMenu.style.top=Math.max(pad,Math.min(e.clientY||0,innerHeight-r.height-pad))+'px';
+});
+for(const item of satMenu.querySelectorAll('[data-satellite-mode]')){
+ item.onclick=()=>{closeSatelliteMenu();setSatelliteMode(item.dataset.satelliteMode)};
+}
+$('satelliteSources').onclick=()=>{closeSatelliteMenu();$('sourcesDialog').showModal()};
+document.addEventListener('pointerdown',e=>{
+ if(!satMenu.hidden&&!satMenu.contains(e.target)&&!e.target.closest?.('#satellite'))closeSatelliteMenu();
+},true);
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!satMenu.hidden){e.stopPropagation();closeSatelliteMenu()}
+},true);
+window.addEventListener('resize',closeSatelliteMenu);
+$('osm').oncontextmenu=e=>{
+ e.preventDefault();
+ if(streetBase())layerDetails('osmOverlay');else $('sourcesDialog').showModal()
+};
 
 const commandGroups=[
  [['Импорт GeoJSON…','import'],['Экспорт GeoJSON…','save'],['Мои объекты',()=>{toggleLibrary(true);if(bin)resetList()}],['Корзина',()=>{toggleLibrary(true);resetList(true)}]],

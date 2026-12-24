@@ -408,4 +408,13 @@ aside,#shapeMenu{top:94px;max-height:calc(100dvh - 144px)}
 @media(min-width:890px) and (max-width:1120px){
  #toast,#status{top:41px;left:calc(50% + 36px);max-width:calc(100vw - 620px);font-size:12px;padding:4px 10px}
 }
+#satelliteMenu{position:fixed;z-index:11;width:226px;max-width:calc(100vw - 16px);padding:6px;display:grid;gap:2px;background:var(--surface);color:var(--text);border:1px solid var(--panel-border,var(--rule));border-radius:12px;box-shadow:var(--panel-shadow,var(--shadow))}
+#satelliteMenu button{width:100%;justify-content:flex-start;gap:8px;padding:7px 9px;min-height:34px;border-radius:8px;text-align:left;font-size:12.5px;font-weight:500}
+#satelliteMenu button:hover{background:var(--bg);color:var(--water)}
+#satelliteMenu [aria-checked=true]{font-weight:600}
+#satelliteMenu .sat-mark{width:16px;height:16px;flex:none;display:grid;place-items:center;border:1.5px solid var(--border);border-radius:50%}
+#satelliteMenu [aria-checked=true] .sat-mark{border-color:var(--water);background:var(--water)}
+#satelliteMenu [aria-checked=true] .sat-mark::after{content:'';width:6px;height:6px;border-radius:50%;background:var(--on,var(--surface))}
+#satelliteMenu .menu-sep{height:1px;margin:4px 3px;background:var(--rule)}
+#satelliteSources{color:var(--water)}
 

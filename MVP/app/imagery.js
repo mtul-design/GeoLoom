@@ -15,7 +15,7 @@ const providers={
  attribution:'<a href="https://wikimapia.org/">Wikimapia</a> · CC BY-SA',exportAllowed:false}
 };
 const satelliteModes=['both','sentinel','esri'];
-const satelliteModeLabels={both:'Sentinel-2 и Esri',sentinel:'Только Sentinel-2',esri:'Только Esri'};
+const satelliteModeLabels={both:'Sentinel-2 · Esri',sentinel:'Только Sentinel-2',esri:'Только Esri'};
 function satelliteMode(){return satelliteModes.includes(preferences.satelliteMode)?preferences.satelliteMode:'both'}
 function setSatelliteMode(mode){
  if(!satelliteModes.includes(mode))return;
