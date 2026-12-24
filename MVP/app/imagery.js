@@ -184,7 +184,7 @@ async function doCachePut(key,buf){
  const db=await tileDB();if(!db)return;
  try{
   const size=buf.byteLength;
-  if(await idbReq(db.transaction('tiles').objectStore('tiles').get(key)))return;
+  if(await idbReq(db.transaction('tiles').objectStore('tiles').getKey(key)))return;
   if(cacheBytes+size>TILE_LIMIT){
    const evict=[];let projected=cacheBytes;
    for(const [k,v] of cacheIndex){
@@ -245,6 +245,27 @@ function viewLod(zoom,distance,height,centerDistance){
  const grazing=Math.max(0,1-tilt/.65);
  return zoom+Math.min(1,-Math.log2(scale))-grazing*Math.min(2.5,scale*2.7)
 }
+// Request one coarser imagery level during continuous zoom. MapLibre
+// keeps loaded parents while refining. DEM and cursor resolution stay fixed.
+function imageryResolution(size){
+ for(const id of ['overview','satellite','hd']){
+  const source=map.getSource(id);
+  if(source)source.tileSize=size
+ }
+}
+// Avoid requesting high-resolution Sentinel imagery on the way to Esri.
+// A large camera jump may cross several source levels before zoomend.
+map.on('zoomstart',()=>{
+ imageryResolution(512);
+ const sentinel=map.getSource('satellite');
+ if(sentinel)sentinel.maxzoom=Math.min(providers.satellite.maxzoom,Math.max(ONLINE_MIN_ZOOM,Math.ceil(map.getZoom())+1))
+});
+map.on('zoomend',()=>{
+ imageryResolution(256);
+ const sentinel=map.getSource('satellite');
+ if(sentinel)sentinel.maxzoom=providers.satellite.maxzoom;
+ map.triggerRepaint()
+});
 const reserve=new Map(),sentinelPending=new Set();
 let warmTimer,warmController;
 function stopWarmup(){
@@ -302,16 +323,16 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
   reserve.delete(key);cachePut(key,ready.slice(0));return {data:ready}
  }
  const cached=await cacheGet(key);
+ controller.signal.throwIfAborted();
  if(cached?.byteLength)return {data:cached};
  const tileUrl=sentinelUrl(m[1],m[2],m[3]);
  sentinelPending.add(key);
  try{
   const response=await fetch(tileUrl,{signal:controller.signal});
   if(!response.ok)throw Error('EOX HTTP '+response.status);
-  const blob=await response.blob();
-  if(blob.size<500)return {data:await blob.arrayBuffer()};
-  const buf=await blob.arrayBuffer();
-  cachePut(key,buf.slice(0));
+  const buf=await response.arrayBuffer();
+  controller.signal.throwIfAborted();
+  if(buf.byteLength>=500)cachePut(key,buf.slice(0));
   return {data:buf}
  }finally{sentinelPending.delete(key)}
 });
@@ -417,6 +438,9 @@ function applyImagery(){
   $(n).classList.toggle('on',id===n);$(n).setAttribute('aria-pressed',String(n===id))
  }
  show(['overview'],sat);
+ // Both water overlays fade to zero at z10 on satellite imagery.
+ for(const layer of ['rivers','lakes'])map.setLayerZoomRange(layer,2,sat?10:24);
+ loadVisibleWater();
  show(['land'],!sat);
  if(!sat)loadNaturalEarth('land').catch(()=>{});
  map.setPaintProperty('sea','background-color',sat?'#020617':'#28556f');

@@ -21,7 +21,11 @@ function loadNaturalEarth(id){
  if(neJobs[id])return neJobs[id];
  const job=(async()=>{
   await neIdle();
-  const res=await fetch('data/'+id+'.json');
+  const url=new URL('data/'+id+'.json',location.href).href;
+  // Only city search needs a JS copy. Let MapLibre workers fetch and
+  // index the other collections without cloning them through the UI.
+  if(id!=='cities'&&location.protocol!=='file:')return map.getSource(id).setData(url,true);
+  const res=await fetch(url);
   if(!res.ok)throw Error('Natural Earth '+id+' HTTP '+res.status);
   const text=await res.text();
   await neIdle();
@@ -36,12 +40,18 @@ function loadNaturalEarth(id){
  return job
 }
 let neStarted=false;
+function loadVisibleWater(){
+ const z=map.getZoom();
+ if(!neStarted||z<2||(z>=10&&['satellite','hybrid'].includes(preferences.base)))return;
+ for(const id of ['lakes','rivers'])loadNaturalEarth(id).catch(()=>{})
+}
 function startNaturalEarth(){
  if(neStarted)return;neStarted=true;
  (async()=>{
-  for(const id of ['cities','borders','lakes','rivers']){
+  for(const id of ['cities','borders']){
    try{await loadNaturalEarth(id)}catch{}
   }
+  loadVisibleWater();
   const base=typeof preferences!=='undefined'?preferences.base:'satellite';
   if(base!=='satellite'&&base!=='hybrid')loadNaturalEarth('land').catch(()=>{})
  })()
@@ -59,7 +69,7 @@ const home={center:[36,37],zoom:Math.max(-1,Math.log2(Math.min(innerHeight,inner
 // MapLibre's 'globe' preset blends into Mercator at z11–12. Keep its
 // globe camera helper and spherical transform throughout the zoom range.
 const globeProjection=['interpolate',['linear'],['zoom'],0,'vertical-perspective',24,'vertical-perspective'];
-const map=new maplibregl.Map({container:'map',style:{version:8,projection:{type:globeProjection},sources,layers},...initialCamera(home),minZoom:-1.6,maxZoom:16,maxPitch:85,cancelPendingTileRequestsWhileZooming:false,centerClampedToGround:false,localFontFamily:'IBM Plex Sans',attributionControl:false,renderWorldCopies:false});
+const map=new maplibregl.Map({container:'map',style:{version:8,projection:{type:globeProjection},sources,layers},...initialCamera(home),minZoom:-1.6,maxZoom:16,maxPitch:85,cancelPendingTileRequestsWhileZooming:true,centerClampedToGround:false,localFontFamily:'IBM Plex Sans',attributionControl:false,renderWorldCopies:false});
 // The map can finish before the parser reaches imagery.js.
 const mapReady=map.once('load');
 const scaleBar=new maplibregl.ScaleControl({unit:options.units});
@@ -115,6 +125,7 @@ map.on('mousemove',e=>{cursorPoint=e.point;refreshCursor()});
 map.on('mouseout',()=>{cursorPoint=null;updateCoords(null)});
 map.on('movestart',()=>{clearTimeout(cursorTimer);cursorSerial++});
 map.on('moveend',refreshCursor);
+map.on('zoomend',loadVisibleWater);
 function level(){
  $('level').textContent='z '+map.getZoom().toFixed(1);
  const ca=cameraAltitude();

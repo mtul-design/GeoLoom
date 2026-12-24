@@ -1,0 +1,478 @@
+{
+ "label": "run",
+ "runs": 1,
+ "cold_runs": 1,
+ "steady": [
+  {
+   "anim_zoom": {
+    "frames": 46,
+    "avg": 37.5,
+    "p50": 16.7,
+    "p95": 66.5
+   },
+   "anim_rotate": {
+    "frames": 35,
+    "avg": 36.4,
+    "p50": 16.7,
+    "p95": 83.3
+   },
+   "anim_lt_max": 84,
+   "anim_lt_count": 4,
+   "terrain": {
+    "zooms": [
+     {
+      "z": 10,
+      "idle_ms": 4540.2,
+      "lt_max": 565,
+      "lt_count": 11,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 12,
+      "idle_ms": 2454.8,
+      "lt_max": 292,
+      "lt_count": 6,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 14,
+      "idle_ms": 1404.8,
+      "lt_max": 270,
+      "lt_count": 3,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 16,
+      "idle_ms": 657,
+      "lt_max": 165,
+      "lt_count": 1,
+      "terrain": true,
+      "tiles": null
+     }
+    ],
+    "cursor_ms": 0.433,
+    "dem_samples": 49,
+    "dem_sample_mb": 12.25,
+    "lt_all": 2
+   },
+   "errors_terrain": [],
+   "terrain_dem_requests": 49,
+   "terrain_heap_mb": 57.2,
+   "contours": {
+    "updates": [
+     {
+      "label": "z10",
+      "z": 10,
+      "features": 63,
+      "cached": false,
+      "total_ms": 213.4,
+      "lt_max": 66,
+      "lt_count": 1,
+      "lt_sum": 66,
+      "lt_items": [
+       {
+        "start": 2336.10000000149,
+        "dur": 66,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "label": "z12",
+      "z": 12,
+      "features": 258,
+      "cached": false,
+      "total_ms": 520.6,
+      "lt_max": 68,
+      "lt_count": 1,
+      "lt_sum": 68,
+      "lt_items": [
+       {
+        "start": 2721.800000000745,
+        "dur": 68,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "label": "z14",
+      "z": 14,
+      "features": 172,
+      "cached": false,
+      "total_ms": 387,
+      "lt_max": 151,
+      "lt_count": 1,
+      "lt_sum": 151,
+      "lt_items": [
+       {
+        "start": 3128.800000000745,
+        "dur": 151,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "label": "z15",
+      "z": 15,
+      "features": 430,
+      "cached": false,
+      "total_ms": 518.9,
+      "lt_max": 133,
+      "lt_count": 2,
+      "lt_sum": 207,
+      "lt_items": [
+       {
+        "start": 3568.400000002235,
+        "dur": 74,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       },
+       {
+        "start": 3756.10000000149,
+        "dur": 133,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "label": "z16",
+      "z": 16,
+      "features": 430,
+      "cached": true,
+      "total_ms": 156.3,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z14repeat",
+      "z": 14,
+      "features": 172,
+      "cached": false,
+      "total_ms": 225.2,
+      "lt_max": 210,
+      "lt_count": 1,
+      "lt_sum": 210,
+      "lt_items": [
+       {
+        "start": 4131.800000000745,
+        "dur": 210,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "dem_requests": 11,
+    "dem_repeat": 0,
+    "dem_total": 11
+   },
+   "errors_contours": [],
+   "contours_dem_requests": 11,
+   "library": {
+    "initial_render_ms": 110.2,
+    "search_all_ms": 60.9,
+    "search_none_ms": 3.6,
+    "matched": "1500",
+    "draw_ms": 0.3,
+    "save_ms": 129.9,
+    "objects": 2000,
+    "nodes": 26514,
+    "after_nodes": 26514
+   },
+   "errors_library": []
+  }
+ ],
+ "summary": {
+  "cold.ready_ms": null,
+  "cold.idle_ms": null,
+  "cold.first_raf_ms": null,
+  "cold.fcp_ms": null,
+  "cold.dcl_ms": null,
+  "cold.heap_mb": null,
+  "cold.dom_nodes": null,
+  "cold.stars_requests": null,
+  "cold.stars_bytes": null,
+  "cold.lt_count": null,
+  "cold.lt_max": null,
+  "cold.lt_sum": null,
+  "cold.requests_total": null,
+  "sky_off.ready_ms": null,
+  "sky_off.idle_ms": null,
+  "sky_off.heap_mb": null,
+  "sky_off.stars_requests": null,
+  "sky_off.stars_bytes": null,
+  "anim.zoom.p50": {
+   "median": 16.7,
+   "min": 16.7,
+   "max": 16.7,
+   "p95": 16.7
+  },
+  "anim.zoom.avg_fps": {
+   "median": 37.5,
+   "min": 37.5,
+   "max": 37.5,
+   "p95": 37.5
+  },
+  "anim.rotate.p95": {
+   "median": 83.3,
+   "min": 83.3,
+   "max": 83.3,
+   "p95": 83.3
+  },
+  "anim.lt_max": {
+   "median": 84,
+   "min": 84,
+   "max": 84,
+   "p95": 84
+  },
+  "anim.lt_count": {
+   "median": 4,
+   "min": 4,
+   "max": 4,
+   "p95": 4
+  },
+  "terrain.idle_ms_sum": {
+   "median": 9056.8,
+   "min": 9056.8,
+   "max": 9056.8,
+   "p95": 9056.8
+  },
+  "terrain.lt_max": {
+   "median": 565,
+   "min": 565,
+   "max": 565,
+   "p95": 565
+  },
+  "terrain.dem_requests": {
+   "median": 49,
+   "min": 49,
+   "max": 49,
+   "p95": 49
+  },
+  "terrain.sample_mb": {
+   "median": 12.25,
+   "min": 12.25,
+   "max": 12.25,
+   "p95": 12.25
+  },
+  "terrain.cursor_ms": {
+   "median": 0.43,
+   "min": 0.43,
+   "max": 0.43,
+   "p95": 0.43
+  },
+  "terrain.heap_mb": {
+   "median": 57.2,
+   "min": 57.2,
+   "max": 57.2,
+   "p95": 57.2
+  },
+  "contours.z10.total_ms": {
+   "median": 213.4,
+   "min": 213.4,
+   "max": 213.4,
+   "p95": 213.4
+  },
+  "contours.z10.lt_max": {
+   "median": 66,
+   "min": 66,
+   "max": 66,
+   "p95": 66
+  },
+  "contours.z10.features": {
+   "median": 63,
+   "min": 63,
+   "max": 63,
+   "p95": 63
+  },
+  "contours.z12.total_ms": {
+   "median": 520.6,
+   "min": 520.6,
+   "max": 520.6,
+   "p95": 520.6
+  },
+  "contours.z12.lt_max": {
+   "median": 68,
+   "min": 68,
+   "max": 68,
+   "p95": 68
+  },
+  "contours.z12.features": {
+   "median": 258,
+   "min": 258,
+   "max": 258,
+   "p95": 258
+  },
+  "contours.z14.total_ms": {
+   "median": 387,
+   "min": 387,
+   "max": 387,
+   "p95": 387
+  },
+  "contours.z14.lt_max": {
+   "median": 151,
+   "min": 151,
+   "max": 151,
+   "p95": 151
+  },
+  "contours.z14.features": {
+   "median": 172,
+   "min": 172,
+   "max": 172,
+   "p95": 172
+  },
+  "contours.z15.total_ms": {
+   "median": 518.9,
+   "min": 518.9,
+   "max": 518.9,
+   "p95": 518.9
+  },
+  "contours.z15.lt_max": {
+   "median": 133,
+   "min": 133,
+   "max": 133,
+   "p95": 133
+  },
+  "contours.z15.features": {
+   "median": 430,
+   "min": 430,
+   "max": 430,
+   "p95": 430
+  },
+  "contours.z16.total_ms": {
+   "median": 156.3,
+   "min": 156.3,
+   "max": 156.3,
+   "p95": 156.3
+  },
+  "contours.z16.lt_max": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "contours.z16.features": {
+   "median": 430,
+   "min": 430,
+   "max": 430,
+   "p95": 430
+  },
+  "contours.z14repeat.total_ms": {
+   "median": 225.2,
+   "min": 225.2,
+   "max": 225.2,
+   "p95": 225.2
+  },
+  "contours.z14repeat.lt_max": {
+   "median": 210,
+   "min": 210,
+   "max": 210,
+   "p95": 210
+  },
+  "contours.z14repeat.features": {
+   "median": 172,
+   "min": 172,
+   "max": 172,
+   "p95": 172
+  },
+  "contours.z14repeat.cached": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "contours.dem_requests": {
+   "median": 11,
+   "min": 11,
+   "max": 11,
+   "p95": 11
+  },
+  "contours.dem_repeat": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "library.initial_render_ms": {
+   "median": 110.2,
+   "min": 110.2,
+   "max": 110.2,
+   "p95": 110.2
+  },
+  "library.search_all_ms": {
+   "median": 60.9,
+   "min": 60.9,
+   "max": 60.9,
+   "p95": 60.9
+  },
+  "library.search_none_ms": {
+   "median": 3.6,
+   "min": 3.6,
+   "max": 3.6,
+   "p95": 3.6
+  },
+  "library.draw_ms": {
+   "median": 0.3,
+   "min": 0.3,
+   "max": 0.3,
+   "p95": 0.3
+  },
+  "library.save_ms": {
+   "median": 129.9,
+   "min": 129.9,
+   "max": 129.9,
+   "p95": 129.9
+  },
+  "library.nodes": {
+   "median": 26514,
+   "min": 26514,
+   "max": 26514,
+   "p95": 26514
+  },
+  "library.after_nodes": {
+   "median": 26514,
+   "min": 26514,
+   "max": 26514,
+   "p95": 26514
+  }
+ }
+}

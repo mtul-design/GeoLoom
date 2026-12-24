@@ -100,3 +100,5 @@ IBM Plex Sans и IBM Plex Mono из Google Fonts поставляются лок
 Icy Bay terrain produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 
 Лицензиар, участники программы Copernicus и поставщики данных не несут ответственности за Copernicus WorldDEM™-90.
+
+В v14 изменён порядок загрузки локальных данных Natural Earth и спутниковых тайлов. Состав поставляемых данных, атрибуция и разрешения на экспорт не изменились.

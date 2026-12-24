@@ -1,0 +1,465 @@
+{
+ "label": "run",
+ "runs": 1,
+ "cold_runs": 1,
+ "steady": [
+  {
+   "anim_zoom": {
+    "frames": 73,
+    "avg": 60,
+    "p50": 16.7,
+    "p95": 16.7
+   },
+   "anim_rotate": {
+    "frames": 45,
+    "avg": 55,
+    "p50": 16.7,
+    "p95": 16.9
+   },
+   "anim_lt_max": 95,
+   "anim_lt_count": 1,
+   "terrain": {
+    "zooms": [
+     {
+      "z": 10,
+      "idle_ms": 3317.8,
+      "lt_max": 649,
+      "lt_count": 6,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 12,
+      "idle_ms": 1001,
+      "lt_max": 0,
+      "lt_count": 0,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 14,
+      "idle_ms": 912.7,
+      "lt_max": 109,
+      "lt_count": 1,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 16,
+      "idle_ms": 967.8,
+      "lt_max": 75,
+      "lt_count": 2,
+      "terrain": true,
+      "tiles": null
+     }
+    ],
+    "cursor_ms": 0.479,
+    "dem_samples": 49,
+    "dem_sample_mb": 12.25,
+    "lt_all": 2
+   },
+   "errors_terrain": [],
+   "terrain_dem_requests": 49,
+   "terrain_heap_mb": 40.9,
+   "contours": {
+    "updates": [
+     {
+      "label": "z10",
+      "z": 10,
+      "features": 63,
+      "cached": false,
+      "total_ms": 219.1,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z12",
+      "z": 12,
+      "features": 258,
+      "cached": false,
+      "total_ms": 417.5,
+      "lt_max": 70,
+      "lt_count": 1,
+      "lt_sum": 70,
+      "lt_items": [
+       {
+        "start": 2596.800000000745,
+        "dur": 70,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "label": "z14",
+      "z": 14,
+      "features": 172,
+      "cached": false,
+      "total_ms": 324.7,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z15",
+      "z": 15,
+      "features": 430,
+      "cached": false,
+      "total_ms": 526.3,
+      "lt_max": 96,
+      "lt_count": 2,
+      "lt_sum": 156,
+      "lt_items": [
+       {
+        "start": 3325.900000002235,
+        "dur": 96,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       },
+       {
+        "start": 3441.7000000029802,
+        "dur": 60,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "label": "z16",
+      "z": 16,
+      "features": 430,
+      "cached": true,
+      "total_ms": 367.3,
+      "lt_max": 248,
+      "lt_count": 2,
+      "lt_sum": 316,
+      "lt_items": [
+       {
+        "start": 3847.900000002235,
+        "dur": 68,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       },
+       {
+        "start": 3943.2000000029802,
+        "dur": 248,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "label": "z14repeat",
+      "z": 14,
+      "features": 172,
+      "cached": false,
+      "total_ms": 151.1,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     }
+    ],
+    "dem_requests": 11,
+    "dem_repeat": 0,
+    "dem_total": 11
+   },
+   "errors_contours": [],
+   "contours_dem_requests": 11,
+   "library": {
+    "initial_render_ms": 283.4,
+    "search_all_ms": 153.8,
+    "search_none_ms": 7,
+    "matched": "1500",
+    "draw_ms": 0.4,
+    "save_ms": 155.5,
+    "objects": 2000,
+    "nodes": 26514,
+    "after_nodes": 26514
+   },
+   "errors_library": []
+  }
+ ],
+ "summary": {
+  "cold.ready_ms": null,
+  "cold.idle_ms": null,
+  "cold.first_raf_ms": null,
+  "cold.fcp_ms": null,
+  "cold.dcl_ms": null,
+  "cold.heap_mb": null,
+  "cold.dom_nodes": null,
+  "cold.stars_requests": null,
+  "cold.stars_bytes": null,
+  "cold.lt_count": null,
+  "cold.lt_max": null,
+  "cold.lt_sum": null,
+  "cold.requests_total": null,
+  "sky_off.ready_ms": null,
+  "sky_off.idle_ms": null,
+  "sky_off.heap_mb": null,
+  "sky_off.stars_requests": null,
+  "sky_off.stars_bytes": null,
+  "anim.zoom.p50": {
+   "median": 16.7,
+   "min": 16.7,
+   "max": 16.7,
+   "p95": 16.7
+  },
+  "anim.zoom.avg_fps": {
+   "median": 60,
+   "min": 60,
+   "max": 60,
+   "p95": 60
+  },
+  "anim.rotate.p95": {
+   "median": 16.9,
+   "min": 16.9,
+   "max": 16.9,
+   "p95": 16.9
+  },
+  "anim.lt_max": {
+   "median": 95,
+   "min": 95,
+   "max": 95,
+   "p95": 95
+  },
+  "anim.lt_count": {
+   "median": 1,
+   "min": 1,
+   "max": 1,
+   "p95": 1
+  },
+  "terrain.idle_ms_sum": {
+   "median": 6199.3,
+   "min": 6199.3,
+   "max": 6199.3,
+   "p95": 6199.3
+  },
+  "terrain.lt_max": {
+   "median": 649,
+   "min": 649,
+   "max": 649,
+   "p95": 649
+  },
+  "terrain.dem_requests": {
+   "median": 49,
+   "min": 49,
+   "max": 49,
+   "p95": 49
+  },
+  "terrain.sample_mb": {
+   "median": 12.25,
+   "min": 12.25,
+   "max": 12.25,
+   "p95": 12.25
+  },
+  "terrain.cursor_ms": {
+   "median": 0.48,
+   "min": 0.48,
+   "max": 0.48,
+   "p95": 0.48
+  },
+  "terrain.heap_mb": {
+   "median": 40.9,
+   "min": 40.9,
+   "max": 40.9,
+   "p95": 40.9
+  },
+  "contours.z10.total_ms": {
+   "median": 219.1,
+   "min": 219.1,
+   "max": 219.1,
+   "p95": 219.1
+  },
+  "contours.z10.lt_max": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "contours.z10.features": {
+   "median": 63,
+   "min": 63,
+   "max": 63,
+   "p95": 63
+  },
+  "contours.z12.total_ms": {
+   "median": 417.5,
+   "min": 417.5,
+   "max": 417.5,
+   "p95": 417.5
+  },
+  "contours.z12.lt_max": {
+   "median": 70,
+   "min": 70,
+   "max": 70,
+   "p95": 70
+  },
+  "contours.z12.features": {
+   "median": 258,
+   "min": 258,
+   "max": 258,
+   "p95": 258
+  },
+  "contours.z14.total_ms": {
+   "median": 324.7,
+   "min": 324.7,
+   "max": 324.7,
+   "p95": 324.7
+  },
+  "contours.z14.lt_max": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "contours.z14.features": {
+   "median": 172,
+   "min": 172,
+   "max": 172,
+   "p95": 172
+  },
+  "contours.z15.total_ms": {
+   "median": 526.3,
+   "min": 526.3,
+   "max": 526.3,
+   "p95": 526.3
+  },
+  "contours.z15.lt_max": {
+   "median": 96,
+   "min": 96,
+   "max": 96,
+   "p95": 96
+  },
+  "contours.z15.features": {
+   "median": 430,
+   "min": 430,
+   "max": 430,
+   "p95": 430
+  },
+  "contours.z16.total_ms": {
+   "median": 367.3,
+   "min": 367.3,
+   "max": 367.3,
+   "p95": 367.3
+  },
+  "contours.z16.lt_max": {
+   "median": 248,
+   "min": 248,
+   "max": 248,
+   "p95": 248
+  },
+  "contours.z16.features": {
+   "median": 430,
+   "min": 430,
+   "max": 430,
+   "p95": 430
+  },
+  "contours.z14repeat.total_ms": {
+   "median": 151.1,
+   "min": 151.1,
+   "max": 151.1,
+   "p95": 151.1
+  },
+  "contours.z14repeat.lt_max": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "contours.z14repeat.features": {
+   "median": 172,
+   "min": 172,
+   "max": 172,
+   "p95": 172
+  },
+  "contours.z14repeat.cached": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "contours.dem_requests": {
+   "median": 11,
+   "min": 11,
+   "max": 11,
+   "p95": 11
+  },
+  "contours.dem_repeat": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "library.initial_render_ms": {
+   "median": 283.4,
+   "min": 283.4,
+   "max": 283.4,
+   "p95": 283.4
+  },
+  "library.search_all_ms": {
+   "median": 153.8,
+   "min": 153.8,
+   "max": 153.8,
+   "p95": 153.8
+  },
+  "library.search_none_ms": {
+   "median": 7,
+   "min": 7,
+   "max": 7,
+   "p95": 7
+  },
+  "library.draw_ms": {
+   "median": 0.4,
+   "min": 0.4,
+   "max": 0.4,
+   "p95": 0.4
+  },
+  "library.save_ms": {
+   "median": 155.5,
+   "min": 155.5,
+   "max": 155.5,
+   "p95": 155.5
+  },
+  "library.nodes": {
+   "median": 26514,
+   "min": 26514,
+   "max": 26514,
+   "p95": 26514
+  },
+  "library.after_nodes": {
+   "median": 26514,
+   "min": 26514,
+   "max": 26514,
+   "p95": 26514
+  }
+ }
+}

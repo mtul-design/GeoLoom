@@ -55,7 +55,10 @@ async function fetchDemTile(z,x,y,signal){
   job.data=(async()=>{
    const res=await fetch(url,{signal:job.controller.signal});
    if(!res.ok)throw Error('DEM HTTP '+res.status);
-   const bmp=await createImageBitmap(await res.blob());
+   const blob=await res.blob();
+   job.controller.signal.throwIfAborted();
+   const bmp=await createImageBitmap(blob);
+   if(job.controller.signal.aborted){bmp.close();job.controller.signal.throwIfAborted()}
    const cv=new OffscreenCanvas(bmp.width,bmp.height),ctx=cv.getContext('2d',{willReadFrequently:true});
    ctx.drawImage(bmp,0,0);bmp.close();
    const img=ctx.getImageData(0,0,cv.width,cv.height);
@@ -114,8 +117,7 @@ maplibregl.addProtocol('dem',async({url},controller)=>{
  if(!m)throw Error('Некорректный DEM-тайл');
  const {cv,ctx,img,d}=await demCanvas(m,controller.signal);
  for(let i=0;i<d.length;i+=4){
-  const h=d[i]*256+d[i+1]+d[i+2]/256-32768;
-  if(h<0){d[i]=128;d[i+1]=0;d[i+2]=0}
+  if(d[i]<128){d[i]=128;d[i+1]=0;d[i+2]=0}
  }
  ctx.putImageData(img,0,0);
  return {data:cv.transferToImageBitmap()}
