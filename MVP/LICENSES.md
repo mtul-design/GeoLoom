@@ -57,7 +57,14 @@ IBM Plex Sans и IBM Plex Mono из Google Fonts поставляются лок
 
 ## Ночное небо · 24.12.2026
 
-[Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/), NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC. Основная панорама 8192 × 4096 взята из [NASA SVS](https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004800/a004851/starmap_2020_8k_gal.exr) и перекодирована в JPEG. Резервная панорама 4096 × 2048 взята из [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Deep_Star_Maps_2020_%E2%80%93_Starmap_2020_64k_gal.jpg), уменьшена и немного осветлена для фона приложения. Материалы NASA используются по [рекомендациям NASA по использованию изображений](https://www.nasa.gov/nasa-brand-center/images-and-media/), без логотипов и без заявления о поддержке NASA. [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720/), NASA/Goddard Space Flight Center Scientific Visualization Studio, карта `lroc_color_poles_1k.jpg` по данным Lunar Reconnaissance Orbiter Camera (LROC/LRO); текстура используется для локального 3D-шара Луны. Внешние запросы для неба и Луны не нужны.
+[Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/), NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC. Основная панорама 8192 × 4096 взята из [NASA SVS](https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004800/a004851/starmap_2020_8k_gal.exr) и перекодирована в JPEG. Резервная панорама 4096 × 2048 взята из [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Deep_Star_Maps_2020_%E2%80%93_Starmap_2020_64k_gal.jpg), уменьшена и немного осветлена для фона приложения. Материалы NASA используются по [рекомендациям NASA по использованию изображений](https://www.nasa.gov/nasa-brand-center/images-and-media/), без логотипов и без заявления о поддержке NASA.
+
+## Облачность
+
+Локальная карта предоставлена владельцем проекта (cloud_combined_8192.tif), перекодирована в WebP без изменения разрешения. Условия дальнейшего распространения исходной карты не указаны.
+
+Онлайн · [Live Cloud Maps, Matt Eason](https://github.com/matteason/live-cloud-maps), CC0. Contains modified EUMETSAT data. Снимки обновляются каждые три часа, в полярных областях данные отражены, возможны пробелы.
+
 
 ## Спутник · EOX Sentinel-2 cloudless 2016 · 24.12.2026
 

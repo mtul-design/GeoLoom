@@ -337,3 +337,6 @@ dialog#layerDialog{width:min(610px,94vw)}
 #clearCache:hover{background:var(--bg)}
 
 .object{content-visibility:auto;contain-intrinsic-size:auto 44px}
+
+#air{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.check-row select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:5px 8px;max-width:65%}

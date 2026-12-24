@@ -56,7 +56,7 @@
 | OSM Shortbread и переключатели деталей | `MVP/app/osm.js` |
 | 3D-рельеф, DEM/bathy, hillshade, свет | `MVP/app/terrain.js` |
 | Изолинии (клиентская часть) | `MVP/app/contours.js` |
-| Небо/Луна на отдельном WebGL2-канвасе | `MVP/app/sky.js` |
+| Небо за картой, атмосфера и облака над картой (WebGL2) | `MVP/app/sky.js`, `MVP/app/atmosphere.js` |
 | Метки, линии, пути, фигуры, редактор | `MVP/app/library.js` |
 | Настройки и тема | `MVP/app/settings.js` |
 | Оболочка WinForms/WebView2 | `MVP/desktop/Program.cs` |
@@ -75,7 +75,7 @@ GPU не отключается (`--disable-gpu` запрещён); WebGPU по�
   - `contourCache` — LRU 24 МиБ по ключу `demIndex/z/x/y/step/interval`, повторный тот же план — no-op;
   - IndexedDB `geoloom-tiles-xyz` v2 — лимит 500 МБ, store `index` для LRU-метаданных, touch-on-read, пакетный сброс индекса, ленивое вытеснение старых v1-записей (без блокирующей перестройки при старте), кнопка очистки в настройках;
   - Natural Earth (`cities/borders/lakes/rivers/land`) — JSON, после первого `idle`, `land` не грузится на спутниковых подложках, загрузка ждёт неподвижной карты.
-- **Фон при движении:** hillshade и bathy скрываются на `movestart` и возвращаются на `moveend/idle`; небо перерисовывается реже на высоких зумах/3D, Луна обновляется с троттлингом.
+- **Фон при движении:** hillshade и bathy скрываются на `movestart` и возвращаются на `moveend/idle`; небо перерисовывается реже на высоких зумах/3D.
 
 ### 3. Сеть и API
 

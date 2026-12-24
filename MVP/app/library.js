@@ -415,7 +415,7 @@ $('openLayerList').onclick=()=>{$('layerDialog').showModal();layersOpen(false)};
 $('closeLayerDialog').onclick=()=>$('layerDialog').close();
 $('resetLayers').onclick=()=>{
  for(const id of ['water','line','city','mine'])$(id).checked=true;
- Object.assign(preferences,{terrain:false,space:true,night:false,nightOpacity:65,osmOpacity:100,osmLayers:{},contours:true,worldcover:false,worldcoverOpacity:60});
+ Object.assign(preferences,{terrain:false,space:true,airQuality:2,cloudMode:"local",night:false,nightOpacity:65,osmOpacity:100,osmLayers:{},contours:true,worldcover:false,worldcoverOpacity:60});
  $('nightOpacity').value=65;
  applyLayers()
 };

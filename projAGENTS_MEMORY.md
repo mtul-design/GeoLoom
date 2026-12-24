@@ -2,7 +2,7 @@
 
 ## Project overview
 
-- GeoLoom — настольный атлас Windows: глобус и подложки EOX Sentinel-2 2016, Esri World Imagery и OpenStreetMap, 3D-рельеф Mapzen/Mapterhorn с плоским морем и видимостью глубин, звёздное небо и орбита Луны, библиотека меток/путей GeoJSON.
+- GeoLoom — настольный атлас Windows: глобус и подложки EOX Sentinel-2 2016, Esri World Imagery и OpenStreetMap, 3D-рельеф Mapzen/Mapterhorn с плоским морем и видимостью глубин, звёздное небо и атмосферные слои, библиотека меток/путей GeoJSON.
 
 ## Stack
 
@@ -26,7 +26,7 @@
 - Редактирование фигур: `mode` (`line`/`path`/фигуры из `SHAPE_MODES`), `startShapeEdit()`/`stopShapeEdit()` с панелью `shapeEditBar`; вершины/центр тянутся ЛКМ (capture pointerdown, hit-test `shapeHandleAt`, live draw, commit на отпускании). `undoStack` в `library.js` хранит снимки rows/route/mode/selected/editId; Ctrl+Z отменяет черновик, создание, перетаскивание, свойства и удаление.
 - Изолинии высот (`contours.js`) видны на `osm`, `osmDark`, `hybrid` при `preferences.contours !== false`; строятся марширующими квадратами по DEM Mapzen/Mapterhorn (`fetchDemTile`) с интервалами 200/100/50/25/10 м по зуму и склейкой в полилинии; GeoJSON-слой `contours` обновляется после `moveend`, `syncContours()` вызывается из `applyImagery()`.
 - Natural Earth хранится в `MVP/app/data/*.json` (генерирует `tools/prepare.py`), грузится после первого `idle` с ожиданием неподвижной карты; `land.json` пропускается на `satellite`/`hybrid` и догружается при смене подложки.
-- Небо (`sky.js`) инициализируется лениво только при включённом `preferences.space`; текстура `stars8k.jpg` удаляется при выключении, обрабатывается `webglcontextlost`; Луна и звёзды рисуются общим шейдером по времени UTC.
+- Небо (`sky.js`) инициализируется лениво только при включённом `preferences.space`; текстура `stars8k.jpg` удаляется при выключении, обрабатывается `webglcontextlost`; ориентация звёзд учитывает время UTC и прецессию.
 - Изолинии (`contours.js`) считаются в blob Web Worker (пул до 2), кэш тайлов 24 МиБ по ключу `demIndex/z/x/y/step/interval`; одинаковый план `moveend` — no-op; геометрия объединяется в `MultiLineString` по высоте и упрощается ДП 4e-5°; в MapLibre передаётся JSON через Blob URL, событие `contoursupdated`.
 - DEM-кэш `demSamples` — LRU 16 МиБ; ошибки `heightmap` переключают провайдеры и повторяются с backoff/online, `preferences.terrain` не сбрасывается; ошибки `bathy` не доходят до `window.onerror`. Плашка курсора в 3D использует `cursorLocation` (один unproject), точный `terrainHit` — для кликов/ПКМ/орбиты.
 - IndexedDB-кэш тайлов `geoloom-tiles-xyz` v2 (store `index`) — LRU 500 МБ, touch-on-read, фоновая миграция старых записей, кнопка `#clearCache` в настройках; `warmNearby` продолжает после ошибок и пропускает `sentinelPending`; `online` восстанавливает растры, OSM (`refreshOSM`), изолинии и рельеф.
@@ -38,7 +38,7 @@
 - Данные: `demProviders` в `terrain.js` — Mapzen → Mapterhorn → Copernicus GLO-30 (OpenAerialMap Terrarium, attribution Copernicus); в `imagery.js` добавлен растровый оверлей `worldcover` (WMS Terrascope через протокол `worldcover://`, слой ESA WorldCover 2021 CC BY 4.0, `preferences.worldcover/worldcoverOpacity`, чекбокс и ползунок в окне слоёв). Overture PMTiles не подключать — официально только для инспекции; см. LICENSES.md.
 - 3D-рельеф: протоколы `dem://` (отрицательные высоты приглушаются до 0 м) и `bathy://` (цвет/прозрачность по глубине), основной DEM Mapzen, резерв Mapterhorn; при активном 3D сохраняется глобус, camera update удерживает камеру над рельефом; привязка курсора/клика/правого меню/точки вращения — итерационный `terrainHit` по DEM, а не плоскость 0 м.
 - UI: современные панели «Мои объекты» (слева, переключатель видимости объектов перенесён туда) и «Слои» (восемь подложек, быстрые переключатели OSM и изолиний, отдельное окно настроек). Кнопка-замочек блокирует перемещение/зум карты. Плашка координат слева внизу показывает высоту курсора и камеры.
-- Небо — WebGL-сфера по лучам камеры MapLibre; Луна — отдельный 3D-спрайт на орбите с реальным сидерическим периодом.
+- Небо — WebGL-сфера по лучам камеры MapLibre; атмосфера и облака — независимый WebGL-слой atmosphere.js.
 
 ## Recurring mistakes
 
