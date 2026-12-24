@@ -253,7 +253,7 @@ const syncAtmosphere=(()=>{
    ctx.generateMipmap(ctx.TEXTURE_2D);
    if(ctx.getError())throw Error('Cloud texture upload');
    loaded=kind;
-   note(live?'Обновление каждые 3 ч · Contains modified EUMETSAT data':mode==='live'?'Спутник недоступен · локальная карта':'');
+   note(live?'Обновление каждые 3 ч · Contains modified EUMETSAT data':mode==='live'?'Спутник недоступен · встроенная текстура':'');
    if(live)schedule();
    queue()
   }catch(error){
