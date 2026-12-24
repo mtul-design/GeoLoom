@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=40"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=41"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -218,7 +218,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="logs.js?v=2"></script><script src="settings.js?v=21"></script><script src="atlas.js?v=31"></script><script src="menus.js?v=7"></script><script src="osm.js?v=30"></script><script src="library.js?v=35"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=32"></script><script src="contours.js?v=31"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=25"></script><script src="water.js?v=1"></script><script src="weather.js?v=5"></script><script src="imagery.js?v=33"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="logs.js?v=2"></script><script src="settings.js?v=21"></script><script src="atlas.js?v=31"></script><script src="menus.js?v=8"></script><script src="osm.js?v=30"></script><script src="library.js?v=36"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=32"></script><script src="contours.js?v=31"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=25"></script><script src="water.js?v=1"></script><script src="weather.js?v=6"></script><script src="imagery.js?v=33"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -409,7 +409,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  pickSat('both');
  if(map.getSource('satellite')||map.getSource('hd')||map.getLayoutProperty('overview','visibility')!=='visible'||satCard.querySelector('small').textContent!=='Sentinel-2 · Esri')throw Error('satellite both overview');
  if(layersWasHidden)$('layersBtn').click();
- if(document.querySelectorAll('#overlays input[type=checkbox]').length!==18||!$('ecmwfModel')||!$('ecmwfStep')||!$('ecmwfContours')||!$('temp2m')||!$('wind250'))throw Error('overlay count');
+ if(document.querySelectorAll('#overlays input[type=checkbox]').length!==17||!$('ecmwfModel')||!$('ecmwfStep')||!$('temp2m')||!$('wind250'))throw Error('overlay count');
  for(const id of rasterMaps)$(id).click();
  if(!rasterMaps.every(id=>map.getSource(id))||preferences.base!=='satellite'||map.getSource('ggc250').calculateTileZoom!==viewLod)throw Error('stacked rasters');
  map.jumpTo({center:[40,50],zoom:8,pitch:0});

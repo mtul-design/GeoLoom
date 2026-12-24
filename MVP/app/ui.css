@@ -359,10 +359,8 @@ aside,#shapeMenu{top:94px;max-height:calc(100dvh - 144px)}
 .layer-group .layer-group>summary{padding:6px 8px;letter-spacing:0;text-transform:none;font-size:12px}
 .weather-controls{display:grid;gap:4px;padding:2px 4px 6px}
 .weather-controls label{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px;padding:0 4px;font-size:12px;color:var(--muted);cursor:default}
-.weather-controls label span{flex:1}
 .weather-controls label:hover{background:none}
 .weather-controls select{max-width:64%;font:12px var(--ui);color:var(--text);background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:4px 6px}
-.weather-controls input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--water);cursor:pointer;flex:none}
 #layers #ecmwfStatus{padding:1px 4px 2px;white-space:normal}
 #weatherOptions{margin:8px 0 2px}
 #weatherLegend{height:14px;border-radius:5px;border:1px solid var(--rule);background:linear-gradient(90deg,#3b1c8c,#2b8cff,#a6e8e0,#5bc85b,#f4e75a,#ff9f2e,#e94b2b,#6d0b2a)}
@@ -382,8 +380,8 @@ aside,#shapeMenu{top:94px;max-height:calc(100dvh - 144px)}
 .timeline-marks span{flex:1;white-space:nowrap}
 .timeline-now{text-align:center;color:var(--text);font-weight:600}
 #timelineEnd{text-align:right}
-#weatherTip{position:fixed;z-index:7;pointer-events:none;max-width:260px;padding:7px 9px;border:1px solid var(--panel-border);border-radius:10px;background:var(--glass,var(--surface));backdrop-filter:blur(6px);box-shadow:var(--panel-shadow);font:11.5px/1.45 var(--mono);color:var(--text);white-space:nowrap}
-#weatherTip strong{display:block;margin-bottom:2px;font:600 11px var(--ui);color:var(--muted)}
+#weatherTip{position:fixed;z-index:7;pointer-events:none;max-width:260px;padding:0;border:0;border-radius:0;background:none;backdrop-filter:none;box-shadow:none;font:11.5px/1.45 var(--mono);color:var(--text);white-space:nowrap;text-shadow:0 1px 2px color-mix(in srgb,var(--bg) 80%,transparent)}
+#weatherTip strong{display:block;margin-bottom:2px;font:600 11px var(--ui);color:var(--text)}
 #weatherTip .tip-row{display:flex;justify-content:space-between;gap:12px}
 #layerDetails{width:min(370px,94vw);max-height:88dvh;overflow:auto;padding:16px}
 #layerDetails label{margin:0;padding:6px 2px;min-height:34px}
