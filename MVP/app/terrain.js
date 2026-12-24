@@ -238,9 +238,21 @@ function syncTerrainLight(){
  }
  else if(map.getLayer('sunlight'))map.removeLayer('sunlight')
 }
-map.on('movestart',()=>{if(lightActive)setTerrainLightVisible(false);setBathyVisible(false)});
-map.on('moveend',()=>{if(lightActive)setTerrainLightVisible(true);setBathyVisible(true)});
-map.on('idle',()=>{if(lightActive)setTerrainLightVisible(true);setBathyVisible(true)});
+// Consecutive jumpTo calls each emit moveend. Avoid invalidating all
+// terrain textures twice per frame during orbit and look gestures.
+let restoreLighting;
+map.on('movestart',()=>{
+ clearTimeout(restoreLighting);
+ if(lightActive)setTerrainLightVisible(false);
+ setBathyVisible(false)
+});
+map.on('moveend',()=>{
+ clearTimeout(restoreLighting);
+ restoreLighting=setTimeout(()=>{
+  if(lightActive)setTerrainLightVisible(true);
+  setBathyVisible(true)
+ },180)
+});
 function updateTerrain(){
  const active=!!preferences.terrain&&map.getZoom()>=minTerrainZoom;
  if(active!==terrainActive){

@@ -441,7 +441,7 @@ $('resetLayers').onclick=()=>{
  applyLayers()
 };
 $('resetScene').onclick=()=>{
- Object.assign(preferences,{terrain:false,space:true,airQuality:2,cloudMode:'local',night:false,nightOpacity:65});
+ Object.assign(preferences,{terrain:false,space:true,cloudMode:'local',night:false,nightOpacity:65});
  $('nightOpacity').value=65;
  applyLayers()
 };

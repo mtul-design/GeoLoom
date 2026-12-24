@@ -1,7 +1,12 @@
-const defaultOptions={startup:'last',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true};
+const defaultOptions={airQuality:'2',visibilityKm:'50',startup:'last',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true};
 let options={...defaultOptions};
 try{const saved=JSON.parse(localStorage.geoOptions||'{}');
  for(const k of Object.keys(defaultOptions))if(Object.hasOwn(saved,k))options[k]=saved[k]}catch{}
+// Preserve the previous layer preference until the first settings save.
+try{
+ const legacy=JSON.parse(localStorage['geo.layers']||'{}').airQuality;
+ if(!Object.hasOwn(JSON.parse(localStorage.geoOptions||'{}'),'airQuality')&&[0,1,2,3].includes(legacy))options.airQuality=String(legacy)
+}catch{}
 function initialCamera(home){
  if(options.startup==='don')return {center:[40.2,50.7],zoom:5.35};
  if(options.startup==='last')try{

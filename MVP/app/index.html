@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=17"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=19"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -95,7 +95,6 @@
    <label class="check-row" data-icon="mountain"><span>3D-рельеф</span><input id="terrainCheck" type="checkbox"></label>
    <small id="terrainStatus" class="panel-note" role="status" hidden></small>
    <label class="check-row" data-icon="star"><span>Звёздное небо</span><input id="space" type="checkbox" checked></label>
-   <label class="check-row"><span>Атмосфера</span><select id="airQuality"><option value="0">Выкл.</option><option value="1">Низкое</option><option value="2">Среднее</option><option value="3">Высокое</option></select></label>
    <label class="check-row"><span>Облака</span><select id="cloudMode"><option value="off">Выкл.</option><option value="local">Локальная карта</option><option value="live">Спутник · онлайн</option></select></label>
    <small id="cloudStatus" class="panel-note" role="status" hidden></small>
    <label class="check-row" data-icon="moon"><span>Огни ночью · 2012</span><input id="night" type="checkbox"></label>
@@ -154,6 +153,9 @@
 <label>При запуске<select id="startup"><option value="world">Весь мир</option><option value="don">Бассейн Дона</option><option value="last">Последний вид</option></select></label>
 <label>Показывать масштаб<input type="checkbox" id="scaleVisible"></label>
 <label>Показывать координаты<input type="checkbox" id="coordsVisible"></label>
+<h3>Атмосфера</h3>
+<label>Качество<select id="airQuality"><option value="0">Выкл.</option><option value="1">Низкое</option><option value="2">Среднее</option><option value="3">Высокое</option></select></label>
+<label>Видимость у земли<select id="visibilityKm"><option value="25">25 км</option><option value="50">50 км</option><option value="100">100 км</option><option value="200">200 км</option></select></label>
 <h3>Единицы и форматы</h3>
 <label>Координаты<select id="notation"><option value="decimal">Десятичные градусы</option><option value="dms">Градусы, минуты, секунды</option></select></label>
 <label>Расстояния<select id="units"><option value="metric">Метры и километры</option><option value="imperial">Футы и мили</option><option value="nautical">Морские мили</option></select></label>
@@ -212,5 +214,5 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=17"></script><script src="atlas.js?v=17"></script><script src="osm.js?v=17"></script><script src="library.js?v=17"></script><script src="navigation.js?v=17"></script><script src="ui.js?v=17"></script><script src="terrain.js?v=17"></script><script src="contours.js?v=17"></script><script src="atmosphere.js?v=18"></script><script src="sky.js?v=17"></script><script src="imagery.js?v=17"></script></body></html>
+<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=19"></script><script src="atlas.js?v=19"></script><script src="osm.js?v=19"></script><script src="library.js?v=19"></script><script src="navigation.js?v=19"></script><script src="ui.js?v=19"></script><script src="terrain.js?v=19"></script><script src="contours.js?v=19"></script><script src="atmosphere.js?v=19"></script><script src="sky.js?v=19"></script><script src="imagery.js?v=19"></script></body></html>
 

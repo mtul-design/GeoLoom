@@ -1,6 +1,6 @@
 // Transparent foreground above MapLibre, using its globe camera in Earth radii.
 const syncAtmosphere=(()=>{
- const canvas=$('air'),quality=$('airQuality'),source=$('cloudMode'),status=$('cloudStatus');
+ const canvas=$('air'),source=$('cloudMode'),status=$('cloudStatus');
  let ctx,program,texture,uniforms,frame=0,mode='',level=0,request,loaded='',refresh;
  const vertex=`#version 300 es
  out vec2 p;
@@ -13,6 +13,8 @@ const syncAtmosphere=(()=>{
  in vec2 p;
  uniform vec3 F,R,U,eye;
  uniform int steps;
+ uniform int sampleCount;
+ uniform float extinction0;
  uniform float opacity;
  uniform sampler2D clouds;
  uniform highp sampler2D terrainDepth;
@@ -46,12 +48,12 @@ const syncAtmosphere=(()=>{
     // Integrate an exponentially thinning shell up to the ground or far limb.
     float outer=sqrt(max(0.0,radius*radius-b*b));
     float end=b<1.0?-sqrt(1.0-b*b):outer;
-    float start=max(-mid,-outer),ds=(end-start)/float(steps);
+    float start=max(-mid,-outer),ds=(end-start)/float(sampleCount);
     // A camera-relative key keeps the atlas readable on the entire globe.
     vec3 light=normalize(normalize(U)-.85*normalize(R)-.48*F);
     float sun=dot(tangent,light);
     float depth=0.0,aerosol=0.0,lit=0.0;
-    for(int i=0;i<steps;i++){
+    for(int i=0;i<sampleCount;i++){
      float x=start+(float(i)+.5)*ds;
      float altitude=max(0.0,sqrt(b*b+x*x)-1.0);
      float column=exp(-altitude*(high?112.0:140.0))*ds;
@@ -103,17 +105,16 @@ const syncAtmosphere=(()=>{
     float transmittance=1.;
     vec3 incoming=vec3(0);
     float shine=pow(max(0.,dot(ray,normalize(F-.48*normalize(R)+.2*normalize(U)))),12.);
-    float strength=high?1.:(steps==15?.82:.63);
     // Quadratic spacing resolves the denser end of long paths.
     bool descending=mid*6371.>(entry+exitKm)*.5;
-    for(int i=0;i<steps;i++){
-     float u=float(i)/float(steps),v=float(i+1)/float(steps);
+    for(int i=0;i<sampleCount;i++){
+     float u=float(i)/float(sampleCount),v=float(i+1)/float(sampleCount);
      float t0=descending?u*(2.-u):u*u,t1=descending?v*(2.-v):v*v;
      float t=entry+span*(t0+t1)*.5;
      float h=max(0.,(length(eye+ray*(t/6371.))-1.)*6371.);
      float molecular=.0075*exp(-h/8.);
-     float dust=(high?.023:.012)*exp(-h/1.65);
-     float extinction=(molecular+dust)*strength;
+     float dust=(extinction0-.0075)*exp(-h/2.5);
+     float extinction=molecular+dust;
      float absorbed=1.-exp(-extinction*span*(t1-t0));
      vec3 air=mix(vec3(.085,.35,.92),vec3(.48,.77,1.),exp(-h/6.));
      vec3 mist=vec3(.81,.88,.97)+shine*vec3(.18,.105,.025);
@@ -153,12 +154,19 @@ const syncAtmosphere=(()=>{
   ctx.linkProgram(program);
   if(!ctx.getProgramParameter(program,ctx.LINK_STATUS))throw Error(ctx.getProgramInfoLog(program));
   const uniforms={};
-  for(const name of ['F','R','U','eye','steps','opacity','terrainDepth','depthProjection'])uniforms[name]=ctx.getUniformLocation(program,name);
+  for(const name of ['F','R','U','eye','steps','sampleCount','extinction0','opacity','terrainDepth','depthProjection'])uniforms[name]=ctx.getUniformLocation(program,name);
   return {program,uniforms}
  }
  // Sample the renderer's depth texture directly on the GPU. Keep the
  // standalone globe pass as a fallback while terrain is loading.
- const samples=[0,3,15,24];
+ const samples=[0,3,15,24],preview=[0,3,5,7];
+ let moving=false,settle;
+ function setQuality(gpu,u){
+  gpu.uniform1i(u.steps,samples[level]);
+  gpu.uniform1i(u.sampleCount,(moving?preview:samples)[level]);
+  // Beer-Lambert: 2% contrast remains after the selected sea-level distance.
+  gpu.uniform1f(u.extinction0,-Math.log(.02)/(Number(options.visibilityKm)||50))
+ }
  let terrainPass,usingDepth=false;
  function depthTexture(){
   return level&&cameraAltitude()<76000&&map.terrain?._fboDepthTexture?.texture
@@ -185,7 +193,7 @@ const syncAtmosphere=(()=>{
    gpu.uniform2f(u.depthProjection,along(2)/scale,-projection[14]*6371/scale);
    for(const axis of ['F','R','U'])gpu.uniform3fv(u[axis],cam[axis]);
    gpu.uniform3fv(u.eye,t.cameraPosition);
-   gpu.uniform1i(u.steps,samples[level]);
+   setQuality(gpu,u);
    gpu.drawArrays(gpu.TRIANGLES,0,3);
   }
  }));
@@ -208,13 +216,13 @@ const syncAtmosphere=(()=>{
   if(!ctx)init();
   if(!ctx)return;
   if(mode!=='off'&&!loaded&&!request&&!refresh&&km>2000)load(mode);
-  const scale=Math.min(devicePixelRatio||1,[1,.65,1.5,2][level]);
+  const scale=Math.min(devicePixelRatio||1,moving ? [1,.65,.75,.9][level] : [1,.65,1.5,2][level]);
   const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale);
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
   ctx.viewport(0,0,w,h);ctx.useProgram(program);
   for(const axis of ['F','R','U'])ctx.uniform3fv(uniforms[axis],cam[axis]);
   ctx.uniform3fv(uniforms.eye,eye);
-  ctx.uniform1i(uniforms.steps,samples[level]);
+  setQuality(ctx,uniforms);
   const fade=Math.min(1,Math.max(0,(km-2000)/1000));
   ctx.uniform1f(uniforms.opacity,loaded ? .88*fade*fade*(3-2*fade) : 0);
   ctx.drawArrays(ctx.TRIANGLES,0,3)
@@ -265,13 +273,17 @@ const syncAtmosphere=(()=>{
  }
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ctx=null;reset()});
  canvas.addEventListener('webglcontextrestored',queue);
- quality.onchange=()=>{preferences.airQuality=Number(quality.value);applyLayers()};
+
  source.onchange=()=>{preferences.cloudMode=source.value;applyLayers()};
- map.on('move',queue);map.on('moveend',queue);
+ map.on('move',()=>{
+  moving=true;clearTimeout(settle);
+  settle=setTimeout(()=>{moving=false;queue();if(usingDepth)map.triggerRepaint()},160);
+  if(!usingDepth||!depthTexture())queue()
+ });
+ map.on('moveend',queue);
  window.addEventListener('resize',queue);document.addEventListener('visibilitychange',queue);
  return ()=>{
-  level=[0,1,2,3].includes(preferences.airQuality)?preferences.airQuality:2;
-  quality.value=String(level);
+  level=[0,1,2,3].includes(Number(options.airQuality))?Number(options.airQuality):2;
   map.triggerRepaint();
   const next=['off','local','live'].includes(preferences.cloudMode)?preferences.cloudMode:'local';
   if(next!==mode){

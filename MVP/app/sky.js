@@ -142,6 +142,9 @@ function updateSky(){
   return
  }
  if(skyCovered){skyCovered=false;showSky(true)}
+ // Preserve geometric coverage for navigation. Skip stellar rendering
+ // behind the opaque daytime atmosphere without hiding the horizon.
+ if(Number(options.airQuality)>0&&cameraAltitude()<18000)return;
  const cam=skyCamera();
  if(cam)drawSky(cam)
  skyLast=performance.now()
