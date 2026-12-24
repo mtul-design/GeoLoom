@@ -139,8 +139,8 @@ function lookFrame(t){
  return {up,right,forward:[y*w-z*v,z*u-x*w,x*v-y*u],radius:radius*orbitEarthRadius,
   elevation:t.elevation,yaw:0,pitch:t.pitch}
 }
-// MapLibre requires a ground-facing target. Fold the input angle at
-// each horizon and ease the heading around the fixed eye, keeping roll zero.
+// MapLibre requires a non-negative tilt. When the view passes vertical
+// (nadir), ease the heading 180° around the fixed eye with zero roll.
 let turnFrame=null;
 function stopTurn(){cancelAnimationFrame(turnFrame);turnFrame=null}
 function lookRotation(state=look){
@@ -153,7 +153,7 @@ function lookRotation(state=look){
  const c=Math.cos(yaw*rad),s=Math.sin(yaw*rad);
  const dir=forward.map((v,i)=>v*c+right[i]*s);
  const t=map.transform.clone(),scale=2*Math.PI*orbitEarthRadius*t.cameraToCenterDistance/t.tileSize;
- let elevation=state.elevation,pitch=Math.min(map.getMaxPitch(),Math.abs(state.angle-state.toTurn));
+ let elevation=state.elevation,pitch=Math.min(map.getMaxPitch(),Math.abs(state.angle));
  for(let i=0;i<12;i++){
   // The target lies on the reference sphere. Solve the eye-to-target
   // distance without subtracting nearly equal radii at street level.
@@ -257,9 +257,10 @@ canvas.addEventListener('pointermove',e=>{
   const locked=document.pointerLockElement===canvas;
   const dx=locked?e.movementX:e.clientX-look.x,dy=locked?e.movementY:e.clientY-look.y;
   look.x=e.clientX;look.y=e.clientY;
+  const maxPitch=map.getMaxPitch();
   look.yaw-=dx*.38*options.sensitivity;
-  look.angle-=dy*.38*options.sensitivity*(options.invert?-1:1);
-  const target=180*Math.floor((look.angle+90)/180);
+  look.angle=Math.max(-maxPitch,Math.min(maxPitch,look.angle-dy*.38*options.sensitivity*(options.invert?-1:1)));
+  const target=look.angle<0?180:0;
   if(target!==look.toTurn){
    look.fromTurn=look.turn;look.toTurn=target;look.turnStart=performance.now()
   }
