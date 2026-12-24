@@ -243,7 +243,7 @@ canvas.addEventListener('pointermove',e=>{
   if(!(e.buttons&1)){finishLook();return}
   const dx=e.clientX-look.x,dy=e.clientY-look.y;
   look.x=e.clientX;look.y=e.clientY;
-  look.yaw+=dx*.48*options.sensitivity;
+  look.yaw-=dx*.48*options.sensitivity;
   look.pitch=Math.max(0,Math.min(map.getMaxPitch(),look.pitch-dy*.38*options.sensitivity*(options.invert?-1:1)));
   queueCameraInput();return
  }
