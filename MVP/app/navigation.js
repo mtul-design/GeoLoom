@@ -63,7 +63,7 @@ globeHelper.handleMapControlsPan=function(d,t,around){
  t.setCenter(new maplibregl.LngLat(nlng,nlat));
  t.setZoom(zoom)
 };
-const canvas=map.getCanvas(), menu=$('places'), pivot=$('pivot');
+const canvas=map.getCanvas(), mapContainer=map.getContainer(), menu=$('places'), pivot=$('pivot');
 let orbit=null,look=null,target=null;
 map.dragRotate.disable();
 let mapLocked=false;
@@ -74,7 +74,7 @@ function setLocked(on){
  lockBtn.setAttribute('aria-pressed',String(on));
  lockBtn.title=on?'Разблокировать перемещение карты':'Заблокировать перемещение карты';
  if(on){
-  finish();finishLook();stopTurn();map.stop();dismiss();
+  finish();finishLook();stopTurn();clearSkyLook();map.stop();dismiss();
   map.dragPan.disable();map.scrollZoom.disable();map.touchZoomRotate.disable();
   map.boxZoom.disable();map.doubleClickZoom.disable();map.keyboard?.disable?.()
  }else{
@@ -121,10 +121,14 @@ function dismiss(){menu.hidden=true;if(!orbit)dot(null)}
 function finishLook(){
  if(!look)return;
  flushCameraInput();
- const id=look.id;look=null;
- if(document.pointerLockElement===canvas)document.exitPointerLock();
- try{canvas.releasePointerCapture(id)}catch{}
- if(!orbit)canvas.style.cursor=mode?'crosshair':''
+ const state=look,pose=lookPose(state.angle);
+ if(!pose.native&&state.turn!==state.toTurn){stopTurn();state.turn=state.toTurn;applyLook(state)}
+ if(pose.native)resetLookSky();
+ else publishSkyLook(state,pose);
+ look=null;
+ if(document.pointerLockElement===mapContainer)document.exitPointerLock();
+ try{mapContainer.releasePointerCapture(state.id)}catch{}
+ if(!orbit){canvas.style.cursor=mode?'crosshair':'';mapContainer.style.cursor=''}
 }
 // MapLibre's getCameraLngLat uses Mercator even in globe mode. Keep the
 // actual eye and a tangent frame in globe coordinates (Y points north).
@@ -139,21 +143,72 @@ function lookFrame(t){
  return {up,right,forward:[y*w-z*v,z*u-x*w,x*v-y*u],radius:radius*orbitEarthRadius,
   elevation:t.elevation,yaw:0,pitch:t.pitch}
 }
-// MapLibre requires a non-negative tilt. When the view passes vertical
-// (nadir), ease the heading 180° around the fixed eye with zero roll.
-let turnFrame=null;
+// Angle 0..360: native down to the horizon at maxPitch, virtual sky
+// up to the zenith at 180°, then mirrored behind it back to the horizon.
+let turnFrame=null,skyLook=null;
 function stopTurn(){cancelAnimationFrame(turnFrame);turnFrame=null}
+function lookPose(angle){
+ const a=Math.max(0,Math.min(360,angle)),max=map.getMaxPitch();
+ if(a<=max)return {native:true,pitch:a,elevation:a-90};
+ if(a<180)return {native:false,pitch:max,elevation:a-90};
+ if(a<=360-max)return {native:false,pitch:max,elevation:270-a};
+ return {native:true,pitch:360-a,elevation:270-a};
+}
+function lookSkyBasis(){
+ if(!skyLook)return null;
+ const {up,right,forward,yaw,turn,viewEl}=skyLook,rad=Math.PI/180;
+ const y=(yaw+turn)*rad,c=Math.cos(y),s=Math.sin(y),el=viewEl*rad,ce=Math.cos(el),se=Math.sin(el);
+ const dir=forward.map((v,i)=>v*c+right[i]*s);
+ const rh=right.map((v,i)=>v*c-forward[i]*s);
+ const F=dir.map((v,i)=>v*ce+up[i]*se);
+ const U=[rh[1]*F[2]-rh[2]*F[1],rh[2]*F[0]-rh[0]*F[2],rh[0]*F[1]-rh[1]*F[0]];
+ const t=map.transform,tan=Math.tan(t.fovInRadians/2),aspect=t.width/t.height||innerWidth/innerHeight;
+ return {F,R:rh.map(v=>v*tan*aspect),U:U.map(v=>v*tan)}
+}
+function styleLookCanvas(elevation){
+ const h=map.transform.height||innerHeight||1,half=map.transform.fovInRadians/2,base=map.getMaxPitch()-90;
+ if(elevation>=half*180/Math.PI){
+  canvas.style.transform='translateY(100%)';canvas.style.opacity='0';return
+ }
+ const rad=Math.PI/180,d=Math.max(0,h*(Math.tan(elevation*rad)-Math.tan(base*rad))/(2*Math.tan(half)));
+ canvas.style.transform='translateY('+d+'px)';canvas.style.opacity=''
+}
+function resetLookCanvas(){
+ canvas.style.transform='';canvas.style.opacity=''
+}
+function publishSkyLook(state,pose){
+ skyLook={up:state.up,right:state.right,forward:state.forward,radius:state.radius,
+  elevation:state.elevation,viewEl:pose.elevation,yaw:state.yaw,turn:state.turn,angle:state.angle};
+ styleLookCanvas(pose.elevation);
+ if(typeof queueSky==='function')queueSky();
+ window.dispatchEvent(new Event('atmosphere-refresh'))
+}
+function resetLookSky(){
+ if(!skyLook&&!canvas.style.transform&&!canvas.style.opacity)return;
+ skyLook=null;resetLookCanvas();
+ if(typeof queueSky==='function')queueSky();
+ window.dispatchEvent(new Event('atmosphere-refresh'))
+}
+function clearSkyLook(){
+ if(!skyLook||look)return;
+ skyLook=null;resetLookCanvas();
+ if(typeof queueSky==='function')queueSky();
+ window.dispatchEvent(new Event('atmosphere-refresh'))
+}
 function lookRotation(state=look){
  stopTurn();
- const {up,right,forward,radius}=state,rad=Math.PI/180;
  const progress=Math.min(1,(performance.now()-state.turnStart)/300);
  state.turn=state.fromTurn+(state.toTurn-state.fromTurn)*progress*progress*(3-2*progress);
- const yaw=state.yaw+state.turn;
  if(progress<1)turnFrame=requestAnimationFrame(()=>lookRotation(state));
+ applyLook(state)
+}
+function applyLook(state){
+ const {up,right,forward,radius}=state,rad=Math.PI/180,pose=lookPose(state.angle);
+ const yaw=state.yaw+state.turn;
  const c=Math.cos(yaw*rad),s=Math.sin(yaw*rad);
  const dir=forward.map((v,i)=>v*c+right[i]*s);
  const t=map.transform.clone(),scale=2*Math.PI*orbitEarthRadius*t.cameraToCenterDistance/t.tileSize;
- let elevation=state.elevation,pitch=Math.min(map.getMaxPitch(),Math.abs(state.angle));
+ let elevation=state.elevation,pitch=pose.pitch;
  for(let i=0;i<12;i++){
   // The target lies on the reference sphere. Solve the eye-to-target
   // distance without subtracting nearly equal radii at street level.
@@ -181,8 +236,11 @@ function lookRotation(state=look){
    const next=cameraFloor(t).elevation;
    if(Math.abs(next-elevation)>.01){elevation=next;continue}
   }
-  map.jumpTo({center,zoom,bearing,pitch,elevation});
-
+  map.jumpTo({center,zoom,bearing,pitch:pose.native?pitch:map.getMaxPitch(),elevation});
+  if(pose.native){
+   resetLookSky();return
+  }
+  publishSkyLook(state,pose);
   return
  }
 }
@@ -206,18 +264,21 @@ function orbitDepth(t,ll,h,p){
  return distance/Math.hypot(1,p.dist(t.centerPoint)/t.cameraToCenterDistance)
 }
 // Ctrl+LMB turns the camera in place from its current position.
-canvas.addEventListener('pointerdown',e=>{
+mapContainer.addEventListener('pointerdown',e=>{
  if(mapLocked||orbit||look||!e.ctrlKey||e.button!==0)return;
  e.preventDefault();e.stopPropagation();map.stop();
- const t=map.transform;
- look={id:e.pointerId,x:e.clientX,y:e.clientY,angle:t.pitch,turn:0,fromTurn:0,toTurn:0,turnStart:-300,...lookFrame(t)};
- try{canvas.setPointerCapture(e.pointerId)}catch{}
- if(e.isTrusted&&canvas.requestPointerLock){
-  try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
+ const base=skyLook?{up:skyLook.up,right:skyLook.right,forward:skyLook.forward,radius:skyLook.radius,
+  elevation:skyLook.elevation,yaw:skyLook.yaw,turn:skyLook.turn,angle:skyLook.angle}:null;
+ const t=map.transform,frame=base||{...lookFrame(t),angle:t.pitch,turn:0};
+ look={id:e.pointerId,x:e.clientX,y:e.clientY,locked:false,turnStart:-300,...frame,
+  fromTurn:frame.turn,toTurn:frame.turn};
+ try{mapContainer.setPointerCapture(e.pointerId)}catch{}
+ if(e.isTrusted&&mapContainer.requestPointerLock){
+  try{mapContainer.requestPointerLock()?.catch(()=>{})}catch{}
  }
- canvas.style.cursor='grabbing';dismiss();dot(null)
+ canvas.style.cursor='grabbing';mapContainer.style.cursor='grabbing';dismiss();dot(null)
 },true);
-canvas.addEventListener('mousedown',e=>{
+mapContainer.addEventListener('mousedown',e=>{
  if(e.ctrlKey&&e.button===0){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation()}
 },true);
 canvas.addEventListener('pointerdown',e=>{
@@ -251,21 +312,21 @@ function applyCameraInput(){
   if(dx||dy)rotateOrbit(orbit,dx,dy)
  }
 }
-canvas.addEventListener('pointermove',e=>{
- if(look&&e.pointerId===look.id){
-  if(!(e.buttons&1)){finishLook();return}
-  const locked=document.pointerLockElement===canvas;
-  const dx=locked?e.movementX:e.clientX-look.x,dy=locked?e.movementY:e.clientY-look.y;
-  look.x=e.clientX;look.y=e.clientY;
-  const maxPitch=map.getMaxPitch();
-  look.yaw-=dx*.38*options.sensitivity;
-  look.angle=Math.max(-maxPitch,Math.min(maxPitch,look.angle-dy*.38*options.sensitivity*(options.invert?-1:1)));
-  const target=look.angle<0?180:0;
-  if(target!==look.toTurn){
-   look.fromTurn=look.turn;look.toTurn=target;look.turnStart=performance.now()
-  }
-  queueCameraInput();return
+mapContainer.addEventListener('pointermove',e=>{
+ if(!look||e.pointerId!==look.id)return;
+ if(!(e.buttons&1)){finishLook();return}
+ const locked=document.pointerLockElement===mapContainer;
+ const dx=locked?e.movementX:e.clientX-look.x,dy=locked?e.movementY:e.clientY-look.y;
+ look.x=e.clientX;look.y=e.clientY;
+ look.yaw-=dx*.38*options.sensitivity;
+ look.angle=Math.max(0,Math.min(360,look.angle-dy*.38*options.sensitivity*(options.invert?-1:1)));
+ const target=look.angle>=180?180:0;
+ if(target!==look.toTurn){
+  look.fromTurn=look.turn;look.toTurn=target;look.turnStart=performance.now()
  }
+ queueCameraInput()
+});
+canvas.addEventListener('pointermove',e=>{
  if(!orbit||e.pointerId!==orbit.id)return;
  if(!(e.buttons&4)){finish();return}
  const a=orbit,locked=document.pointerLockElement===canvas;
@@ -344,26 +405,37 @@ function rotateOrbit(a,dx,dy){
  if(t)map.jumpTo({center:t.center,zoom:t.zoom,bearing,pitch:t.pitch});
  else map.jumpTo({bearing,pitch})
 }
+for(const event of ['pointerup','pointercancel','lostpointercapture'])mapContainer.addEventListener(event,e=>{
+ if(event==='lostpointercapture'&&document.pointerLockElement===mapContainer)return;
+ if(look?.id===e.pointerId)finishLook()
+});
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{
  if(event==='lostpointercapture'&&document.pointerLockElement===canvas)return;
- if(look?.id===e.pointerId){finishLook();return}
  if(orbit?.id!==e.pointerId)return;
  finish()
 });
 document.addEventListener('pointerlockchange',()=>{
- if(document.pointerLockElement===canvas){const gesture=look||orbit;if(!gesture)document.exitPointerLock();else gesture.locked=true}
- else if(orbit?.locked)finish();else if(look?.locked)finishLook()
+ const el=document.pointerLockElement;
+ if(el===mapContainer){if(!look)document.exitPointerLock();else look.locked=true}
+ else if(el===canvas){if(!orbit)document.exitPointerLock();else orbit.locked=true}
+ else {if(orbit?.locked)finish();if(look?.locked)finishLook()}
 });
+document.addEventListener('pointerdown',e=>{
+ if(!skyLook||look)return;
+ if(!(e.ctrlKey&&e.button===0&&mapContainer.contains(e.target)))clearSkyLook()
+},true);
 document.addEventListener('mouseup',e=>{if(e.button===1)finish();if(e.button===0)finishLook()});
 for(const event of ['pointerdown','wheel','keydown','blur','resize'])window.addEventListener(event,stopTurn,true);
+window.addEventListener('wheel',()=>{if(skyLook&&!look)clearSkyLook()},true);
 window.addEventListener('blur',()=>{finish();finishLook();dismiss()});
-window.addEventListener('resize',()=>{finish();finishLook();dismiss()});
-window.addEventListener('keydown',e=>{if(e.key==='Escape'){finish();finishLook();dismiss()}});
+window.addEventListener('resize',()=>{finish();finishLook();dismiss();if(skyLook)styleLookCanvas(skyLook.viewEl)});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'){finish();finishLook();clearSkyLook();dismiss()}});
 canvas.addEventListener('auxclick',e=>e.preventDefault());
 canvas.addEventListener('wheel',e=>{if(orbit||look){e.preventDefault();e.stopPropagation()}else dismiss()},{passive:false});
-map.on('movestart',dismiss);
+map.on('movestart',()=>{dismiss();if(skyLook&&!look)clearSkyLook()});
 canvas.addEventListener('contextmenu',e=>{
  e.preventDefault();e.stopPropagation();
+ if(skyLook&&!look)clearSkyLook();
  if(orbit||look||e.ctrlKey)return;
  map.stop();const p=xy(e),ll=surface(p);
  if(!ll){dismiss();return}

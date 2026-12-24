@@ -104,6 +104,8 @@ function releaseSkyTexture(){
 }
 
 function skyCamera(){
+ const virtual=typeof lookSkyBasis==='function'?lookSkyBasis():null;
+ if(virtual)return virtual;
  const w=innerWidth,h=innerHeight,t=map.transform;
  if(!t||typeof t.getRayDirectionFromPixel!=='function'||map.getProjection?.()?.type==='mercator')return null;
  const F=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,h/2));
@@ -147,17 +149,18 @@ function updateSky(){
  if(!spaceOn||document.hidden)return;
  const w=innerWidth,h=innerHeight;
  if(skyDims[0]!==w||skyDims[1]!==h){skyDims=[w,h];resizeSky()}
+ const virtual=typeof lookSkyBasis==='function'&&lookSkyBasis();
  const diameter=512*Math.pow(2,map.getZoom())/Math.PI;
- const cover=diameter>Math.hypot(w,h)*1.02&&
+ const cover=!virtual&&diameter>Math.hypot(w,h)*1.02&&
   [[0,0],[w,0],[0,h],[w,h]].every(([x,y])=>map.transform.isPointOnMapSurface(new maplibregl.Point(x,y)));
  if(cover){
   if(!skyCovered){skyCovered=true;showSky(false)}
   return
  }
- if(skyCovered){skyCovered=false;showSky(true)}
+ if(skyCovered||virtual){skyCovered=false;showSky(true)}
  // Preserve geometric coverage for navigation. Skip stellar rendering
  // behind the opaque daytime atmosphere without hiding the horizon.
- if(Number(options.airQuality)>0&&cameraAltitude()<18000)return;
+ if(!virtual&&Number(options.airQuality)>0&&cameraAltitude()<18000)return;
  const cam=skyCamera();
  if(cam)drawSky(cam)
  skyLast=performance.now()

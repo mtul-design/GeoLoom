@@ -191,6 +191,7 @@ const syncAtmosphere=(()=>{
   onAdd(){terrainPass=null},
   onRemove(_,gpu){if(terrainPass)gpu.deleteProgram(terrainPass.program);terrainPass=null},
   render(gpu){
+   if(typeof lookSkyBasis==='function'&&lookSkyBasis())return;
    const depth=depthTexture();
    if(usingDepth!==!!depth){usingDepth=!!depth;dirty=true}
    if(!depth)return;
@@ -224,10 +225,11 @@ const syncAtmosphere=(()=>{
  function draw(){
   dirty=false;
   if(document.hidden)return;
+  const virtual=typeof lookSkyBasis==='function'&&lookSkyBasis();
   const cam=(level||mode!=='off')&&skyCamera();
   const eye=cam&&map.transform.cameraPosition;
   const km=eye?cameraAltitude()/1000:0;
-  canvas.hidden=!cam||(!level&&km<=cloudFloorKm)||!!(terrainPass&&depthTexture());
+  canvas.hidden=!cam||(!level&&km<=cloudFloorKm)||!!(!virtual&&terrainPass&&depthTexture());
   if(canvas.hidden)return;
   if(!ctx)init();
   if(!ctx)return;
@@ -300,6 +302,7 @@ const syncAtmosphere=(()=>{
   if(!usingDepth)dirty=true
  });
  map.on('moveend',()=>{dirty=true});
+ window.addEventListener('atmosphere-refresh',queue);
  window.addEventListener('resize',queue);document.addEventListener('visibilitychange',queue);
  return ()=>{
   level=[0,1,2,3].includes(Number(options.airQuality))?Number(options.airQuality):2;

@@ -183,7 +183,7 @@
 </dialog>
 <dialog id="guide"><button id="close" aria-label="Закрыть">×</button><h2>Управление картой</h2>
 <p>Кнопка ☰ слева от поиска открывает метки, пути и импорт. Меню «Слои» внизу справа меняет карту.</p><p>Левая кнопка — перемещение. В режиме метки нажмите на карту и задайте название. Для пути укажите точки и нажмите «Готово» или Enter.</p>
-<p>Колесо меняет масштаб. Зажмите его над поверхностью и двигайте мышь в стороны для поворота, вверх и вниз для наклона. Ctrl+ЛКМ вращает камеру на месте на полный оборот — как будто вы смотрите по сторонам из текущей точки; при прохождении вертикали к земле камера плавно разворачивается, не переворачиваясь.</p>
+<p>Колесо меняет масштаб. Зажмите его над поверхностью и двигайте мышь в стороны для поворота, вверх и вниз для наклона. Ctrl+ЛКМ вращает камеру на месте на полный оборот — как будто вы смотрите по сторонам из текущей точки; при достижении взгляда строго вверх, в небо, камера плавно разворачивается, не переворачиваясь.</p>
 <p>Галочка «3D-рельеф» в меню «Вид → Вид Земли» включает онлайн-высоты. Кнопка с замочком в верхней панели блокирует перемещение карты, чтобы удобно ставить метки и пути. Галочка «Звёздное небо» включает звёздный фон и Луну. Компас возвращает вид сверху.</p><p>Правая кнопка открывает меню точки. Esc возвращает в режим обзора. Стрелка компаса сбрасывает поворот и наклон. Настройки приложения и качество графики открываются в меню «Параметры».</p>
 <p>В поиске укажите город или широту и долготу через запятую. Длина пути рассчитывается по сфере.</p><p>Кнопка «Линии и фигуры» добавляет линию, путь с делениями расстояния, 2D- и 3D-круг, квадрат или пятигранник. Кнопка с карандашом включает редактирование выбранного объекта: тяните точки ЛКМ, меняйте цвет, размер, высоту и отсчёт от рельефа или уровня моря. Ctrl+Z отменяет действия.</p></dialog>
 <div id="pivot" hidden></div>
@@ -195,7 +195,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=20"></script><script src="atlas.js?v=28"></script><script src="menus.js?v=2"></script><script src="osm.js?v=29"></script><script src="library.js?v=30"></script><script src="navigation.js?v=21"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=29"></script><script src="contours.js?v=28"></script><script src="atmosphere.js?v=24"></script><script src="sky.js?v=22"></script><script src="imagery.js?v=29"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=20"></script><script src="atlas.js?v=28"></script><script src="menus.js?v=2"></script><script src="osm.js?v=29"></script><script src="library.js?v=30"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=29"></script><script src="contours.js?v=28"></script><script src="atmosphere.js?v=25"></script><script src="sky.js?v=23"></script><script src="imagery.js?v=29"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -472,18 +472,23 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  lookEv('pointerup',-70,-45,0);
  if(map.getBearing()<40||eyeDrift(startEye)>.01)throw Error('look drag left');
  if(look)throw Error('look stop');
+ map.jumpTo({center:[37.6,55.75],zoom:12,pitch:80,bearing:20});
+ const skyEye=eyePosition();
  lookEv('pointerdown',0,0,1);
- lookEv('pointermove',0,240,1);flushCameraInput();
- if(look.toTurn!==180||look.turn>1)throw Error('abrupt look turn');
+ lookEv('pointermove',0,-280,1);flushCameraInput();
+ if(look.toTurn!==180||look.turn>1||!skyLook)throw Error('abrupt look turn');
  await new Promise(resolve=>setTimeout(resolve,360));
  flushCameraInput();
- if(look.turn<179||eyeDrift(startEye)>.01||map.getPitch()<1||map.getPitch()>84)throw Error('look vertical');
- lookEv('pointerup',0,240,0);
+ if(look.turn<179||eyeDrift(skyEye)>.01||!canvas.style.transform)throw Error('look zenith');
+ lookEv('pointerup',0,-280,0);
+ if(look||!skyLook)throw Error('sky persist');
+ clearSkyLook();
+ if(skyLook||canvas.style.transform||canvas.style.opacity)throw Error('sky clear');
  for(const [lng,lat,zoom] of [[40,50,2],[179,89,2],[-179,-88,3],[40,50,16]]){
   map.jumpTo({center:[lng,lat],zoom,pitch:35,bearing:20});
   const eye=eyePosition();
   lookEv('pointerdown',0,0,1);
-  for(const [dx,dy] of [[180,-132],[220,-122],[-120,60],[0,0]]){
+  for(const [dx,dy] of [[180,-130],[220,-122],[-120,60],[0,0]]){
    lookEv('pointermove',dx,dy,1);flushCameraInput();
    if(!(eyeDrift(eye)<.01))throw Error('look drift '+lat+' '+zoom);
    if(dx===180&&map.getPitch()<84)throw Error('look stalled');
