@@ -116,25 +116,36 @@ const syncAtmosphere=(()=>{
      float extinction=molecular+dust;
      float absorbed=1.-exp(-extinction*span*(t1-t0));
      vec3 air=mix(vec3(.16,.36,.74),vec3(.45,.65,.94),exp(-h/6.));
-     vec3 mist=vec3(.69,.77,.93)+shine*vec3(.105,.075,.035);
+     vec3 mist=vec3(.60,.755,.95)+shine*vec3(.105,.075,.035);
      vec3 source=mix(air,mist,dust/max(1e-8,dust+molecular));
      incoming+=transmittance*absorbed*source;
      transmittance*=1.-absorbed;
     }
     float lowHaze=1.-transmittance;
-    incoming=mix(incoming,vec3(.76,.83,.96)*lowHaze,smoothstep(.55,1.,lowHaze)*(.66+.19*shine));
-    // Daylight outshines the stellar background. Only rays escaping
-    // the atmosphere receive sky radiance behind their scattering path.
+    incoming=mix(incoming,vec3(.63,.81,.985)*lowHaze,smoothstep(.55,1.,lowHaze)*(.66+.19*shine));
+    // Use one daylight color on both sides of the skyline. Only dense
+    // haze on distant terrain should approach the color of the sky.
+    float altitudeKm=max(0.,(length(eye)-1.)*6371.);
+    float horizon=sqrt(max(0.,dot(eye,eye)-1.));
+    float angle=(horizon-mid)/length(eye);
+    float elevation=max(0.,angle);
+    vec3 daylight=mix(vec3(.09,.34,.81),vec3(.59,.805,.99),exp(-elevation*8.25));
+    daylight+=vec3(0.,.019,.044)*smoothstep(0.,.07,elevation)*(1.-smoothstep(.07,.20,elevation));
+    float band=1.-smoothstep(.0,.085,abs(angle));
+    float distant=smoothstep(.55,.98,lowHaze);
+    float skyWeight=distanceKm>=1e5 ? .73 : 0.;
+    float matchWeight=mix(skyWeight,.96,band*distant);
+    incoming=mix(incoming,daylight*lowHaze,matchWeight*(1.-smoothstep(6.,28.,altitudeKm)));
+    // From above the lower atmosphere, keep the pale grazing band
+    // narrow and let the thicker air below it retain its blue color.
+    float upper=smoothstep(8.,50.,altitudeKm);
+    float limb=exp(-abs(angle)*32.);
+    vec3 aerial=mix(vec3(.32,.54,.88),vec3(.61,.79,.99),limb);
+    float skySide=smoothstep(.0,.034,angle);
+    aerial=mix(aerial,vec3(.10,.30,.79),skySide);
+    incoming=mix(incoming,aerial*lowHaze,upper*(.78+.18*distant));
     if(distanceKm>=1e5){
-     float altitudeKm=max(0.,(length(eye)-1.)*6371.);
      float day=1.-smoothstep(18.,85.,altitudeKm);
-     // Use the depressed horizon seen from the camera, not the local horizontal.
-     float horizon=sqrt(max(0.,dot(eye,eye)-1.));
-     float elevation=max(0.,(horizon-mid)/length(eye));
-     // Mountain daylight: pale blue at the horizon, deeper blue overhead.
-     vec3 daylight=mix(vec3(.11,.33,.79),vec3(.65,.825,.98),exp(-elevation*8.25));
-     daylight+=vec3(0.,.019,.044)*smoothstep(0.,.07,elevation)*(1.-smoothstep(.07,.20,elevation));
-     incoming=mix(incoming,daylight*lowHaze,.73*(1.-smoothstep(6.,28.,altitudeKm)));
      daylight*=1.-.84*smoothstep(5.,68.,altitudeKm);
      incoming+=transmittance*day*daylight;
      lowHaze+=transmittance*day;
