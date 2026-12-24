@@ -14,6 +14,7 @@
  uniform vec4 maskRect;
  uniform float maskN;
  uniform float uTime;
+ uniform float uWaveFade;
  out vec4 result;
  const float PI=3.14159265359;
  const float R_EARTH=6371.0;
@@ -32,6 +33,15 @@
   vec4(15.00,44.00, .19, .0020),
   vec4(-27.0,70.00, .125,.0013),
   vec4(45.00,108.0, .080,.0009)
+ );
+ // High-altitude LOD swell, in screen-pixel wavelengths (12-25 px): visible only
+ // where real 6-850 m waves fall below pixel resolution.
+ const vec4 MACRO[5]=vec4[5](
+  vec4( .052, .028, .22, .070),
+  vec4(-.021, .061, .19,-.055),
+  vec4( .074,-.034, .16, .045),
+  vec4(-.047,-.039, .14,-.035),
+  vec4( .018, .036, .12, .095)
  );
  void main(){
   vec3 ray=normalize(F+p.x*R+p.y*U);
@@ -65,6 +75,7 @@
   q=vec2(cos(WIND)*q.x+sin(WIND)*q.y,-sin(WIND)*q.x+cos(WIND)*q.y);
   float t=uTime;
   float foot=max(length(dFdx(q)),length(dFdy(q)));
+  float macroPresence=smoothstep(.18,.58,foot);
   vec2 grad=vec2(0.0);
   float crest=0.0;
   for(int i=0;i<NW;i++){
@@ -84,6 +95,22 @@
    grad+=amp*c*kd;
    crest+=amp*sn;
   }
+  if(macroPresence>0.0){
+   vec2 mq=q/max(foot,1e-4);
+   vec2 mw=mq+vec2(sin(dot(mq,vec2(.021,.017))+t*.09),cos(dot(mq,vec2(-.017,.023))-t*.07))*9.0;
+   for(int i=0;i<5;i++){
+    vec2 k=MACRO[i].xy;
+    float mag=length(k);
+    vec2 kd=k/mag,kp=vec2(-kd.y,kd.x);
+    float fi=float(i);
+    float packet=.55+.45*sin(PI*2.0*dot(kp,mw)*(.07+.012*fi)+fi*2.1+t*.05*(fi+1.0));
+    float mod=.75+.25*sin(PI*2.0*(dot(kp,mw)*.13+dot(kd,mw)*.09)+fi*1.7-t*.04);
+    float amp=MACRO[i].z*packet*mod*macroPresence*3.6;
+    float phase=PI*2.0*(dot(k,mw)-MACRO[i].w*t)+fi*1.3;
+    grad+=amp*cos(phase)*kd;
+    crest+=amp*sin(phase)*.6;
+   }
+  }
   grad*=.58*(.4+.6*strength);
   vec3 Nw=normalize(N-(east*grad.x+north*grad.y));
   vec3 V=-ray;
@@ -92,14 +119,15 @@
   vec3 sun=normalize(east*.45+north*.38+N*.80);
   vec3 Rd=reflect(ray,Nw);
   float sunDot=max(dot(Rd,sun),0.0);
-  float spec=pow(sunDot,180.0);
+  float spec=pow(sunDot,180.0)*(1.0-0.35*clamp(macroPresence,0.0,1.0));
   float sheen=pow(sunDot,16.0)*.20;
   vec3 sky=mix(vec3(.16,.32,.50),vec3(.62,.80,.95),clamp(dot(Rd,N)*.5+.5,0.0,1.0));
   float diff=clamp(dot(Nw,sun),0.0,1.0);
   vec3 deep=mix(vec3(.008,.050,.115),vec3(.035,.150,.255),smoothstep(.25,.95,diff));
   vec3 col=deep+sky*fres*.85+vec3(1.0,.96,.86)*(spec*.85+sheen);
   col+=vec3(.10,.18,.23)*clamp(crest*.6,0.0,1.0);
-  float alpha=clamp(.42+fres*.32+spec*.28,0.0,.82)*smoothstep(.35,.7,water)*strength;
+  col+=vec3(.08,.14,.20)*clamp(crest*.8,0.0,1.0);
+  float alpha=clamp(.42+fres*.32+spec*.28,0.0,.82)*smoothstep(.35,.7,water)*strength*uWaveFade;
   result=vec4(col*alpha,alpha);
  }`;
  const MASK_SIZE=512,MAX_LAYERS=30;
@@ -117,7 +145,7 @@
   gpu.linkProgram(p);
   if(!gpu.getProgramParameter(p,gpu.LINK_STATUS))throw Error(gpu.getProgramInfoLog(p));
   const uniforms={};
-  for(const name of ['F','R','U','eye','oceanMask','maskRect','maskN','uTime'])uniforms[name]=gpu.getUniformLocation(p,name);
+  for(const name of ['F','R','U','eye','oceanMask','maskRect','maskN','uTime','uWaveFade'])uniforms[name]=gpu.getUniformLocation(p,name);
   const tex=gpu.createTexture();
   gpu.bindTexture(gpu.TEXTURE_2D_ARRAY,tex);
   gpu.texParameteri(gpu.TEXTURE_2D_ARRAY,gpu.TEXTURE_MIN_FILTER,gpu.LINEAR);
@@ -278,13 +306,22 @@
    maskLoading=false;maskKey='';maskPending=[];maskReady=false;maskAbort=null
   })
  }
+ const WAVE_ALT_EDGE=1050000,WAVE_ALT_START=1000000,WAVE_ALT_FULL=150000,WAVE_ALT_MIN_FADE=.55;
+ function waveAltitudeFade(alt){
+  if(!Number.isFinite(alt)||alt>=WAVE_ALT_EDGE)return 0;
+  if(alt>=WAVE_ALT_START)return WAVE_ALT_MIN_FADE*(WAVE_ALT_EDGE-alt)/(WAVE_ALT_EDGE-WAVE_ALT_START);
+  const t=Math.min(1,Math.max(0,(WAVE_ALT_START-alt)/(WAVE_ALT_START-WAVE_ALT_FULL))),s=t*t*(3-2*t);
+  return WAVE_ALT_MIN_FADE+(1-WAVE_ALT_MIN_FADE)*s
+ }
  const layer={
   id:'water-surface',type:'custom',renderingMode:'2d',
   onAdd(){program=null},
   onRemove(_,gpu){if(program)gpu.deleteProgram(program.program);program=null},
   render(gpu){
    if(typeof lookSkyBasis==='function'&&lookSkyBasis())return;
-   if(typeof terrainActive==='undefined'||!terrainActive||!map.terrain||cameraAltitude()>=76000)return;
+   if(typeof preferences==='undefined'||!preferences.terrain)return;
+   const fade=waveAltitudeFade(cameraAltitude());
+   if(fade<=0)return;
    if(!maskReady){requestMask();return}
    const now=performance.now();
    if(now>=nextMaskCheck){
@@ -309,6 +346,7 @@
    for(const axis of ['F','R','U'])gpu.uniform3fv(u[axis],cam[axis]);
    gpu.uniform3fv(u.eye,map.transform.cameraPosition);
    gpu.uniform1f(u.uTime,(performance.now()/1000)%1200);
+   gpu.uniform1f(u.uWaveFade,fade);
    gpu.disable(gpu.DEPTH_TEST);
    gpu.enable(gpu.BLEND);
    gpu.blendFunc(gpu.ONE,gpu.ONE_MINUS_SRC_ALPHA);
@@ -317,8 +355,9 @@
   }
  };
  function active(){
-  return !document.hidden&&typeof terrainActive!=='undefined'&&terrainActive&&map.terrain&&
-   cameraAltitude()<76000&&maskReady&&!(typeof lookSkyBasis==='function'&&lookSkyBasis())
+  if(document.hidden||typeof preferences==='undefined'||!preferences.terrain||!maskReady)return false;
+  const fade=waveAltitudeFade(cameraAltitude());
+  return fade>0&&!(typeof lookSkyBasis==='function'&&lookSkyBasis())
  }
  function tick(now){
   frame=0;
