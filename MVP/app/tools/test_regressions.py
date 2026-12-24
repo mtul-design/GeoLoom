@@ -1,6 +1,7 @@
 """Lightweight regression checks for terrain errors, tile-cache LRU and library state."""
-import sys
+import io, json, sys, urllib.parse
 from pathlib import Path
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import perf
@@ -124,6 +125,58 @@ def cache_and_library(pw, url):
     browser.close()
 
 
+def contours_flow(pw, url):
+    perf.mock_assets()
+    low = io.BytesIO()
+    Image.new('RGB', (256, 256), (127, 156, 0)).save(low, format='PNG')
+    low = low.getvalue()
+    mountain = perf.MOCK_DEM['p256']
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    ctx = browser.new_context(viewport={'width': 1280, 'height': 720}, device_scale_factor=1)
+    view = json.dumps({'center': [38.87659160996395, 45.96736991953291], 'zoom': 6.914353055183095, 'pitch': 0.38, 'bearing': 0})
+    ctx.add_init_script(perf.seed_script(layers={'space': False, 'base': 'satellite', 'terrain': False, 'contours': True},
+                                          options={'startup': 'last'}) +
+                        "try{localStorage.geoView=%s}catch{}" % json.dumps(view))
+
+    def handler(route, request):
+        u = request.url
+        if 'terrarium' in u or 'mapterhorn' in u or 'hotosm' in u:
+            parts = urllib.parse.urlparse(u).path.split('/')
+            try:
+                x, y = int(parts[-2]), int(parts[-1].split('.')[0])
+            except ValueError:
+                x = y = 0
+            body = mountain if (x + y) % 2 == 0 else low
+            route.fulfill(status=200, body=body, content_type='image/png', headers={'Access-Control-Allow-Origin': '*'})
+        elif 'eox.at' in u or 'arcgisonline' in u:
+            route.fulfill(status=200, body=perf.MOCK_DEM['jpg'], content_type='image/jpeg', headers={'Access-Control-Allow-Origin': '*'})
+        elif '127.0.0.1' in u:
+            route.continue_()
+        elif 'openstreetmap.org' in u:
+            route.fulfill(status=204, body=b'')
+        else:
+            route.abort()
+
+    ctx.route('**/*', handler)
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(url, wait_until='commit')
+    page.wait_for_function("document.readyState === 'complete'", timeout=30000)
+    page.wait_for_function("typeof contourActive !== 'undefined' && contourActive && contourLastCount > 0", timeout=15000)
+    page.wait_for_timeout(800)
+    state = page.evaluate("""async () => {
+      let parsed = null, parseError = null;
+      try { parsed = await (await fetch(contourBlobUrl)).json(); } catch (e) { parseError = e.message; }
+      return {fail, statusHidden: $('status').hidden, status: $('status').textContent,
+              count: contourLastCount, features: parsed?.features?.length ?? -1, parseError};
+    }""")
+    assert not state['fail'] and state['statusHidden'], state
+    assert state['count'] > 0 and state['features'] == state['count'], state
+    assert not errors, errors
+    browser.close()
+
+
 def main():
     perf.mock_assets()
     srv, port = perf.start_server()
@@ -132,6 +185,7 @@ def main():
         with sync_playwright() as pw:
             terrain_flow(pw, url)
             cache_and_library(pw, url)
+            contours_flow(pw, url)
     finally:
         srv.shutdown()
     print('Robustness regressions OK')

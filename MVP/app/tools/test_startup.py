@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 
 app = Path(__file__).resolve().parents[1]
 index = (app / "index.html").read_text(encoding="utf-8")
-version = int(re.search(r'ui\.js\?v=(\d+)', index).group(1))
+versions = {name: int(re.search(re.escape(name) + r'\?v=(\d+)', index).group(1)) for name in ("ui.js", "ui.css")}
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="msedge", args=["--allow-file-access-from-files"])
@@ -19,6 +19,7 @@ with sync_playwright() as pw:
         url = route.request.url
         seen.add(url)
         m = re.search(r"[?&]v=(\d+)", url)
+        version = versions["ui.css" if css else "ui.js"]
         # Old cached URLs (unversioned or before the current ?v=) get stale content;
         # current versioned resources must reach the real file.
         if m and int(m.group(1)) >= version:
@@ -34,12 +35,11 @@ with sync_playwright() as pw:
     page.goto((app / "index.html").as_uri(), wait_until="commit")
     page.wait_for_function("typeof mapReady !== 'undefined' && map.loaded()")
     assert held and not errors, errors
-    assert any(f"/ui.js?v={version}" in u for u in seen), seen
-    assert any(f"/ui.css?v={version}" in u for u in seen), seen
+    assert any(f"/ui.js?v={versions['ui.js']}" in u for u in seen), seen
+    assert any(f"/ui.css?v={versions['ui.css']}" in u for u in seen), seen
     # Verify the stale branch of the same route really produces old content.
-    old = version - 1
     for path, expected in (("ui.js", "stale ui"), ("ui.css", "")):
-        body = page.evaluate("() => fetch('" + path + "?v=" + str(old) + "').then(r => r.text())")
+        body = page.evaluate("() => fetch('" + path + "?v=" + str(versions[path] - 1) + "').then(r => r.text())")
         assert body == expected, (path, body)
     assert len(stale) == 2, stale
     assert page.evaluate("document.body.inert && typeof applyImagery === 'undefined'")

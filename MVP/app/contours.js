@@ -299,7 +299,7 @@ async function updateContours(){
  if(ctrl.signal.aborted||serial!==contourSerial)return;
  const bodies=[];let count=0,complete=true;
  for(const r of results){
-  if(r.status==='fulfilled'&&r.value){bodies.push(r.value.body);count+=r.value.count}
+  if(r.status==='fulfilled'&&r.value){if(r.value.body){bodies.push(r.value.body);count+=r.value.count}}
   else complete=false
  }
  const live=map.getSource('contours');
