@@ -408,9 +408,13 @@ function ensureWeatherLayer(id,data,key){
  try{
   map.addSource(source,{type:'raster',tiles:['ecmwf://'+id+'/'+token+'/{z}/{x}/{y}'],tileSize:WEATHER_TILE_SIZE,minzoom:0,maxzoom:model.maxTileZoom,attribution:ECMWF_ATTRIBUTION});
   map.addLayer({id:layers,type:'raster',source,paint:{'raster-opacity':cfg.kind==='temp'?.76:.66,'raster-fade-duration':0,'raster-resampling':'linear'}});
-  map.moveLayer(layers)
- }catch(error){activeWeather.delete(id);console.warn('ECMWF layer',error)}
- weatherAdded.set(id,{key})
+  map.moveLayer(layers);
+  weatherAdded.set(id,{key})
+ }catch(error){
+  if(map.getLayer(layers))map.removeLayer(layers);
+  if(map.getSource(source))map.removeSource(source);
+  activeWeather.delete(id);console.warn('ECMWF layer',error)
+ }
 }
 function fillWeatherDetails(id){
  const cfg=WEATHER_LAYERS[id],el=$('weatherLegend');if(!cfg||!el)return;
