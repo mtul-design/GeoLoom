@@ -61,7 +61,7 @@ const syncAtmosphere=(()=>{
      float altitudeKm=(length(eye)-1.)*6371.;
      float weight=1.-smoothstep(20.,75.,altitudeKm);
      if(distanceKm<1e5)distanceKm=mix(distanceKm,terrainKm,weight);
-     else if(terrainKm<mid*6371.)distanceKm=mix(topExit*6371.,terrainKm,weight);
+     else if(terrainKm<topExit*6371.)distanceKm=mix(topExit*6371.,terrainKm,weight);
     }
    }
    float entry=max(0.,mid-halfChord)*6371.;
