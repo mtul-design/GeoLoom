@@ -424,6 +424,33 @@ async function purgeWeatherCache(){
 }
 weatherDB().then(purgeWeatherCache);
 setInterval(purgeWeatherCache,60000);
+async function fetchGribRange(url,offset,length,signal){
+ const chunks=[];let got=0,lastError=null;
+ for(let attempt=0;got<length&&attempt<6;attempt++){
+  try{
+   const start=offset+got;
+   const res=await fetch(url,{headers:{Range:'bytes='+start+'-'+(offset+length-1)},cache:'no-store',signal});
+   if(!res.ok)throw Error('ECMWF HTTP '+res.status);
+   if(start>0&&res.status!==206)throw Error('ECMWF не поддержал Range');
+   const range=res.headers.get('content-range');
+   if(range&&!range.startsWith('bytes '+start+'-'))throw Error('ECMWF вернул не тот диапазон');
+   const part=new Uint8Array(await res.arrayBuffer());
+   if(!part.length)throw Error('пустой ответ ECMWF');
+   if(got===0&&part.length>=length){
+    if(part[0]!==0x47||part[1]!==0x52||part[2]!==0x49||part[3]!==0x42)throw Error('ECMWF вернул не тот диапазон');
+    return part.subarray(0,length)
+   }
+   chunks.push(part);got+=part.length;lastError=null
+  }catch(error){
+   if(error?.name==='AbortError'||signal?.aborted)throw error;
+   lastError=error
+  }
+ }
+ if(got!==length)throw Error('неполный ответ ECMWF: '+got+' из '+length+' байт'+(lastError?' · '+lastError.message:''));
+ const out=new Uint8Array(length);let pos=0;
+ for(const part of chunks){out.set(part.subarray(0,Math.min(part.length,length-pos)),pos);pos+=part.length}
+ return out
+}
 async function fetchWeatherField(run,modelKey,model,step,spec,signal){
  const cacheKey=[run.stamp,modelKey,step,spec.param,spec.levtype,spec.level||''].join('|');
  if(weatherFieldCache.has(cacheKey))return weatherFieldCache.get(cacheKey);
@@ -434,11 +461,8 @@ async function fetchWeatherField(run,modelKey,model,step,spec,signal){
   const record=findIndexRecord(text,spec,step);
   if(!record)throw Error('поле '+spec.param+' не найдено в ECMWF');
   const paths=weatherPaths(run,model,step,spec.levtype);
-  const res=await fetch(paths.grib,{headers:{Range:'bytes='+record._offset+'-'+(record._offset+record._length-1)},signal});
-  if(!res.ok)throw Error('ECMWF HTTP '+res.status);
-  const buffer=await res.arrayBuffer();
-  if(buffer.byteLength!==record._length)throw Error('неполный ответ ECMWF');
-  const field=prepareField(decodeGrib2(new Uint8Array(buffer)));
+  const bytes=await fetchGribRange(paths.grib,record._offset,record._length,signal);
+  const field=prepareField(decodeGrib2(bytes));
   if(spec.celsius)for(let i=0;i<field.values.length;i++)field.values[i]-=273.15;
   weatherCachePut(cacheKey,field);
   return field
@@ -451,7 +475,8 @@ async function fetchWeatherField(run,modelKey,model,step,spec,signal){
 async function loadWeatherData(modelKey,model,step,id,signal,runStamp){
  const key=modelKey+'|'+step,cfg=WEATHER_LAYERS[id];
  const run=runStamp?runFromStamp(runStamp):await resolveWeatherRun(modelKey,model,step,signal);
- const fields=await Promise.all(cfg.fields.map(spec=>fetchWeatherField(run,modelKey,model,step,spec,signal)));
+ const fields=[];
+ for(const spec of cfg.fields)fields.push(await fetchWeatherField(run,modelKey,model,step,spec,signal));
  if(cfg.kind==='temp')return {id,key,grid:fields[0].grid,values:fields[0].values,run}
  return {id,key,grid:fields[0].grid,u:fields[0],v:fields[1],run}
 }
