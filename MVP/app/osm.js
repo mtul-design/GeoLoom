@@ -1,6 +1,6 @@
 const baseNames={satellite:'Спутник',hybrid:'Гибрид',osm:'Улицы',osmDark:'Тёмная',ggc250:'GGC 250m',ggc1000:'GGC 1km',topo1000:'Topo 1km',wikimapia:'Викимапия'};
 const baseInfo={
- satellite:'NASA Blue Marble · До z5,5 — обзор, выше 35 км — Sentinel-2, ниже — Esri World Imagery.',
+ satellite:'EOX Sentinel-2 · z0–6 предустановлены, далее до z14 онлайн; выше 35 км — Sentinel-2, ниже — Esri World Imagery.',
  hybrid:'Снимки и OpenStreetMap · Выше 35 км — Sentinel-2, ниже — Esri World Imagery; дороги и подписи поверх.',
  osm:'OpenStreetMap · Светлая карта улиц, зданий и водоёмов.',
  osmDark:'OpenStreetMap · Тёмная карта с контрастными дорогами.',

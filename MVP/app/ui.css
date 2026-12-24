@@ -258,7 +258,7 @@ footer{bottom:32px;border:1px solid var(--panel-border);border-radius:8px;box-sh
 .layer-radio{display:none}
 .layer-option.on .layer-radio{display:grid;position:absolute;top:3px;left:3px;background:var(--water);border:2px solid var(--surface)}
 .layer-option.on .layer-radio:after{width:7px;height:4px;border:solid white;border-width:0 0 2px 2px;border-radius:0;background:none;transform:translateY(-1px) rotate(-45deg)}
-#satellite .layer-thumb,#hybrid .layer-thumb{background-image:url(data/earth/4-8-5.webp)}
+#satellite .layer-thumb,#hybrid .layer-thumb{background-image:url(data/sentinel/5/19/10.jpg)}
 #osm .layer-thumb,#osmDark .layer-thumb,#hybrid .layer-thumb{position:relative;overflow:hidden}
 #osm .layer-thumb{background:linear-gradient(112deg,#c8dfb8 24%,#f2ede3 24% 65%,#a7d6ea 65% 78%,#f2ede3 78%)}
 #osmDark .layer-thumb{background:linear-gradient(112deg,#27493f 24%,#303b4b 24% 65%,#112331 65% 78%,#303b4b 78%)}

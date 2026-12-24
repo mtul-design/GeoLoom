@@ -2,7 +2,7 @@
 
 ## Project overview
 
-- GeoLoom — настольный атлас Windows: глобус и подложки NASA Blue Marble, Sentinel-2, Esri World Imagery и OpenStreetMap, 3D-рельеф Mapzen/Mapterhorn с плоским морем и видимостью глубин, звёздное небо и орбита Луны, библиотека меток/путей GeoJSON.
+- GeoLoom — настольный атлас Windows: глобус и подложки EOX Sentinel-2 2016, Esri World Imagery и OpenStreetMap, 3D-рельеф Mapzen/Mapterhorn с плоским морем и видимостью глубин, звёздное небо и орбита Луны, библиотека меток/путей GeoJSON.
 
 ## Stack
 
@@ -11,7 +11,7 @@
 ## Commands
 
 - Сборка и установка рабочей версии из корня: `dotnet publish MVP/desktop/GeoLoom.csproj -c Release -o MVP/GeoLoom`.
-- После правок в `MVP/app` синхронизировать файлы с `MVP/GeoLoom/app` (включая `data/earth`, `data/sky`) и перезапустить окно; `MVP/app/GeoLoom.cmd` запускает `MVP/GeoLoom/GeoLoom.exe`.
+- После правок в `MVP/app` синхронизировать файлы с `MVP/GeoLoom/app` (включая `data/sentinel`, `data/sky`) и перезапустить окно; `MVP/app/GeoLoom.cmd` запускает `MVP/GeoLoom/GeoLoom.exe`.
 - QA: `MVP/GeoLoom/GeoLoom.exe --qa` или `qa.html` в Edge; успешный заголовок — `Atlas QA Don`.
 
 ## Architecture decisions
@@ -19,7 +19,7 @@
 - Исходники интерфейса лежат в `MVP/app`, публикация копирует их в `MVP/GeoLoom/app`.
 - Настройки/слои/вид (`geoOptions`, `geo.layers`, `geoView`) и библиотека (`geo.library.v2`) хранятся в localStorage профиля `%LOCALAPPDATA%/GeoLoom/Desktop` (QA — `DesktopTests`).
 - При запуске по умолчанию `startup:'last'` восстанавливает последний вид; тема выбирается только в настройках.
-- «Спутник» и «Гибрид»: до z5,5 — локальный NASA Blue Marble z0–5 из `MVP/app/data/earth/`; выше 35 км камеры — EOX Sentinel-2 2016 (до z14) с кэшем до 500 МБ; ниже 35 км (30–40 км) — Esri World Imagery (до z19, карта ограничена z16). Порог считается по высоте камеры при нулевом наклоне (`flatAltitude()`), чтобы наклон не переключал источник.
+- «Спутник» и «Гибрид»: обзор z0–6 — предустановленные тайлы EOX Sentinel-2 2016 в `MVP/app/data/sentinel/{z}/{x}/{y}.jpg` (5461 тайл, ~31 МБ), слой/источник `overview` (NASA Blue Marble удалён). При zoom > `ONLINE_MIN_ZOOM` (7) подключается онлайн-слой: выше 35 км камеры — EOX Sentinel-2 2016 (до z14, кэш до 500 МБ), ниже 35 км (30–40 км) — Esri World Imagery (до z19, карта ограничена z16); порог по `flatAltitude()`. Полярные шапки за пределами ±85.05° рисует shader-патч `vendor.py` (тёмный север, светлый юг), чтобы крайние тайлы не растягивались. Расширение предустановки: `python MVP/app/tools/preinstall.py --max-zoom 7`.
 - Добавлены растровые подложки GGC 250m, GGC 1km, Topo 1km (протокол `nakarte://`, TMS y переворачивается, 404 → прозрачный тайл) и Викимапия (протокол `wikimapia://`, поддомен `i0–i15` по координатам тайла); регистрация в `imagery.js` (`providers`, `raster`, `syncRasterBase`). Покрытие бумажных карт неполное, права не проверены — см. LICENSES.md.
 - Навигация: средняя кнопка — орбита вокруг точки под курсором (в `navigation.js` добавлено демпфирование высоты пола рельефа и запасной поворот вокруг текущего вида, чтобы вращение не замирало у земли на склонах); Ctrl+ЛКМ — обзор из текущей точки камеры через `calculateCenterFromCameraLngLatAlt`.
 - Линии/пути/фигуры: kinds `pin`, `line`, `path`, `circle`, `square`, `pentagon`; у фигур поля `threeD`, `size` (радиус от центра), `height`, `base`, `baseMode` (`terrain`/`sea`), `color`; у линий/путей `color`. Рендер в `library.js` через GeoJSON source `draw` и слои `shape-fill`, `shape-3d` (fill-extrusion), `shape-outline`, `path`, `vertices`, `path-dividers`, `path-labels`, `points`, `handles`; путь получает деления по Haversine.

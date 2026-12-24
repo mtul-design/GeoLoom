@@ -2,17 +2,16 @@ const $=id=>document.getElementById(id);
 let fail=false;
 window.onerror=m=>{fail=true;$('status').hidden=false;$('status').classList.add('error');$('status').textContent='[×] '+m};
 const attribution='Made with Natural Earth', exportAllowed=true;
-const sources={marble:{type:'raster',tiles:[new URL('data/earth/',location.href).href+'{z}-{x}-{y}.webp'],
- tileSize:512,maxzoom:5,attribution:'NASA Blue Marble'}};
-sources.marbleWorld={...sources.marble,maxzoom:0};
+const overviewAttribution='<a href="https://maps.eox.at/">EOX::Maps</a> · EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016) · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>';
+const sources={overview:{type:'raster',tiles:[new URL('data/sentinel/',location.href).href+'{z}/{x}/{y}.jpg'],
+ tileSize:256,maxzoom:6,attribution:overviewAttribution}};
 for(const [id,data] of Object.entries({land:landData,lakes:lakesData,borders:bordersData,rivers:riversData,cities:citiesData})){
  sources[id]={type:'geojson',data,maxzoom:8,tolerance:.55,attribution};
 }
 const layers=[
  {id:'sea',type:'background',paint:{'background-color':'#28556f'}},
  {id:'land',type:'fill',source:'land',paint:{'fill-color':'#dce4cb'}},
- {id:'marbleWorld',type:'raster',source:'marbleWorld',layout:{visibility:'none'},paint:{'raster-fade-duration':0}},
- {id:'marble',type:'raster',source:'marble',layout:{visibility:'none'},paint:{'raster-fade-duration':0}},
+ {id:'overview',type:'raster',source:'overview',layout:{visibility:'none'},paint:{'raster-fade-duration':0}},
  {id:'lakes',type:'fill',source:'lakes',minzoom:2,paint:{'fill-color':'#4486ab'}},
  {id:'rivers',type:'line',source:'rivers',minzoom:2,paint:{'line-color':'#2876ab','line-width':['interpolate',['linear'],['zoom'],2,.3,7,1.6]}},
  {id:'borders',type:'line',source:'borders',paint:{'line-color':'#493b45','line-opacity':.6,'line-width':.85,'line-dasharray':[4,2]}},

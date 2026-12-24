@@ -177,9 +177,10 @@ function flatAltitude(){
  const el=Number.isFinite(t?.elevation)?t.elevation:0;
  return el+(alt-el)/Math.max(.05,Math.cos(t?.pitchInRadians??map.getPitch()*Math.PI/180))
 }
+const OVERVIEW_MAX_ZOOM=6,ONLINE_MIN_ZOOM=OVERVIEW_MAX_ZOOM+1;
 function desiredSatellite(){
  const base=preferences.base,zoom=map.getZoom();
- if(!['satellite','hybrid'].includes(base)||zoom<5.5)return null;
+ if(!['satellite','hybrid'].includes(base)||zoom<=ONLINE_MIN_ZOOM)return null;
  const alt=flatAltitude();
  return (Number.isFinite(alt)?alt<ESRI_ALTITUDE:zoom>=10.4)?'hd':'satellite'
 }
@@ -238,7 +239,7 @@ function raster(id,active){
  }
  if(!map.getSource(id)){
   const sat=id==='satellite'||id==='hd';
-  map.addSource(id,{type:'raster',minzoom:sat?5:(config.minzoom??0),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize:256,attribution:config.attribution});
+  map.addSource(id,{type:'raster',minzoom:sat?ONLINE_MIN_ZOOM:(config.minzoom??0),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize:256,attribution:id==='satellite'?'':config.attribution});
   if(sat)map.getSource(id).calculateTileZoom=viewLod;
   const before=map.getLayer('bathy')?'bathy':(sat&&map.getLayer('night')?'night':'lakes');
   map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':sat?0:120}},before)
@@ -265,7 +266,7 @@ function applyImagery(){
  for(const n of Object.keys(baseNames)){
   $(n).classList.toggle('on',id===n);$(n).setAttribute('aria-pressed',String(n===id))
  }
- show(['marbleWorld','marble'],sat);
+ show(['overview'],sat);
  show(['land'],!sat);
  map.setPaintProperty('sea','background-color',sat?'#020617':'#28556f');
  satelliteDetail();syncRasterBase();raster('night',night);raster('worldcover',wc);

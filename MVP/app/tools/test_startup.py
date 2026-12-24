@@ -11,7 +11,7 @@ with sync_playwright() as pw:
     held = []
     # Simulate the old unversioned resources still being cached by WebView2.
     page.route("**/ui.js", lambda route: route.fulfill(
-        content_type="application/javascript", body="earth['3/4/2']"))
+        content_type="application/javascript", body="stale ui"))
     page.route("**/ui.css", lambda route: route.fulfill(content_type="text/css", body=""))
     page.route("**/imagery.js*", lambda route: held.append(route))
     page.add_init_script("localStorage.geoTheme='dark'")
@@ -23,7 +23,7 @@ with sync_playwright() as pw:
     page.wait_for_function("!document.body.inert")
     page.click("#layersBtn")
     assert page.evaluate("""() => map.getLayer('points') &&
-        map.getLayoutProperty('marble','visibility')==='visible' &&
+        map.getLayoutProperty('overview','visibility')==='visible' &&
         document.querySelectorAll('.layer-option.on').length===1 &&
         [...document.querySelectorAll('.layer-thumb')].every(el=>getComputedStyle(el).backgroundImage!=='none')
     """)
