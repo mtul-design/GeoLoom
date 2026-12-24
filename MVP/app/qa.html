@@ -3,8 +3,8 @@
 <link rel="stylesheet" href="ui.css?v=14"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
 <body class="fold" inert>
-<canvas id="sky" aria-hidden="true"></canvas><canvas id="moonBack" width="192" height="192" aria-hidden="true"></canvas>
-<div id="map"></div><canvas id="moonFront" width="192" height="192" aria-hidden="true"></canvas>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div id="map"></div>
 <header>
 <button id="panel" title="Мои объекты" aria-label="Мои объекты" data-icon="menu" aria-expanded="false" aria-controls="library"></button>
 <input type="search" placeholder="Поиск на карте" id="search" aria-label="Город или координаты" autocomplete="off">
@@ -199,7 +199,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=14"></script><script src="atlas.js?v=14"></script><script src="osm.js?v=14"></script><script src="library.js?v=14"></script><script src="navigation.js?v=14"></script><script src="ui.js?v=14"></script><script src="terrain.js?v=14"></script><script src="contours.js?v=14"></script><script src="sky.js?v=14"></script><script src="imagery.js?v=14"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=14"></script><script src="atlas.js?v=14"></script><script src="osm.js?v=14"></script><script src="library.js?v=14"></script><script src="navigation.js?v=14"></script><script src="ui.js?v=14"></script><script src="terrain.js?v=14"></script><script src="contours.js?v=14"></script><script src="sky.js?v=15"></script><script src="imagery.js?v=14"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -295,11 +295,17 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  $('satellite').click();
  if(map.getLayer('contours')||map.getSource('contours')||map.getSource('osm'))throw Error('contours cleanup');
  map.jumpTo(home);
- if(!document.body.classList.contains('space')||$('sky').hidden||!$('moonBack')||!$('moonFront')||!$('space').checked||!skyReady)throw Error('sky');
- const moonBefore=$('moonBack').style.transform+'|'+$('moonFront').style.transform;
+ if(!document.body.classList.contains('space')||$('sky').hidden||!moonTexture||!$('space').checked||!skyReady)throw Error('sky');
+ updateSky();
+ const skyBefore=gl.getUniform(skyProg,skyU.uR);
+ const lunarDistance=Math.hypot(...moonPosition(0))*earthKm;
+ if(Math.abs(moonRadius*earthKm-1737.4)>0.01||lunarDistance<360000||lunarDistance>407000)throw Error('moon scale');
+ const month=27.321661;
+ const separation=d=>Math.hypot(...moonPosition(d).map((v,i)=>v-moonPosition(0)[i]));
+ if(separation(month/2)<100||separation(month)>5)throw Error('moon orbit');
  map.jumpTo({center:map.getCenter(),zoom:map.getZoom(),bearing:45});
  await new Promise(resolve=>requestAnimationFrame(resolve));
- if($('moonBack').style.transform+'|'+$('moonFront').style.transform===moonBefore)throw Error('sky rotate');
+ if(Math.hypot(...gl.getUniform(skyProg,skyU.uR).map((v,i)=>v-skyBefore[i]))<0.05||gl.getError())throw Error('sky rotate');
  map.jumpTo({bearing:0});
  $('space').click();
  if(document.body.classList.contains('space')||!$('sky').hidden||JSON.parse(localStorage[layerKey]).space!==false)throw Error('sky off');

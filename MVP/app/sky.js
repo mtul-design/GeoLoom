@@ -1,39 +1,37 @@
-const skyCanvas=$('sky'),moonBack=$('moonBack'),moonFront=$('moonFront');
-const moonCanvases=[moonBack,moonFront];
-function renderMoonSphere(img){
- if(!img.complete||!img.naturalWidth)return;
- const size=192,texCanvas=document.createElement('canvas');
- texCanvas.width=img.naturalWidth;texCanvas.height=img.naturalHeight;
- const tctx=texCanvas.getContext('2d',{willReadFrequently:true});
- tctx.drawImage(img,0,0);
- const tex=tctx.getImageData(0,0,texCanvas.width,texCanvas.height).data,tw=texCanvas.width,th=texCanvas.height;
- const L=[-0.58,0.30,0.76],lm=Math.hypot(...L),lx=L[0]/lm,ly=L[1]/lm,lz=L[2]/lm;
- const out=moonCanvases[0].getContext('2d').createImageData(size,size);
- for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-  const nx=(x+.5)/size*2-1,ny=-((y+.5)/size*2-1),r2=nx*nx+ny*ny,o=(y*size+x)*4;
-  if(r2>=1)continue;
-  const r=Math.sqrt(r2),nz=Math.sqrt(1-r2);
-  const lat=Math.asin(Math.max(-1,Math.min(1,ny))),lon=Math.atan2(nx,nz);
-  const u=((lon/(Math.PI*2)+.5)%1+1)%1,v=.5-lat/Math.PI;
-  const tx=Math.min(tw-1,Math.max(0,Math.floor(u*tw))),ty=Math.min(th-1,Math.max(0,Math.floor(v*th))),ti=(ty*tw+tx)*4;
-  const diffuse=Math.max(0,nx*lx+ny*ly+nz*lz);
-  const shade=(.07+.93*diffuse)*(.9+.1*nz);
-  out.data[o]=Math.min(255,tex[ti]*shade*.88);
-  out.data[o+1]=Math.min(255,tex[ti+1]*shade*.87);
-  out.data[o+2]=Math.min(255,tex[ti+2]*shade*.86);
-  out.data[o+3]=Math.min(255,Math.max(0,(1-r)*size*.85)*255)
- }
- for(const cv of moonCanvases)cv.getContext('2d').putImageData(out,0,0)
+const skyCanvas=$('sky');
+const earthKm=6371.0088,moonRadius=1737.4/earthKm,radSky=Math.PI/180;
+// J2000 days. MapLibre axes are east at Greenwich, north, Greenwich.
+// Rotate Earth-fixed vectors to equatorial XYZ using Greenwich sidereal time.
+function equatorialFrame(days){
+ const angle=(280.46061837+360.98564736629*days)*radSky;
+ const c=Math.cos(angle),s=Math.sin(angle);
+ return ([east,north,zero])=>[zero*c-east*s,zero*s+east*c,north]
 }
-const moonTex=new Image();
-let moonLoaded=false;
+// Leading lunar terms from https://www.aa.quae.nl/en/reken/hemelpositie.html
+function moonPosition(days){
+ const anomaly=(134.963+13.064993*days)*radSky;
+ const lon=(218.316+13.176396*days+6.289*Math.sin(anomaly))*radSky;
+ const lat=5.128*radSky*Math.sin((93.272+13.229350*days)*radSky);
+ const r=(385001-20905*Math.cos(anomaly))/earthKm;
+ const x=r*Math.cos(lat)*Math.cos(lon),y=r*Math.cos(lat)*Math.sin(lon),z=r*Math.sin(lat);
+ const tilt=23.4393*radSky;
+ return [x,y*Math.cos(tilt)-z*Math.sin(tilt),y*Math.sin(tilt)+z*Math.cos(tilt)]
+}
+let moonTexture=null;
 function loadMoon(){
- if(moonLoaded)return;
- moonLoaded=true;
- moonTex.onload=()=>renderMoonSphere(moonTex);
- moonTex.src='data/sky/moon.jpg';
+ const context=gl,tex=moonTexture=gl.createTexture(),img=new Image();
+ gl.bindTexture(gl.TEXTURE_2D,tex);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([160,160,160,255]));
+ img.onload=()=>{
+  if(gl!==context||moonTexture!==tex)return;
+  gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  queueSky()
+ };
+ img.src='data/sky/moon.jpg'
 }
-
 let gl=null,skyProg=null,skyTex=null,skyReady=false,skyU={},skyLoading=false,skyImg=null,skyListeners=false;
 function initSky(){
  if(gl||skyLoading)return;
@@ -42,7 +40,7 @@ function initSky(){
  if(!gl){skyLoading=false;return}
  if(!skyListeners){
   skyListeners=true;
-  skyCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();gl=null;skyTex=null;skyProg=null;skyReady=false;skyLoading=false});
+  skyCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();gl=null;moonTexture=null;skyTex=null;skyProg=null;skyReady=false;skyLoading=false});
   skyCanvas.addEventListener('webglcontextrestored',()=>{if(spaceOn)initSky()});
  }
  const vs=`#version 300 es
@@ -50,16 +48,50 @@ layout(location=0) in vec2 aPos;
 void main(){gl_Position=vec4(aPos,0.0,1.0);}`;
  const fs=`#version 300 es
 precision highp float;
-uniform sampler2D uTex;uniform vec3 uF,uR,uU;uniform vec2 uRes;uniform float uLon;
+uniform sampler2D uTex;uniform vec3 uF,uR,uU;uniform vec2 uRes;uniform sampler2D uMoon;
+uniform vec3 uCenter,uNear;
+uniform float uRadius;
 out vec4 outColor;
 const float PI=3.141592653589793;
 void main(){
  vec2 p=gl_FragCoord.xy/uRes*2.0-1.0;
  vec3 d=normalize(uF+p.x*uR+p.y*uU);
- float lat=asin(clamp(d.y,-1.0,1.0));
- float lon=atan(d.x,d.z);
- vec2 uv=vec2(lon/(2.0*PI)+0.5+uLon,0.5-lat/PI);
- outColor=vec4(texture(uTex,uv).rgb*(textureSize(uTex,0).x>=8192?1.6:1.0),1.0);}`;
+ // Equatorial J2000 -> galactic. NASA panorama has l=0 at center, east left.
+ vec3 g=vec3(dot(d,vec3(-0.05487556,-0.87343709,-0.48383502)),
+             dot(d,vec3( 0.49410943,-0.44482963, 0.74698224)),
+             dot(d,vec3(-0.86766615,-0.19807637, 0.45598378)));
+ float rho=length(g.xy);
+ float lon=rho<1e-7?0.0:atan(g.y,g.x);
+ vec2 uv=vec2(0.5-lon/(2.0*PI),atan(rho,g.z)/PI);
+ // Angular pixel footprint stays finite at the poles and across the longitude seam.
+ float pixel=max(length(dFdx(d)),length(dFdy(d)));
+ float width=float(textureSize(uTex,0).x);
+ float lod=max(0.0,log2(pixel*width/(2.0*PI)));
+ // Average along longitude only, preserving radial detail near either pole.
+ float span=pixel/(2.0*PI*max(rho,pixel));
+ int taps=int(clamp(ceil(span*width/exp2(lod)-0.25),1.0,12.0));
+ vec3 color=vec3(0.0);
+ for(int i=0;i<taps;i++){
+  float du=((float(i)+0.5)/float(taps)-0.5)*span;
+  color+=textureLod(uTex,uv+vec2(du,0.0),lod).rgb;
+ }
+ color*=(width>=8192.0?1.6:1.0)/float(taps);
+ // Closest point on the camera ray, in Earth radii.
+ float t=dot(d,uCenter);
+ vec3 offset=(t*d-uCenter)/uRadius;
+ float dist=length(offset),aa=pixel*t/uRadius;
+ if(t>0.0 && dist<1.0+0.5*aa){
+  vec3 n=normalize(offset-d*sqrt(max(0.0,1.0-dist*dist)));
+  vec3 east=normalize(cross(vec3(0,0,1),uNear));
+  vec3 north=cross(uNear,east);
+  vec2 st=vec2(0.5+atan(dot(n,east),dot(n,uNear))/(2.0*PI),
+               0.5-asin(clamp(dot(n,north),-1.0,1.0))/PI);
+  float level=log2(aa*float(textureSize(uMoon,0).x)/(2.0*PI));
+  vec3 moon=textureLod(uMoon,st,max(0.0,level)).rgb;
+  moon*=0.18+0.82*max(0.0,dot(n,normalize(-d+0.45*north-0.6*east)));
+  color=mix(color,moon,1.0-smoothstep(1.0-0.5*aa,1.0+0.5*aa,dist));
+ }
+ outColor=vec4(color,1.0);}`;
  const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
  try{
   const prog=gl.createProgram();
@@ -68,8 +100,8 @@ void main(){
   gl.linkProgram(prog);
   if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
   skyProg=prog
- }catch{gl=null;skyLoading=false;return}
- for(const k of ['uF','uR','uU','uRes','uLon','uTex'])skyU[k]=gl.getUniformLocation(skyProg,k);
+ }catch(error){console.error(error);gl=null;skyLoading=false;return}
+ for(const k of ['uF','uR','uU','uRes','uCenter','uNear','uRadius','uMoon','uTex'])skyU[k]=gl.getUniformLocation(skyProg,k);
  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
@@ -77,6 +109,7 @@ void main(){
 }
 function loadSkyTexture(){
  if(!gl||skyTex||skyImg)return;
+ loadMoon();
  const img=new Image();
  skyImg=img;
  img.onload=()=>{
@@ -98,9 +131,10 @@ function loadSkyTexture(){
 function releaseSkyTexture(){
  if(skyImg){skyImg.onload=null;skyImg.src='';skyImg=null}
  if(gl&&skyTex)gl.deleteTexture(skyTex);
- skyTex=null;skyReady=false
+ if(gl&&moonTexture)gl.deleteTexture(moonTexture);
+ moonTexture=null;skyTex=null;skyReady=false
 }
-const SKY_LON=0.0;
+
 function skyCamera(){
  const w=innerWidth,h=innerHeight,t=map.transform;
  if(!t||typeof t.getRayDirectionFromPixel!=='function'||map.getProjection?.()?.type==='mercator')return null;
@@ -116,55 +150,26 @@ function drawSky(c){
  if(!gl||!skyReady||!c)return;
  gl.viewport(0,0,skyCanvas.width,skyCanvas.height);
  gl.useProgram(skyProg);
- gl.uniform3f(skyU.uF,c.F[0],c.F[1],c.F[2]);
- gl.uniform3f(skyU.uR,c.R[0],c.R[1],c.R[2]);
- gl.uniform3f(skyU.uU,c.U[0],c.U[1],c.U[2]);
+ const days=Date.now()/86400000-10957.5;
+ const rotate=equatorialFrame(days),camera=rotate(map.transform.cameraPosition);
+ const moon=moonPosition(days);
+ for(const axis of ['F','R','U'])gl.uniform3fv(skyU['u'+axis],rotate(c[axis]));
+ gl.uniform3fv(skyU.uCenter,moon.map((x,i)=>x-camera[i]));
+ gl.uniform3fv(skyU.uNear,moon.map(x=>-x/Math.hypot(...moon)));
+ gl.uniform1f(skyU.uRadius,moonRadius);
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,moonTexture);gl.uniform1i(skyU.uMoon,1);
  gl.uniform2f(skyU.uRes,skyCanvas.width,skyCanvas.height);
- gl.uniform1f(skyU.uLon,SKY_LON);
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,skyTex);gl.uniform1i(skyU.uTex,0);
  gl.drawArrays(gl.TRIANGLES,0,3)
 }
-const R_EARTH=6371008.8,SIDEREAL_MONTH=27.321661*86400,MOON_R=.085,ORBIT_INC=23.44*Math.PI/180,ORBIT_NODE=2.15,MOON_PHASE=0.6;
-const OB=[Math.cos(ORBIT_NODE),0,-Math.sin(ORBIT_NODE)];
-const OV=[-Math.cos(ORBIT_INC)*Math.sin(ORBIT_NODE),Math.sin(ORBIT_INC),-Math.cos(ORBIT_INC)*Math.cos(ORBIT_NODE)];
-function orbitRadius(){
- const r=512*Math.pow(2,map.getZoom())/(2*Math.PI);
- return Math.max(1.12,Math.min(1.45,Math.min(innerWidth,innerHeight)*.45/Math.max(1,r)))
-}
-function moonPosition(){
- const a=MOON_PHASE+2*Math.PI*((Date.now()/1000)%SIDEREAL_MONTH)/SIDEREAL_MONTH,orb=orbitRadius();
- const c=Math.cos(a)*orb,s=Math.sin(a)*orb;
- return [c*OB[0]+s*OV[0],c*OB[1]+s*OV[1],c*OB[2]+s*OV[2]]
-}
-function projectSpace(v){
- const r=Math.hypot(v[0],v[1],v[2]);
- if(!(r>0))return null;
- const lng=Math.atan2(v[0],v[2])*180/Math.PI,lat=Math.asin(Math.max(-1,Math.min(1,v[1]/r)))*180/Math.PI,alt=(r-1)*R_EARTH;
- const fake={getElevationForLngLatZoom:()=>alt,getElevationForLngLat:()=>alt};
- return map.transform.locationToScreenPoint(new maplibregl.LngLat(lng,lat),fake)
-}
-function updateMoon(F){
- const pos=moonPosition(),c=projectSpace(pos);
- if(!c){moonBack.style.display='none';moonFront.style.display='none';return}
- const hl=Math.hypot(pos[0],pos[2])||1,east=[pos[2]/hl,0,-pos[0]/hl];
- const p2=projectSpace([pos[0]+east[0]*MOON_R,pos[1]+east[1]*MOON_R,pos[2]+east[2]*MOON_R]);
- let rad=p2?Math.hypot(p2.x-c.x,p2.y-c.y):innerWidth*.025;
- if(!isFinite(rad)||rad<2)rad=innerWidth*.025;
- const far=F?pos[0]*F[0]+pos[1]*F[1]+pos[2]*F[2]>0:true;
- const el=far?moonBack:moonFront,other=far?moonFront:moonBack;
- other.style.display='none';
- el.style.transform='translate('+(c.x-rad).toFixed(1)+'px,'+(c.y-rad).toFixed(1)+'px)';
- el.style.width=el.style.height=(rad*2).toFixed(1)+'px';
- el.style.display=c.x+rad<0||c.x-rad>innerWidth||c.y+rad<0||c.y-rad>innerHeight?'none':'block'
-}
-let spaceOn=true,skyCovered=false,skyFrame=0,skyDims=[0,0],skyLast=0,moonAt=0;
+let spaceOn=true,skyCovered=false,skyFrame=0,skyDims=[0,0],skyLast=0;
 function resizeSky(){
  const dpr=Math.min(devicePixelRatio||1,1.5);
  skyCanvas.width=Math.max(1,Math.round(innerWidth*dpr));
  skyCanvas.height=Math.max(1,Math.round(innerHeight*dpr))
 }
 function showSky(on){
- for(const el of [skyCanvas,moonBack,moonFront])el.style.display=on?'':'none'
+ skyCanvas.style.display=on?'':'none'
 }
 function updateSky(){
  if(!spaceOn||document.hidden)return;
@@ -179,11 +184,7 @@ function updateSky(){
  }
  if(skyCovered){skyCovered=false;showSky(true)}
  const cam=skyCamera();
- if(cam){
-  drawSky(cam);
-  const now=performance.now();
-  if(!map.isMoving()||now-moonAt>450){moonAt=now;updateMoon(cam.F)}
- }
+ if(cam)drawSky(cam)
  skyLast=performance.now()
 }
 function queueSky(){
@@ -200,9 +201,8 @@ function syncSpace(){
  spaceOn=preferences.space!==false;
  $('space').checked=spaceOn;
  document.body.classList.toggle('space',spaceOn);
- for(const el of [skyCanvas,moonBack,moonFront])el.hidden=!spaceOn;
+ skyCanvas.hidden=!spaceOn;
  if(!spaceOn){skyCovered=false;showSky(false);releaseSkyTexture();return}
- loadMoon();
  if(!gl)initSky();else loadSkyTexture();
  skyDims=[innerWidth,innerHeight];resizeSky();updateSky()
 }
@@ -210,5 +210,5 @@ $('space').onchange=()=>{preferences.space=$('space').checked;applyLayers()};
 map.on('rotate',queueSky);map.on('move',queueSky);
 window.addEventListener('resize',queueSky);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)queueSky()});
-setInterval(()=>{if(!spaceOn||skyCovered||document.hidden)return;const cam=skyCamera();if(cam)updateMoon(cam.F)},2000);
+setInterval(()=>{if(!spaceOn||skyCovered||document.hidden)return;queueSky()},2000);
 syncSpace();
