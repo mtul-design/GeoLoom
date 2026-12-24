@@ -32,7 +32,8 @@ const syncAtmosphere=(()=>{
   vec2 dx=dFdx(uv),dy=dFdy(uv);
   dx.x-=round(dx.x);dy.x-=round(dy.x);
   bool high=steps==24;
-  float radius=high?1.125:(steps==15?1.05:1.035);
+  // Shared optical top, independent of quality. Distances use Earth radii.
+  const float radius=1.+90./6371.;
   float nearView=1.-smoothstep(.012,.11,length(eye)-1.);
   if((mid<=0.0&&nearView==0.)||b>radius+foot){result=vec4(0);return;}
   float mask=0.0;
@@ -48,44 +49,32 @@ const syncAtmosphere=(()=>{
     // Integrate an exponentially thinning shell up to the ground or far limb.
     float outer=sqrt(max(0.0,radius*radius-b*b));
     float end=b<1.0?-sqrt(1.0-b*b):outer;
-    float start=max(-mid,-outer),ds=(end-start)/float(sampleCount);
-    // A camera-relative key keeps the atlas readable on the entire globe.
+    float start=max(-mid,-outer);
     vec3 light=normalize(normalize(U)-.85*normalize(R)-.48*F);
     float sun=dot(tangent,light);
-    float depth=0.0,aerosol=0.0,lit=0.0;
+    float depth=0.,aerosol=0.,lit=0.;
     for(int i=0;i<sampleCount;i++){
-     float x=start+(float(i)+.5)*ds;
-     float altitude=max(0.0,sqrt(b*b+x*x)-1.0);
-     float column=exp(-altitude*(high?112.0:140.0))*ds;
+     // Concentrate samples near the surface on rays hitting the disk.
+     vec2 edges=(vec2(float(i))+vec2(0.,1.))/float(sampleCount);
+     if(b<1.)edges*=2.-edges;
+     float x=mix(start,end,(edges.x+edges.y)*.5);
+     float ds=(edges.y-edges.x)*(end-start)*6371.;
+     float h=max(0.,sqrt(b*b+x*x)-1.)*6371.;
+     float column=exp(-h/8.)*ds;
      depth+=column;
      if(high){
       float illumination=smoothstep(-.4,.95,sun+x*dot(ray,light));
       lit+=column*illumination;
-      aerosol+=exp(-altitude*340.0)*illumination*ds;
+      aerosol+=exp(-h/2.5)*illumination*ds;
      }
     }
-    haze=1.0-exp(-depth*5.2);
-    tint=mix(vec3(.12,.43,1.0),vec3(.63,.86,1.0),smoothstep(.15,.7,haze));
-    if(steps==15){
-     haze=1.0-exp(-depth*6.4);
-     tint=mix(vec3(.10,.44,1.),vec3(.69,.92,1.),smoothstep(.10,.72,haze));
-    }
-    if(high){
-     // Separate the broad blue halo, dense lower air and bright grazing light.
-     float daylight=lit/max(depth,1e-6);
-     float rim=smoothstep(.72,1.0,b);
-     float glow=exp(-max(b-1.,0.)*32.)*rim*(1.-smoothstep(1.075,radius,b));
-     float glint=pow(max(0.,dot(normalize(tangent+1e-7),normalize(light-F*dot(light,F)))),8.);
-     float optical=depth*(4.0+daylight*6.0+rim*3.0)+aerosol*(6.+10.*glint);
-     float scatter=1.-exp(-optical);
-     float halo=glow*(.21+.34*daylight+.19*glint);
-     vec3 blue=mix(vec3(.035,.22,.85),vec3(.10,.65,1.),daylight);
-     vec3 lower=mix(vec3(.28,.65,1.),vec3(.78,.96,1.),daylight);
-     vec3 air=mix(blue,lower,smoothstep(.16,.88,scatter));
-     air=mix(air,vec3(1.,.98,.91),glint*smoothstep(.47,.98,scatter));
-     haze=scatter+halo*(1.-scatter);
-     tint=(air*scatter+vec3(.06,.32,1.)*halo*(1.-scatter))/max(haze,1e-6);
-    }
+    // Fade distant air into the atlas imagery, which already includes haze.
+    float daylight=high?lit/max(depth,1e-6):.5;
+    float optical=depth*(.0012+.0016*daylight)+aerosol*.0015;
+    haze=1.-exp(-optical);
+    vec3 blue=mix(vec3(.035,.22,.85),vec3(.10,.60,1.),daylight);
+    vec3 lower=mix(vec3(.28,.65,1.),vec3(.78,.96,1.),daylight);
+    tint=mix(blue,lower,smoothstep(.15,.80,haze));
    }
    if(nearView>0.){
     // Integrate in km from the camera to the first terrain hit or top of air.
@@ -97,8 +86,7 @@ const syncAtmosphere=(()=>{
      float z=dot(packedDepth,vec4(1./16777216.,1./65536.,1./256.,1.))*255./256.;
      if(z>0.)distanceKm=depthProjection.y/(max(1e-7,depthProjection.x-z)*dot(ray,F));
     }
-    float top=1.+90./6371.;
-    float halfChord=sqrt(max(0.,top*top-b*b));
+    float halfChord=sqrt(max(0.,radius*radius-b*b));
     float entry=max(0.,mid-halfChord)*6371.;
     float exitKm=min(distanceKm,(mid+halfChord)*6371.);
     float span=max(0.,exitKm-entry);
