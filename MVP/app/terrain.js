@@ -238,16 +238,18 @@ map.on('sourcedata',e=>{
  }
 });
 // Keep the sea-level reference until the camera or its target would be buried.
-function globeElevation(tr){
- if(!terrainActive||!map.terrain)return 0;
+function cameraFloor(tr){
+ if(!terrainActive||!map.terrain)return {elevation:0,clearance:0};
  const metersPerPixel=2*Math.PI*6371008.8*Math.cos(tr.center.lat*Math.PI/180)/tr.worldSize;
  const height=tr.cameraToCenterDistance*metersPerPixel*Math.cos(tr.pitchInRadians);
  const cam=tr.getCameraLngLat();
  const z=Math.min(activeDem().maxzoom,Math.floor(tr.zoom));
  const ground=cam?map.terrain.getElevationForLngLatZoom(cam,z)||0:0;
  const target=map.terrain.getElevationForLngLatZoom(tr.center,z)||0;
- return Math.max(0,ground+250-height,target-height*.5)
+ const clearance=ground+250-height;
+ return {elevation:Math.max(0,clearance,target-height*.5),clearance}
 }
+function globeElevation(tr){return cameraFloor(tr).elevation}
 map.transformCameraUpdate=tr=>({elevation:globeElevation(tr)});
 // DEM tiles can arrive after the camera stops moving.
 map.on('render',()=>{

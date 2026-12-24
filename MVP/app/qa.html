@@ -154,6 +154,8 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  $('settingsBtn').click();if(!$('options').open)throw Error('settings');
  $('defaults').click();$('units').value='imperial';$('notation').value='dms';$('fontSize').value='15';$('offline').checked=true;$('settingsForm').requestSubmit();
  if(!$('terrainCheck').disabled||$('space').disabled||!document.body.classList.contains('space')||!distance([[0,0],[1,0]]).includes('миль')||!format([40,50]).includes('N')||map.getLayoutProperty('cities','text-size')!==15||!JSON.parse(localStorage.geoOptions).offline)throw Error('options');
+ // The previous run ends at the Don, above the detail source threshold.
+ map.jumpTo(home);
  $('satellite').click();
  if(map.getLayoutProperty('marble','visibility')!=='visible'||map.getSource('satellite'))throw Error('offline marble');
  $('physical').click();
@@ -215,6 +217,23 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  if(!$('elevation').textContent.includes('-100'))throw Error('ocean depth');
  commit([]);route=[];checkOrbit(2);checkOrbit(4,true);checkOrbit(7);
  const mx=canvas.clientWidth/2,my=canvas.clientHeight/2;
+ // A fixed screen pivot alone does not prevent dollying during tilt.
+ map.jumpTo({center:[37.6,55.75],zoom:16,pitch:45,bearing:0});
+ const moveOrbit=(type,i)=>canvas.dispatchEvent(new PointerEvent(type,{
+  pointerId:1,button:1,buttons:type==='pointerup'?0:4,bubbles:true,
+  clientX:mx+100+4*i,clientY:my+140-2*i
+ }));
+ moveOrbit('pointerdown',0);
+ const initialDepth=orbit.depth;
+ for(let i=1;i<=45;i++){
+  moveOrbit('pointermove',i);
+  const {ll,h,p}=orbit;
+  if(!(Math.abs(orbitDepth(map.transform,ll,h,p)-initialDepth)<.1&&map.project(ll).dist(p)<1))
+   throw Error('orbit distance '+i)
+ }
+ moveOrbit('pointerup',45);
+ if(map.getPitch()<79||map.getBearing()<86||orbit)throw Error('close orbit');
+ map.jumpTo({center:[40,50],zoom:7,pitch:0,bearing:0});
  canvas.dispatchEvent(new MouseEvent('contextmenu',{clientX:mx+rect.left,clientY:my+rect.top,button:2,bubbles:true,cancelable:true}));
  menu.querySelector('[data-action=path]').click();
  if(route.length!==1||!menu.hidden)throw Error('route menu');

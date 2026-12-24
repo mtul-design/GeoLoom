@@ -72,7 +72,7 @@ function setLocked(on){
  mapLocked=on;
  lockBtn.classList.toggle('on',on);
  lockBtn.setAttribute('aria-pressed',String(on));
- lockBtn.title=on?'Разблокировать перемещение карты':'Заблокировать перемещение карты';
+ lockBtn.title=on?'?????????????? ??????????? ?????':'????????????? ??????????? ?????';
  if(on){
   finish();map.stop();dismiss();
   map.dragPan.disable();map.scrollZoom.disable();map.touchZoomRotate.disable();
@@ -91,14 +91,14 @@ function terrainHit(p){
  const t=map.transform;
  let ll=t.screenPointToLocation(p);
  if(!ll)return null;
- for(let i=0;i<6;i++){
+ for(let i=0;i<10;i++){
   const h=map.queryTerrainElevation(ll)||0;
   if(!h)break;
   const fake={getElevationForLngLatZoom:()=>h,getElevationForLngLat:()=>h};
   const q=t.locationToScreenPoint(ll,fake);
   if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y))break;
   const dx=p.x-q.x,dy=p.y-q.y;
-  if(Math.hypot(dx,dy)<.25)break;
+  if(Math.hypot(dx,dy)<.001)break;
   const base=t.locationToScreenPoint(ll);
   const next=t.screenPointToLocation(new maplibregl.Point(base.x+dx,base.y+dy));
   if(!next)break;
@@ -126,13 +126,23 @@ function finish(){
  canvas.style.cursor=mode?'crosshair':'';dot(null);refreshCursor()
 }
 document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))dismiss()},true);
+// MapLibre's globe camera uses Earth radii and Y north. The distance
+// along the view axis is constant when orbiting a fixed screen point.
+const orbitEarthRadius=6371008.8;
+function orbitDepth(t,ll,h,p){
+ const rad=Math.PI/180,r=orbitEarthRadius+h,c=r*Math.cos(ll.lat*rad);
+ const [x,y,z]=t.cameraPosition;
+ const distance=Math.hypot(x*orbitEarthRadius-c*Math.sin(ll.lng*rad),
+  y*orbitEarthRadius-r*Math.sin(ll.lat*rad),z*orbitEarthRadius-c*Math.cos(ll.lng*rad));
+ return distance/Math.hypot(1,p.dist(t.centerPoint)/t.cameraToCenterDistance)
+}
 canvas.addEventListener('pointerdown',e=>{
  if(mapLocked||e.button!==1||orbit)return;
  e.preventDefault();map.stop();
  let p=xy(e),ll=surface(p);
  if(!ll){p=map.transform.centerPoint;ll=map.getCenter()}
- const h=map.terrain&&ll?map.queryTerrainElevation(ll):null;
- orbit={id:e.pointerId,p,ll,h:Number.isFinite(h)?h:null,x:e.clientX,y:e.clientY};
+ const h=map.terrain?map.queryTerrainElevation(ll)||0:0;
+ orbit={id:e.pointerId,p,ll,h,depth:orbitDepth(map.transform,ll,h,p),x:e.clientX,y:e.clientY};
  canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';dot(p);
  if(e.isTrusted&&canvas.requestPointerLock){
   try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
@@ -151,35 +161,55 @@ canvas.addEventListener('pointermove',e=>{
  function solve(angle){
   const t=map.transform.clone(),p=a.p;
   t.setBearing(bearing);t.setPitch(angle);
-  if(!t.isPointOnMapSurface(p))return null;
-  let solved=false;
-  if(map.terrain&&Number.isFinite(a.h)){
-   const fake={getElevationForLngLatZoom:()=>a.h,getElevationForLngLat:()=>a.h};
-   for(let i=0;i<5;i++){
-    const q=t.locationToScreenPoint(a.ll,fake);
-    if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y))break;
-    const ex=p.x-q.x,ey=p.y-q.y;
-    if(Math.hypot(ex,ey)<.25){solved=true;break}
-    const target=t.locationToScreenPoint(a.ll).add(new maplibregl.Point(ex,ey));
-    if(!t.isPointOnMapSurface(target))break;
-    t.setLocationAtPoint(a.ll,target)
+  const R=orbitEarthRadius,rad=Math.PI/180,f=t.cameraToCenterDistance;
+  const sin=Math.sin(angle*rad),cos=Math.cos(angle*rad),b=bearing*rad;
+  const sx=(p.x-t.centerPoint.x)/f,sy=(t.centerPoint.y-p.y)/f;
+  const radius=R+a.h,rayScale=1+sx*sx+sy*sy;
+  const scale=2*Math.PI*R*f/t.tileSize;
+  let length=scale*Math.cos(t.center.lat*rad)/2**t.zoom;
+  let elevation=t.elevation;
+  for(let i=0;i<12;i++){
+   // Intersect the cursor ray with the sphere at the pivot's altitude.
+   // length is the camera-to-center distance, depth is along the view axis.
+   const base=R+elevation,down=cos-sy*sin;
+   const along=base*down+length;
+   const gap=(base-radius)*(base+radius)+length*(2*base*cos+length);
+   const disc=along*along-rayScale*gap;
+   if(disc<=0||along<=0)return null;
+   const depth=gap/(along+Math.sqrt(disc));
+   if(depth<=0)return null;
+   const right=sx*depth,up=sy*depth,offset=length-depth;
+   const forward=up*cos-offset*sin,vertical=base+offset*cos+up*sin;
+   const east=right*Math.cos(b)+forward*Math.sin(b);
+   const north=forward*Math.cos(b)-right*Math.sin(b);
+   const dl=Math.asin(east/(radius*Math.cos(a.ll.lat*rad)));
+   const lat=Math.atan2(Math.sin(a.ll.lat*rad),Math.cos(a.ll.lat*rad)*Math.cos(dl))-Math.atan2(north,vertical);
+   if(!Number.isFinite(lat)||Math.abs(lat)>=poleLimit*rad)return null;
+   const pixels=scale*Math.cos(lat);
+   t.setCenter(new maplibregl.LngLat(a.ll.lng-dl/rad,lat/rad).wrap());
+   t.setZoom(Math.log2(pixels/length));
+   const actual=pixels/2**t.zoom,{elevation:next,clearance}=cameraFloor(t);
+   // At minimum ground clearance, changing zoom also moves the reference
+   // elevation. Allow the range to grow instead of forcing the camera down.
+   // Newton step for the ray intersection, with the reciprocal derivative
+   // d(length)/d(depth). Re-evaluate the terrain floor at the new center.
+   const step=(a.depth-depth)*Math.sqrt(disc)/(base*cos+length-depth);
+   let desired=length+step;
+   if(clearance>0&&clearance===next){
+    // First settle the floor. To move farther, leave the interval where
+    // extra camera length is cancelled by an equal drop in elevation.
+    desired=actual;
+    if(Math.abs(next-elevation)<.005&&depth<a.depth-.005)desired+=clearance/cos+step
    }
-   if(!solved){const q=t.locationToScreenPoint(a.ll,fake);if(q&&q.dist(p)<1)solved=true}
-  }
-  if(!solved&&t.isPointOnMapSurface(p)){
-   t.setLocationAtPoint(a.ll,p);
-   // Refine against the actual elevation, not only the zero-height plane.
-   for(let i=0;i<3;i++){
-    const actual=t.locationToScreenPoint(a.ll,map.terrain);
-    const err=actual.dist(p);
-    if(!Number.isFinite(err)||err>canvas.clientHeight)break;
-    if(err<.25){solved=true;break}
-    const correction=t.locationToScreenPoint(a.ll).add(p.sub(actual));
-    if(!t.isPointOnMapSurface(correction))break;
-    t.setLocationAtPoint(a.ll,correction)
+   const bounded=Math.max(pixels/2**map.getMaxZoom(),Math.min(scale/2**map.getMinZoom(),desired));
+   if(!Number.isFinite(bounded))return null;
+   if(Math.abs(actual-length)>.001||Math.abs(bounded-length)>.001||Math.abs(next-elevation)>.005){
+    length=bounded;elevation=next;t.setElevation(elevation);continue
    }
+   const q=t.locationToScreenPoint(a.ll,{getElevationForLngLatZoom:()=>a.h});
+   return q.dist(p)<1?t:null
   }
-  return solved?t:null
+  return null
  }
  let t=solve(pitch);
  if(!t){
@@ -230,7 +260,7 @@ $('places').onclick=async e=>{
  if(action==='zoom')map.easeTo({center:pos,zoom:Math.min(map.getZoom()+2,map.getMaxZoom()),duration:650});
  if(action==='copy'){
   const value=pos[1].toFixed(6)+', '+pos[0].toFixed(6);
-  try{await navigator.clipboard.writeText(value);$('coords').textContent='Скопировано · '+value}
-  catch{prompt('Координаты точки',value)}
+  try{await navigator.clipboard.writeText(value);$('coords').textContent='??????????? ? '+value}
+  catch{prompt('?????????? ?????',value)}
  }
 };
