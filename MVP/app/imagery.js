@@ -1,6 +1,8 @@
 const providers={
  satellite:{maxzoom:14,url:'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg',
  attribution:'<a href="https://maps.eox.at/">EOX::Maps</a> · EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016) · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>',exportAllowed:false},
+ hd:{maxzoom:19,url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+ attribution:'<a href="https://www.esri.com/">Esri World Imagery</a> · Esri, Maxar, Earthstar Geographics, and the GIS User Community',exportAllowed:false},
  night:{maxzoom:8,url:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_CityLights_2012/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
  attribution:'VIIRS 2012 · NASA Earth Observatory / NOAA via NASA GIBS',exportAllowed:false}
 };
@@ -127,39 +129,46 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
  return {data:buf}
 });
 cacheInit();
-function detailWanted(){
- return ['satellite','hybrid'].includes(preferences.base)&&map.getZoom()>=5.5
+const DETAIL_ZOOM=12;
+function desiredSatellite(){
+ const base=preferences.base,zoom=map.getZoom();
+ if(!['satellite','hybrid'].includes(base)||zoom<5.5)return null;
+ return zoom>=DETAIL_ZOOM?'satellite':'hd'
 }
 function satelliteDetail(){
- if(!detailWanted())stopWarmup();
- const has=!!map.getSource('satellite'),want=detailWanted();
- if(has&&!want){
-  clearTimeout(retryTimer);retryTimer=retryStep=0;
-  raster('satellite',false)
+ const want=desiredSatellite();
+ if(want!=='satellite')stopWarmup();
+ for(const id of ['satellite','hd']){
+  const active=id===want,has=!!map.getSource(id);
+  if(has&&!active){
+   if(!want){clearTimeout(retryTimer);retryTimer=retryStep=0}
+   raster(id,false)
+  }else if(!has&&active)raster(id,true)
  }
- else if(!has&&want)raster('satellite',true);
 }
 map.on('zoomend',()=>{if(map.getLayer('land'))satelliteDetail()});
 function refreshSatellite(){
  clearTimeout(retryTimer);retryTimer=0;
- const source=map.getSource('satellite');
- if(source)source.setTiles(['sentinel://{z}/{x}/{y}'])
+ for(const id of ['satellite','hd']){
+  const source=map.getSource(id);
+  if(source)source.setTiles([id==='satellite'?'sentinel://{z}/{x}/{y}':providers.hd.url])
+ }
 }
 window.addEventListener('online',()=>{refreshSatellite()});
 
 function tileFailure(id){
  if(!map.getSource(id))return;
- if(id==='satellite'){
+ if(id==='satellite'||id==='hd'){
   // Keep successful tiles visible while failed requests wait for a retry.
   if(retryTimer)return;
   retryTimer=setTimeout(refreshSatellite,[4000,12000,30000][Math.min(retryStep++,2)]);
-  notify('Часть снимков Sentinel не загрузилась. Повторю загрузку автоматически.')
+  notify(id==='hd'?'Часть детальных снимков HD не загрузилась. Повторю загрузку автоматически.':'Часть снимков Sentinel не загрузилась. Повторю загрузку автоматически.')
  }else{
   preferences.night=false;applyLayers();
   notify('Не удалось загрузить ночные огни. Слой отключён.')
  }
 }
-map.on('sourcedata',e=>{if(e.sourceId==='satellite'&&!retryTimer&&e.isSourceLoaded&&retryStep)retryStep=0});
+map.on('sourcedata',e=>{if(['satellite','hd'].includes(e.sourceId)&&!retryTimer&&e.isSourceLoaded&&retryStep)retryStep=0});
 function handleTileError(e){
  const id=e.sourceId||e.tile?.source;
  if(id==='osm'){
@@ -180,7 +189,7 @@ function raster(id,active){
   return
  }
  if(!map.getSource(id)){
-  const sat=id==='satellite';
+  const sat=id==='satellite'||id==='hd';
   map.addSource(id,{type:'raster',minzoom:sat?5:0,tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize:256,attribution:config.attribution});
   if(sat)map.getSource(id).calculateTileZoom=viewLod;
   const before=map.getLayer('bathy')?'bathy':(sat&&map.getLayer('night')?'night':'lakes');

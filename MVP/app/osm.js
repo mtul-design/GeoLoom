@@ -1,7 +1,7 @@
 const baseNames={satellite:'Спутник',hybrid:'Гибрид',osm:'Улицы',osmDark:'Тёмная'};
 const baseInfo={
- satellite:'NASA Blue Marble · При приближении загружаются снимки Sentinel-2.',
- hybrid:'Спутник и OpenStreetMap · Дороги и названия поверх снимков.',
+ satellite:'NASA Blue Marble · До z5,5 — обзор, до z12 — Esri World Imagery, с z12 — Sentinel-2.',
+ hybrid:'Снимки и OpenStreetMap · До z12 — Esri World Imagery, с z12 — Sentinel-2; дороги и подписи поверх.',
  osm:'OpenStreetMap · Светлая карта улиц, зданий и водоёмов.',
  osmDark:'OpenStreetMap · Тёмная карта с контрастными дорогами.',
 };

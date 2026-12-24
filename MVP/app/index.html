@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=2"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=3"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas><canvas id="moonBack" width="192" height="192" aria-hidden="true"></canvas>
@@ -41,7 +41,7 @@
  <div class="panel-head"><h2>Карты и слои</h2><button id="hideLayers" class="icon-btn" title="Закрыть" data-icon="cross"></button></div>
  <div class="map-scroll">
  <div class="layer-list" role="group" aria-label="Основная карта">
-  <button id="satellite" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Спутник</strong><small>NASA · Sentinel-2</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+  <button id="satellite" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Спутник</strong><small>Sentinel-2 · Esri</small></span><span class="layer-radio" aria-hidden="true"></span></button>
   <button id="hybrid" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Гибрид</strong><small>Снимки + OSM</small></span><span class="layer-radio" aria-hidden="true"></span></button>
   <button id="osm" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Улицы</strong><small>OpenStreetMap</small></span><span class="layer-radio" aria-hidden="true"></span></button>
   <button id="osmDark" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Тёмная</strong><small>OpenStreetMap</small></span><span class="layer-radio" aria-hidden="true"></span></button>
@@ -139,6 +139,7 @@
   courtesy of the U.S. Geological Survey.</pre></details><p><strong>Natural Earth</strong> · береговая линия, границы и подписи. Границы и русла показаны с обобщением.</p>
 <p><strong>NASA Blue Marble Next Generation</strong> · обзор мира на устройстве. NASA Earth Observatory, июль 2004 года. Проекция и формат изменены для GeoLoom.</p>
 <p><strong>Спутник · Sentinel-2 2016</strong><br>EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0. Детали до z14 загружаются автоматически.</p>
+<p><strong>Спутник · Esri World Imagery</strong><br>Esri, Maxar, Earthstar Geographics, and the GIS User Community. Снимки Esri World Imagery используются на обзорных масштабах до z12, при приближении загружается Sentinel-2.</p>
 <p><strong>© OpenStreetMap contributors</strong> · векторные данные Shortbread v1, ODbL 1.0. https://www.openstreetmap.org/copyright</p>
 <p><strong>Ночные огни · 2012</strong><br>VIIRS · NASA Earth Observatory / NOAA. Архивный слой низкого разрешения. Ползунок меняет его непрозрачность.</p>
 <p>We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).</p>
@@ -157,5 +158,5 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="settings.js?v=2"></script><script src="atlas.js?v=2"></script><script src="osm.js?v=2"></script><script src="library.js?v=2"></script><script src="navigation.js?v=2"></script><script src="ui.js?v=2"></script><script src="terrain.js?v=2"></script><script src="sky.js?v=2"></script><script src="imagery.js?v=2"></script></body></html>
+<script src="vendor/maplibre-gl.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="settings.js?v=3"></script><script src="atlas.js?v=3"></script><script src="osm.js?v=3"></script><script src="library.js?v=3"></script><script src="navigation.js?v=3"></script><script src="ui.js?v=3"></script><script src="terrain.js?v=3"></script><script src="sky.js?v=3"></script><script src="imagery.js?v=3"></script></body></html>
 
