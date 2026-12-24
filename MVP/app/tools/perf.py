@@ -200,6 +200,7 @@ def scenario_cold(pw, url, runs):
         ready, idle = wait_ready_idle(page)
         cdp = ctx.new_cdp_session(page)
         lt = longtasks(page)
+        lt_items = page.evaluate("() => window.__lt || []")
         timing = page.evaluate("""() => {
           const fcp = performance.getEntriesByName('first-contentful-paint')[0];
           return {
@@ -225,6 +226,7 @@ def scenario_cold(pw, url, runs):
             'dem_requests': rec.count(lambda r: r['kind'] == 'dem'),
             'requests_total': len(rec.requests),
             'resources': timing['resources'],
+            'lt_items': lt_items,
             'errors': errors,
             **lt,
         })

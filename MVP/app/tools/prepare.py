@@ -27,5 +27,5 @@ for key,name in [('land','land'),('lakes','lakes'),('rivers','rivers_lake_center
   if key=='rivers':prop['don']=rec.get('name') in ['Don','Donets'] and s.bbox[0]>35
   features.append(dict(type='Feature',geometry=geom,properties=prop))
  if key=='cities':features.sort(key=lambda f:-f['properties']['pop'])
- Path('data/'+key+'.js').write_text('window.'+key+'Data='+json.dumps(dict(type='FeatureCollection',features=features),ensure_ascii=False,separators=(',',':'))+';',encoding='utf8')
+ Path('data/'+key+'.json').write_text(json.dumps(dict(type='FeatureCollection',features=features),ensure_ascii=False,separators=(',',':')),encoding='utf8')
  print(key,len(features))

@@ -268,6 +268,7 @@ function applyImagery(){
  }
  show(['overview'],sat);
  show(['land'],!sat);
+ if(!sat)loadNaturalEarth('land').catch(()=>{});
  map.setPaintProperty('sea','background-color',sat?'#020617':'#28556f');
  satelliteDetail();syncRasterBase();raster('night',night);raster('worldcover',wc);
  const fade=['interpolate',['linear'],['zoom'],7,1,10,0];
@@ -303,7 +304,10 @@ const atlasReady=mapReady.then(()=>{
  syncTheme();
  applySettings();
  applyLayers();
- document.body.inert=false
+ document.body.inert=false;
+ const kickNaturalEarth=()=>requestAnimationFrame(()=>setTimeout(startNaturalEarth,0));
+ if(map.loaded())kickNaturalEarth();
+ else{map.once('idle',kickNaturalEarth);setTimeout(kickNaturalEarth,1500)}
 }).catch(error=>{window.onerror(error.message);throw error});
 const creditObserver=new ResizeObserver(([entry])=>{
  document.documentElement.style.setProperty('--creditGap',Math.max(0,entry.contentRect.height-16)+'px')

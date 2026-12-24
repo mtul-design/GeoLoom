@@ -8,33 +8,43 @@ function renderMoonSphere(img){
  tctx.drawImage(img,0,0);
  const tex=tctx.getImageData(0,0,texCanvas.width,texCanvas.height).data,tw=texCanvas.width,th=texCanvas.height;
  const L=[-0.58,0.30,0.76],lm=Math.hypot(...L),lx=L[0]/lm,ly=L[1]/lm,lz=L[2]/lm;
- for(const cv of moonCanvases){
-  const ctx=cv.getContext('2d'),out=ctx.createImageData(size,size);
-  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-   const nx=(x+.5)/size*2-1,ny=-((y+.5)/size*2-1),r2=nx*nx+ny*ny,o=(y*size+x)*4;
-   if(r2>=1)continue;
-   const r=Math.sqrt(r2),nz=Math.sqrt(1-r2);
-   const lat=Math.asin(Math.max(-1,Math.min(1,ny))),lon=Math.atan2(nx,nz);
-   const u=((lon/(Math.PI*2)+.5)%1+1)%1,v=.5-lat/Math.PI;
-   const tx=Math.min(tw-1,Math.max(0,Math.floor(u*tw))),ty=Math.min(th-1,Math.max(0,Math.floor(v*th))),ti=(ty*tw+tx)*4;
-   const diffuse=Math.max(0,nx*lx+ny*ly+nz*lz);
-   const shade=(.07+.93*diffuse)*(.9+.1*nz);
-   out.data[o]=Math.min(255,tex[ti]*shade*.88);
-   out.data[o+1]=Math.min(255,tex[ti+1]*shade*.87);
-   out.data[o+2]=Math.min(255,tex[ti+2]*shade*.86);
-   out.data[o+3]=Math.min(255,Math.max(0,(1-r)*size*.85)*255)
-  }
-  ctx.putImageData(out,0,0)
+ const out=moonCanvases[0].getContext('2d').createImageData(size,size);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const nx=(x+.5)/size*2-1,ny=-((y+.5)/size*2-1),r2=nx*nx+ny*ny,o=(y*size+x)*4;
+  if(r2>=1)continue;
+  const r=Math.sqrt(r2),nz=Math.sqrt(1-r2);
+  const lat=Math.asin(Math.max(-1,Math.min(1,ny))),lon=Math.atan2(nx,nz);
+  const u=((lon/(Math.PI*2)+.5)%1+1)%1,v=.5-lat/Math.PI;
+  const tx=Math.min(tw-1,Math.max(0,Math.floor(u*tw))),ty=Math.min(th-1,Math.max(0,Math.floor(v*th))),ti=(ty*tw+tx)*4;
+  const diffuse=Math.max(0,nx*lx+ny*ly+nz*lz);
+  const shade=(.07+.93*diffuse)*(.9+.1*nz);
+  out.data[o]=Math.min(255,tex[ti]*shade*.88);
+  out.data[o+1]=Math.min(255,tex[ti+1]*shade*.87);
+  out.data[o+2]=Math.min(255,tex[ti+2]*shade*.86);
+  out.data[o+3]=Math.min(255,Math.max(0,(1-r)*size*.85)*255)
  }
+ for(const cv of moonCanvases)cv.getContext('2d').putImageData(out,0,0)
 }
 const moonTex=new Image();
-moonTex.onload=()=>renderMoonSphere(moonTex);
-moonTex.src='data/sky/moon.jpg';
+let moonLoaded=false;
+function loadMoon(){
+ if(moonLoaded)return;
+ moonLoaded=true;
+ moonTex.onload=()=>renderMoonSphere(moonTex);
+ moonTex.src='data/sky/moon.jpg';
+}
 
-let gl=null,skyProg=null,skyTex=null,skyReady=false,skyU={};
+let gl=null,skyProg=null,skyTex=null,skyReady=false,skyU={},skyLoading=false,skyImg=null,skyListeners=false;
 function initSky(){
+ if(gl||skyLoading)return;
+ skyLoading=true;
  gl=skyCanvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:'high-performance'});
- if(!gl)return;
+ if(!gl){skyLoading=false;return}
+ if(!skyListeners){
+  skyListeners=true;
+  skyCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();gl=null;skyTex=null;skyProg=null;skyReady=false;skyLoading=false});
+  skyCanvas.addEventListener('webglcontextrestored',()=>{if(spaceOn)initSky()});
+ }
  const vs=`#version 300 es
 layout(location=0) in vec2 aPos;
 void main(){gl_Position=vec4(aPos,0.0,1.0);}`;
@@ -58,14 +68,21 @@ void main(){
   gl.linkProgram(prog);
   if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
   skyProg=prog
- }catch{gl=null;return}
+ }catch{gl=null;skyLoading=false;return}
  for(const k of ['uF','uR','uU','uRes','uLon','uTex'])skyU[k]=gl.getUniformLocation(skyProg,k);
  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+ loadSkyTexture()
+}
+function loadSkyTexture(){
+ if(!gl||skyTex||skyImg)return;
  const img=new Image();
+ skyImg=img;
  img.onload=()=>{
-  if(!gl)return;
+  if(skyImg!==img)return;
+  skyImg=null;
+  if(!gl||!spaceOn)return;
   skyTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,skyTex);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
@@ -73,9 +90,15 @@ void main(){
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
   gl.generateMipmap(gl.TEXTURE_2D);
-  skyReady=true;if(spaceOn&&!skyCovered)updateSky()
+  skyReady=true;skyLoading=false;if(spaceOn&&!skyCovered)updateSky()
  };
+ img.onerror=()=>{if(skyImg===img)skyImg=null};
  img.src=gl.getParameter(gl.MAX_TEXTURE_SIZE)>=8192?'data/sky/stars8k.jpg':'data/sky/stars.jpg'
+}
+function releaseSkyTexture(){
+ if(skyImg){skyImg.onload=null;skyImg.src='';skyImg=null}
+ if(gl&&skyTex)gl.deleteTexture(skyTex);
+ skyTex=null;skyReady=false
 }
 const SKY_LON=0.0;
 function skyCamera(){
@@ -144,7 +167,7 @@ function showSky(on){
  for(const el of [skyCanvas,moonBack,moonFront])el.style.display=on?'':'none'
 }
 function updateSky(){
- if(!spaceOn)return;
+ if(!spaceOn||document.hidden)return;
  const w=innerWidth,h=innerHeight;
  if(skyDims[0]!==w||skyDims[1]!==h){skyDims=[w,h];resizeSky()}
  const diameter=512*Math.pow(2,map.getZoom())/Math.PI;
@@ -159,7 +182,7 @@ function updateSky(){
  if(cam){drawSky(cam);updateMoon(cam.F)}
 }
 function queueSky(){
- if(!spaceOn||skyFrame)return;
+ if(!spaceOn||skyFrame||document.hidden)return;
  skyFrame=requestAnimationFrame(()=>{skyFrame=0;updateSky()})
 }
 function syncSpace(){
@@ -167,12 +190,14 @@ function syncSpace(){
  $('space').checked=spaceOn;
  document.body.classList.toggle('space',spaceOn);
  for(const el of [skyCanvas,moonBack,moonFront])el.hidden=!spaceOn;
- if(!spaceOn){skyCovered=false;showSky(false);return}
+ if(!spaceOn){skyCovered=false;showSky(false);releaseSkyTexture();return}
+ loadMoon();
+ if(!gl)initSky();else loadSkyTexture();
  skyDims=[innerWidth,innerHeight];resizeSky();updateSky()
 }
-initSky();
 $('space').onchange=()=>{preferences.space=$('space').checked;applyLayers()};
 map.on('rotate',queueSky);map.on('move',queueSky);
 window.addEventListener('resize',queueSky);
-setInterval(()=>{if(!spaceOn||skyCovered)return;const cam=skyCamera();if(cam)updateMoon(cam.F)},2000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)queueSky()});
+setInterval(()=>{if(!spaceOn||skyCovered||document.hidden)return;const cam=skyCamera();if(cam)updateMoon(cam.F)},2000);
 syncSpace();

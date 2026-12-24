@@ -5,8 +5,37 @@ const attribution='Made with Natural Earth', exportAllowed=true;
 const overviewAttribution='<a href="https://maps.eox.at/">EOX::Maps</a> · EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016) · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>';
 const sources={overview:{type:'raster',tiles:[new URL('data/sentinel/',location.href).href+'{z}/{x}/{y}.jpg'],
  tileSize:256,maxzoom:6,attribution:overviewAttribution}};
-for(const [id,data] of Object.entries({land:landData,lakes:lakesData,borders:bordersData,rivers:riversData,cities:citiesData})){
- sources[id]={type:'geojson',data,maxzoom:8,tolerance:.55,attribution};
+const neLayers=['land','lakes','borders','rivers','cities'];
+for(const id of neLayers){
+ sources[id]={type:'geojson',data:{type:'FeatureCollection',features:[]},maxzoom:8,tolerance:.55,attribution};
+}
+let citiesData={features:[]};
+const neJobs={};
+function loadNaturalEarth(id){
+ if(neJobs[id])return neJobs[id];
+ const job=(async()=>{
+  const res=await fetch('data/'+id+'.json');
+  if(!res.ok)throw Error('Natural Earth '+id+' HTTP '+res.status);
+  const data=await res.json();
+  if(id==='cities'){citiesData=data;if($('search').value.trim().length>=2)$('search').oninput()}
+  const source=map.getSource(id);
+  if(source)source.setData(data);
+  return data
+ })();
+ job.catch(error=>{delete neJobs[id];console.warn(error.message)});
+ neJobs[id]=job;
+ return job
+}
+let neStarted=false;
+function startNaturalEarth(){
+ if(neStarted)return;neStarted=true;
+ (async()=>{
+  for(const id of ['cities','borders','lakes','rivers']){
+   try{await loadNaturalEarth(id)}catch{}
+  }
+  const base=typeof preferences!=='undefined'?preferences.base:'satellite';
+  if(base!=='satellite'&&base!=='hybrid')loadNaturalEarth('land').catch(()=>{})
+ })()
 }
 const layers=[
  {id:'sea',type:'background',paint:{'background-color':'#28556f'}},
