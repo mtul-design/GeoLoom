@@ -1,8 +1,8 @@
 // Navigation for the pinned MapLibre 5.15.0 build.
 // Globe panning that can cross both poles instead of stopping at Mercator latitude.
 const poleConstrain=(c,z)=>{
- const globe=map.getProjection?.()?.type!=='mercator'&&z<11.5,lim=globe?89.9:85.051129,lat=Math.max(-lim,Math.min(lim,c.lat));
- const minZ=map.getMinZoom()+(globe?Math.log2(Math.max(.001,Math.cos(lat*Math.PI/180))):0);
+ const lim=89.9,lat=Math.max(-lim,Math.min(lim,c.lat));
+ const minZ=map.getMinZoom()+Math.log2(Math.max(.001,Math.cos(lat*Math.PI/180)));
  return {center:new maplibregl.LngLat(c.lng,lat),zoom:Math.max(minZ,Math.min(map.getMaxZoom(),z))}
 };
 map.transform.setConstrainOverride(poleConstrain);map.transform.constrainOverride=poleConstrain;

@@ -110,14 +110,12 @@ function updateTerrain(){
  if(active!==terrainActive){
   terrainActive=active;demReady=false;demFailed=false;
   if(active){
-   if(map.getProjection().type!=='mercator')map.setProjection({type:'mercator'});
    addTerrainSource();addBathy()
   }else{
    removeSunlight();removeBathy();
    map.setTerrain(null);
    map.transform.setElevation(0);
    if(map.getSource('heightmap'))map.removeSource('heightmap');
-   if(map.getProjection().type!=='globe')map.setProjection({type:'globe'})
   }
  }
  syncTerrainLight();
@@ -149,13 +147,22 @@ map.on('sourcedata',e=>{
   }
  }
 });
-// Keep the camera above the real terrain while the center stays on the 0 m datum.
-map.transformCameraUpdate=tr=>{
- if(!terrainActive||!map.terrain)return {};
- const alt=tr.getCameraAltitude(),cam=tr.getCameraLngLat();
- if(!cam||!Number.isFinite(alt))return {};
- const ground=map.terrain.getElevationForLngLat(cam,tr)||0;
- const want=ground+250,base=alt-tr.elevation;
- if(alt>=want)return tr.elevation>0?{elevation:0}:{};
- return {elevation:Math.max(0,want-base)}
-};
+// Keep the sea-level reference until the camera or its target would be buried.
+function globeElevation(tr){
+ if(!terrainActive||!map.terrain)return 0;
+ const metersPerPixel=2*Math.PI*6371008.8*Math.cos(tr.center.lat*Math.PI/180)/tr.worldSize;
+ const height=tr.cameraToCenterDistance*metersPerPixel*Math.cos(tr.pitchInRadians);
+ const cam=tr.getCameraLngLat();
+ const ground=cam?map.terrain.getElevationForLngLat(cam,tr)||0:0;
+ const target=map.terrain.getElevationForLngLat(tr.center,tr)||0;
+ return Math.max(0,ground+250-height,target-height*.5)
+}
+map.transformCameraUpdate=tr=>({elevation:globeElevation(tr)});
+// DEM tiles can arrive after the camera stops moving.
+map.on('render',()=>{
+ if(!terrainActive||!map.terrain)return;
+ const t=map.transform,h=globeElevation(t);
+ if(Number.isFinite(h)&&Math.abs(h-t.elevation)>.5){
+  t.setElevation(h);map.triggerRepaint()
+ }
+});

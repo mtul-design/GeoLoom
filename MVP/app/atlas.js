@@ -23,7 +23,10 @@ const layers=[
  {id:'cities',type:'symbol',source:'cities',minzoom:1.5,filter:['step',['zoom'],['<=',['get','rank'],1],3,['<=',['get','rank'],4],5,true],layout:{'symbol-sort-key':['get','rank'],'text-field':['get','title'],'text-font':['Arial Regular'],'text-size':12,'text-padding':10},paint:{'text-color':'#152b36','text-halo-color':'#f1f3e7','text-halo-width':1.5}}
 ];
 const home={center:[36,37],zoom:Math.max(-1,Math.log2(Math.min(innerHeight,innerWidth)/206)),bearing:0,pitch:0};
-const map=new maplibregl.Map({container:'map',style:{version:8,projection:{type:'globe'},sources,layers},...initialCamera(home),minZoom:-1.6,maxZoom:16,maxPitch:85,cancelPendingTileRequestsWhileZooming:false,centerClampedToGround:false,localFontFamily:'IBM Plex Sans',attributionControl:false,renderWorldCopies:false});
+// MapLibre's 'globe' preset blends into Mercator at z11–12. Keep its
+// globe camera helper and spherical transform throughout the zoom range.
+const globeProjection=['interpolate',['linear'],['zoom'],0,'vertical-perspective',24,'vertical-perspective'];
+const map=new maplibregl.Map({container:'map',style:{version:8,projection:{type:globeProjection},sources,layers},...initialCamera(home),minZoom:-1.6,maxZoom:16,maxPitch:85,cancelPendingTileRequestsWhileZooming:false,centerClampedToGround:false,localFontFamily:'IBM Plex Sans',attributionControl:false,renderWorldCopies:false});
 const scaleBar=new maplibregl.ScaleControl({unit:options.units});
 map.addControl(new maplibregl.AttributionControl({compact:false})).addControl(scaleBar,'bottom-left');
 map.on('error',e=>{if(!handleTerrainError(e)&&!handleTileError(e))window.onerror(e.error.message)});

@@ -194,6 +194,10 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  if(map.getPitch()<10||map.getBearing()<15||Math.hypot(pt.x-x,pt.y-y)>3||orbit)throw Error('orbit '+z+' '+map.getPitch()+' '+map.getBearing());
  }
  if(!map.getLayer('land'))throw Error('style');
+ map.jumpTo({center:[37.6,55.75],zoom:16,pitch:62});
+ await new Promise(resolve=>map.once('idle',resolve));
+ if(!map.transform.isGlobeRendering||!map.cameraHelper.useGlobeControls||
+    !map.style.tileManagers.relief.getRenderableIds().length)throw Error('globe at z16');
  commit([]);route=[];checkOrbit(2);checkOrbit(4,true);checkOrbit(7);
  const mx=canvas.clientWidth/2,my=canvas.clientHeight/2;
  canvas.dispatchEvent(new MouseEvent('contextmenu',{clientX:mx+rect.left,clientY:my+rect.top,button:2,bubbles:true,cancelable:true}));
