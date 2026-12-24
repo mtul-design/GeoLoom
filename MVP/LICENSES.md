@@ -4,7 +4,7 @@
 
 | Источник и условия | Коммерческое использование | Хранение и кэш | Экспорт и авторство |
 |---|---|---|---|
-| [OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0 | Допускается с условиями ODbL | Собственная выборка данных, отдельно проверить поставщика выгрузки. Публичный тайловый сервер не используем | Для карты © OpenStreetMap contributors и ссылка на лицензию, в PNG полный URL https://www.openstreetmap.org/copyright. Для производной базы проверить требования распространения |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0 | Допускается с условиями ODbL | [Shortbread v1](https://vector.openstreetmap.org/shortbread_v1/tilejson.json) по [правилам OSMF](https://operations.osmfoundation.org/policies/vector/). Только текущий вид, стандартный HTTP-кэш браузера | Для карты © OpenStreetMap contributors и ссылка на лицензию, в PNG полный URL https://www.openstreetmap.org/copyright. Для производной базы проверить требования распространения |
 | [Sentinel-2, правовое уведомление](https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice) | Допускается законное повторное использование | Хранить собственную мозаику после проверки условий загрузки. Кэш сервиса не согласован | Для обработанной мозаики “Contains modified Copernicus Sentinel data [Year]” с фактическим годом данных |
 | [Copernicus DEM GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM) | Проверить полный текст лицензии выбранной поставки | Проверить права на локальные копии и тайлы | Для производных данных взять дословное уведомление WorldDEM-30 из раздела Licensing and citation guidelines. Проверить отдельно профиль и тайлы |
 | [HydroRIVERS и HydroSHEDS](https://www.hydrosheds.org/products/hydrorivers) | Для HydroRIVERS допускается по условиям HydroSHEDS | Проверить соглашение в технической документации | Уточнить цитирование и ограничения передачи сети до включения в GeoJSON |
@@ -33,7 +33,7 @@ HydroRIVERS даёт готовые векторные линии на осно�
 
 [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/), проверено 23.12.2026. Векторные наборы 1:10 млн предоставлены как public domain. Разрешены коммерческое использование, хранение, кэширование, модификация и экспорт. Добровольная атрибуция «Made with Natural Earth». Источник — naturalearth.s3.amazonaws.com, слои суши, озёр, рек, границ и населённых пунктов. Генерализация ограничивает точность на крупных масштабах.
 
-[NE2 1:50 млн](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-natural-earth-2/) — растровая физическая карта с отмывкой рельефа. Те же условия Natural Earth, проверено 23.12.2026. Преобразована в локальную пирамиду тайлов. Это картографическая иллюстрация, не спутниковая съёмка.
+[NASA Blue Marble Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-map/), NASA Earth Observatory, июль 2004 года. [Исходный JPEG](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/july/world.200407.3x21600x10800.jpg) 21 600 × 10 800 перепроецирован в Web Mercator и нарезан на WebP 512 × 512. Воспроизведение из корня с Pillow — `python MVP/app/tools/raster.py world.200407.3x21600x10800.jpg`.
 MapLibre GL JS 5.15.0 — BSD-3-Clause, локальная поставка без платы за просмотры, полный текст в app/vendor/LICENSE.txt.
 
 Microsoft.Web.WebView2 1.0.3537.50 согласован для Windows. Условия и уведомления поставляются в GeoLoom/WebView2-LICENSE.txt и GeoLoom/WebView2-NOTICE.txt.
@@ -41,7 +41,7 @@ IBM Plex Sans и IBM Plex Mono из Google Fonts поставляются лок
 
 ## Онлайн-слои · проверка 23.12.2026
 
-- [EOX::Maps](https://maps.eox.at/) и [WMTS](https://tiles.maps.eox.at/wmts/1.0.0/WMTSCapabilities.xml), идентификатор s2cloudless_3857, матрица g. EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Используется как единый слой «Спутник»: локальная подложка z0–4, онлайн-тайлы z5–14 и автоматический офлайн-кэш просмотренных тайлов до 500 МБ в профиле приложения. Атрибуция EOX и CC BY выводится на карте; экспорт растра отключён.
+- [EOX::Maps](https://maps.eox.at/) и [WMTS](https://tiles.maps.eox.at/wmts/1.0.0/WMTSCapabilities.xml), идентификатор s2cloudless_3857, матрица g. EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). На картах «Спутник» и «Гибрид» используются онлайн-тайлы до z14 и автоматический кэш просмотренных тайлов до 500 МБ в профиле приложения. Атрибуция EOX и CC BY выводится на карте; экспорт растра отключён.
 - [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/), [WMTS](https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml), VIIRS_CityLights_2012, GoogleMapsCompatible_Level8. Атрибуция NASA Earth Observatory / NOAA, VIIRS 2012 via NASA GIBS. We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS). [Условия NASA](https://www.nasa.gov/nasa-brand-center/images-and-media/). Открытая визуализация с указанием источника. Отдельно проверить права сторонних правообладателей до коммерческого распространения, создания постоянного кэша и экспорта. В этой версии только просмотр, экспорт растра отключён.
 
 Онлайн-сервисы получают адреса тайлов видимой территории и IP при выборе пользователем. В GeoJSON попадает только пользовательская геометрия с её свойствами.
@@ -52,7 +52,7 @@ IBM Plex Sans и IBM Plex Mono из Google Fonts поставляются лок
 
 [Mapterhorn Terrain](https://mapterhorn.com/) — резервный источник Terrarium-высот (`tiles.mapterhorn.com/{z}/{x}/{y}.webp`, tileSize 512): глобальные 30 м и более детальные национальные данные, открытые лицензии с обязательной атрибуцией [Mapterhorn](https://mapterhorn.com/attribution). Загружается только при ошибке основного источника Mapzen; сервер получает номера видимых тайлов.
 
-Локальная подложка «Спутник»: тайлы Sentinel-2 2016 (EOX s2cloudless) z0–4 (341 JPEG, около 2,4 МБ) скачаны в `MVP/app/data/sentinel/` для офлайн-показа и совпадают по цвету с онлайн-слоем Sentinel. Атрибуция: EOX::Maps · EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016) · CC BY 4.0. Просмотренные онлайн-тайлы сохраняются в IndexedDB профиля с лимитом 500 МБ; перед коммерческим распространением проверить условия EOX для постоянного хранения.
+
 
 ## Ночное небо · 24.12.2026
 
@@ -60,7 +60,7 @@ IBM Plex Sans и IBM Plex Mono из Google Fonts поставляются лок
 
 ## Спутник · Sentinel-2 2016 · 24.12.2026
 
-Единый слой «Спутник» переведён обратно на EOX Sentinel-2 2016 (s2cloudless_3857): локальная подложка z0–4 в `data/sentinel/`, онлайн-догрузка z5–14 через `sentinel://` и автоматическое сохранение просмотренных тайлов в IndexedDB с лимитом 500 МБ. Esri World Imagery в текущей сборке не используется. Условия EOX/CC BY 4.0 требуют указания авторства, лицензии и изменений; экспорт растра отключён.
+
 
 ## Высоты Айси-Бей, Аляска
 

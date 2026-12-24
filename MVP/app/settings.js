@@ -1,6 +1,7 @@
-const defaultOptions={startup:'last',fontSize:'12',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true,offline:false};
+const defaultOptions={startup:'last',fontSize:'12',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true};
 let options={...defaultOptions};
-try{Object.assign(options,JSON.parse(localStorage.geoOptions||'{}'))}catch{}
+try{const saved=JSON.parse(localStorage.geoOptions||'{}');
+ for(const k of Object.keys(defaultOptions))if(Object.hasOwn(saved,k))options[k]=saved[k]}catch{}
 function initialCamera(home){
  if(options.startup==='don')return {center:[40.2,50.7],zoom:5.35};
  if(options.startup==='last')try{

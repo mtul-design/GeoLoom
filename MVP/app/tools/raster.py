@@ -1,17 +1,27 @@
-from PIL import Image
-import zipfile,io,math,base64,json
+"""Build the local satellite pyramid from NASA Blue Marble, July 2004."""
 from pathlib import Path
-src=Image.open(io.BytesIO(zipfile.ZipFile('tools/world.zip').read('NE2_50M_SR_W/NE2_50M_SR_W.tif'))).convert('RGB')
-tiles={}
-for z in range(5):
- n=2**z
- def row(i):return (0.5-math.atan(math.sinh(math.pi*(1-2*i/n)))/math.pi)*src.height
- for y in range(n):
-  for x in range(n):
-   im=Image.new('RGB',(512,512))
-   for j in range(16):
-    box=(x*src.width/n,row(y+j/16),(x+1)*src.width/n,row(y+(j+1)/16))
-    im.paste(src.resize((512,32),Image.Resampling.BILINEAR,box),(0,32*j))
-   b=io.BytesIO();im.save(b,'JPEG',quality=88)
-   tiles[f'{z}/{x}/{y}']=base64.b64encode(b.getvalue()).decode()
-Path('data/earth.js').write_text('window.earth='+json.dumps(tiles)+';',encoding='ascii')
+import math
+import sys
+from PIL import Image
+
+# https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/july/world.200407.3x21600x10800.jpg
+out = Path(__file__).resolve().parents[1] / "data" / "earth"
+out.mkdir(exist_ok=True)
+Image.MAX_IMAGE_PIXELS = 250_000_000
+with Image.open(sys.argv[1]) as src:
+    assert src.size == (21600, 10800), src.size
+    src.load()
+    for z in range(6):
+        n = 2 ** z
+        def row(i):
+            return (0.5 - math.atan(math.sinh(math.pi * (1 - 2*i/n))) / math.pi) * src.height
+        # Reproject latitude in narrow strips, resampling each row only once.
+        for y in range(n):
+            strip = Image.new("RGB", (512*n, 512))
+            for j in range(64):
+                box = (0, row(y+j/64), src.width, row(y+(j+1)/64))
+                strip.paste(src.resize((512*n, 8), Image.Resampling.BILINEAR, box), (0, 8*j))
+            for x in range(n):
+                tile = strip.crop((x*512, 0, (x+1)*512, 512))
+                tile.save(out / f"{z}-{x}-{y}.webp", quality=88, method=2)
+        print(z, flush=True)

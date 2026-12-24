@@ -184,19 +184,19 @@ $('file').onchange=async()=>{
  finally{$('file').value=''}
 };
 const toggles={city:['cities'],water:['rivers','lakes'],line:['borders']};
-let preferences={physical:true};
+let preferences={};
 try{Object.assign(preferences,JSON.parse(localStorage[layerKey]))}catch{}
-if(!['vector','satellite','physical'].includes(preferences.base))preferences.base='satellite';
+if(preferences.base==='vector')preferences.base='osm';
+if(!Object.hasOwn(baseNames,preferences.base))preferences.base='satellite';
 for(const id of [...Object.keys(toggles),'mine']){
  $(id).checked=preferences[id]!==false;$(id).onchange=applyLayers
 }
 function applyLayers(){
  for(const id of [...Object.keys(toggles),'mine'])preferences[id]=$(id).checked;
  if(map.getLayer('land')){
-  applyImagery();
   syncSpace();
   for(const [id,names] of Object.entries(toggles))show(names,preferences[id]);
-  draw()
+  applyImagery();draw()
  }
  try{localStorage.setItem(layerKey,JSON.stringify(preferences))}catch{notify('Настройки слоёв не сохранены')}
 }
@@ -210,7 +210,8 @@ $('openLayerList').onclick=()=>{$('layerDialog').showModal();layersOpen(false)};
 $('closeLayerDialog').onclick=()=>$('layerDialog').close();
 $('resetLayers').onclick=()=>{
  for(const id of ['water','line','city','mine'])$(id).checked=true;
- $('terrainCheck').checked=false;$('space').checked=true;$('night').checked=false;$('nightOpacity').value=65;
+ Object.assign(preferences,{terrain:false,space:true,night:false,nightOpacity:65,osmOpacity:100,osmLayers:{}});
+ $('nightOpacity').value=65;
  applyLayers()
 };
 document.addEventListener('pointerdown',e=>{

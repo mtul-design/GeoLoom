@@ -37,22 +37,39 @@
 <input id="file" type="file" accept=".json,.geojson" hidden>
 </aside>
 <div id="dock">
-<div id="layers" role="dialog" aria-label="Карта и подложка" hidden>
- <div class="panel-head"><div><span class="panel-eyebrow">Карта</span><h2>Подложка</h2></div><button id="hideLayers" class="icon-btn" title="Закрыть" data-icon="cross"></button></div>
- <div class="layer-list" role="radiogroup" aria-label="Основная карта">
-  <button id="physical" class="layer-option on" role="radio" aria-checked="true"><div class="layer-thumb"></div><span class="layer-copy"><strong>Физическая</strong><small>Natural Earth · офлайн</small></span><span class="layer-radio" aria-hidden="true"></span></button>
-  <button id="vector" class="layer-option" role="radio" aria-checked="false"><div class="layer-thumb"></div><span class="layer-copy"><strong>Контурная</strong><small>Natural Earth · офлайн</small></span><span class="layer-radio" aria-hidden="true"></span></button>
-  <button id="satellite" class="layer-option" role="radio" aria-checked="false" title="Sentinel-2 2016: локальная подложка z0–4, онлайн z5–14 и офлайн-кэш до 500 МБ"><div class="layer-thumb"></div><span class="layer-copy"><strong>Спутник</strong><small>Sentinel-2 · офлайн + онлайн</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+<div id="layers" role="dialog" aria-label="Карты и слои" hidden>
+ <div class="panel-head"><h2>Карты и слои</h2><button id="hideLayers" class="icon-btn" title="Закрыть" data-icon="cross"></button></div>
+ <div class="map-scroll">
+ <div class="layer-list" role="group" aria-label="Основная карта">
+  <button id="satellite" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Спутник</strong><small>NASA · Sentinel-2</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+  <button id="hybrid" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Гибрид</strong><small>Снимки + OSM</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+  <button id="osm" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Улицы</strong><small>OpenStreetMap</small></span><span class="layer-radio" aria-hidden="true"></span></button>
+  <button id="osmDark" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Тёмная</strong><small>OpenStreetMap</small></span><span class="layer-radio" aria-hidden="true"></span></button>
  </div>
  <small id="sourceInfo" class="panel-note"></small>
- <div class="panel-actions"><button id="openLayerList" type="button" class="panel-action" data-icon="layers">Настроить слои</button><button id="downloadView" type="button" class="panel-action" data-icon="save">Скачать вид в офлайн</button></div>
- <div class="panel-foot"><small id="cacheStatus" class="panel-note">Офлайн-кэш Sentinel: 0 / 500 МБ</small><button id="sourcesBtn">Источники и условия</button></div>
+ <section class="quick"><h3>Детали OpenStreetMap</h3><div>
+  <button id="quick-roads" aria-pressed="false">Дороги</button>
+  <button id="quick-rail" aria-pressed="false">Железные дороги</button>
+  <button id="quick-buildings" aria-pressed="false">Здания</button>
+  <button id="quick-names" aria-pressed="false">Названия улиц</button>
+ </div></section>
+ </div>
+ <div class="panel-foot"><button id="sourcesBtn">Источники</button><button id="openLayerList" data-icon="settings">Все настройки</button></div>
 </div>
 <button id="layersBtn" data-icon="layers" aria-expanded="false" aria-controls="layers" aria-label="Карта и слои">Слои</button></div>
-<dialog id="layerDialog" aria-label="Слои карты"><form method="dialog" id="layersForm">
- <div class="panel-head"><div><span class="panel-eyebrow">Видимость</span><h2>Слои карты</h2></div><button type="button" id="closeLayerDialog" class="icon-btn" title="Закрыть" data-icon="cross"></button></div>
+<dialog id="layerDialog" aria-label="Настройки слоёв"><form method="dialog" id="layersForm">
+ <div class="panel-head"><div><span class="panel-eyebrow" id="layerBase"></span><h2>Настройки слоёв</h2></div><button type="button" id="closeLayerDialog" class="icon-btn" title="Закрыть" data-icon="cross"></button></div>
  <div class="sheet-body">
-  <section class="check-group"><h3>Карта</h3>
+  <section class="check-group details-group"><h3>OpenStreetMap</h3>
+   <label class="check-row"><span>Дороги</span><input id="roads" type="checkbox"></label>
+   <label class="check-row"><span>Железные дороги</span><input id="rail" type="checkbox"></label>
+   <label class="check-row"><span>Здания</span><input id="buildings" type="checkbox"></label>
+   <label class="check-row"><span>Названия улиц</span><input id="names" type="checkbox"></label>
+   <label id="osmStrength">Непрозрачность <output id="osmPercent"></output><input type="range" min="10" max="100" step="5" id="osmOpacity"></label>
+   <small class="panel-note">Выбор сохраняется для этой карты. Улицы и здания видны при приближении.</small>
+  </section>
+  <div class="common-groups">
+  <section class="check-group"><h3>На всех картах</h3>
    <label class="check-row" data-icon="river"><span>Реки и озёра</span><input id="water" type="checkbox" checked></label>
    <label class="check-row" data-icon="border"><span>Границы</span><input id="line" type="checkbox" checked></label>
    <label class="check-row" data-icon="city"><span>Города</span><input id="city" type="checkbox" checked></label>
@@ -64,9 +81,9 @@
    <label class="check-row" data-icon="moon"><span>Огни ночью · 2012</span><input id="night" type="checkbox"></label>
    <label id="lightLevel" hidden><span>Яркость огней</span><input type="range" id="nightOpacity" min="10" max="100" step="5" value="65"></label>
   </section>
-  <small id="networkHint" class="panel-note">Спутник, рельеф и ночные огни требуют интернета.</small>
+  </div>
  </div>
- <div class="dialog-actions"><button type="button" id="resetLayers" class="ghost">Сбросить</button><button type="submit" class="on">Готово</button></div>
+ <div class="dialog-actions"><button type="button" id="resetLayers" class="ghost">Сбросить все слои</button><button type="submit" class="on">Готово</button></div>
 </form></dialog>
 <div id="drawing" hidden><strong id="metric"></strong><button id="undo" data-icon="undo" title="Убрать последнюю точку"></button><button id="finish">Готово</button><button id="cancel" title="Отменить построение" data-icon="cross"></button></div>
 <dialog id="edit"><form id="form">
@@ -82,7 +99,7 @@
 <div class="zoom"><button id="north" title="Север сверху"><svg viewBox="0 0 24 24"><path d="M12 1L4 20L12 16Z" fill="#ff856f"/><path d="M12 1L20 20L12 16Z" fill="#d2e3ef"/></svg></button><button id="plus" data-icon="plus" title="Приблизить"></button><button id="minus" data-icon="minus" title="Отдалить"></button></div>
 <footer><span id="coords">—</span><small id="elevation" title="Высота точки под курсором над уровнем моря">высота —</small><small id="level"></small><small id="cameraAlt" title="Высота камеры над уровнем моря">камера —</small></footer>
 <div id="intro" hidden></div>
-<div id="status" role="status">Загружаю локальный атлас…</div>
+<div id="status" role="status">Загружаю атлас…</div>
 <dialog id="options">
 <form id="settingsForm">
 <div class="libtitle"><h2>Настройки</h2><button type="button" id="closeOptions" data-icon="cross" title="Закрыть без сохранения"></button></div>
@@ -98,7 +115,6 @@
 <label>Показывать масштаб<input type="checkbox" id="scaleVisible"></label>
 <label>Показывать координаты<input type="checkbox" id="coordsVisible"></label>
 <h3>Сеть</h3>
-<label>Только локальные карты<input type="checkbox" id="offline"></label>
 <small>При выборе онлайн-слоя сервер получает IP-адрес и номера тайлов видимой территории. Метки и заметки остаются на устройстве.</small>
 <div class="actions"><button id="defaults" type="button">Сбросить настройки</button><button class="on" type="submit">Сохранить</button></div>
 </form></dialog>
@@ -120,8 +136,10 @@
 * United Kingdom terrain data © Environment Agency copyright and/or database right
   2015. All rights reserved;
 * United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data
-  courtesy of the U.S. Geological Survey.</pre></details><p><strong>Natural Earth</strong> · локальные карты и подписи. Границы и русла показаны с обобщением.</p>
-<p><strong>Спутник · Sentinel-2 2016</strong><br>EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0. Локальная подложка z0–4 (скачана для офлайна), онлайн-снимки z5–14 и автоматический офлайн-кэш просмотренных тайлов до 500 МБ.</p>
+  courtesy of the U.S. Geological Survey.</pre></details><p><strong>Natural Earth</strong> · береговая линия, границы и подписи. Границы и русла показаны с обобщением.</p>
+<p><strong>NASA Blue Marble Next Generation</strong> · обзор мира на устройстве. NASA Earth Observatory, июль 2004 года. Проекция и формат изменены для GeoLoom.</p>
+<p><strong>Спутник · Sentinel-2 2016</strong><br>EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0. Детали до z14 загружаются автоматически.</p>
+<p><strong>© OpenStreetMap contributors</strong> · векторные данные Shortbread v1, ODbL 1.0. https://www.openstreetmap.org/copyright</p>
 <p><strong>Ночные огни · 2012</strong><br>VIIRS · NASA Earth Observatory / NOAA. Архивный слой низкого разрешения. Ползунок меняет его непрозрачность.</p>
 <p>We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).</p>
 </dialog>
@@ -139,9 +157,10 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="data/earth.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="settings.js"></script><script src="atlas.js"></script><script src="library.js"></script><script src="navigation.js"></script><script src="ui.js"></script><script src="terrain.js"></script><script src="sky.js"></script><script src="imagery.js"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="settings.js"></script><script src="atlas.js"></script><script src="osm.js"></script><script src="library.js"></script><script src="navigation.js"></script><script src="ui.js"></script><script src="terrain.js"></script><script src="sky.js"></script><script src="imagery.js"></script><script>
 map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  try{
+ $('resetLayers').click();
  if(!sentinelUrl(6,38,20).endsWith('/6/20/38.jpg'))throw Error('WMTS row/column');
  await document.fonts.ready;
  if(!document.body.classList.contains('space'))$('space').click();
@@ -152,16 +171,31 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
   if($('panel').getBoundingClientRect().height<32)throw Error('height')
  }
  $('settingsBtn').click();if(!$('options').open)throw Error('settings');
- $('defaults').click();$('units').value='imperial';$('notation').value='dms';$('fontSize').value='15';$('offline').checked=true;$('settingsForm').requestSubmit();
- if(!$('terrainCheck').disabled||$('space').disabled||!document.body.classList.contains('space')||!distance([[0,0],[1,0]]).includes('миль')||!format([40,50]).includes('N')||map.getLayoutProperty('cities','text-size')!==15||!JSON.parse(localStorage.geoOptions).offline)throw Error('options');
- // The previous run ends at the Don, above the detail source threshold.
+ $('defaults').click();$('units').value='imperial';$('notation').value='dms';$('fontSize').value='15';$('settingsForm').requestSubmit();
+ if($('terrainCheck').disabled||$('space').disabled||!document.body.classList.contains('space')||!distance([[0,0],[1,0]]).includes('миль')||!format([40,50]).includes('N')||map.getLayoutProperty('cities','text-size')!==15)throw Error('options');
+ // Start each run at the local world overview.
  map.jumpTo(home);
  $('satellite').click();
- if(map.getLayoutProperty('marble','visibility')!=='visible'||map.getSource('satellite'))throw Error('offline marble');
- $('physical').click();
+ if(map.getLayoutProperty('marble','visibility')!=='visible'||map.getSource('satellite'))throw Error('local marble');
+ $('osm').click();
+ if(!map.getSource('osm')||!$('buildings').checked||$('osm').getAttribute('aria-pressed')!=='true')throw Error('street base');
+ $('quick-roads').click();
+ if($('roads').checked||map.getLayoutProperty(osmLayers.find(l=>l.group==='roads').id,'visibility')!=='none')throw Error('road toggle');
+ $('osmDark').click();
+ if(!$('roads').checked)throw Error('map defaults');
+ $('osm').click();
+ if($('roads').checked)throw Error('saved road setting');
+ $('openLayerList').click();
+ $('osmOpacity').value='55';$('osmOpacity').onchange();
+ if(!$('layerDialog').open||preferences.osmOpacity!==55)throw Error('layer settings');
+ $('resetLayers').click();$('closeLayerDialog').click();
+ if(!$('roads').checked||$('osmOpacity').value!=='100')throw Error('layer defaults');
+ $('hybrid').click();
+ if(!map.getSource('osm')||map.getLayoutProperty('marble','visibility')!=='visible')throw Error('hybrid');
+ $('satellite').click();
  $('settingsBtn').click();$('defaults').click();$('settingsForm').requestSubmit();
  if($('terrainCheck').disabled||options.units!=='metric')throw Error('reset');
- if(map.getSource('satellite')||map.getSource('night'))throw Error('offline leak');
+ if(map.getSource('osm')||map.getSource('satellite')||map.getSource('night'))throw Error('unexpected raster');
  if(!document.body.classList.contains('space')||$('sky').hidden||!$('moonBack')||!$('moonFront')||!$('space').checked||!skyReady)throw Error('sky');
  const moonBefore=$('moonBack').style.transform+'|'+$('moonFront').style.transform;
  map.jumpTo({center:map.getCenter(),zoom:map.getZoom(),bearing:45});
@@ -199,7 +233,7 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  map.jumpTo({center:[37.6,55.75],zoom:16,pitch:62});
  await new Promise(resolve=>map.once('idle',resolve));
  if(!map.transform.isGlobeRendering||!map.cameraHelper.useGlobeControls||
-    !map.style.tileManagers.relief.getRenderableIds().length)throw Error('globe at z16');
+    !map.style.tileManagers.marble.getRenderableIds().length)throw Error('globe at z16');
  map.jumpTo({pitch:85});
  await new Promise(resolve=>map.once('idle',resolve));
  updateSky();
@@ -280,7 +314,7 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  map.fire('mousemove',{point,lngLat:map.unproject(point)});
  await new Promise(resolve=>requestAnimationFrame(resolve));
  if(!$('coords').textContent.includes('50.0000'))throw Error('coords');
- $('vector').click();$('city').click();$('city').click();
+ $('osm').click();$('city').click();$('city').click();
  $('search').value='Москва';$('search').oninput();if(!$('hits').children.length)throw Error('city');
  $('hits').replaceChildren();$('search').value='';
  $('path').click();
@@ -301,7 +335,7 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  restore(rows[0]);if(rows[0].deleted)throw Error('restore');
  $('layersBtn').click();$('mine').click();$('mine').click();
  if($('layers').hidden||!preferences.mine)throw Error('layers');
-  $('physical').click();document.title='Atlas QA World';
+  $('satellite').click();document.title='Atlas QA World';
  setTimeout(()=>{goDon();map.getCanvas().style.pointerEvents='none';map.once('idle',()=>{layersOpen(false);document.title=fail?'Atlas QA error':'Atlas QA Don';
 })},700)
  }catch(e){document.title='QA '+e.message}

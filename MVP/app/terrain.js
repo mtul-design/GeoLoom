@@ -93,8 +93,8 @@ function sampleCursorHeight(p,serial){
   const img=demSamples.get(demKey(level,x(level),y(level)));
   if(img){sample(img,level);return true}
  }
- if(!options.offline)cursorTimer=setTimeout(async()=>{
-  if(options.offline||serial!==cursorSerial)return;
+ cursorTimer=setTimeout(async()=>{
+  if(serial!==cursorSerial)return;
   cursorRequest?.abort();cursorRequest=new AbortController();
   try{sample(await fetchDemTile(z,x(z),y(z),cursorRequest.signal),z)}catch{}
  },180);
@@ -196,7 +196,7 @@ function syncTerrainLight(){
  else if(map.getLayer('sunlight'))map.removeLayer('sunlight')
 }
 function updateTerrain(){
- const active=!!preferences.terrain&&!options.offline&&map.getZoom()>=minTerrainZoom;
+ const active=!!preferences.terrain&&map.getZoom()>=minTerrainZoom;
  if(active!==terrainActive){
   terrainActive=active;demReady=false;demFailed=false;
   if(active){
@@ -210,14 +210,11 @@ function updateTerrain(){
  }
  syncTerrainLight();
  $('terrainStatus').textContent=!preferences.terrain?'':!active?'Приблизьте карту для загрузки высот':demReady?'Рельеф · '+activeDem().name:'Загрузка высот…';
- $('terrainCheck').disabled=options.offline
 }
 function syncTerrain(){
- if(options.offline){preferences.terrain=false;cursorRequest?.abort()}
  const enabled=!!preferences.terrain;
  $('terrainCheck').checked=enabled;
  $('terrainStatus').hidden=!enabled;
- $('terrainCheck').disabled=options.offline;
  updateTerrain()
 }
 function toggleTerrain(enabled){

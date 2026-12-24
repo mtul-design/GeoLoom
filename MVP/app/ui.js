@@ -41,8 +41,6 @@ for(const el of document.querySelectorAll('[data-icon]')){
  if(el.tagName==='BUTTON'&&!el.textContent)el.setAttribute('aria-label',el.title);
  el.prepend(icon(el.dataset.icon))
 }
-$('physical').firstChild.style.backgroundImage='url(data:image/jpeg;base64,'+earth['3/4/2']+')';
-$('vector').firstChild.style.backgroundImage='url(contour.svg)';
 function toggleLibrary(open){
  document.body.classList.toggle('fold',!open);
  $('panel').setAttribute('aria-expanded',String(open));

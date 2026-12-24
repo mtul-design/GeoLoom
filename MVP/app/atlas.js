@@ -2,11 +2,8 @@ const $=id=>document.getElementById(id);
 let fail=false;
 window.onerror=m=>{fail=true;$('status').hidden=false;$('status').classList.add('error');$('status').textContent='[×] '+m};
 const attribution='Made with Natural Earth', exportAllowed=true;
-maplibregl.addProtocol('localearth',async({url})=>{
- const bytes=atob(earth[url.slice('localearth://'.length)]);
- return {data:Uint8Array.from(bytes,ch=>ch.charCodeAt(0)).buffer}
-});
-const sources={marble:{type:'raster',tiles:[new URL('data/sentinel/',location.href).href+'{z}-{x}-{y}.jpg'],tileSize:256,maxzoom:4,attribution:'EOX::Maps · EOxCloudless Sentinel-2 2016 · CC BY 4.0'},relief:{type:'raster',tiles:['localearth://{z}/{x}/{y}'],tileSize:512,maxzoom:4,attribution}};
+const sources={marble:{type:'raster',tiles:[new URL('data/earth/',location.href).href+'{z}-{x}-{y}.webp'],
+ tileSize:512,maxzoom:5,attribution:'NASA Blue Marble'}};
 sources.marbleWorld={...sources.marble,maxzoom:0};
 for(const [id,data] of Object.entries({land:landData,lakes:lakesData,borders:bordersData,rivers:riversData,cities:citiesData})){
  sources[id]={type:'geojson',data,maxzoom:8,tolerance:.55,attribution};
@@ -14,7 +11,6 @@ for(const [id,data] of Object.entries({land:landData,lakes:lakesData,borders:bor
 const layers=[
  {id:'sea',type:'background',paint:{'background-color':'#28556f'}},
  {id:'land',type:'fill',source:'land',paint:{'fill-color':'#dce4cb'}},
- {id:'earth',type:'raster',source:'relief',paint:{'raster-fade-duration':0,'raster-opacity':['interpolate',['linear'],['zoom'],5.35,1,6.8,0]}},
  {id:'marbleWorld',type:'raster',source:'marbleWorld',layout:{visibility:'none'},paint:{'raster-fade-duration':0}},
  {id:'marble',type:'raster',source:'marble',layout:{visibility:'none'},paint:{'raster-fade-duration':0}},
  {id:'lakes',type:'fill',source:'lakes',minzoom:2,paint:{'fill-color':'#4486ab'}},
@@ -74,10 +70,8 @@ function level(){
  const ca=cameraAltitude();
  $('cameraAlt').textContent='камера '+fmtAlt(ca);
  $('cameraAlt').title='Высота камеры над уровнем моря'+(Number.isFinite(ca)?': '+Math.round(ca).toLocaleString('ru-RU')+' м':'');
- if(!fail){
- $('status').hidden=map.getZoom()<6 || !$('physical').classList.contains('on');
- $('status').textContent='[!] Обзорная карта · без детальных снимков'
- }}
+ if(!fail)$('status').hidden=true
+}
 map.on('idle',level);map.on('moveend',level);
 $('search').oninput=()=>{
  const q=$('search').value.toLowerCase().trim(),box=$('hits');box.replaceChildren();if(q.length<2)return;
