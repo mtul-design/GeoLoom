@@ -44,7 +44,18 @@ internal static class Program
                 core.Settings.IsStatusBarEnabled=false;
                 core.Settings.AreDefaultContextMenusEnabled=false;
                 core.Settings.IsZoomControlEnabled=false;
-                core.NewWindowRequested += (_,e)=>e.Handled=true;
+                // Only user clicks on known data sources may leave WebView2.
+                var sources = new HashSet<string> {
+                    "https://www.naturalearthdata.com/", "https://www.openstreetmap.org/",
+                    "https://registry.opendata.aws/terrain-tiles/", "https://nakarte.me/",
+                    "https://wikimapia.org/", "https://esa-worldcover.org/", "https://earthdata.nasa.gov/"
+                };
+                core.NewWindowRequested += (_,e)=>{
+                    e.Handled=true;
+                    if(!e.IsUserInitiated || !sources.Contains(e.Uri))return;
+                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri){UseShellExecute=true}); }
+                    catch(Exception ex){MessageBox.Show(form,ex.Message,"Ошибка открытия источника");}
+                };
                 string page = "https://atlas.geoloom.local/"+(qa?"qa.html":"index.html");
                 core.NavigationStarting += (_,e)=>e.Cancel=e.Uri!=page;
                 if(qa) core.DocumentTitleChanged += (_,_)=>form.Text="GeoLoom QA · "+core.DocumentTitle;

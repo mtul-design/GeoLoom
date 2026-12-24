@@ -40,7 +40,7 @@ def terrain_flow(pw, url):
     page.evaluate('map.jumpTo({center:[42.45,43.35],zoom:10,pitch:65})')
     page.wait_for_function('demFailed && demIndex === 2 && !terrainActive', timeout=8000)
     state = page.evaluate('({statusHidden:$("status").hidden,pref:preferences.terrain,label:$("terrainStatus").textContent,hasTerrain:!!map.terrain})')
-    assert state['statusHidden'] and state['pref'] is True and 'повторю' in state['label'] and not state['hasTerrain'], state
+    assert state['statusHidden'] and state['pref'] is True and 'Автоматический повтор через 5 с' in state['label'] and not state['hasTerrain'], state
     fail['dem'] = False
     page.evaluate('window.dispatchEvent(new Event("online"))')
     page.wait_for_function('terrainActive && demReady', timeout=8000)

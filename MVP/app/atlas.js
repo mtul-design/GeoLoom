@@ -42,7 +42,7 @@ function loadNaturalEarth(id){
 let neStarted=false;
 function loadVisibleWater(){
  const z=map.getZoom();
- if(!neStarted||z<2||(z>=10&&['satellite','hybrid'].includes(preferences.base)))return;
+ if(!neStarted||z<2||(z>=10&&preferences.base==='satellite'))return;
  for(const id of ['lakes','rivers'])loadNaturalEarth(id).catch(()=>{})
 }
 function startNaturalEarth(){
@@ -53,7 +53,7 @@ function startNaturalEarth(){
   }
   loadVisibleWater();
   const base=typeof preferences!=='undefined'?preferences.base:'satellite';
-  if(base!=='satellite'&&base!=='hybrid')loadNaturalEarth('land').catch(()=>{})
+  if(base!=='satellite')loadNaturalEarth('land').catch(()=>{})
  })()
 }
 const layers=[

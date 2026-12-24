@@ -9,14 +9,12 @@ const providers={
  attribution:'<a href="https://esa-worldcover.org/">ESA WorldCover 2021</a> · CC BY 4.0',exportAllowed:false},
  ggc250:{minzoom:7,maxzoom:15,url:'nakarte://ggc250/{z}/{x}/{y}',
  attribution:'<a href="https://nakarte.me/">Nakarte.me</a> · GGC 250m (ГосГИСЦентр)',exportAllowed:false},
- ggc1000:{minzoom:7,maxzoom:13,url:'nakarte://ggc1000/{z}/{x}/{y}',
- attribution:'<a href="https://nakarte.me/">Nakarte.me</a> · GGC 1km (ГосГИСЦентр)',exportAllowed:false},
  topo1000:{minzoom:7,maxzoom:13,url:'nakarte://topo1000/{z}/{x}/{y}',
  attribution:'<a href="https://nakarte.me/">Nakarte.me</a> · Topo 1km (Генштаб)',exportAllowed:false},
  wikimapia:{minzoom:1,maxzoom:18,url:'wikimapia://{z}/{x}/{y}',
  attribution:'<a href="https://wikimapia.org/">Wikimapia</a> · CC BY-SA',exportAllowed:false}
 };
-const rasterMaps=['ggc250','ggc1000','topo1000','wikimapia'];
+const rasterMaps=['ggc250','topo1000','wikimapia'];
 // Empty tiles outside the partial coverage of paper maps.
 const BLANK_TILE=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg=='),c=>c.charCodeAt(0)).buffer;
 async function fetchTileBuffer(url,signal){
@@ -26,7 +24,7 @@ async function fetchTileBuffer(url,signal){
  return res.arrayBuffer()
 }
 maplibregl.addProtocol('nakarte',async({url},controller)=>{
- const m=url.match(/^nakarte:\/\/(ggc250|ggc1000|topo1000)\/(\d+)\/(\d+)\/(\d+)$/);
+ const m=url.match(/^nakarte:\/\/(ggc250|topo1000)\/(\d+)\/(\d+)\/(\d+)$/);
  if(!m)throw Error('Некорректный адрес карты Nakarte');
  const [,layer,z,x,y]=m,tmsY=2**z-1-(+y);
  return {data:await fetchTileBuffer(`https://tiles.nakarte.me/${layer}/${z}/${x}/${tmsY}`,controller.signal)}
@@ -42,7 +40,7 @@ maplibregl.addProtocol('worldcover',async({url},controller)=>{
  if(!m)throw Error('Некорректный адрес WorldCover');
  const [,zs,xs,ys]=m,z=+zs,x=+xs,y=+ys,n=2**z,C=40075016.68557849;
  const bbox=[(x/n-.5)*C,(.5-(y+1)/n)*C,((x+1)/n-.5)*C,(.5-y/n)*C].map(v=>v.toFixed(2)).join(',');
- const query=new URLSearchParams({SERVICE:'WMS',VERSION:'1.1.1',REQUEST:'GetMap',LAYERS:'esa-worldcover-map-10m-2021-v2_map',STYLES:'',FORMAT:'image/png',TRANSPARENT:'false',WIDTH:'256',HEIGHT:'256',SRS:'EPSG:3857',BBOX:bbox});
+ const query=new URLSearchParams({SERVICE:'WMS',VERSION:'1.1.1',REQUEST:'GetMap',LAYERS:'esa-worldcover-map-10m-2021-v2_map',STYLES:'',FORMAT:'image/png',TRANSPARENT:'true',WIDTH:'256',HEIGHT:'256',SRS:'EPSG:3857',BBOX:bbox});
  const res=await fetch('https://mapproxy.terrascope.be/mapproxy/service?'+query,{signal:controller.signal});
  if(!res.ok)throw Error('WorldCover HTTP '+res.status);
  return {data:await res.arrayBuffer()}
@@ -248,7 +246,7 @@ function viewLod(zoom,distance,height,centerDistance){
 // Request one coarser imagery level during continuous zoom. MapLibre
 // keeps loaded parents while refining. DEM and cursor resolution stay fixed.
 function imageryResolution(size){
- for(const id of ['overview','satellite','hd']){
+ for(const id of ['overview','satellite','hd','ggc250']){
   const source=map.getSource(id);
   if(source)source.tileSize=size
  }
@@ -347,7 +345,7 @@ function flatAltitude(){
 const OVERVIEW_MAX_ZOOM=6,ONLINE_MIN_ZOOM=OVERVIEW_MAX_ZOOM+1;
 function desiredSatellite(){
  const base=preferences.base,zoom=map.getZoom();
- if(!['satellite','hybrid'].includes(base)||zoom<=ONLINE_MIN_ZOOM)return null;
+ if(base!=='satellite'||zoom<=ONLINE_MIN_ZOOM)return null;
  const alt=flatAltitude();
  return (Number.isFinite(alt)?alt<ESRI_ALTITUDE:zoom>=10.4)?'hd':'satellite'
 }
@@ -386,11 +384,13 @@ function tileFailure(id){
  if(id==='satellite'||id==='hd'||rasterMaps.includes(id)||id==='worldcover'){
   // Keep successful tiles visible while failed requests wait for a retry.
   if(retryTimer)return;
-  retryTimer=setTimeout(refreshSatellite,[4000,12000,30000][Math.min(retryStep++,2)]);
-  notify(id==='satellite'?'Часть снимков Sentinel не загрузилась. Повторю загрузку автоматически.':id==='hd'?'Часть снимков Esri не загрузилась. Повторю загрузку автоматически.':id==='worldcover'?'Часть тайлов WorldCover не загрузилась. Повторю загрузку автоматически.':'Часть тайлов карты не загрузилась. Повторю загрузку автоматически.')
+  const delay=[4,12,30][Math.min(retryStep++,2)];
+  retryTimer=setTimeout(refreshSatellite,delay*1000);
+  const name={satellite:'Sentinel-2',hd:'Esri',worldcover:'WorldCover'}[id]||$(id).parentElement.textContent;
+  notify(name+' · Ошибка загрузки тайлов. Автоматический повтор через '+delay+' с.', 'raster')
  }else{
   preferences.night=false;applyLayers();
-  notify('Не удалось загрузить ночные огни. Слой отключён.')
+  notify('VIIRS · Ошибка загрузки тайлов. Слой ночных огней отключён.', 'night')
  }
 }
 map.on('sourcedata',e=>{if((e.sourceId==='satellite'||e.sourceId==='hd'||e.sourceId==='worldcover'||rasterMaps.includes(e.sourceId))&&!retryTimer&&e.isSourceLoaded&&retryStep)retryStep=0});
@@ -398,7 +398,7 @@ function handleTileError(e){
  const id=e.sourceId||e.tile?.source;
  if(id==='osm'){
   if(e.error?.name!=='AbortError'&&!osmWarning){
-   osmWarning=true;notify('Часть данных OpenStreetMap недоступна. Показываем загруженные участки.')
+   osmWarning=true;notify('OpenStreetMap · Часть векторных тайлов недоступна.', 'osm')
   }
   return true
  }
@@ -416,29 +416,29 @@ function raster(id,active){
  if(!map.getSource(id)){
   const sat=id==='satellite'||id==='hd';
   map.addSource(id,{type:'raster',minzoom:sat?ONLINE_MIN_ZOOM:(config.minzoom??0),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize:256,attribution:id==='satellite'?'':config.attribution});
-  if(sat)map.getSource(id).calculateTileZoom=viewLod;
+  if(sat||id==='ggc250')map.getSource(id).calculateTileZoom=viewLod;
   // Zoom changes recreate the base tiles while overlays stay mounted.
-  const overlays=['night','worldcover','bathy','lakes'];
+  const overlays=['night','worldcover',...rasterMaps,'bathy','lakes'];
   const before=overlays.slice(overlays.indexOf(id)+1).find(layer=>map.getLayer(layer));
   map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':sat?0:120}},before)
  }
  if(id==='night')map.setPaintProperty('night','raster-opacity',Number($('nightOpacity').value)/100)
  if(id==='worldcover')map.setPaintProperty('worldcover','raster-opacity',Number($('worldcoverOpacity').value)/100)
 }
-function syncRasterBase(){
- const base=preferences.base;
+function syncRasterOverlays(){
  for(const id of rasterMaps){
-  const on=id===base;
-  if(on&&!map.getSource(id))raster(id,true);
-  else if(!on&&map.getSource(id))raster(id,false)
+  const on=!!preferences[id];
+  $(id).checked=on;
+  raster(id,on);
+  if(on)map.setPaintProperty(id,'raster-opacity',paperAlpha(id)/100)
  }
 }
+for(const id of rasterMaps)$(id).onchange=()=>{preferences[id]=$(id).checked;applyLayers()};
 function applyImagery(){
- const id=preferences.base,night=!!preferences.night,wc=!!preferences.worldcover,sat=id==='satellite'||id==='hybrid',paper=rasterMaps.includes(id);
- $('sourceInfo').textContent=baseInfo[id];
+ const id=preferences.base,night=!!preferences.night,wc=!!preferences.worldcover,sat=id==='satellite',paper=rasterMaps.some(key=>preferences[key]);
  document.body.classList.toggle('onlineMap',sat||paper||usesOSM()||night||wc||!!preferences.terrain);
- $('night').checked=night;$('lightLevel').hidden=!night;
- $('worldcover').checked=wc;$('wcLevel').hidden=!wc;
+ $('night').checked=night;
+ $('worldcover').checked=wc;
  $('worldcoverOpacity').value=preferences.worldcoverOpacity??60;$('wcPercent').textContent=$('worldcoverOpacity').value+'%';
  $('layersBtn').title='Карта и слои · '+baseNames[id];
  for(const n of Object.keys(baseNames)){
@@ -451,7 +451,7 @@ function applyImagery(){
  show(['land'],!sat);
  if(!sat)loadNaturalEarth('land').catch(()=>{});
  map.setPaintProperty('sea','background-color',sat?'#020617':'#28556f');
- satelliteDetail();syncRasterBase();raster('night',night);raster('worldcover',wc);
+ satelliteDetail();syncRasterOverlays();raster('night',night);raster('worldcover',wc);
  const fade=['interpolate',['linear'],['zoom'],7,1,10,0];
  map.setPaintProperty('rivers','line-opacity',sat?fade:1);
  map.setPaintProperty('lakes','fill-opacity',sat?['interpolate',['linear'],['zoom'],7,.18,10,0]:(night ? .18 : 1));

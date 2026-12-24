@@ -53,6 +53,7 @@
 | Карта, стиль, слои, первичная сцена | `MVP/app/atlas.js` |
 | Камера, глобус/полюса, орбита и Ctrl+ЛКМ | `MVP/app/navigation.js` |
 | Подложки, протоколы, кэш тайлов, online/retry | `MVP/app/imagery.js` |
+| Меню команд, каталог слоёв и легенды | `MVP/app/menus.js` |
 | OSM Shortbread и переключатели деталей | `MVP/app/osm.js` |
 | 3D-рельеф, DEM/bathy, hillshade, свет | `MVP/app/terrain.js` |
 | Изолинии (клиентская часть) | `MVP/app/contours.js` |

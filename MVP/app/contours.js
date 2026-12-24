@@ -323,10 +323,10 @@ function scheduleContours(delay=140){
  contourTimer=setTimeout(updateContours,delay)
 }
 function contoursWanted(){
- return preferences.contours!==false&&['osm','osmDark','hybrid'].includes(preferences.base)
+ return !!preferences.contours
 }
 function syncContours(){
- const on=preferences.contours!==false;
+ const on=contoursWanted();
  $('contours').checked=on;
  const want=contoursWanted();
  if(!want){

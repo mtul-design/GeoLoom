@@ -185,9 +185,9 @@ function handleTerrainError(e){
   map.setTerrain(null);map.transform.setElevation(0);
   if(map.getSource('heightmap'))map.removeSource('heightmap');
   terrainActive=false;demReady=false;
-  $('terrainStatus').textContent='Высоты недоступны · повторю автоматически';
-  notify('Сервис высот недоступен. Карта осталась в 2D.')
   const delay=[5000,15000,30000][Math.min(terrainRetryStep++,2)];
+  $('terrainStatus').textContent='DEM · Тайлы высот недоступны. Автоматический повтор через '+delay/1000+' с.';
+  notify($('terrainStatus').textContent,'dem');
   terrainRetryTimer=setTimeout(()=>{
    terrainRetryTimer=0;
    if(!preferences.terrain)return;
@@ -271,7 +271,7 @@ function updateTerrain(){
  }
  if(!preferences.terrain){clearTimeout(terrainRetryTimer);terrainRetryTimer=0;terrainRetryStep=0}
  syncTerrainLight();
- $('terrainStatus').textContent=!preferences.terrain?'':!active?'Приблизьте карту для загрузки высот':demReady?'Рельеф · '+activeDem().name:'Загрузка высот…';
+ $('terrainStatus').textContent=!preferences.terrain?'':!active?'Загрузка DEM доступна при приближении':demReady?'Рельеф · '+activeDem().name:'Загрузка высот…';
 }
 function syncTerrain(){
  const enabled=!!preferences.terrain;

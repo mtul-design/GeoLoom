@@ -33,10 +33,15 @@ function decode(raw){
  if(!Array.isArray(rows)||!rows.every(r=>typeof r.name==='string'&&typeof r.folder==='string'&&typeof r.note==='string'&&r.pts?.length&&r.pts.every(valid)))throw Error('Повреждённая библиотека');
  return rows;
 }
-let rows=[],snapshot=null,locked=false,mode='',route=[],editing=null,selected='',filter='all',bin=false,alpha=false,toastTimer;
-function notify(msg){
- clearTimeout(toastTimer);$('toast').hidden=false;$('toast').textContent=msg;
- toastTimer=setTimeout(()=>$('toast').hidden=true,4200);
+let rows=[],snapshot=null,locked=false,mode='',route=[],editing=null,selected='',filter='all',bin=false,alpha=false;
+function notify(msg,key='action'){
+ const box=$('toast');
+ const item=Array.from(box.children).find(el=>el.dataset.key===key)||document.createElement('div');
+ clearTimeout(item.timer);
+ item.dataset.key=key;item.textContent=msg;
+ box.prepend(item);box.hidden=false;
+ if(box.childElementCount>3)box.lastElementChild.remove();
+ item.timer=setTimeout(()=>{item.remove();box.hidden=!box.childElementCount},4200)
 }
 try{
  snapshot=localStorage.getItem(libKey);
@@ -48,7 +53,7 @@ try{
 }catch{
  locked=true;$('storage').textContent='Только чтение';
  try{if(localStorage[backupKey])rows=decode(localStorage[backupKey])}catch{}
- notify('Не удалось открыть хранилище. Сохраните доступные объекты через экспорт.');
+ notify('Хранилище недоступно. Доступен экспорт объектов в GeoJSON.');
 }
 function pushUndo(){
  undoStack.push(JSON.stringify({rows,route,mode,selected,editId,draftColor}));
@@ -57,13 +62,13 @@ function pushUndo(){
 function commit(next,keepUndo=false){
  if(locked){notify('Хранилище недоступно. Изменения не сохранены.');return false}
  try{
-  if(localStorage.getItem(libKey)!==snapshot){notify('Библиотека изменилась в другом окне. Обновите приложение.');return false}
+  if(localStorage.getItem(libKey)!==snapshot){notify('Объекты изменены в другом окне. Требуется перезапуск приложения.');return false}
   if(!keepUndo)pushUndo();
   const text=JSON.stringify(next);
   if(snapshot)try{localStorage.setItem(backupKey,snapshot)}catch{}
   try{localStorage.setItem(libKey,text)}catch{localStorage.removeItem(backupKey);localStorage.setItem(libKey,text)}
   snapshot=text;rows=next;$('storage').textContent='Сохранено';
- }catch{$('storage').textContent='Не сохранено';notify('Не хватает места или нет доступа к хранилищу. Экспортируйте библиотеку.');return false}
+ }catch{$('storage').textContent='Не сохранено';notify('Ошибка записи в хранилище. Доступен экспорт в GeoJSON.');return false}
  renderLibrary();draw();syncEditUI();return true
 }
 function undoLast(){
@@ -257,7 +262,7 @@ function renderLibrary(){
  $('trash').replaceChildren(icon(bin?'undo':'trash'),bin?'В библиотеку':'Корзина · '+rows.filter(r=>r.deleted).length);
  $('libHeading').textContent=bin?'Корзина':'Мои объекты';
  $('save').disabled=!rows.some(r=>!r.deleted);
- for(const b of document.querySelectorAll('[data-type]'))b.classList.toggle('on',b.dataset.type===filter);
+ $('objectType').value=filter;
  const frag=document.createDocumentFragment();
  for(const r of list){
   const card=document.createElement('div');card.className='object'+(selected===r.id?' selected':'')+(r.hidden?' muted':'')+(editId===r.id?' editing':'');
@@ -292,7 +297,7 @@ function restore(r){if(patch(r,{deleted:false})){notify('Восстановле�
 let queryTimer=0;$('query').oninput=()=>{clearTimeout(queryTimer);queryTimer=setTimeout(renderLibrary,120)};$('group').onchange=renderLibrary;
 $('order').onclick=()=>{alpha=!alpha;$('order').textContent=alpha?'А → Я':'Новые ↓';renderLibrary()};
 $('trash').onclick=()=>resetList(!bin);
-for(const b of document.querySelectorAll('[data-type]'))b.onclick=()=>{filter=b.dataset.type;renderLibrary()};
+$('objectType').onchange=()=>{filter=$('objectType').value;renderLibrary()};
 function syncEditorFields(r){
  const shape=isShape(r),line=r.kind==='line'||r.kind==='path';
  $('threeDLabel').hidden=!shape;
@@ -360,7 +365,7 @@ function ringCenter(ring){
 }
 function parseImport(data){
  const fs=data.type==='FeatureCollection'?data.features:[data];
- if(!Array.isArray(fs)||!fs.length||fs.length>2000)throw Error('Выберите от 1 до 2000 объектов.');
+ if(!Array.isArray(fs)||!fs.length||fs.length>2000)throw Error('Допустимое число объектов в GeoJSON — от 1 до 2000.');
  return fs.map((f,i)=>{
   const g=f.geometry,p=f.properties||{},kind=typeof p.kind==='string'?p.kind:'';
   if(f.type!=='Feature'||!g)throw Error('Объект '+(i+1)+': нужен объект GeoJSON.');
@@ -382,13 +387,13 @@ function parseImport(data){
 $('file').onchange=async()=>{
  const file=$('file').files[0];if(!file)return;
  try{
-  if(file.size>3000000)throw Error('Выберите GeoJSON до 3 МБ.');
+  if(file.size>3000000)throw Error('Размер GeoJSON превышает 3 МБ.');
   const added=parseImport(JSON.parse(await file.text()));
   if(confirm('Добавить объектов: '+added.length+'? Существующие останутся на месте.')&&commit([...added,...rows])){resetList();notify('Добавлено: '+added.length)}
  }catch(e){notify(e instanceof SyntaxError?'Не удалось прочитать GeoJSON':e.message)}
  finally{$('file').value=''}
 };
-const toggles={city:['cities'],water:['rivers','lakes'],line:['borders']};
+const toggles={city:['cities'],line:['borders']};
 let preferences={};
 try{Object.assign(preferences,JSON.parse(localStorage[layerKey]))}catch{}
 // Older versions stored city label size in application settings.
@@ -396,20 +401,41 @@ if(!preferences.fontSize)try{preferences.fontSize=JSON.parse(localStorage.geoOpt
 $('fontSize').value=preferences.fontSize||'12';
 if(!$('fontSize').value)$('fontSize').value='12';
 $('fontSize').onchange=applyLayers;
-if(preferences.base==='vector')preferences.base='osm';
+// Migrate former standalone maps without losing selected OSM groups.
+const previousBase=preferences.base;
+if(['vector','osmDark'].includes(previousBase))preferences.base='osm';
+if(previousBase==='hybrid'){
+ preferences.osmEnabled=true;
+ preferences.osmLayers={...preferences.osmLayers,satellite:{buildings:false,...preferences.osmLayers?.hybrid}}
+}
+if(previousBase==='osmDark'&&preferences.osmLayers?.osmDark)preferences.osmLayers.osm=preferences.osmLayers.osmDark;
+if(['ggc250','ggc1000','topo1000','wikimapia'].includes(previousBase))
+ preferences[previousBase==='ggc1000'?'ggc250':previousBase]=true;
 if(!Object.hasOwn(baseNames,preferences.base))preferences.base='satellite';
-for(const id of [...Object.keys(toggles),'mine']){
+for(const id of [...Object.keys(toggles),'water','mine']){
  $(id).checked=preferences[id]!==false;$(id).onchange=applyLayers
 }
+for(const id of ['showRivers','showLakes']){
+ $(id).onchange=()=>{
+  preferences[id]=$(id).checked;
+  $('water').checked=$('showRivers').checked||$('showLakes').checked;
+  applyLayers()
+ }
+}
 function applyLayers(){
+ if($('water').checked&&preferences.showRivers===false&&preferences.showLakes===false)
+  preferences.showRivers=preferences.showLakes=true;
+ for(const id of ['showRivers','showLakes'])$(id).checked=preferences[id]!==false;
  preferences.fontSize=$('fontSize').value;
- $('fontSize').disabled=!$('city').checked;
- for(const id of [...Object.keys(toggles),'mine'])preferences[id]=$(id).checked;
+
+ for(const id of [...Object.keys(toggles),'water','mine'])preferences[id]=$(id).checked;
  if(map.getLayer('land')){
   const size=Number(preferences.fontSize);
   if(map.getLayoutProperty('cities','text-size')!==size)map.setLayoutProperty('cities','text-size',size);
   syncSpace();
   for(const [id,names] of Object.entries(toggles))show(names,preferences[id]);
+  show(['rivers'],preferences.water&&$('showRivers').checked);
+  show(['lakes'],preferences.water&&$('showLakes').checked);
   applyImagery();draw()
  }
  try{localStorage.setItem(layerKey,JSON.stringify(preferences))}catch{notify('Настройки слоёв не сохранены')}
@@ -420,29 +446,14 @@ function layersOpen(open){
  $('layersBtn').classList.toggle('on',open)
 }
 $('layersBtn').onclick=()=>layersOpen($('layers').hidden);$('hideLayers').onclick=()=>layersOpen(false);
-for(const group of document.querySelectorAll('.map-tabs')){
- const tabs=group.querySelectorAll('button');
- for(const tab of tabs)tab.onclick=()=>{
-  for(const item of tabs){
-   item.setAttribute('aria-pressed',String(item===tab));
-   $(item.getAttribute('aria-controls')).hidden=item!==tab
-  }
-  if($('layers').contains(group)){
-   $('resetLayers').hidden=$('overlays').hidden;
-   $('resetScene').hidden=$('scene').hidden;
-   $('layersForm').scrollTop=0
-  }else $('options').scrollTop=0
- }
-}
 $('resetLayers').onclick=()=>{
  for(const id of ['water','line','city'])$(id).checked=true;
- $('fontSize').value='12';
- Object.assign(preferences,{osmOpacity:100,osmLayers:{},contours:true,worldcover:false,worldcoverOpacity:60});
+ $('fontSize').value='12';$('nightOpacity').value=65;
+ Object.assign(preferences,{showRivers:true,showLakes:true,osmOpacity:100,osmLayers:{},osmEnabled:false,streetDetails:true,contours:false,ggc250:false,topo1000:false,wikimapia:false,paperOpacity:{},night:false,nightOpacity:65,worldcover:false,worldcoverOpacity:60});
  applyLayers()
 };
 $('resetScene').onclick=()=>{
- Object.assign(preferences,{terrain:false,space:true,cloudMode:'local',night:false,nightOpacity:65});
- $('nightOpacity').value=65;
+ Object.assign(preferences,{terrain:false,space:true,cloudMode:'local'});
  applyLayers()
 };
 document.addEventListener('pointerdown',e=>{
@@ -550,10 +561,10 @@ function shapeHandleAt(pt,rowId){
  return null
 }
 function startShapeEdit(r){
- if(!r||r.deleted||r.kind==='pin'){notify('Выберите линию, путь или фигуру для редактирования.');return false}
+ if(!r||r.deleted||r.kind==='pin'){notify('Для редактирования требуется линия, путь или фигура.');return false}
  if(mode)choose('');
  selected=r.id;editId=r.id;renderLibrary();draw();syncEditUI();
- if(!$('shapeEditBar').hidden)notify('Тяните точки ЛКМ; Ctrl+Z отменяет действия.');
+ if(!$('shapeEditBar').hidden)notify('Редактирование точек · Перемещение — ЛКМ, отмена — Ctrl+Z.');
  return true
 }
 function stopShapeEdit(){
