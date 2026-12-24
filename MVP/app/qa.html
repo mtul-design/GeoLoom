@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=5"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=6"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas><canvas id="moonBack" width="192" height="192" aria-hidden="true"></canvas>
@@ -154,7 +154,7 @@
 </dialog>
 <dialog id="guide"><button id="close" aria-label="Закрыть">×</button><h2>Управление картой</h2>
 <p>Кнопка ☰ слева от поиска открывает метки, пути и импорт. Меню «Слои» внизу справа меняет карту.</p><p>Левая кнопка — перемещение. В режиме метки нажмите на карту и задайте название. Для пути укажите точки и нажмите «Готово» или Enter.</p>
-<p>Колесо меняет масштаб. Зажмите его над поверхностью и двигайте мышь в стороны для поворота, вверх и вниз для наклона.</p>
+<p>Колесо меняет масштаб. Зажмите его над поверхностью и двигайте мышь в стороны для поворота, вверх и вниз для наклона. Ctrl+ЛКМ вращает камеру на месте — как будто вы смотрите по сторонам из текущей точки.</p>
 <p>Галочка «3D-рельеф» в слоях включает онлайн-высоты. Кнопка с замочком блокирует перемещение карты, чтобы удобно ставить метки и пути. Галочка «Ночное небо» включает звёздный фон и Луну. Компас возвращает вид сверху.</p><p>Правая кнопка открывает меню точки. Esc возвращает в режим обзора. Стрелка компаса сбрасывает поворот и наклон.</p>
 <p>В поиске укажите город или широту и долготу через запятую. Длина пути рассчитывается по сфере.</p></dialog>
 <div id="pivot" hidden></div>
@@ -166,7 +166,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="settings.js?v=5"></script><script src="atlas.js?v=5"></script><script src="osm.js?v=5"></script><script src="library.js?v=5"></script><script src="navigation.js?v=5"></script><script src="ui.js?v=5"></script><script src="terrain.js?v=5"></script><script src="contours.js?v=5"></script><script src="sky.js?v=5"></script><script src="imagery.js?v=5"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="settings.js?v=6"></script><script src="atlas.js?v=6"></script><script src="osm.js?v=6"></script><script src="library.js?v=6"></script><script src="navigation.js?v=6"></script><script src="ui.js?v=6"></script><script src="terrain.js?v=6"></script><script src="contours.js?v=6"></script><script src="sky.js?v=6"></script><script src="imagery.js?v=6"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -322,6 +322,15 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  }
  moveOrbit('pointerup',45);
  if(map.getPitch()<79||map.getBearing()<86||orbit)throw Error('close orbit');
+ map.jumpTo({center:[37.6,55.75],zoom:12,pitch:35,bearing:20});
+ const lookStartLL=map.transform.getCameraLngLat(),lookAlt=cameraAltitude();
+ const lookEv=(type,dx,dy,b)=>canvas.dispatchEvent(new PointerEvent(type,{pointerId:9,button:0,buttons:b,ctrlKey:true,clientX:mx+dx+rect.left,clientY:my+dy+rect.top,bubbles:true,cancelable:true}));
+ lookEv('pointerdown',0,0,1);lookEv('pointermove',70,-45,1);
+ if(!look||Math.abs(map.getBearing()-20)<20||Math.abs(map.getPitch()-35)<10)throw Error('look rotate');
+ const lookEndLL=map.transform.getCameraLngLat();
+ if(Math.hypot(lookEndLL.lng-lookStartLL.lng,lookEndLL.lat-lookStartLL.lat)>.0002||Math.abs(cameraAltitude()-lookAlt)>lookAlt*.01+5)throw Error('look anchor');
+ lookEv('pointerup',70,-45,0);
+ if(look)throw Error('look stop');
  map.jumpTo({center:[40,50],zoom:7,pitch:0,bearing:0});
  canvas.dispatchEvent(new MouseEvent('contextmenu',{clientX:mx+rect.left,clientY:my+rect.top,button:2,bubbles:true,cancelable:true}));
  menu.querySelector('[data-action=path]').click();

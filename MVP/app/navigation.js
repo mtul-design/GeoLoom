@@ -64,7 +64,7 @@ globeHelper.handleMapControlsPan=function(d,t,around){
  t.setZoom(zoom)
 };
 const canvas=map.getCanvas(), menu=$('places'), pivot=$('pivot');
-let orbit=null, target=null;
+let orbit=null,look=null,target=null;
 map.dragRotate.disable();
 let mapLocked=false;
 const lockBtn=$('lock');
@@ -74,7 +74,7 @@ function setLocked(on){
  lockBtn.setAttribute('aria-pressed',String(on));
  lockBtn.title=on?'?????????????? ??????????? ?????':'????????????? ??????????? ?????';
  if(on){
-  finish();map.stop();dismiss();
+  finish();finishLook();map.stop();dismiss();
   map.dragPan.disable();map.scrollZoom.disable();map.touchZoomRotate.disable();
   map.boxZoom.disable();map.doubleClickZoom.disable();map.keyboard?.disable?.()
  }else{
@@ -118,6 +118,19 @@ function dot(p){
  if(p){const r=canvas.getBoundingClientRect();pivot.style.left=(p.x+r.left)+'px';pivot.style.top=(p.y+r.top)+'px'}
 }
 function dismiss(){menu.hidden=true;if(!orbit)dot(null)}
+function finishLook(){
+ if(!look)return;
+ const id=look.id;look=null;
+ try{canvas.releasePointerCapture(id)}catch{}
+ if(!orbit)canvas.style.cursor=mode?'crosshair':''
+}
+function lookRotation(){
+ const o=map.transform.calculateCenterFromCameraLngLatAlt(look.camLL,look.alt,look.bearing,look.pitch);
+ if(!o)return;
+ const next={center:o.center,zoom:o.zoom,bearing:look.bearing,pitch:look.pitch};
+ if(Number.isFinite(o.elevation))next.elevation=o.elevation;
+ map.jumpTo(next)
+}
 function finish(){
  if(!orbit)return;
  const id=orbit.id;orbit=null;
@@ -136,8 +149,21 @@ function orbitDepth(t,ll,h,p){
   y*orbitEarthRadius-r*Math.sin(ll.lat*rad),z*orbitEarthRadius-c*Math.cos(ll.lng*rad));
  return distance/Math.hypot(1,p.dist(t.centerPoint)/t.cameraToCenterDistance)
 }
+// Ctrl+LMB turns the camera in place from its current position.
 canvas.addEventListener('pointerdown',e=>{
- if(mapLocked||e.button!==1||orbit)return;
+ if(mapLocked||orbit||look||!e.ctrlKey||e.button!==0)return;
+ e.preventDefault();e.stopPropagation();map.stop();
+ const t=map.transform;
+ look={id:e.pointerId,x:e.clientX,y:e.clientY,camLL:t.getCameraLngLat(),alt:cameraAltitude(),
+  bearing:map.getBearing(),pitch:map.getPitch(),startBearing:map.getBearing(),startPitch:map.getPitch()};
+ try{canvas.setPointerCapture(e.pointerId)}catch{}
+ canvas.style.cursor='grabbing';dismiss();dot(null)
+},true);
+canvas.addEventListener('mousedown',e=>{
+ if(e.ctrlKey&&e.button===0){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation()}
+},true);
+canvas.addEventListener('pointerdown',e=>{
+ if(mapLocked||e.button!==1||orbit||look)return;
  e.preventDefault();map.stop();
  let p=xy(e),ll=surface(p);
  if(!ll){p=map.transform.centerPoint;ll=map.getCenter()}
@@ -149,6 +175,13 @@ canvas.addEventListener('pointerdown',e=>{
  }
 });
 canvas.addEventListener('pointermove',e=>{
+ if(look&&e.pointerId===look.id){
+  if(!(e.buttons&1)){finishLook();return}
+  const dx=e.clientX-look.x,dy=e.clientY-look.y;
+  look.bearing=look.startBearing+dx*.48*options.sensitivity;
+  look.pitch=Math.max(0,Math.min(map.getMaxPitch(),look.startPitch-dy*.38*options.sensitivity*(options.invert?-1:1)));
+  lookRotation();return
+ }
  if(!orbit||e.pointerId!==orbit.id)return;
  if(!(e.buttons&4)){finish();return}
  const a=orbit,locked=document.pointerLockElement===canvas;
@@ -167,8 +200,8 @@ canvas.addEventListener('pointermove',e=>{
   const radius=R+a.h,rayScale=1+sx*sx+sy*sy;
   const scale=2*Math.PI*R*f/t.tileSize;
   let length=scale*Math.cos(t.center.lat*rad)/2**t.zoom;
-  let elevation=t.elevation;
-  for(let i=0;i<12;i++){
+  let elevation=t.elevation,lastDiff=0;
+  for(let i=0;i<24;i++){
    // Intersect the cursor ray with the sphere at the pivot's altitude.
    // length is the camera-to-center distance, depth is along the view axis.
    const base=R+elevation,down=cos-sy*sin;
@@ -195,16 +228,14 @@ canvas.addEventListener('pointermove',e=>{
    // d(length)/d(depth). Re-evaluate the terrain floor at the new center.
    const step=(a.depth-depth)*Math.sqrt(disc)/(base*cos+length-depth);
    let desired=length+step;
-   if(clearance>0&&clearance===next){
-    // First settle the floor. To move farther, leave the interval where
-    // extra camera length is cancelled by an equal drop in elevation.
-    desired=actual;
-    if(Math.abs(next-elevation)<.005&&depth<a.depth-.005)desired+=clearance/cos+step
-   }
+   if(clearance>0&&clearance===next)desired=actual;
    const bounded=Math.max(pixels/2**map.getMaxZoom(),Math.min(scale/2**map.getMinZoom(),desired));
    if(!Number.isFinite(bounded))return null;
    if(Math.abs(actual-length)>.001||Math.abs(bounded-length)>.001||Math.abs(next-elevation)>.005){
-    length=bounded;elevation=next;t.setElevation(elevation);continue
+    // Damp the floor elevation feedback on steep slopes to avoid oscillation.
+    const diff=next-elevation,damp=lastDiff&&Math.sign(diff)!==Math.sign(lastDiff)?.3:1;
+    elevation+=diff*damp;lastDiff=diff;
+    length=bounded;t.setElevation(elevation);continue
    }
    const q=t.locationToScreenPoint(a.ll,{getElevationForLngLatZoom:()=>a.h});
    return q.dist(p)<1?t:null
@@ -215,15 +246,18 @@ canvas.addEventListener('pointermove',e=>{
  if(!t){
   let low=map.getPitch(),high=pitch;
   t=solve(low);
-  if(!t)return;
-  for(let i=0;i<8;i++){
+  if(t)for(let i=0;i<8;i++){
    const angle=(low+high)/2,candidate=solve(angle);
    if(candidate){low=angle;t=candidate}else high=angle
   }
  }
- map.jumpTo({center:t.center,zoom:t.zoom,bearing,pitch:t.pitch})
+ // The terrain floor or range limits can make the grabbed point unreachable:
+ // keep rotating the current view instead of freezing the gesture.
+ if(t)map.jumpTo({center:t.center,zoom:t.zoom,bearing,pitch:t.pitch});
+ else map.jumpTo({bearing,pitch})
 });
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{
+ if(look?.id===e.pointerId){finishLook();return}
  if(orbit?.id!==e.pointerId)return;
  if(event==='lostpointercapture'&&document.pointerLockElement===canvas)return;
  finish()
@@ -233,15 +267,15 @@ document.addEventListener('pointerlockchange',()=>{
  else if(orbit?.locked)finish()
 });
 document.addEventListener('mouseup',e=>{if(e.button===1)finish()});
-window.addEventListener('blur',()=>{finish();dismiss()});
-window.addEventListener('resize',()=>{finish();dismiss()});
-window.addEventListener('keydown',e=>{if(e.key==='Escape'){finish();dismiss()}});
+window.addEventListener('blur',()=>{finish();finishLook();dismiss()});
+window.addEventListener('resize',()=>{finish();finishLook();dismiss()});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'){finish();finishLook();dismiss()}});
 canvas.addEventListener('auxclick',e=>e.preventDefault());
 canvas.addEventListener('wheel',e=>{if(orbit){e.preventDefault();e.stopPropagation()}else dismiss()},{passive:false});
 map.on('movestart',dismiss);
 canvas.addEventListener('contextmenu',e=>{
  e.preventDefault();e.stopPropagation();
- if(orbit)return;
+ if(orbit||look||e.ctrlKey)return;
  map.stop();const p=xy(e),ll=surface(p);
  if(!ll){dismiss();return}
  target=ll.wrap().toArray();dot(p);
