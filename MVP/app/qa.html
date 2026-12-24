@@ -214,7 +214,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=19"></script><script src="atlas.js?v=19"></script><script src="osm.js?v=19"></script><script src="library.js?v=19"></script><script src="navigation.js?v=19"></script><script src="ui.js?v=19"></script><script src="terrain.js?v=19"></script><script src="contours.js?v=19"></script><script src="atmosphere.js?v=19"></script><script src="sky.js?v=19"></script><script src="imagery.js?v=19"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=19"></script><script src="atlas.js?v=19"></script><script src="osm.js?v=19"></script><script src="library.js?v=19"></script><script src="navigation.js?v=19"></script><script src="ui.js?v=19"></script><script src="terrain.js?v=19"></script><script src="contours.js?v=19"></script><script src="atmosphere.js?v=21"></script><script src="sky.js?v=21"></script><script src="imagery.js?v=19"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -335,6 +335,8 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  map.jumpTo(prior);
  await new Promise(resolve=>requestAnimationFrame(resolve));
  updateSky();
+ const fade=[18000,45000,90000,180000,360000].map(stellarGain);
+ if(fade[0]!==0||fade[4]!==1||fade.slice(1).some((v,i)=>v<=fade[i]||v-fade[i]>.4))throw Error('stellar fade');
  const skyBefore=gl.getUniform(skyProg,skyU.uR);
  // At J2000 Greenwich points to RA 280.46 degrees. Check handedness too.
  const frame=equatorialFrame(0);

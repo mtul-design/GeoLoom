@@ -31,6 +31,7 @@ layout(location=0) in vec2 aPos;
 void main(){gl_Position=vec4(aPos,0.0,1.0);}`;
  const fs=`#version 300 es
 precision highp float;
+uniform float uStars;
 uniform sampler2D uTex;uniform vec3 uF,uR,uU;uniform vec2 uRes;
 out vec4 outColor;
 const float PI=3.141592653589793;
@@ -57,7 +58,10 @@ void main(){
   color+=textureLod(uTex,uv+vec2(du,0.0),lod).rgb;
  }
  color*=(width>=8192.0?1.6:1.0)/float(taps);
- outColor=vec4(color,1.0);}`;
+ // Keep faint stars below the daylight background before the brightest ones.
+ float bright=smoothstep(.15,1.,max(color.r,max(color.g,color.b)));
+ float gain=mix(uStars*uStars,uStars,bright);
+ outColor=vec4(min(color,vec3(1.))*gain,1.0);}`;
  const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
  try{
   const prog=gl.createProgram();
@@ -67,7 +71,7 @@ void main(){
   if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
   skyProg=prog
  }catch(error){console.error(error);gl=null;skyLoading=false;return}
- for(const k of ['uF','uR','uU','uRes','uTex'])skyU[k]=gl.getUniformLocation(skyProg,k);
+ for(const k of ['uF','uR','uU','uRes','uTex','uStars'])skyU[k]=gl.getUniformLocation(skyProg,k);
  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
@@ -110,6 +114,14 @@ function skyCamera(){
  if(!df||!du)return null;
  return {F,R:[Rr[0]/df-F[0],Rr[1]/df-F[1],Rr[2]/df-F[2]],U:[Ut[0]/du-F[0],Ut[1]/du-F[1],Ut[2]/du-F[2]]}
 }
+// Log height follows the zoom scale. The separate daylight pass already
+// covers the stars completely below 18 km.
+function stellarGain(heightMeters){
+ if(!Number(options.airQuality))return 1;
+ const km=Math.max(18,heightMeters/1000);
+ const t=Math.min(1,Math.log(km/18)/Math.log(360/18));
+ return t*t*(3-2*t)
+}
 function drawSky(c){
  if(!gl||!skyReady||!c)return;
  gl.viewport(0,0,skyCanvas.width,skyCanvas.height);
@@ -117,6 +129,7 @@ function drawSky(c){
  const days=Date.now()/86400000-10957.5;
  const rotate=equatorialFrame(days);
  for(const axis of ['F','R','U'])gl.uniform3fv(skyU['u'+axis],rotate(c[axis]));
+ gl.uniform1f(skyU.uStars,stellarGain(cameraAltitude()));
  gl.uniform2f(skyU.uRes,skyCanvas.width,skyCanvas.height);
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,skyTex);gl.uniform1i(skyU.uTex,0);
  gl.drawArrays(gl.TRIANGLES,0,3)
@@ -151,7 +164,11 @@ function updateSky(){
 }
 function queueSky(){
  if(!spaceOn||skyFrame||document.hidden)return;
- const moving=map.isMoving(),gap=moving?(map.terrain||map.getZoom()>12?80:33):0;
+ const moving=map.isMoving();
+ // Avoid stepping through the fade at the terrain throttle rate.
+ const height=moving&&Number(options.airQuality)>0?cameraAltitude():0;
+ const fading=height>=18000&&height<360000;
+ const gap=moving&&!fading?(map.terrain||map.getZoom()>12?80:33):0;
  if(moving&&performance.now()-skyLast<gap){
   skyFrame=requestAnimationFrame(()=>{skyFrame=0;queueSky()});
   return

@@ -83,8 +83,19 @@ const syncAtmosphere=(()=>{
     if(depthProjection.y>0.){
      // MapLibre terrainDepth packs clip z/w in base 256 into RGBA8.
      vec4 packedDepth=texture(terrainDepth,p*.5+.5);
-     float z=dot(packedDepth,vec4(1./16777216.,1./65536.,1./256.,1.))*255./256.;
-     if(z>0.)distanceKm=depthProjection.y/(max(1e-7,depthProjection.x-z)*dot(ray,F));
+     // The packed channels are multiples of 1/256 stored as UNORM8.
+     // Recover the high bit lost to rounding, otherwise distant terrain
+     // appears hundreds of km too close when z approaches one.
+     vec4 digits=packedDepth*255.+step(vec4(.5),packedDepth);
+     float z=dot(digits,vec4(1./16777216.,1./65536.,1./256.,1.))/256.;
+     if(z>0.){
+      float terrainKm=depthProjection.y/(max(1e-7,depthProjection.x-z)*dot(ray,F));
+      float altitudeKm=(length(eye)-1.)*6371.;
+      // Fade the elevation correction to zero before the depth pass ends.
+      float weight=1.-smoothstep(20.,75.,altitudeKm);
+      if(distanceKm<1e5)distanceKm=mix(distanceKm,terrainKm,weight);
+      else if(terrainKm<mid*6371.)distanceKm=mix((mid+sqrt(max(0.,radius*radius-b*b)))*6371.,terrainKm,weight);
+     }
     }
     float halfChord=sqrt(max(0.,radius*radius-b*b));
     float entry=max(0.,mid-halfChord)*6371.;
@@ -193,17 +204,18 @@ const syncAtmosphere=(()=>{
   ctx.texParameteri(ctx.TEXTURE_2D,ctx.TEXTURE_WRAP_T,ctx.CLAMP_TO_EDGE);
   ctx.texImage2D(ctx.TEXTURE_2D,0,ctx.R8,1,1,0,ctx.RED,ctx.UNSIGNED_BYTE,new Uint8Array(1))
  }
+ const cloudFloorKm=500;
  function draw(){
   frame=0;
   if(document.hidden)return;
   const cam=(level||mode!=='off')&&skyCamera();
   const eye=cam&&map.transform.cameraPosition;
   const km=eye?cameraAltitude()/1000:0;
-  canvas.hidden=!cam||(!level&&km<=2000)||!!(terrainPass&&depthTexture());
+  canvas.hidden=!cam||(!level&&km<=cloudFloorKm)||!!(terrainPass&&depthTexture());
   if(canvas.hidden)return;
   if(!ctx)init();
   if(!ctx)return;
-  if(mode!=='off'&&!loaded&&!request&&!refresh&&km>2000)load(mode);
+  if(mode!=='off'&&!loaded&&!request&&!refresh&&km>cloudFloorKm)load(mode);
   const scale=Math.min(devicePixelRatio||1,moving ? [1,.65,.75,.9][level] : [1,.65,1.5,2][level]);
   const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale);
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
@@ -211,7 +223,7 @@ const syncAtmosphere=(()=>{
   for(const axis of ['F','R','U'])ctx.uniform3fv(uniforms[axis],cam[axis]);
   ctx.uniform3fv(uniforms.eye,eye);
   setQuality(ctx,uniforms);
-  const fade=Math.min(1,Math.max(0,(km-2000)/1000));
+  const fade=Math.min(1,Math.max(0,(km-cloudFloorKm)/1000));
   ctx.uniform1f(uniforms.opacity,loaded ? .88*fade*fade*(3-2*fade) : 0);
   ctx.drawArrays(ctx.TRIANGLES,0,3)
  }
