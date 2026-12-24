@@ -365,15 +365,4 @@ aside,#shapeMenu{top:94px;max-height:calc(100dvh - 144px)}
 @media(min-width:890px) and (max-width:1120px){
  #toast,#status{top:41px;left:calc(50% + 36px);max-width:calc(100vw - 620px);font-size:12px;padding:4px 10px}
 }
-/* Tools toolbar on the far left with search beside it */
-:root{--nav-w:247px}
-nav{left:var(--gap);right:auto}
-header{left:calc(var(--gap) + var(--nav-w) + 8px);width:min(var(--left),calc(100vw - var(--gap)*2 - var(--nav-w) - 8px))}
-#shapeMenu{left:var(--gap);right:auto;top:91px}
-@media(max-width:720px){:root{--nav-w:236px}}
-@media(max-width:620px){
- header{left:var(--gap);width:min(330px,calc(100vw - 16px))}
- nav{left:8px;right:auto;top:92px}
- aside,#shapeMenu{top:144px}
- #shapeMenu{left:8px;right:auto}
-}
+

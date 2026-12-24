@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=29"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=30"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -195,14 +195,14 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=20"></script><script src="atlas.js?v=28"></script><script src="menus.js?v=2"></script><script src="osm.js?v=29"></script><script src="library.js?v=30"></script><script src="navigation.js?v=20"></script><script src="ui.js?v=29"></script><script src="terrain.js?v=29"></script><script src="contours.js?v=28"></script><script src="atmosphere.js?v=24"></script><script src="sky.js?v=22"></script><script src="imagery.js?v=29"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=20"></script><script src="atlas.js?v=28"></script><script src="menus.js?v=2"></script><script src="osm.js?v=29"></script><script src="library.js?v=30"></script><script src="navigation.js?v=20"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=29"></script><script src="contours.js?v=28"></script><script src="atmosphere.js?v=24"></script><script src="sky.js?v=22"></script><script src="imagery.js?v=29"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
  if(document.body.inert||!map.getLayer('points')||!map.getSource('draw'))throw Error('startup');
  const navEl=document.querySelector('nav'),headEl=document.querySelector('header');
  if(!navEl.querySelector('#world')||!navEl.querySelector('#lock')||navEl.querySelector('#settingsBtn,#help')||document.querySelector('.zoom #world,.zoom #lock'))throw Error('toolbar tools');
- if(navEl.getBoundingClientRect().left>20||headEl.getBoundingClientRect().left<navEl.getBoundingClientRect().right)throw Error('toolbar left');
+ if(innerWidth-navEl.getBoundingClientRect().right>24||headEl.getBoundingClientRect().left<8)throw Error('toolbar right');
  document.querySelectorAll('#menubar>button')[3].click();
  const settingsCmd=[...$('commands').children].find(b=>b.textContent==='Настройки приложения…');
  if(!settingsCmd)throw Error('settings in parameters');
@@ -391,7 +391,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  if(!document.body.classList.contains('space')||$('sky').hidden||!preferences.space)throw Error('sky on');
  const rect=canvas.getBoundingClientRect();
  if(rect.width!==innerWidth||rect.height!==innerHeight||$('library').offsetWidth)throw Error('fullscreen');
- if(navEl.getBoundingClientRect().left>20||$('panel').getBoundingClientRect().right>headEl.getBoundingClientRect().right)throw Error('toolbar left');
+ if(innerWidth-navEl.getBoundingClientRect().right>24||$('panel').getBoundingClientRect().right>headEl.getBoundingClientRect().right)throw Error('toolbar right');
  $('panel').click();if($('library').offsetWidth<240||canvas.clientWidth!==rect.width)throw Error('panel');
  $('panel').click();
  document.querySelectorAll('#menubar>button')[3].click();
