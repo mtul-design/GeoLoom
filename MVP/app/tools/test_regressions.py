@@ -48,8 +48,9 @@ def terrain_flow(pw, url):
     state = page.evaluate('({pref:preferences.terrain,label:$("terrainStatus").textContent,hasTerrain:!!map.terrain,statusHidden:$("status").hidden})')
     assert state['pref'] and state['hasTerrain'] and 'Рельеф' in state['label'] and state['statusHidden'], state
     fail['dem'] = True
-    page.evaluate("() => { const s = map.getSource('bathy'); if (s) s.setTiles(['bathy://{z}/{x}/{y}']); }")
-    page.wait_for_timeout(1200)
+    state = page.evaluate('({bathyLayer:!!map.getLayer("bathy"),bathySource:!!map.getSource("bathy")})')
+    assert not state['bathyLayer'] and not state['bathySource'], state
+    page.wait_for_timeout(400)
     state = page.evaluate('({hidden:$("status").hidden,fail})')
     assert state['hidden'] and not state['fail'], state
     assert not errors, errors

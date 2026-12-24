@@ -122,54 +122,12 @@ maplibregl.addProtocol('dem',async({url},controller)=>{
  ctx.putImageData(img,0,0);
  return {data:cv.transferToImageBitmap()}
 });
-maplibregl.addProtocol('bathy',async({url},controller)=>{
- const m=url.match(/^bathy:\/\/(\d+)\/(\d+)\/(\d+)$/);
- if(!m)throw Error('Некорректный тайл глубин');
- const {cv,ctx,img,d}=await demCanvas(m,controller.signal);
- for(let i=0;i<d.length;i+=4){
-  const h=d[i]*256+d[i+1]+d[i+2]/256-32768;
-  if(h>=0){d[i+3]=0;continue}
-  const t=Math.min(1,-h/4500),clear=Math.pow(1-t,1.7);
-  d[i]=4+68*clear;
-  d[i+1]=20+185*clear;
-  d[i+2]=48+162*Math.pow(1-t,1.2);
-  d[i+3]=(.12+.84*Math.pow(t,.55))*255
- }
- ctx.putImageData(img,0,0);
- return {data:cv.transferToImageBitmap()}
-});
-function removeBathy(){
- if(map.getLayer('bathy'))map.removeLayer('bathy');
- if(map.getSource('bathy'))map.removeSource('bathy')
-}
-function setBathyVisible(on){
- if(!map.getLayer('bathy'))return;
- const v=on?'visible':'none';
- if(map.getLayoutProperty('bathy','visibility')!==v)map.setLayoutProperty('bathy','visibility',v)
-}
-function addBathy(){
- removeBathy();
- const d=activeDem();
- map.addSource('bathy',{type:'raster',tiles:['bathy://{z}/{x}/{y}'],tileSize:d.tileSize,maxzoom:8});
- map.addLayer({id:'bathy',type:'raster',source:'bathy',paint:{'raster-fade-duration':0}},map.getLayer('lakes')?'lakes':undefined);
- setBathyVisible(!map.isMoving())
-}
 function removeSunlight(){
  if(map.getLayer('sunlight'))map.removeLayer('sunlight');
  lightActive=false
 }
-let terrainRetryTimer=0,terrainRetryStep=0,bathyRetryTimer=0;
+let terrainRetryTimer=0,terrainRetryStep=0;
 function handleTerrainError(e){
- if(e.sourceId==='bathy'){
-  if(e.error?.name==='AbortError'||!terrainActive)return true;
-  if(!bathyRetryTimer)bathyRetryTimer=setTimeout(()=>{
-   bathyRetryTimer=0;
-   if(!terrainActive)return;
-   const src=map.getSource('bathy');
-   if(src)src.setTiles(['bathy://{z}/{x}/{y}'])
-  },4000);
-  return true
- }
  if(e.sourceId!=='heightmap')return false;
  if(e.error?.name==='AbortError'||!terrainActive||demFailed)return true;
  demFailed=true;
@@ -181,8 +139,7 @@ function handleTerrainError(e){
  setTimeout(()=>{
   if(!terrainActive)return;
   clearTimeout(terrainRetryTimer);
-  removeSunlight();removeBathy();
-  clearTimeout(bathyRetryTimer);bathyRetryTimer=0;
+  removeSunlight();
   map.setTerrain(null);map.transform.setElevation(0);
   if(map.getSource('heightmap'))map.removeSource('heightmap');
   terrainActive=false;demReady=false;
@@ -215,8 +172,7 @@ function switchDem(){
  removeSunlight();
  map.setTerrain(null);
  if(map.getSource('heightmap'))map.removeSource('heightmap');
- removeBathy();
- addTerrainSource();addBathy();syncTerrainLight();
+ addTerrainSource();syncTerrainLight();
  setSceneStatus('terrain','Загрузка высот · '+activeDem().name+'…')
 }
 function setTerrainLightVisible(on){
@@ -246,14 +202,12 @@ function syncTerrainLight(){
 let restoreLighting;
 map.on('movestart',()=>{
  clearTimeout(restoreLighting);
- if(lightActive)setTerrainLightVisible(false);
- setBathyVisible(false)
+ if(lightActive)setTerrainLightVisible(false)
 });
 map.on('moveend',()=>{
  clearTimeout(restoreLighting);
  restoreLighting=setTimeout(()=>{
-  if(lightActive)setTerrainLightVisible(true);
-  setBathyVisible(true)
+  if(lightActive)setTerrainLightVisible(true)
  },180)
 });
 function updateTerrain(){
@@ -262,11 +216,10 @@ function updateTerrain(){
   terrainActive=active;demReady=false;demFailed=false;
   if(active){
    clearTimeout(terrainRetryTimer);terrainRetryTimer=0;
-   addTerrainSource();addBathy()
+   addTerrainSource()
   }else{
    clearTimeout(terrainRetryTimer);terrainRetryTimer=0;
-   clearTimeout(bathyRetryTimer);bathyRetryTimer=0;
-   removeSunlight();removeBathy();
+   removeSunlight();
    map.setTerrain(null);
    map.transform.setElevation(0);
    if(map.getSource('heightmap'))map.removeSource('heightmap');
