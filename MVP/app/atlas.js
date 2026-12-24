@@ -40,11 +40,14 @@ function fmtAlt(m){
  if(Math.abs(m)>=10000)return (m/1000).toLocaleString('ru-RU',{maximumFractionDigits:1})+' км';
  return Math.round(m).toLocaleString('ru-RU')+' м'
 }
-function updateCoords(ll){
+function updateCoords(ll,cursor=false){
+ clearTimeout(cursorTimer);cursorSerial++;
+
  if(!ll){$('coords').textContent='—';$('elevation').textContent='высота —';return}
  const p=ll.wrap?ll.wrap():new maplibregl.LngLat(ll[0],ll[1]);
  $('coords').textContent=format(p.toArray());
  const h=map.terrain?map.queryTerrainElevation(p):null;
+ if(cursor&&!(h>0)&&sampleCursorHeight(p,cursorSerial))return;
  $('elevation').textContent='высота '+(Number.isFinite(h)?Math.round(h).toLocaleString('ru-RU')+' м':'—')
 }
 function cameraAltitude(){
@@ -54,8 +57,18 @@ function cameraAltitude(){
  if(cp){const mag=Math.hypot(cp[0],cp[1],cp[2]);if(Number.isFinite(mag))return (mag-1)*6371008.8}
  return null
 }
-let coordStamp=0;
-map.on('mousemove',e=>{const now=performance.now();if(now-coordStamp<100)return;coordStamp=now;updateCoords(surface(e.point))});
+let cursorTimer=0,cursorSerial=0,coordFrame=0,cursorPoint;
+function refreshCursor(){
+ if(!cursorPoint||coordFrame||map.isMoving()||orbit)return;
+ coordFrame=requestAnimationFrame(()=>{
+  coordFrame=0;
+  if(cursorPoint&&!map.isMoving()&&!orbit)updateCoords(surface(cursorPoint),true)
+ })
+}
+map.on('mousemove',e=>{cursorPoint=e.point;refreshCursor()});
+map.on('mouseout',()=>{cursorPoint=null;updateCoords(null)});
+map.on('movestart',()=>{clearTimeout(cursorTimer);cursorSerial++});
+map.on('moveend',refreshCursor);
 function level(){
  $('level').textContent='z '+map.getZoom().toFixed(1);
  const ca=cameraAltitude();

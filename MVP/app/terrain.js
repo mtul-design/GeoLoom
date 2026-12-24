@@ -5,21 +5,78 @@ const demProviders=[
 let demIndex=0,terrainActive=false,demReady=false,demFailed=false,lightActive=false;
 const minTerrainZoom=6;
 function activeDem(){return demProviders[demIndex]}
+// Keep unmodified Terrarium samples for the cursor. Only the terrain mesh
+// clamps negative heights to sea level. Share downloads and image decoding.
+const demSamples=new Map(),demPending=new Map();
+let sampleBytes=0,cursorRequest;
+function demKey(z,x,y){return [demIndex,z,x,y].join('/')}
 async function fetchDemTile(z,x,y,signal){
- const url=activeDem().url.replace('{z}',z).replace('{x}',x).replace('{y}',y);
- const res=await fetch(url,{signal});
- if(!res.ok)throw Error('DEM HTTP '+res.status);
- return createImageBitmap(await res.blob())
+ const key=demKey(z,x,y);
+ if(demSamples.has(key))return demSamples.get(key);
+ let job=demPending.get(key);
+ if(!job){
+  const url=activeDem().url.replace('{z}',z).replace('{x}',x).replace('{y}',y);
+  job={controller:new AbortController(),users:0};
+  job.data=(async()=>{
+   const res=await fetch(url,{signal:job.controller.signal});
+   if(!res.ok)throw Error('DEM HTTP '+res.status);
+   const bmp=await createImageBitmap(await res.blob());
+   const cv=new OffscreenCanvas(bmp.width,bmp.height),ctx=cv.getContext('2d',{willReadFrequently:true});
+   ctx.drawImage(bmp,0,0);bmp.close();
+   const img=ctx.getImageData(0,0,cv.width,cv.height);
+   job.controller.signal.throwIfAborted();
+   demSamples.set(key,img);sampleBytes+=img.data.byteLength;
+   while(sampleBytes>16*1024*1024){
+    const first=demSamples.keys().next().value;
+    sampleBytes-=demSamples.get(first).data.byteLength;demSamples.delete(first)
+   }
+   return img
+  })().finally(()=>{if(demPending.get(key)===job)demPending.delete(key)});
+  demPending.set(key,job)
+ }
+ job.users++;
+ const release=()=>{
+  if(!--job.users&&demPending.get(key)===job){demPending.delete(key);job.controller.abort()}
+ };
+ signal.addEventListener('abort',release,{once:true});
+ try{return await job.data}finally{
+  signal.removeEventListener('abort',release);
+  if(!signal.aborted)release()
+ }
+}
+function sampleCursorHeight(p,serial){
+ const pos=maplibregl.MercatorCoordinate.fromLngLat(p);
+ if(pos.y<0||pos.y>=1)return false;
+ const z=Math.min(8,Math.max(4,Math.floor(map.getZoom())));
+ function sample(img,level){
+  const size=2**level*img.width;
+  const i=4*((Math.floor(pos.y*size)%img.height)*img.width+Math.floor(pos.x*size)%img.width);
+  const d=img.data,h=d[i]*256+d[i+1]+d[i+2]/256-32768;
+  if(serial===cursorSerial)$('elevation').textContent='высота '+Math.round(h).toLocaleString('ru-RU')+' м'
+ }
+ const x=level=>Math.floor(pos.x*2**level)%2**level,y=level=>Math.floor(pos.y*2**level);
+ for(let level=activeDem().maxzoom;level>=z;level--){
+  const img=demSamples.get(demKey(level,x(level),y(level)));
+  if(img){sample(img,level);return true}
+ }
+ if(!options.offline)cursorTimer=setTimeout(async()=>{
+  if(options.offline||serial!==cursorSerial)return;
+  cursorRequest?.abort();cursorRequest=new AbortController();
+  try{sample(await fetchDemTile(z,x(z),y(z),cursorRequest.signal),z)}catch{}
+ },180);
+ return false
+}
+async function demCanvas(m,signal){
+ const raw=await fetchDemTile(m[1],m[2],m[3],signal);
+ signal.throwIfAborted();
+ const cv=new OffscreenCanvas(raw.width,raw.height),ctx=cv.getContext('2d');
+ const img=new ImageData(raw.data.slice(),raw.width,raw.height);
+ return {cv,ctx,img,d:img.data}
 }
 maplibregl.addProtocol('dem',async({url},controller)=>{
  const m=url.match(/^dem:\/\/(\d+)\/(\d+)\/(\d+)$/);
  if(!m)throw Error('Некорректный DEM-тайл');
- const bmp=await fetchDemTile(m[1],m[2],m[3],controller.signal);
- if(controller.signal.aborted){bmp.close();throw new DOMException('Aborted','AbortError')}
- const cv=new OffscreenCanvas(bmp.width,bmp.height),ctx=cv.getContext('2d',{willReadFrequently:true});
- ctx.drawImage(bmp,0,0);bmp.close();
- const img=ctx.getImageData(0,0,cv.width,cv.height),d=img.data;
- // Keep bathymetry in separate bathy tiles; terrain gets flat sea surface at 0 m.
+ const {cv,ctx,img,d}=await demCanvas(m,controller.signal);
  for(let i=0;i<d.length;i+=4){
   const h=d[i]*256+d[i+1]+d[i+2]/256-32768;
   if(h<0){d[i]=128;d[i+1]=0;d[i+2]=0}
@@ -30,11 +87,7 @@ maplibregl.addProtocol('dem',async({url},controller)=>{
 maplibregl.addProtocol('bathy',async({url},controller)=>{
  const m=url.match(/^bathy:\/\/(\d+)\/(\d+)\/(\d+)$/);
  if(!m)throw Error('Некорректный тайл глубин');
- const bmp=await fetchDemTile(m[1],m[2],m[3],controller.signal);
- if(controller.signal.aborted){bmp.close();throw new DOMException('Aborted','AbortError')}
- const cv=new OffscreenCanvas(bmp.width,bmp.height),ctx=cv.getContext('2d',{willReadFrequently:true});
- ctx.drawImage(bmp,0,0);bmp.close();
- const img=ctx.getImageData(0,0,cv.width,cv.height),d=img.data;
+ const {cv,ctx,img,d}=await demCanvas(m,controller.signal);
  for(let i=0;i<d.length;i+=4){
   const h=d[i]*256+d[i+1]+d[i+2]/256-32768;
   if(h>=0){d[i+3]=0;continue}
@@ -79,7 +132,10 @@ function handleTerrainError(e){
 function addTerrainSource(){
  const d=activeDem();
  map.addSource('heightmap',{type:'raster-dem',encoding:'terrarium',tileSize:d.tileSize,maxzoom:d.maxzoom,tiles:['dem://{z}/{x}/{y}'],attribution:d.attribution});
- map.setTerrain({source:'heightmap',exaggeration:1})
+ map.getSource('heightmap').calculateTileZoom=viewLod;
+ map.setTerrain({source:'heightmap',exaggeration:1});
+ // Limit the terrain grid to 48 subdivisions per edge.
+ map.terrain.meshSize=48
 }
 function switchDem(){
  if(demIndex+1>=demProviders.length||!terrainActive)return;
@@ -123,7 +179,7 @@ function updateTerrain(){
  $('terrainCheck').disabled=options.offline
 }
 function syncTerrain(){
- if(options.offline)preferences.terrain=false;
+ if(options.offline){preferences.terrain=false;cursorRequest?.abort()}
  const enabled=!!preferences.terrain;
  $('terrainCheck').checked=enabled;
  $('terrainStatus').hidden=!enabled;
@@ -153,8 +209,9 @@ function globeElevation(tr){
  const metersPerPixel=2*Math.PI*6371008.8*Math.cos(tr.center.lat*Math.PI/180)/tr.worldSize;
  const height=tr.cameraToCenterDistance*metersPerPixel*Math.cos(tr.pitchInRadians);
  const cam=tr.getCameraLngLat();
- const ground=cam?map.terrain.getElevationForLngLat(cam,tr)||0:0;
- const target=map.terrain.getElevationForLngLat(tr.center,tr)||0;
+ const z=Math.min(activeDem().maxzoom,Math.floor(tr.zoom));
+ const ground=cam?map.terrain.getElevationForLngLatZoom(cam,z)||0:0;
+ const target=map.terrain.getElevationForLngLatZoom(tr.center,z)||0;
  return Math.max(0,ground+250-height,target-height*.5)
 }
 map.transformCameraUpdate=tr=>({elevation:globeElevation(tr)});

@@ -198,6 +198,15 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  await new Promise(resolve=>map.once('idle',resolve));
  if(!map.transform.isGlobeRendering||!map.cameraHelper.useGlobeControls||
     !map.style.tileManagers.relief.getRenderableIds().length)throw Error('globe at z16');
+ map.jumpTo({pitch:85});
+ await new Promise(resolve=>map.once('idle',resolve));
+ updateSky();
+ if(skyCovered||surface(new maplibregl.Point(innerWidth/2,0)))throw Error('sky at z16');
+ const sampleKey=demKey(8,128,128);
+ demSamples.set(sampleKey,new ImageData(new Uint8ClampedArray([127,156,0,255]),1,1));
+ updateCoords([0,0],true);
+ demSamples.delete(sampleKey);
+ if(!$('elevation').textContent.includes('-100'))throw Error('ocean depth');
  commit([]);route=[];checkOrbit(2);checkOrbit(4,true);checkOrbit(7);
  const mx=canvas.clientWidth/2,my=canvas.clientHeight/2;
  canvas.dispatchEvent(new MouseEvent('contextmenu',{clientX:mx+rect.left,clientY:my+rect.top,button:2,bubbles:true,cancelable:true}));
@@ -222,6 +231,7 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  if(map.getCenter().lat>85||Math.abs(map.getCenter().lng)<90||Math.abs(map.getBearing()-180)>1)throw Error('pole pan '+map.getCenter()+' '+map.getBearing());
  map.stop();map.jumpTo(home);const point=map.project([40,50]);
  map.fire('mousemove',{point,lngLat:map.unproject(point)});
+ await new Promise(resolve=>requestAnimationFrame(resolve));
  if(!$('coords').textContent.includes('50.0000'))throw Error('coords');
  $('vector').click();$('city').click();$('city').click();
  $('search').value='Москва';$('search').oninput();if(!$('hits').children.length)throw Error('city');

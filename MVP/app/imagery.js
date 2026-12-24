@@ -95,10 +95,71 @@ async function downloadOfflineView(){
  cacheStatus();notify(limit?'Достигнут лимит офлайн-кэша 500 МБ.':'Скачано новых тайлов: '+saved+'. Кэш: '+(cacheBytes/1048576).toFixed(1)+' МБ.')
 }
 const downloadBtn=$('downloadView');if(downloadBtn)downloadBtn.onclick=downloadOfflineView;
+// Reduce distant detail at grazing angles. Keep full resolution nearby
+// without subdividing a single foreground strip many levels past the view.
+function viewLod(zoom,distance,height,centerDistance){
+ const scale=Math.hypot(distance,height)/centerDistance;
+ const tilt=height/centerDistance;
+ // At the horizon the ground recedes much faster than it does overhead.
+ const grazing=Math.max(0,1-tilt/.65);
+ return zoom+Math.min(1,-Math.log2(scale))-grazing*Math.min(2.5,scale*2.7)
+}
+const reserve=new Map();
+let warmTimer,warmController;
+function stopWarmup(){
+ clearTimeout(warmTimer);warmController?.abort()
+}
+map.on('movestart',stopWarmup);
+map.on('idle',()=>{
+ stopWarmup();
+ if(!options.offline&&map.getSource('satellite'))warmTimer=setTimeout(warmNearby,150)
+});
+async function warmNearby(){
+ const manager=map.style.tileManagers.satellite;
+ if(!manager||options.offline||map.isMoving())return;
+ const ids=manager.getRenderableIds().map(id=>manager._inViewTiles.getTileById(id).tileID.canonical);
+ const seen=new Set(ids.map(({z,x,y})=>[z,x,y].join('/')));
+ const pos=maplibregl.MercatorCoordinate.fromLngLat(map.transform.getCameraLngLat());
+ const candidates=[];
+ for(const {z,x,y} of ids){
+  const n=2**z;
+  for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]]){
+   const col=(x+dx+n)%n,row=y+dy,key=[z,col,row].join('/');
+   if(row<0||row>=n||seen.has(key))continue;
+   seen.add(key);
+   const delta=Math.abs(col+.5-pos.x*n);
+   candidates.push({key,d:Math.hypot(Math.min(delta,n-delta),row+.5-pos.y*n)})
+  }
+ }
+ warmController=new AbortController();
+ const signal=warmController.signal;
+ // Speculative images stay in a small RAM cache until actually viewed.
+ for(const {key} of candidates.sort((a,b)=>a.d-b.d).slice(0,10)){
+  if(signal.aborted||options.offline)return;
+  if(reserve.has(key))continue;
+  try{
+   let buf=await cacheGet(key);
+   if(signal.aborted||options.offline)return;
+   if(!buf){
+    const res=await fetch(sentinelUrl(...key.split('/')),{signal,priority:'low'});
+    if(!res.ok)return;
+    buf=await res.arrayBuffer()
+   }
+   if(buf.byteLength>=500&&buf.byteLength<=256*1024){
+    reserve.set(key,buf);
+    if(reserve.size>32)reserve.delete(reserve.keys().next().value)
+   }
+  }catch{return}
+ }
+}
 maplibregl.addProtocol('sentinel',async({url},controller)=>{
  const m=url.match(/^sentinel:\/\/(\d+)\/(\d+)\/(\d+)$/);
  if(!m)throw Error('Некорректный адрес снимка');
  const key=m[1]+'/'+m[2]+'/'+m[3];
+ const ready=reserve.get(key);
+ if(ready&&!options.offline){
+  reserve.delete(key);cachePut(key,ready.slice(0));return {data:ready}
+ }
  const cached=await cacheGet(key);
  if(cached?.byteLength)return {data:cached};
  if(options.offline)return {data:BLANK_PNG.slice(0)};
@@ -108,7 +169,7 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
  const blob=await response.blob();
  if(blob.size<500)return {data:await blob.arrayBuffer()};
  const buf=await blob.arrayBuffer();
- cachePut(key,buf);
+ cachePut(key,buf.slice(0));
  return {data:buf}
 });
 cacheInit();
@@ -116,6 +177,7 @@ function detailWanted(){
  return preferences.base==='satellite'&&map.getZoom()>=4.5
 }
 function satelliteDetail(){
+ if(options.offline||!detailWanted())stopWarmup();
  const has=!!map.getSource('satellite'),want=detailWanted();
  if(has&&!want){
   clearTimeout(retryTimer);retryTimer=retryStep=0;
@@ -162,8 +224,9 @@ function raster(id,active){
  if(!map.getSource(id)){
   const sat=id==='satellite';
   map.addSource(id,{type:'raster',minzoom:sat?5:0,tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize:256,attribution:config.attribution});
+  if(sat)map.getSource(id).calculateTileZoom=viewLod;
   const before=map.getLayer('bathy')?'bathy':(sat&&map.getLayer('night')?'night':'lakes');
-  map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':120}},before)
+  map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':sat?0:120}},before)
  }
  if(id==='night')map.setPaintProperty('night','raster-opacity',Number($('nightOpacity').value)/100)
 }

@@ -84,7 +84,7 @@ function finish(){
  const id=orbit.id;orbit=null;
  if(document.pointerLockElement===canvas)document.exitPointerLock();
  if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
- canvas.style.cursor=mode?'crosshair':'';dot(null)
+ canvas.style.cursor=mode?'crosshair':'';dot(null);refreshCursor()
 }
 document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))dismiss()},true);
 canvas.addEventListener('pointerdown',e=>{

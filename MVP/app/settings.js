@@ -48,7 +48,8 @@ function setupSettings(){
   try{localStorage.geoOptions=JSON.stringify(options);localStorage.geoTheme=$('appearance').value}catch{notify('Не удалось сохранить настройки на диске')}
   rememberView();syncTheme();applySettings();applyLayers();$('options').close()
  };
- map.on('moveend',rememberView);
+ let saveTimer;
+ map.on('moveend',()=>{clearTimeout(saveTimer);saveTimer=setTimeout(rememberView,200)});
  window.addEventListener('pagehide',rememberView);
  map.on('load',applySettings);
 }

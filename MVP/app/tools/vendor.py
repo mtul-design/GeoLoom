@@ -13,6 +13,8 @@ print(d['version'],d['license'])
 def patch_globe(path):
  data=path.read_bytes()
  for old,new in [
+  # A ray pointing away from Earth only intersects behind the camera.
+  (b'rayPlanetIntersection(e,i){const a=t.b5(e,i),r=',b'rayPlanetIntersection(e,i){const a=t.b5(e,i);if(a>=0)return null;const r='),
   # Draped imagery without DEM bounds must cover the elevated camera target.
   (b'if(n/=t.bE,l/=t.bE,n+=1,l+=1',b'if(!r?.terrain)n=l=a;if(n/=t.bE,l/=t.bE,n+=1,l+=1'),
   (b'_${e.y}_${(null==a?void 0:a.terrain)?',b'_${e.y}_${Math.round(i)}_${(null==a?void 0:a.terrain)?'),
