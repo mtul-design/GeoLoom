@@ -356,19 +356,24 @@ function satelliteDetail(){
  if(want!=='satellite')stopWarmup();
  for(const id of ['satellite','hd']){
   const active=id===want,has=!!map.getSource(id);
-  if(has&&!active){
-   if(!want){clearTimeout(retryTimer);retryTimer=retryStep=0}
-   raster(id,false)
-  }else if(!has&&active)raster(id,true)
+  if(has&&!active)raster(id,false);
+  else if(!has&&active)raster(id,true)
  }
 }
 map.on('zoomend',()=>{if(map.getLayer('land'))satelliteDetail()});
 function refreshSatellite(){
  clearTimeout(retryTimer);retryTimer=0;
  for(const id of ['satellite','hd',...rasterMaps,'worldcover']){
-  const source=map.getSource(id);
-  if(source)source.setTiles([id==='satellite'?'sentinel://{z}/{x}/{y}':providers[id].url])
+  const manager=map.style?.tileManagers[id];
+  if(manager)retryFailedTiles(manager)
  }
+}
+function retryFailedTiles(manager){
+  // MapLibre treats expired tiles as drawable. Failed tiles have no texture,
+  // so retry them as initial loads and leave successful tiles untouched.
+  for(const key of manager.getIds()){
+   if(manager.getTileByID(key)?.state==='errored')manager._reloadTile(key,'loading')
+  }
 }
 window.addEventListener('online',()=>{
  refreshSatellite();

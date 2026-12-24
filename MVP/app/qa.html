@@ -214,7 +214,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=19"></script><script src="atlas.js?v=19"></script><script src="osm.js?v=19"></script><script src="library.js?v=19"></script><script src="navigation.js?v=19"></script><script src="ui.js?v=19"></script><script src="terrain.js?v=19"></script><script src="contours.js?v=19"></script><script src="atmosphere.js?v=24"></script><script src="sky.js?v=21"></script><script src="imagery.js?v=20"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=19"></script><script src="atlas.js?v=19"></script><script src="osm.js?v=19"></script><script src="library.js?v=19"></script><script src="navigation.js?v=19"></script><script src="ui.js?v=19"></script><script src="terrain.js?v=19"></script><script src="contours.js?v=19"></script><script src="atmosphere.js?v=24"></script><script src="sky.js?v=21"></script><script src="imagery.js?v=21"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -260,6 +260,13 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  if(demProviders.length!==3||!demProviders[2].name.includes('Copernicus')||!demProviders[2].url.includes('cop-dem-glo-30'))throw Error('dem providers');
  $('worldcover').click();
  if(!map.getSource('worldcover')||!map.getLayer('worldcover')||!preferences.worldcover)throw Error('worldcover on');
+ const retries=[];
+ retryFailedTiles({
+  getIds:()=>['loaded','errored','loading'],
+  getTileByID:state=>({state}),
+  _reloadTile:(key,state)=>retries.push(key+':'+state)
+ });
+ if(retries.join()!=='errored:loading')throw Error('raster retry without texture');
  $('worldcoverOpacity').value='40';$('worldcoverOpacity').onchange();
  if(Math.abs(map.getPaintProperty('worldcover','raster-opacity')-.4)>.01)throw Error('worldcover opacity');
  $('worldcover').click();
