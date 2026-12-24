@@ -1,8 +1,9 @@
 // Navigation for the pinned MapLibre 5.15.0 build.
 // Globe panning that can cross both poles instead of stopping at Mercator latitude.
+const poleLimit=89.99999;
 const poleConstrain=(c,z)=>{
- const lim=89.9,lat=Math.max(-lim,Math.min(lim,c.lat));
- const minZ=map.getMinZoom()+Math.log2(Math.max(.001,Math.cos(lat*Math.PI/180)));
+ const lat=Math.max(-poleLimit,Math.min(poleLimit,c.lat));
+ const minZ=map.getMinZoom()+Math.log2(Math.cos(lat*Math.PI/180));
  return {center:new maplibregl.LngLat(c.lng,lat),zoom:Math.max(minZ,Math.min(map.getMaxZoom(),z))}
 };
 map.transform.setConstrainOverride(poleConstrain);map.transform.constrainOverride=poleConstrain;
@@ -10,7 +11,7 @@ const globeHelper=map.cameraHelper,mercatorPan=globeHelper.handleMapControlsPan.
 globeHelper.handleMapControlsPan=function(d,t,around){
  if(!d.panDelta||!globeHelper.useGlobeControls)return mercatorPan(d,t,around);
  const p=new maplibregl.Point(d.panDelta.x,d.panDelta.y).rotate(t.bearingInRadians);
- const deg=360/t.worldSize,east=-p.x*deg,north=p.y*deg;
+ const deg=360*Math.cos(t.center.lat*Math.PI/180)/t.worldSize,east=-p.x*deg,north=p.y*deg;
  const lat=t.center.lat,lng=t.center.lng,phi=lng*Math.PI/180,lam=lat*Math.PI/180,sl=Math.sin(lam),cl=Math.cos(lam);
  const c=[cl*Math.cos(phi),cl*Math.sin(phi),sl];
  const e=[-Math.sin(phi),Math.cos(phi),0],n=[-sl*Math.cos(phi),-sl*Math.sin(phi),cl];
@@ -20,9 +21,14 @@ globeHelper.handleMapControlsPan=function(d,t,around){
  const c2=[c[0]*Math.cos(ang)+dir[0]*Math.sin(ang),c[1]*Math.cos(ang)+dir[1]*Math.sin(ang),c[2]*Math.cos(ang)+dir[2]*Math.sin(ang)];
  const nlat=Math.asin(Math.max(-1,Math.min(1,c2[2])))*180/Math.PI,nlng=Math.atan2(c2[1],c2[0])*180/Math.PI;
  const dl=((nlng-lng+540)%360)-180;
- if(Math.abs(lat)>84&&Math.abs(dl)>90)t.setBearing(t.bearing+180);
+ // Transport the screen heading along the drag instead of flipping it
+ // abruptly when the change in longitude exceeds 90 degrees.
+ const turn=2*Math.atan2(Math.sin(dl*Math.PI/360)*Math.sin((lam+nlat*Math.PI/180)/2),
+                         Math.cos(dl*Math.PI/360)*Math.cos((lam-nlat*Math.PI/180)/2));
+ const zoom=t.zoom+Math.log2(Math.cos(Math.min(poleLimit,Math.abs(nlat))*Math.PI/180)/cl);
+ t.setBearing(t.bearing+turn*180/Math.PI);
  t.setCenter(new maplibregl.LngLat(nlng,nlat));
- t.setZoom(t.zoom+Math.log2(Math.cos(nlat*Math.PI/180)/Math.cos(lat*Math.PI/180)))
+ t.setZoom(zoom)
 };
 const canvas=map.getCanvas(), menu=$('places'), pivot=$('pivot');
 let orbit=null, target=null;

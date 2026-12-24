@@ -103,7 +103,7 @@
 <div class="actions"><button id="defaults" type="button">Сбросить настройки</button><button class="on" type="submit">Сохранить</button></div>
 </form></dialog>
 <dialog id="sourcesDialog"><div class="libtitle"><h2>Источники карт</h2><button id="closeSources" data-icon="cross" title="Закрыть"></button></div>
-<details><summary>Ночное небо · Deep Star Maps 2020</summary><p>NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC. Локальная панорама звёздного неба; Луна и мягкое освещение добавлены приложением.</p></details><details><summary>3D-рельеф · Mapzen / Mapterhorn</summary><p>Основной источник — Mapzen Terrain Tiles (AWS Open Data), резервный — Mapterhorn (Terrarium WebP). Рельеф используется для визуализации. Океан показан плоской поверхностью на 0 м; видимость глубин из ETOPO1 уменьшается с глубиной.</p><pre>* ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and
+<details><summary>Ночное небо · Deep Star Maps 2020</summary><p>NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC. Локальная панорама звёздного неба; Луна и мягкое освещение добавлены приложением.</p></details><details><summary>Айси-Бей · Copernicus GLO-90</summary><p>Icy Bay terrain produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p><p>Лицензиар, участники программы Copernicus и поставщики данных не несут ответственности за Copernicus WorldDEM™-90.</p></details><details><summary>3D-рельеф · Mapzen / Mapterhorn</summary><p>Основной источник — Mapzen Terrain Tiles (AWS Open Data), резервный — Mapterhorn (Terrarium WebP). Рельеф используется для визуализации. Океан показан плоской поверхностью на 0 м; видимость глубин из ETOPO1 уменьшается с глубиной.</p><pre>* ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and
   funded under National Science Foundation awards 1043681, 1559691, and 1542736;
 * Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017;
 * Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM)
@@ -202,6 +202,12 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  await new Promise(resolve=>map.once('idle',resolve));
  updateSky();
  if(skyCovered||surface(new maplibregl.Point(innerWidth/2,0)))throw Error('sky at z16');
+ // The middle of Icy Bay is water. Remove a false peak but retain bathymetry.
+ const bay=new ImageData(256,256);
+ const water=4*(128*256+128);
+ bay.data[water]=131;bay.data[water+4]=127;
+ await correctIcyBay(bay,12,439,1188);
+ if(bay.data[water]!==128||bay.data[water+4]!==127)throw Error('Icy Bay heights');
  const sampleKey=demKey(8,128,128);
  demSamples.set(sampleKey,new ImageData(new Uint8ClampedArray([127,156,0,255]),1,1));
  updateCoords([0,0],true);
@@ -223,12 +229,21 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  if(map.dragPan.isEnabled()||!$('lock').classList.contains('on')||$('lock').getAttribute('aria-pressed')!=='true')throw Error('lock');
  $('lock').click();
  if(!map.dragPan.isEnabled()||$('lock').classList.contains('on')||$('lock').getAttribute('aria-pressed')!=='false')throw Error('unlock');
- map.jumpTo({center:[0,86],zoom:2,pitch:0,bearing:0});
+ for(const lat of [0,86,-86]){
+  const t=map.transform.clone();
+  t.setPitch(0);t.setBearing(0);t.setCenter(new maplibregl.LngLat(0,lat));t.setZoom(2);
+  const grabbed=t.center,delta=new maplibregl.Point(12,5);
+  globeHelper.handleMapControlsPan({panDelta:delta},t,t.centerPoint);
+  const drift=t.locationToScreenPoint(grabbed).dist(t.centerPoint.add(delta));
+  if(!(drift<.5))throw Error('pan scale '+lat+' '+drift)
+ }
+ // At a globe overview scale the drag traverses the north pole.
+ map.jumpTo({center:[0,86],zoom:-2,pitch:0,bearing:0});
  if(map.getCenter().lat<85.5)throw Error('pole center');
  for(const [type,y] of [['mousedown',my],['mousemove',my+40],['mousemove',my+120],['mouseup',my+120]])
   canvas.dispatchEvent(new MouseEvent(type,{clientX:mx+rect.left,clientY:y+rect.top,buttons:type==='mouseup'?0:1,button:0,bubbles:true,cancelable:true,view:window}));
  await new Promise(resolve=>setTimeout(resolve,150));
- if(map.getCenter().lat>85||Math.abs(map.getCenter().lng)<90||Math.abs(map.getBearing()-180)>1)throw Error('pole pan '+map.getCenter()+' '+map.getBearing());
+ if(map.getCenter().lat>85||Math.abs(map.getCenter().lng)<90||Math.abs(Math.abs(map.getBearing())-180)>1)throw Error('pole pan '+map.getCenter()+' '+map.getBearing());
  map.stop();map.jumpTo(home);const point=map.project([40,50]);
  map.fire('mousemove',{point,lngLat:map.unproject(point)});
  await new Promise(resolve=>requestAnimationFrame(resolve));

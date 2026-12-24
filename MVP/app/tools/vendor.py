@@ -13,6 +13,17 @@ print(d['version'],d['license'])
 def patch_globe(path):
  data=path.read_bytes()
  for old,new in [
+  # Beyond the Mercator tile limit, fade the stretched edge into a
+  # schematic polar cap. Apply the same blend on draped terrain.
+  (b'in vec2 v_pos0;in vec2 v_pos1;',b'in vec2 v_pos0;in vec2 v_pos1;in highp float v_pole;'),
+  (b'out vec2 v_pos0;out vec2 v_pos1;void main() {',b'out vec2 v_pos0;out vec2 v_pos1;out highp float v_pole;void main() {v_pole=abs(a_pos.y)>32000.0?sign(a_pos.y):0.0;'),
+  (b'color.a*=u_opacity;vec3 rgb=color.rgb;',b'color.a*=u_opacity;vec3 rgb=mix(color.rgb,v_pole<0.0?vec3(0.065,0.135,0.23):vec3(0.89,0.93,0.96),smoothstep(0.0,0.22,abs(v_pole)));'),
+  (b'if (!u_is_globe_mode && v_fog_depth',b'if(u_is_globe_mode){float cap=max(-v_texture_pos.y/4.0,(v_texture_pos.y-1.0)/3.0);surface_color.rgb=mix(surface_color.rgb,v_texture_pos.y<0.0?vec3(0.065,0.135,0.23):vec3(0.89,0.93,0.96),smoothstep(0.0,0.22,cap));}if (!u_is_globe_mode && v_fog_depth'),
+  # Use an infinite perspective far plane for the globe depth pass and
+  # all three terrain passes. Derive Z from W after the large translation
+  # to avoid independent float32 cancellation in the two matrix rows.
+  (b'this._helper._nearZ=.5,this._helper._farZ=this.cameraToCenterDistance+2*e',b'this._helper._nearZ=8,this._helper._farZ=this.cameraToCenterDistance+2*e'),
+  (b'if (u_projection_transition > 0.999) {return globePosition;}vec4 fallbackPosition=',b'globePosition.z=globePosition.w-16.0;if (u_projection_transition > 0.999) {return globePosition;}vec4 fallbackPosition='),
   # A ray pointing away from Earth only intersects behind the camera.
   (b'rayPlanetIntersection(e,i){const a=t.b5(e,i),r=',b'rayPlanetIntersection(e,i){const a=t.b5(e,i);if(a>=0)return null;const r='),
   # Draped imagery without DEM bounds must cover the elevated camera target.

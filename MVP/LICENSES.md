@@ -61,3 +61,11 @@ IBM Plex Sans и IBM Plex Mono из Google Fonts поставляются лок
 ## Спутник · Sentinel-2 2016 · 24.12.2026
 
 Единый слой «Спутник» переведён обратно на EOX Sentinel-2 2016 (s2cloudless_3857): локальная подложка z0–4 в `data/sentinel/`, онлайн-догрузка z5–14 через `sentinel://` и автоматическое сохранение просмотренных тайлов в IndexedDB с лимитом 500 МБ. Esri World Imagery в текущей сборке не используется. Условия EOX/CC BY 4.0 требуют указания авторства, лицензии и изменений; экспорт растра отключён.
+
+## Высоты Айси-Бей, Аляска
+
+[Copernicus DEM GLO-90, AWS](https://registry.opendata.aws/copernicus-dem/), 24.12.2026. [Лицензия](https://dataspace.copernicus.eu/sites/default/files/media/files/2025-06/copernicus_contributing_mission_data_access_v2_cop_dem_licenses.pdf). Числовая сетка в app/data/icy-bay.bin получена из N59 и N60 W142 скриптом app/tools/icy_bay.py. Высоты интерполированы и округлены до метра.
+
+Icy Bay terrain produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+Лицензиар, участники программы Copernicus и поставщики данных не несут ответственности за Copernicus WorldDEM™-90.

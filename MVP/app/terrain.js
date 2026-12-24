@@ -10,6 +10,39 @@ function activeDem(){return demProviders[demIndex]}
 const demSamples=new Map(),demPending=new Map();
 let sampleBytes=0,cursorRequest;
 function demKey(z,x,y){return [demIndex,z,x,y].join('/')}
+// Mapzen has false peaks in Icy Bay. Blend the local Copernicus GLO-90
+// grid at its perimeter, preserving measured depths below the waterline.
+let icyBayGrid;
+async function correctIcyBay(img,z,x,y){
+ const n=2**z;
+ if(z<7||x/n>=39/360||(+x+1)/n<=38/360)return;
+ const latitude=row=>Math.atan(Math.sinh(Math.PI*(1-2*row/n)))*180/Math.PI;
+ if(latitude(+y)<59.8||latitude(+y+1)>60.3)return;
+ icyBayGrid??=fetch('data/icy-bay.bin').then(async res=>{
+  const buf=await res.arrayBuffer();
+  if(!res.ok||buf.byteLength!==800*601*2)throw Error('Icy Bay grid');
+  return new Int16Array(buf)
+ }).catch(()=>null);
+ const grid=await icyBayGrid;
+ if(!grid)return;
+ const {data:d,width:w,height:h}=img;
+ for(let j=0;j<h;j++){
+  const v=(60.3-latitude(+y+(j+.5)/h))*1200,b=Math.floor(v),fy=v-b;
+  if(b<0||b>=600)continue;
+  for(let i=0;i<w;i++){
+   const u=(((+x+(i+.5)/w)/n)*360-38)*800,a=Math.floor(u),fx=u-a;
+   if(a<0||a>=799)continue;
+   const k=b*800+a,o=(j*w+i)*4;
+   const top=grid[k]*(1-fx)+grid[k+1]*fx,bot=grid[k+800]*(1-fx)+grid[k+801]*fx;
+   const ref=Math.max(0,top*(1-fy)+bot*fy);
+   const raw=d[o]*256+d[o+1]+d[o+2]/256-32768;
+   if(ref===0&&raw<0)continue;
+   const blend=Math.min(1,u/20,(799-u)/20,v/30,(600-v)/30);
+   const value=Math.round((32768+raw+(ref-raw)*blend)*256);
+   d[o]=value>>16;d[o+1]=(value>>8)&255;d[o+2]=value&255
+  }
+ }
+}
 async function fetchDemTile(z,x,y,signal){
  const key=demKey(z,x,y);
  if(demSamples.has(key))return demSamples.get(key);
@@ -24,6 +57,7 @@ async function fetchDemTile(z,x,y,signal){
    const cv=new OffscreenCanvas(bmp.width,bmp.height),ctx=cv.getContext('2d',{willReadFrequently:true});
    ctx.drawImage(bmp,0,0);bmp.close();
    const img=ctx.getImageData(0,0,cv.width,cv.height);
+   await correctIcyBay(img,z,x,y);
    job.controller.signal.throwIfAborted();
    demSamples.set(key,img);sampleBytes+=img.data.byteLength;
    while(sampleBytes>16*1024*1024){
