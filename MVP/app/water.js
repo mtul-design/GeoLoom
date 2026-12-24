@@ -1,4 +1,4 @@
-// Animated 0 m ocean surface drawn above the terrain and masked by DEM water tiles.
+// Animated 0 m ocean surface drawn above the terrain, masked by OSM ocean tiles with wave strength from DEM depth.
 (() => {
  const vertex=`#version 300 es
  out vec2 p;
@@ -53,8 +53,11 @@
   if(dx<0.0||dx>=maskRect.z||dy<0.0||dy>=maskRect.w)return;
   vec2 tileUv=fract(tc);
   int layer=int(dy*maskRect.z+dx+0.5);
-  float water=texture(oceanMask,vec3(tileUv,float(layer))).r;
+  vec2 maskData=texture(oceanMask,vec3(tileUv,float(layer))).rg;
+  float water=maskData.r;
   if(water<0.35)return;
+  float depthMeters=maskData.g*255.0;
+  float strength=mix(0.05,1.0,smoothstep(5.0,100.0,depthMeters));
   vec3 east=vec3(N.z,0.0,-N.x);
   east=length(east)>1e-5?normalize(east):vec3(1.0,0.0,0.0);
   vec3 north=normalize(cross(N,east));
@@ -81,7 +84,7 @@
    grad+=amp*c*kd;
    crest+=amp*sn;
   }
-  grad*=.58;
+  grad*=.58*(.4+.6*strength);
   vec3 Nw=normalize(N-(east*grad.x+north*grad.y));
   vec3 V=-ray;
   float NdV=max(dot(Nw,V),0.0);
@@ -96,13 +99,13 @@
   vec3 deep=mix(vec3(.008,.050,.115),vec3(.035,.150,.255),smoothstep(.25,.95,diff));
   vec3 col=deep+sky*fres*.85+vec3(1.0,.96,.86)*(spec*.85+sheen);
   col+=vec3(.10,.18,.23)*clamp(crest*.6,0.0,1.0);
-  float alpha=clamp(.42+fres*.32+spec*.28,0.0,.82)*smoothstep(.35,.7,water);
+  float alpha=clamp(.42+fres*.32+spec*.28,0.0,.82)*smoothstep(.35,.7,water)*strength;
   result=vec4(col*alpha,alpha);
  }`;
- const MASK_SIZE=256,MAX_LAYERS=64;
+ const MASK_SIZE=512,MAX_LAYERS=30;
  let program=null,frame=0,lastTrigger=0;
  let maskKey='',maskSpec=null,maskReady=false,maskLoading=false,maskPending=[],maskAbort=null,requestSerial=0,nextMaskCheck=0;
- const maskCache=new Map();
+ const maskCache=new Map(),decoder=new TextDecoder();
  function compileWater(gpu){
   const p=gpu.createProgram();
   for(const [type,src] of [[gpu.VERTEX_SHADER,vertex],[gpu.FRAGMENT_SHADER,fragment]]){
@@ -121,8 +124,83 @@
   gpu.texParameteri(gpu.TEXTURE_2D_ARRAY,gpu.TEXTURE_MAG_FILTER,gpu.LINEAR);
   gpu.texParameteri(gpu.TEXTURE_2D_ARRAY,gpu.TEXTURE_WRAP_S,gpu.CLAMP_TO_EDGE);
   gpu.texParameteri(gpu.TEXTURE_2D_ARRAY,gpu.TEXTURE_WRAP_T,gpu.CLAMP_TO_EDGE);
-  gpu.texImage3D(gpu.TEXTURE_2D_ARRAY,0,gpu.R8,MASK_SIZE,MASK_SIZE,MAX_LAYERS,0,gpu.RED,gpu.UNSIGNED_BYTE,null);
+  gpu.texImage3D(gpu.TEXTURE_2D_ARRAY,0,gpu.RG8,MASK_SIZE,MASK_SIZE,MAX_LAYERS,0,gpu.RG,gpu.UNSIGNED_BYTE,null);
   return {program:p,uniforms,texture:tex}
+ }
+ function readVarint(buf,pos){
+  let v=0,mul=1;
+  while(true){
+   const b=buf[pos++];
+   v+=(b&127)*mul;
+   if(!(b&128))return [v,pos];
+   mul*=128
+  }
+ }
+ function eachField(buf,cb){
+  let pos=0;
+  while(pos<buf.length){
+   let v;[v,pos]=readVarint(buf,pos);
+   const field=Math.floor(v/8),wire=v&7;
+   if(wire===0){let val;[val,pos]=readVarint(buf,pos);cb(field,val)}
+   else if(wire===1)pos+=8;
+   else if(wire===2){let len;[len,pos]=readVarint(buf,pos);cb(field,buf.subarray(pos,pos+len));pos+=len}
+   else if(wire===5)pos+=4;
+   else break
+  }
+ }
+ const unzig=v=>(v&1)?-(v+1)/2:v/2;
+ function mvtOceanMask(tile){
+  let extent=4096;const layers=[];
+  eachField(tile,(f,v)=>{
+   if(f!==3)return;
+   let name='',ext=4096;const feats=[];
+   eachField(v,(lf,lv)=>{
+    if(lf===1)name=decoder.decode(lv);
+    else if(lf===2)feats.push(lv);
+    else if(lf===5)ext=lv
+   });
+   if(name==='ocean'){layers.push(...feats);extent=ext}
+  });
+  const canvas=new OffscreenCanvas(MASK_SIZE,MASK_SIZE),ctx=canvas.getContext('2d');
+  ctx.fillStyle='#000';ctx.fillRect(0,0,MASK_SIZE,MASK_SIZE);
+  const scale=MASK_SIZE/extent,path=new Path2D();
+  for(const feat of layers){
+   let type=0,geom=null;
+   eachField(feat,(ff,fv)=>{
+    if(ff===3)type=fv;
+    else if(ff===4)geom=fv
+   });
+   if(type!==3||!geom)continue;
+   let i=0,px=0,py=0;
+   while(i<geom.length){
+    let cmd;[cmd,i]=readVarint(geom,i);
+    const id=cmd&7,count=Math.floor(cmd/8);
+    if(id===1||id===2){
+     for(let k=0;k<count;k++){
+      let dx,dy;[dx,i]=readVarint(geom,i);[dy,i]=readVarint(geom,i);
+      px+=unzig(dx);py+=unzig(dy);
+      if(id===1&&k===0)path.moveTo(px*scale,py*scale);
+      else path.lineTo(px*scale,py*scale)
+     }
+    }else if(id===7)path.closePath();
+    else break
+   }
+  }
+  ctx.fillStyle='#fff';ctx.fill(path,'evenodd');
+  const d=ctx.getImageData(0,0,MASK_SIZE,MASK_SIZE).data;
+  const out=new Uint8Array(MASK_SIZE*MASK_SIZE);
+  for(let i=0,j=0;i<out.length;i++,j+=4)out[i]=d[j];
+  return out
+ }
+ async function fetchOceanMask(z,x,y,signal){
+  const res=await fetch(`https://vector.openstreetmap.org/shortbread_v1/${z}/${x}/${y}.mvt`,{signal});
+  if(!res.ok)throw Error('OSM ocean HTTP '+res.status);
+  let buf=new Uint8Array(await res.arrayBuffer());
+  if(buf.length>2&&buf[0]===31&&buf[1]===139){
+   const stream=new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+   buf=new Uint8Array(await new Response(stream).arrayBuffer())
+  }
+  return mvtOceanMask(buf)
  }
  const latTile=(lat,z)=>{const r=lat*Math.PI/180;return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*2**z};
  const lonTile=(lon,z)=>(lon+180)/360*2**z;
@@ -143,7 +221,7 @@
   const zoom=map.getZoom();
   if(zoom<4)return;
   let spec=null;
-  for(let z=Math.max(4,Math.min(12,Math.floor(zoom)-1));z>=4;z--){
+  for(let z=Math.max(4,Math.min(14,Math.floor(zoom)));z>=4;z--){
    const b=maskBounds(z);
    if(!b)continue;
    if(b.cols*b.rows<=MAX_LAYERS){spec={z,...b};break}
@@ -165,27 +243,37 @@
      maskPending.push({layer,data});continue
     }
     tasks.push((async()=>{
-     const img=await fetchDemTile(spec.z,x,y,ctrl.signal);
+     const waterMask=await fetchOceanMask(spec.z,x,y,ctrl.signal);
      if(ctrl.signal.aborted)return;
-     const out=new Uint8Array(MASK_SIZE*MASK_SIZE),d=img.data,w=img.width,h=img.height;
-     for(let py=0;py<MASK_SIZE;py++){
-      const sy=Math.min(h-1,Math.floor((py+.5)*h/MASK_SIZE));
-      for(let px=0;px<MASK_SIZE;px++){
-       const sx=Math.min(w-1,Math.floor((px+.5)*w/MASK_SIZE)),i=4*(sy*w+sx);
-       const elev=d[i]*256+d[i+1]+d[i+2]/256-32768;
-       out[py*MASK_SIZE+px]=elev<=0?255:0
+     const depthZ=Math.min(spec.z,10),scale=2**(spec.z-depthZ);
+     const px=Math.floor(x/scale),py=Math.floor(y/scale),dx=x-px*scale,dy=y-py*scale;
+     let dem=null;
+     try{dem=await fetchDemTile(depthZ,px,py,ctrl.signal)}catch{if(ctrl.signal.aborted)throw Error('Aborted')}
+     const packed=new Uint8Array(MASK_SIZE*MASK_SIZE*2);
+     for(let v=0;v<MASK_SIZE;v++){
+      for(let u=0;u<MASK_SIZE;u++){
+       const i=v*MASK_SIZE+u;
+       packed[i*2]=waterMask[i];
+       if(waterMask[i]&&dem){
+        const pu=Math.min(dem.width-1,Math.max(0,Math.floor((dx+(u+.5)/MASK_SIZE)/scale*dem.width)));
+        const pv=Math.min(dem.height-1,Math.max(0,Math.floor((dy+(v+.5)/MASK_SIZE)/scale*dem.height)));
+        const j=4*(pv*dem.width+pu),d=dem.data;
+        const elev=d[j]*256+d[j+1]+d[j+2]/256-32768;
+        packed[i*2+1]=Math.min(255,Math.max(0,Math.round(-elev)))
+       }
       }
      }
-     maskCache.set(ckey,out);
-     if(maskCache.size>128)maskCache.delete(maskCache.keys().next().value);
-     maskPending.push({layer,data:out})
+     if(ctrl.signal.aborted)return;
+     maskCache.set(ckey,packed);
+     if(maskCache.size>32)maskCache.delete(maskCache.keys().next().value);
+     maskPending.push({layer,data:packed})
     })())
    }
   }
   Promise.all(tasks).then(()=>{
    if(ctrl.signal.aborted||serial!==requestSerial)return;
-   maskLoading=false;maskReady=true;map.triggerRepaint();schedule();
-  }).catch(error=>{
+   maskLoading=false;maskReady=true;map.triggerRepaint();schedule()
+  }).catch(()=>{
    if(ctrl.signal.aborted||serial!==requestSerial)return;
    maskLoading=false;maskKey='';maskPending=[];maskReady=false;maskAbort=null
   })
@@ -211,7 +299,7 @@
    if(maskPending.length){
     gpu.activeTexture(gpu.TEXTURE0);gpu.bindTexture(gpu.TEXTURE_2D_ARRAY,program.texture);
     for(const {layer,data} of maskPending)
-     gpu.texSubImage3D(gpu.TEXTURE_2D_ARRAY,0,0,0,layer,MASK_SIZE,MASK_SIZE,1,gpu.RED,gpu.UNSIGNED_BYTE,data);
+     gpu.texSubImage3D(gpu.TEXTURE_2D_ARRAY,0,0,0,layer,MASK_SIZE,MASK_SIZE,1,gpu.RG,gpu.UNSIGNED_BYTE,data);
     maskPending=[]
    }
    gpu.activeTexture(gpu.TEXTURE0);gpu.bindTexture(gpu.TEXTURE_2D_ARRAY,program.texture);
