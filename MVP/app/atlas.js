@@ -1,13 +1,13 @@
 const $=id=>document.getElementById(id);
 let fail=false;
 window.onerror=m=>{fail=true;$('status').hidden=false;$('status').classList.add('error');$('status').textContent='[×] '+m};
-const attribution='Made with Natural Earth', exportAllowed=true;
+const attribution='Made with Natural Earth', geoNamesAttribution='<a href="https://www.geonames.org/">GeoNames</a> · CC BY 4.0', exportAllowed=true;
 const overviewAttribution='<a href="https://maps.eox.at/">EOX::Maps</a> · EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016) · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>';
 const sources={overview:{type:'raster',tiles:[new URL('data/sentinel/',location.href).href+'{z}/{x}/{y}.jpg'],
  tileSize:256,maxzoom:6,attribution:overviewAttribution}};
-const neLayers=['land','lakes','borders','rivers','cities'];
+const neLayers=['land','lakes','borders','rivers','cities'], neFiles={cities:'places'};
 for(const id of neLayers){
- sources[id]={type:'geojson',data:{type:'FeatureCollection',features:[]},maxzoom:8,tolerance:.55,attribution};
+ sources[id]={type:'geojson',data:{type:'FeatureCollection',features:[]},maxzoom:8,tolerance:.55,attribution:id==='cities'?geoNamesAttribution:attribution};
 }
 let citiesData={features:[]};
 const neJobs={};
@@ -21,12 +21,12 @@ function loadNaturalEarth(id){
  if(neJobs[id])return neJobs[id];
  const job=(async()=>{
   await neIdle();
-  const url=new URL('data/'+id+'.json',location.href).href;
-  // Only city search needs a JS copy. Let MapLibre workers fetch and
+  const url=new URL('data/'+(neFiles[id]||id)+'.json',location.href).href;
+  // Only place search needs a JS copy. Let MapLibre workers fetch and
   // index the other collections without cloning them through the UI.
   if(id!=='cities'&&location.protocol!=='file:')return map.getSource(id).setData(url,true);
   const res=await fetch(url);
-  if(!res.ok)throw Error('Natural Earth '+id+' HTTP '+res.status);
+  if(!res.ok)throw Error('Данные '+id+' HTTP '+res.status);
   const text=await res.text();
   await neIdle();
   const data=JSON.parse(text);
@@ -35,7 +35,7 @@ function loadNaturalEarth(id){
   if(source)source.setData(data);
   return data
  })();
- job.catch(error=>{delete neJobs[id];console.warn(error.message);if(typeof logIssue==='function')logIssue('data','Natural Earth '+id+': '+error.message,error,{source:id})});
+ job.catch(error=>{delete neJobs[id];console.warn(error.message);if(typeof logIssue==='function')logIssue('data','Данные '+id+': '+error.message,error,{source:id})});
  neJobs[id]=job;
  return job
 }
@@ -63,7 +63,7 @@ const layers=[
  {id:'lakes',type:'fill',source:'lakes',minzoom:2,paint:{'fill-color':'#4486ab'}},
  {id:'rivers',type:'line',source:'rivers',minzoom:2,paint:{'line-color':'#2876ab','line-width':['interpolate',['linear'],['zoom'],2,.3,7,1.6]}},
  {id:'borders',type:'line',source:'borders',paint:{'line-color':'#493b45','line-opacity':.6,'line-width':.85,'line-dasharray':[4,2]}},
- {id:'cities',type:'symbol',source:'cities',minzoom:1.5,filter:['step',['zoom'],['<=',['get','rank'],1],3,['<=',['get','rank'],4],5,true],layout:{'symbol-sort-key':['get','rank'],'text-field':['get','title'],'text-font':['Arial Regular'],'text-size':12,'text-padding':10},paint:{'text-color':'#152b36','text-halo-color':'#f1f3e7','text-halo-width':1.5}}
+ {id:'cities',type:'symbol',source:'cities',minzoom:1.5,filter:['step',['zoom'],['<=',['get','rank'],0],2,['<=',['get','rank'],1],3,['<=',['get','rank'],3],5,['<=',['get','rank'],5],7,['<=',['get','rank'],7],9,true],layout:{'symbol-sort-key':['get','rank'],'text-field':['get','title'],'text-font':['Arial Regular'],'text-size':12,'text-padding':10},paint:{'text-color':['match',['get','kind'],'water','#1f5f8f','relief','#6f5a45','land','#3f6b4a','#152b36'],'text-halo-color':'#f1f3e7','text-halo-width':1.5}}
 ];
 const home={center:[36,37],zoom:Math.max(-1,Math.log2(Math.min(innerHeight,innerWidth)/206)),bearing:0,pitch:0};
 // MapLibre's 'globe' preset blends into Mercator at z11–12. Keep its

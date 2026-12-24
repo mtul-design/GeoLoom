@@ -41,7 +41,7 @@ function syncOSM(){
  map.setPaintProperty('land','fill-color',street?(dark?'#27313c':'#f3efe6'):'#dce4cb');
  if(street){
   map.setPaintProperty('sea','background-color',dark?'#112331':'#aad4e5');
-  map.setPaintProperty('cities','text-color',dark?'#eef4ff':'#283849');
+  map.setPaintProperty('cities','text-color',['match',['get','kind'],'water',dark?'#a8dcff':'#1f5f8f','relief',dark?'#f0d3a6':'#6f5a45','land',dark?'#c5ebbf':'#3f6b4a',dark?'#eef4ff':'#283849']);
   map.setPaintProperty('cities','text-halo-color',dark?'#19232f':'#faf7ed');
   map.setPaintProperty('borders','line-color',dark?'#e1bddc':'#805876');
   show(['rivers','lakes'],false)

@@ -242,8 +242,20 @@ def logging_flow(pw, url):
     browser.close()
 
 
+def places_catalog():
+    data = json.loads((perf.APP / 'data/places.json').read_text(encoding='utf-8'))
+    features = data['features']
+    kinds = {f['properties']['kind'] for f in features}
+    titles = {f['properties']['title'] for f in features}
+    assert {'city', 'water', 'relief', 'land'} <= kinds and len(features) > 100000, (len(features), kinds)
+    assert 'Москва' in titles and 'Волга' in titles and any('Байкал' in t for t in titles), list(titles)[:10]
+    ranks = {f['properties']['rank'] for f in features}
+    assert ranks and min(ranks) == 0 and max(ranks) <= 9, ranks
+
+
 def main():
     perf.mock_assets()
+    places_catalog()
     srv, port = perf.start_server()
     url = f'http://127.0.0.1:{port}/index.html'
     try:

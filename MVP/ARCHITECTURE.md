@@ -30,7 +30,7 @@
 │ Nakarte (GGC/Topo) · Wikimapia · ESA WorldCover WMS                  │
 │ DEM: Mapzen → Mapterhorn → Copernicus GLO-30                         │
 │ локально: https://atlas.geoloom.local → MVP/app (DenyCors),          │
-│ геопоиск по cities.json без удалённого API; online-восстановление    │
+│ геопоиск по places.json без удалённого API; online-восстановление    │
 │ OSM/растров/DEM/изолиний; повторы 4/12/30 с и 5/15/30 с для DEM      │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │

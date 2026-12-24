@@ -1,11 +1,14 @@
-"""Run from MVP/app. Convert Natural Earth to compact local GeoJSON."""
+"""Run from MVP/app. Convert Natural Earth to compact local GeoJSON.
+
+Place labels (data/places.json) are built from GeoNames by prepare_places.py.
+"""
 import shapefile,json
 from pathlib import Path
 def compact(a):
  if not a:return []
  if isinstance(a[0],(float,int)):return [round(n,5) for n in a]
  return [compact(b) for b in a]
-for key,name in [('land','land'),('lakes','lakes'),('rivers','rivers_lake_centerlines'),('borders','admin_0_boundary_lines_land'),('cities','populated_places')]:
+for key,name in [('land','land'),('lakes','lakes'),('rivers','rivers_lake_centerlines'),('borders','admin_0_boundary_lines_land')]:
  features=[]
  for row in shapefile.Reader('tools/'+name+'.zip').iterShapeRecords():
   s=row.shape
@@ -23,9 +26,7 @@ for key,name in [('land','land'),('lakes','lakes'),('rivers','rivers_lake_center
   geom=s.__geo_interface__
   geom['coordinates']=compact(geom['coordinates'])
   prop={'title':rec.get('name_ru') or rec.get('name') or '', 'rank':rec.get('scalerank') or 0}
-  if key=='cities':prop['pop']=rec['pop_max']
   if key=='rivers':prop['don']=rec.get('name') in ['Don','Donets'] and s.bbox[0]>35
   features.append(dict(type='Feature',geometry=geom,properties=prop))
- if key=='cities':features.sort(key=lambda f:-f['properties']['pop'])
  Path('data/'+key+'.json').write_text(json.dumps(dict(type='FeatureCollection',features=features),ensure_ascii=False,separators=(',',':')),encoding='utf8')
  print(key,len(features))

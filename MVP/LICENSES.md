@@ -31,7 +31,7 @@ HydroRIVERS даёт готовые векторные линии на осно�
 
 ## Данные установленной обзорной карты
 
-[Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/), проверено 23.12.2026. Векторные наборы 1:10 млн предоставлены как public domain. Разрешены коммерческое использование, хранение, кэширование, модификация и экспорт. Добровольная атрибуция «Made with Natural Earth». Источник — naturalearth.s3.amazonaws.com, слои суши, озёр, рек, границ и населённых пунктов. Генерализация ограничивает точность на крупных масштабах.
+[Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/), проверено 23.12.2026. Векторные наборы 1:10 млн предоставлены как public domain. Разрешены коммерческое использование, хранение, кэширование, модификация и экспорт. Добровольная атрибуция «Made with Natural Earth». Источник — naturalearth.s3.amazonaws.com, слои суши, озёр, рек и границ. Генерализация ограничивает точность на крупных масштабах.
 
 MapLibre GL JS 5.15.0 — BSD-3-Clause, локальная поставка без платы за просмотры, полный текст в app/vendor/LICENSE.txt.
 
@@ -100,7 +100,8 @@ IBM Plex Sans и IBM Plex Mono из Google Fonts поставляются лок
 
 ## Дополнительные источники · проверка 24.12.2026
 
-- **Natural Earth** — уже в поставке (`data/land.json`, `lakes.json`, `borders.json`, `rivers.json`, `cities.json`, загружаются асинхронно; `land.json` на спутниковых подложках не загружается), public domain, атрибуция «Made with Natural Earth».
+- **Natural Earth** — уже в поставке (`data/land.json`, `lakes.json`, `borders.json`, `rivers.json`, загружаются асинхронно; `land.json` на спутниковых подложках не загружается), public domain, атрибуция «Made with Natural Earth».
+- **GeoNames** — подписи населённых пунктов и природных объектов в `data/places.json` получены из дампов [GeoNames](https://www.geonames.org/) (`allCountries` и `alternateNamesV2`, русские названия при наличии) скриптом `tools/prepare_places.py`. Лицензия [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), атрибуция «GeoNames · CC BY 4.0».
 - **OpenStreetMap** — уже используется через Shortbread v1 (ODbL 1.0), только онлайн-запрос видимого вида с атрибуцией; постоянного кэша и экспорта растров нет.
 - **OpenMapTiles schema** — открытая схема (CC BY 4.0) с реализацией BSD; отдельный слой не подключается, приложение использует Shortbread v1.
 - **Overture Maps** — Places/Addresses выходят под CDLA Permissive 2.0 и Apache 2.0, Base/Buildings/Divisions/Transportation — под ODbL (атрибуция «© Overture Maps Foundation» обязательна). Официальные PMTiles Overture прямо помечены как предназначенные только для просмотра/инспекции, не для продакшена, без гарантии стабильности слоёв; файлы мест/зданий — десятки-сотни ГБ. В этой сборке Overture не подключён: нужны собственные тайлы или API с соблюдением ODbL и атрибуции.
