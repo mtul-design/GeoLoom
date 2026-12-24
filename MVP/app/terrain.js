@@ -140,11 +140,17 @@ function removeBathy(){
  if(map.getLayer('bathy'))map.removeLayer('bathy');
  if(map.getSource('bathy'))map.removeSource('bathy')
 }
+function setBathyVisible(on){
+ if(!map.getLayer('bathy'))return;
+ const v=on?'visible':'none';
+ if(map.getLayoutProperty('bathy','visibility')!==v)map.setLayoutProperty('bathy','visibility',v)
+}
 function addBathy(){
  removeBathy();
  const d=activeDem();
  map.addSource('bathy',{type:'raster',tiles:['bathy://{z}/{x}/{y}'],tileSize:d.tileSize,maxzoom:8});
- map.addLayer({id:'bathy',type:'raster',source:'bathy',paint:{'raster-fade-duration':0}},map.getLayer('lakes')?'lakes':undefined)
+ map.addLayer({id:'bathy',type:'raster',source:'bathy',paint:{'raster-fade-duration':0}},map.getLayer('lakes')?'lakes':undefined);
+ setBathyVisible(!map.isMoving())
 }
 function removeSunlight(){
  if(map.getLayer('sunlight'))map.removeLayer('sunlight');
@@ -208,20 +214,31 @@ function switchDem(){
  addTerrainSource();addBathy();syncTerrainLight();
  $('terrainStatus').textContent='Загрузка высот · '+activeDem().name+'…'
 }
+function setTerrainLightVisible(on){
+ if(!map.getLayer('sunlight'))return;
+ const v=on?'visible':'none';
+ if(map.getLayoutProperty('sunlight','visibility')!==v)map.setLayoutProperty('sunlight','visibility',v)
+}
 function syncTerrainLight(){
  const lit=terrainActive&&preferences.space!==false;
  if(lit===lightActive)return;
  lightActive=lit;
- if(lit)map.addLayer({id:'sunlight',type:'hillshade',source:'heightmap',paint:{
-  'hillshade-exaggeration':.24,
-  'hillshade-shadow-color':'rgba(12,26,36,0.34)',
-  'hillshade-highlight-color':'rgba(255,242,214,0.12)',
-  'hillshade-accent-color':'rgba(0,0,0,0)',
-  'hillshade-illumination-anchor':'viewport',
-  'hillshade-illumination-direction':315
- }},'lakes');
+ if(lit){
+  map.addLayer({id:'sunlight',type:'hillshade',source:'heightmap',paint:{
+   'hillshade-exaggeration':.24,
+   'hillshade-shadow-color':'rgba(12,26,36,0.34)',
+   'hillshade-highlight-color':'rgba(255,242,214,0.12)',
+   'hillshade-accent-color':'rgba(0,0,0,0)',
+   'hillshade-illumination-anchor':'viewport',
+   'hillshade-illumination-direction':315
+  }},'lakes');
+  setTerrainLightVisible(!map.isMoving())
+ }
  else if(map.getLayer('sunlight'))map.removeLayer('sunlight')
 }
+map.on('movestart',()=>{if(lightActive)setTerrainLightVisible(false);setBathyVisible(false)});
+map.on('moveend',()=>{if(lightActive)setTerrainLightVisible(true);setBathyVisible(true)});
+map.on('idle',()=>{if(lightActive)setTerrainLightVisible(true);setBathyVisible(true)});
 function updateTerrain(){
  const active=!!preferences.terrain&&map.getZoom()>=minTerrainZoom;
  if(active!==terrainActive){

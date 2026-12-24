@@ -87,12 +87,20 @@ def cache_and_library(pw, url):
       const over = cacheBytes > TILE_LIMIT;
       await clearTileCache();
       const cleared = {bytes: cacheBytes, tiles: await keys('tiles'), index: await keys('index'), ui: $('cacheStatus').textContent};
-      return {limit: TILE_LIMIT, first, second, over, cleared};
+      // Legacy tiles without index entries (v1 cache): no background rebuild; evict lazily only when full.
+      await put('tiles', buf(40), 'legacy/a'); await put('tiles', buf(40), 'legacy/b');
+      cacheIndex.clear(); dirtyIndex.clear(); cacheBytes = TILE_LIMIT - 20;
+      await cachePut('new-legacy', buf(80));
+      const legacy = {bytes: cacheBytes, tiles: await keys('tiles'), index: await keys('index')};
+      await clearTileCache();
+      return {limit: TILE_LIMIT, first, second, over, cleared, legacy};
     }""")
     assert res['first']['bytes'] <= res['limit'] and 'new' in res['first']['tiles'] and '1/1/2' in res['first']['tiles'], res
     assert 'new' not in res['second']['tiles'] and '1/1/1' not in res['second']['tiles']
     assert '1/1/2' in res['second']['tiles'] and 'new2' in res['second']['tiles'], res
     assert not res['over'] and res['cleared']['bytes'] == 0 and not res['cleared']['tiles'] and not res['cleared']['index'], res
+    assert res['legacy']['bytes'] <= res['limit'] and res['legacy']['tiles'] == ['new-legacy']
+    assert res['legacy']['index'] == ['new-legacy'], res
     lib = page.evaluate("""async () => {
       const src = map.getSource('draw');
       let sets = 0; const orig = src.setData.bind(src); src.setData = d => { sets++; return orig(d); };

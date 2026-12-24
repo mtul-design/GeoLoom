@@ -50,7 +50,7 @@ maplibregl.addProtocol('worldcover',async({url},controller)=>{
 const TILE_LIMIT=500*1024*1024;
 let retryTimer=0,retryStep=0,tileDBPromise=null,cacheBytes=0;
 const cacheIndex=new Map(),dirtyIndex=new Map();
-let indexFlushTimer=0,cacheStatusTimer=0,indexBuild=null;
+let indexFlushTimer=0,cacheStatusTimer=0;
 function tileDB(){
  if(tileDBPromise)return tileDBPromise;
  tileDBPromise=new Promise(resolve=>{
@@ -89,50 +89,50 @@ function loadCacheIndex(db){
   }catch(e){reject(e)}
  })
 }
-function rebuildTileIndex(){
- if(indexBuild)return indexBuild;
- indexBuild=(async()=>{
-  const db=await tileDB();if(!db)return;
-  try{
-   let total=0,order=1;
-   await new Promise((resolve,reject)=>{
-    const tx=db.transaction(['tiles','index','meta'],'readwrite'),ts=tx.objectStore('tiles'),ix=tx.objectStore('index'),ms=tx.objectStore('meta');
-    tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
-    ix.clear();
-    const req=ts.openCursor();
-    req.onerror=()=>reject(req.error);
-    req.onsuccess=()=>{
-     const c=req.result;
-     if(!c){ms.put(total,'sentinelTotal');return}
-     const size=c.value?.byteLength||0;
-     if(size){ix.put({size,at:order++},String(c.key));total+=size}
-     c.continue()
-    }
-   });
-   cacheBytes=total;
-   const entries=await loadCacheIndex(db);
-   cacheIndex.clear();
-   for(const e of entries)cacheIndex.set(e.key,{size:e.size,at:e.at});
-   dirtyIndex.clear();
-  }catch{}
- })().finally(()=>{indexBuild=null;scheduleCacheStatus()});
- return indexBuild
+async function legacyEvict(need){
+ let freed=0;
+ const db=await tileDB();if(!db)return 0;
+ try{
+  const keys=await idbReq(db.transaction('tiles').objectStore('tiles').getAllKeys());
+  const legacy=keys.map(String).filter(k=>!cacheIndex.has(k));
+  for(let i=0;i<legacy.length&&freed<need;i+=32){
+   const batch=legacy.slice(i,i+32);
+   const ro=db.transaction('tiles').objectStore('tiles');
+   const vals=await Promise.all(batch.map(k=>idbReq(ro.get(k))));
+   const del=[];let batchFreed=0;
+   for(let j=0;j<batch.length;j++){
+    const v=vals[j];
+    if(v){del.push(batch[j]);batchFreed+=v.byteLength||0}
+   }
+   if(!del.length)continue;
+   const total=Math.max(0,cacheBytes-batchFreed);
+   const tx=db.transaction(['tiles','index','meta'],'readwrite'),ts=tx.objectStore('tiles'),ix=tx.objectStore('index'),ms=tx.objectStore('meta');
+   for(const k of del){ts.delete(k);ix.delete(k);dirtyIndex.delete(k);cacheIndex.delete(k)}
+   ms.put(total,'sentinelTotal');
+   await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
+   cacheBytes=total;freed+=batchFreed;
+   await new Promise(r=>setTimeout(r,0))
+  }
+ }catch{}
+ if(freed)scheduleCacheStatus();
+ return freed
 }
 async function trimCache(){
  if(cacheBytes<=TILE_LIMIT)return;
- if(!cacheIndex.size)await rebuildTileIndex();
- if(cacheBytes<=TILE_LIMIT||!cacheIndex.size)return;
  const db=await tileDB();if(!db)return;
- const evict=[];let projected=cacheBytes;
- for(const [k,v] of cacheIndex){if(projected<=TILE_LIMIT)break;evict.push([k,v.size]);projected-=v.size}
- if(!evict.length)return;
  try{
-  const tx=db.transaction(['tiles','index','meta'],'readwrite'),ts=tx.objectStore('tiles'),ix=tx.objectStore('index'),ms=tx.objectStore('meta');
-  for(const [k] of evict){ts.delete(k);ix.delete(k);cacheIndex.delete(k);dirtyIndex.delete(k)}
-  ms.put(projected,'sentinelTotal');
-  await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
-  cacheBytes=projected;scheduleCacheStatus()
+  const evict=[];let projected=cacheBytes;
+  for(const [k,v] of cacheIndex){if(projected<=TILE_LIMIT)break;evict.push([k,v.size]);projected-=v.size}
+  if(evict.length){
+   const tx=db.transaction(['tiles','index','meta'],'readwrite'),ts=tx.objectStore('tiles'),ix=tx.objectStore('index'),ms=tx.objectStore('meta');
+   for(const [k] of evict){ts.delete(k);ix.delete(k);cacheIndex.delete(k);dirtyIndex.delete(k)}
+   ms.put(projected,'sentinelTotal');
+   await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
+   cacheBytes=projected
+  }
+  if(cacheBytes>TILE_LIMIT)await legacyEvict(cacheBytes-TILE_LIMIT)
  }catch{}
+ scheduleCacheStatus()
 }
 async function cacheInit(){
  const db=await tileDB();if(!db)return;
@@ -142,8 +142,7 @@ async function cacheInit(){
   entries.sort((a,b)=>a.at-b.at);
   cacheIndex.clear();
   for(const e of entries)cacheIndex.set(e.key,{size:e.size,at:e.at});
-  if(cacheBytes>0&&!cacheIndex.size)setTimeout(rebuildTileIndex,2500);
-  else if(cacheBytes>TILE_LIMIT)setTimeout(()=>{cacheQueue=cacheQueue.then(trimCache).catch(()=>{})},500)
+  if(cacheBytes>TILE_LIMIT)setTimeout(()=>{cacheQueue=cacheQueue.then(trimCache).catch(()=>{})},1000)
  }catch{}
  scheduleCacheStatus()
 }
@@ -187,18 +186,23 @@ async function doCachePut(key,buf){
   const size=buf.byteLength;
   if(await idbReq(db.transaction('tiles').objectStore('tiles').get(key)))return;
   if(cacheBytes+size>TILE_LIMIT){
-   if(!cacheIndex.size&&cacheBytes>0)await rebuildTileIndex();
    const evict=[];let projected=cacheBytes;
    for(const [k,v] of cacheIndex){
     if(projected+size<=TILE_LIMIT)break;
     if(k===key||v.size<=0)continue;
-    evict.push(k);projected-=v.size
+    evict.push([k,v.size]);projected-=v.size
+   }
+   if(projected+size>TILE_LIMIT){
+    const freed=await legacyEvict(projected+size-TILE_LIMIT);
+    projected-=freed
    }
    if(projected+size>TILE_LIMIT)return;
-   const tx=db.transaction(['tiles','index','meta'],'readwrite'),ts=tx.objectStore('tiles'),ix=tx.objectStore('index'),ms=tx.objectStore('meta');
-   for(const k of evict){ts.delete(k);ix.delete(k);cacheIndex.delete(k);dirtyIndex.delete(k)}
-   await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
-   cacheBytes=projected
+   if(evict.length){
+    const tx=db.transaction(['tiles','index','meta'],'readwrite'),ts=tx.objectStore('tiles'),ix=tx.objectStore('index');
+    for(const [k] of evict){ts.delete(k);ix.delete(k);cacheIndex.delete(k);dirtyIndex.delete(k)}
+    await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
+    cacheBytes=projected
+   }
   }
   const now=Date.now();
   const tx=db.transaction(['tiles','index','meta'],'readwrite'),ts=tx.objectStore('tiles'),ix=tx.objectStore('index'),ms=tx.objectStore('meta');

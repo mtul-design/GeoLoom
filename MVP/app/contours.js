@@ -134,7 +134,7 @@ function contourWorkerRun(data){
 function tileContourFeatures(img,z,x,y,step,interval){
  return contourTileFromPixels(img.data,img.width,img.height,z,x,y,step,interval)
 }
-const CONTOUR_WORKERS=Math.max(1,Math.min(2,(navigator.hardwareConcurrency||2)-1));
+const CONTOUR_WORKERS=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)-1));
 const contourWorkers=[];
 let contourWorkerUrl='',contourJobId=0;
 function contourWorkerSource(){
@@ -224,6 +224,26 @@ function contourTiles(){
  const zoom=map.getZoom();
  if(zoom<CONTOUR_MIN_ZOOM)return null;
  const demZ=Math.min(12,Math.max(6,Math.floor(zoom)-1)),n=2**demZ;
+ if(map.getPitch()>18){
+  const t=map.transform,w=innerWidth,h=innerHeight,counts=new Map();
+  for(let j=0;j<=6;j++)for(let i=0;i<=6;i++){
+   const p=new maplibregl.Point(w*i/6,h*j/6);
+   if(!t.isPointOnMapSurface(p))continue;
+   const ll=t.screenPointToLocation(p);
+   if(!ll)continue;
+   const m=maplibregl.MercatorCoordinate.fromLngLat(ll);
+   if(m.y<0||m.y>=1)continue;
+   const x=((Math.floor(m.x*n)%n)+n)%n,y=Math.floor(m.y*n),key=x+'/'+y;
+   counts.set(key,(counts.get(key)||0)+1)
+  }
+  if(counts.size){
+   const list=[...counts.entries()].sort((a,b)=>b[1]-a[1]);
+   const strong=list.filter(([,cnt])=>cnt>=2);
+   const chosen=(strong.length>=2?strong:list).slice(0,8);
+   const tiles=chosen.map(([key])=>{const [x,y]=key.split('/').map(Number);return [demZ,x,y]});
+   return {tiles,interval:contourInterval(zoom),step:contourStep(zoom)}
+  }
+ }
  const b=map.getBounds(),c=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
  const cx=Math.floor(c.x*n),cy=Math.floor(c.y*n),wrap=x=>((x%n)+n)%n;
  const latY=lat=>Math.floor((1-Math.asinh(Math.tan(Math.max(-85,Math.min(85,lat))*Math.PI/180))/Math.PI)/2*n);

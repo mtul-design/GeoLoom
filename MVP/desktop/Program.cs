@@ -26,9 +26,14 @@ internal static class Program
             try { core.MemoryUsageTargetLevel = want ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }
             catch { }
         }
-        form.Resize += (_,_) => SetLowMemory(form.WindowState == FormWindowState.Minimized);
-        form.Deactivate += (_,_) => SetLowMemory(true);
-        form.Activated += (_,_) => { if (form.WindowState != FormWindowState.Minimized) SetLowMemory(false); };
+        var lowTimer = new System.Windows.Forms.Timer { Interval = 5000 };
+        lowTimer.Tick += (_,_) => { lowTimer.Stop(); if (!form.ContainsFocus || form.WindowState == FormWindowState.Minimized) SetLowMemory(true); };
+        form.Resize += (_,_) => {
+            if (form.WindowState == FormWindowState.Minimized) SetLowMemory(true);
+            else if (form.WindowState == FormWindowState.Normal && form.ContainsFocus) SetLowMemory(false);
+        };
+        form.Deactivate += (_,_) => { if (form.WindowState == FormWindowState.Minimized) SetLowMemory(true); else lowTimer.Start(); };
+        form.Activated += (_,_) => { lowTimer.Stop(); if (form.WindowState != FormWindowState.Minimized) SetLowMemory(false); };
         form.Shown += async (_,_) => {
             try {
                 var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GeoLoom",qa?"DesktopTests":"Desktop");

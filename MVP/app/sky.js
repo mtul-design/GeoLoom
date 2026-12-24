@@ -157,7 +157,7 @@ function updateMoon(F){
  el.style.width=el.style.height=(rad*2).toFixed(1)+'px';
  el.style.display=c.x+rad<0||c.x-rad>innerWidth||c.y+rad<0||c.y-rad>innerHeight?'none':'block'
 }
-let spaceOn=true,skyCovered=false,skyFrame=0,skyDims=[0,0];
+let spaceOn=true,skyCovered=false,skyFrame=0,skyDims=[0,0],skyLast=0,moonAt=0;
 function resizeSky(){
  const dpr=Math.min(devicePixelRatio||1,1.5);
  skyCanvas.width=Math.max(1,Math.round(innerWidth*dpr));
@@ -179,12 +179,23 @@ function updateSky(){
  }
  if(skyCovered){skyCovered=false;showSky(true)}
  const cam=skyCamera();
- if(cam){drawSky(cam);updateMoon(cam.F)}
+ if(cam){
+  drawSky(cam);
+  const now=performance.now();
+  if(!map.isMoving()||now-moonAt>450){moonAt=now;updateMoon(cam.F)}
+ }
+ skyLast=performance.now()
 }
 function queueSky(){
  if(!spaceOn||skyFrame||document.hidden)return;
+ const moving=map.isMoving(),gap=moving?(map.terrain||map.getZoom()>12?80:33):0;
+ if(moving&&performance.now()-skyLast<gap){
+  skyFrame=requestAnimationFrame(()=>{skyFrame=0;queueSky()});
+  return
+ }
  skyFrame=requestAnimationFrame(()=>{skyFrame=0;updateSky()})
 }
+map.on('moveend',()=>{skyLast=0;queueSky()});
 function syncSpace(){
  spaceOn=preferences.space!==false;
  $('space').checked=spaceOn;
