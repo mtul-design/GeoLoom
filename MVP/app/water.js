@@ -15,6 +15,7 @@
  uniform float maskN;
  uniform float uTime;
  uniform float uWaveFade;
+ uniform float uMacroAlt;
  out vec4 result;
  const float PI=3.14159265359;
  const float R_EARTH=6371.0;
@@ -75,7 +76,7 @@
   q=vec2(cos(WIND)*q.x+sin(WIND)*q.y,-sin(WIND)*q.x+cos(WIND)*q.y);
   float t=uTime;
   float foot=max(length(dFdx(q)),length(dFdy(q)));
-  float macroPresence=smoothstep(.18,.58,foot);
+  float macroPresence=smoothstep(.18,.58,foot)*uMacroAlt;
   vec2 grad=vec2(0.0);
   float crest=0.0;
   for(int i=0;i<NW;i++){
@@ -132,7 +133,8 @@
  }`;
  const MASK_SIZE=512,MAX_LAYERS=30;
  let program=null,frame=0,lastTrigger=0;
- let maskKey='',maskSpec=null,maskReady=false,maskLoading=false,maskPending=[],maskAbort=null,requestSerial=0,nextMaskCheck=0;
+ let maskKey='',maskSpec=null,maskReady=false;
+ let pendingKey='',pendingSpec=null,pendingLoading=false,pendingUpload=null,pendingAbort=null,requestSerial=0,nextMaskCheck=0;
  const maskCache=new Map(),decoder=new TextDecoder();
  function compileWater(gpu){
   const p=gpu.createProgram();
@@ -145,7 +147,7 @@
   gpu.linkProgram(p);
   if(!gpu.getProgramParameter(p,gpu.LINK_STATUS))throw Error(gpu.getProgramInfoLog(p));
   const uniforms={};
-  for(const name of ['F','R','U','eye','oceanMask','maskRect','maskN','uTime','uWaveFade'])uniforms[name]=gpu.getUniformLocation(p,name);
+  for(const name of ['F','R','U','eye','oceanMask','maskRect','maskN','uTime','uWaveFade','uMacroAlt'])uniforms[name]=gpu.getUniformLocation(p,name);
   const tex=gpu.createTexture();
   gpu.bindTexture(gpu.TEXTURE_2D_ARRAY,tex);
   gpu.texParameteri(gpu.TEXTURE_2D_ARRAY,gpu.TEXTURE_MIN_FILTER,gpu.LINEAR);
@@ -256,9 +258,17 @@
   }
   if(!spec)return;
   const key=demIndex+':'+spec.z+':'+((spec.x0%spec.n)+spec.n)%spec.n+':'+spec.y0+':'+spec.cols+':'+spec.rows;
-  if(key===maskKey&&(maskReady||maskLoading))return;
-  maskKey=key;maskSpec=spec;maskReady=false;maskLoading=true;maskPending=[];
-  maskAbort?.abort();const ctrl=maskAbort=new AbortController();const serial=++requestSerial;
+  if(key===maskKey&&maskReady){
+   if(pendingLoading||pendingUpload){
+    pendingAbort?.abort();pendingAbort=null;pendingLoading=false;pendingKey='';pendingSpec=null;pendingUpload=null;requestSerial++;
+   }
+   return
+  }
+  if((pendingLoading||pendingUpload)&&key===pendingKey)return;
+  pendingAbort?.abort();
+  const ctrl=pendingAbort=new AbortController(),serial=++requestSerial;
+  const tiles=[];
+  pendingKey=key;pendingSpec=spec;pendingLoading=true;pendingUpload=null;
   const tasks=[];
   for(let row=0;row<spec.rows;row++){
    for(let col=0;col<spec.cols;col++){
@@ -268,7 +278,7 @@
     const layer=row*spec.cols+col;
     if(data){
      maskCache.delete(ckey);maskCache.set(ckey,data);
-     maskPending.push({layer,data});continue
+     tiles.push({layer,data});continue
     }
     tasks.push((async()=>{
      const waterMask=await fetchOceanMask(spec.z,x,y,ctrl.signal);
@@ -294,19 +304,25 @@
      if(ctrl.signal.aborted)return;
      maskCache.set(ckey,packed);
      if(maskCache.size>32)maskCache.delete(maskCache.keys().next().value);
-     maskPending.push({layer,data:packed})
+     tiles.push({layer,data:packed})
     })())
    }
   }
   Promise.all(tasks).then(()=>{
    if(ctrl.signal.aborted||serial!==requestSerial)return;
-   maskLoading=false;maskReady=true;map.triggerRepaint();schedule()
+   pendingLoading=false;pendingUpload=tiles;pendingAbort=null;map.triggerRepaint()
   }).catch(()=>{
    if(ctrl.signal.aborted||serial!==requestSerial)return;
-   maskLoading=false;maskKey='';maskPending=[];maskReady=false;maskAbort=null
+   pendingLoading=false;pendingKey='';pendingSpec=null;pendingUpload=null;pendingAbort=null;
+   nextMaskCheck=performance.now()+500;map.triggerRepaint()
   })
  }
  const WAVE_ALT_EDGE=1050000,WAVE_ALT_START=1000000,WAVE_ALT_FULL=150000,WAVE_ALT_MIN_FADE=.55;
+ const WAVE_MACRO_MIN_ALT=70000,WAVE_MACRO_FULL_ALT=130000;
+ function macroAltitude(alt){
+  const t=Math.min(1,Math.max(0,(alt-WAVE_MACRO_MIN_ALT)/(WAVE_MACRO_FULL_ALT-WAVE_MACRO_MIN_ALT)));
+  return t*t*(3-2*t)
+ }
  function waveAltitudeFade(alt){
   if(!Number.isFinite(alt)||alt>=WAVE_ALT_EDGE)return 0;
   if(alt>=WAVE_ALT_START)return WAVE_ALT_MIN_FADE*(WAVE_ALT_EDGE-alt)/(WAVE_ALT_EDGE-WAVE_ALT_START);
@@ -320,25 +336,28 @@
   render(gpu){
    if(typeof lookSkyBasis==='function'&&lookSkyBasis())return;
    if(typeof preferences==='undefined'||!preferences.terrain)return;
-   const fade=waveAltitudeFade(cameraAltitude());
+   const alt=cameraAltitude();
+   const fade=waveAltitudeFade(alt);
    if(fade<=0)return;
-   if(!maskReady){requestMask();return}
+   if(pendingUpload){
+    if(!program)program=compileWater(gpu);
+    gpu.activeTexture(gpu.TEXTURE0);gpu.bindTexture(gpu.TEXTURE_2D_ARRAY,program.texture);
+    for(const {layer,data} of pendingUpload)
+     gpu.texSubImage3D(gpu.TEXTURE_2D_ARRAY,0,0,0,layer,MASK_SIZE,MASK_SIZE,1,gpu.RG,gpu.UNSIGNED_BYTE,data);
+    maskSpec=pendingSpec;maskKey=pendingKey;maskReady=true;
+    pendingUpload=null;pendingSpec=null;pendingKey=''
+   }
    const now=performance.now();
    if(now>=nextMaskCheck){
-    nextMaskCheck=now+250;requestMask();
-    if(!maskReady)return
+    nextMaskCheck=now+250;
+    if(!map.isMoving())requestMask()
    }
+   if(!maskReady)return;
    const cam=skyCamera();
    if(!cam)return;
    if(!program)program=compileWater(gpu);
    const u=program.uniforms;
    gpu.useProgram(program.program);
-   if(maskPending.length){
-    gpu.activeTexture(gpu.TEXTURE0);gpu.bindTexture(gpu.TEXTURE_2D_ARRAY,program.texture);
-    for(const {layer,data} of maskPending)
-     gpu.texSubImage3D(gpu.TEXTURE_2D_ARRAY,0,0,0,layer,MASK_SIZE,MASK_SIZE,1,gpu.RG,gpu.UNSIGNED_BYTE,data);
-    maskPending=[]
-   }
    gpu.activeTexture(gpu.TEXTURE0);gpu.bindTexture(gpu.TEXTURE_2D_ARRAY,program.texture);
    gpu.uniform1i(u.oceanMask,0);
    gpu.uniform4f(u.maskRect,((maskSpec.x0%maskSpec.n)+maskSpec.n)%maskSpec.n,maskSpec.y0,maskSpec.cols,maskSpec.rows);
@@ -347,6 +366,7 @@
    gpu.uniform3fv(u.eye,map.transform.cameraPosition);
    gpu.uniform1f(u.uTime,(performance.now()/1000)%1200);
    gpu.uniform1f(u.uWaveFade,fade);
+   gpu.uniform1f(u.uMacroAlt,macroAltitude(alt));
    gpu.disable(gpu.DEPTH_TEST);
    gpu.enable(gpu.BLEND);
    gpu.blendFunc(gpu.ONE,gpu.ONE_MINUS_SRC_ALPHA);
@@ -366,5 +386,13 @@
   schedule()
  }
  function schedule(){if(!frame&&active())frame=requestAnimationFrame(tick)}
- mapReady.then(()=>map.addLayer(layer));
+ mapReady.then(()=>{
+  map.addLayer(layer);
+  map.on('movestart',()=>{
+   if(pendingLoading||pendingUpload){
+    pendingAbort?.abort();pendingAbort=null;pendingLoading=false;pendingUpload=null;pendingKey='';pendingSpec=null;requestSerial++
+   }
+  });
+  map.on('moveend',()=>{nextMaskCheck=0;map.triggerRepaint()})
+ });
 })();
