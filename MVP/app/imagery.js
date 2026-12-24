@@ -16,7 +16,7 @@ const providers={
 };
 const satelliteModes=['both','sentinel','esri'];
 const satelliteModeLabels={both:'Sentinel-2 · Esri',sentinel:'Только Sentinel-2',esri:'Только Esri'};
-function satelliteMode(){return satelliteModes.includes(preferences.satelliteMode)?preferences.satelliteMode:'both'}
+function satelliteMode(){return satelliteModes.includes(preferences.satelliteMode)?preferences.satelliteMode:'sentinel'}
 function setSatelliteMode(mode){
  if(!satelliteModes.includes(mode))return;
  preferences.satelliteMode=mode;

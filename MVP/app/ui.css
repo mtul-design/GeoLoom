@@ -191,6 +191,7 @@ aside{top:66px;left:var(--gap);width:min(352px,calc(100vw - 24px));max-height:ca
 #layersBtn{height:40px;padding:0 14px;border-radius:13px;border:1px solid var(--panel-border);background:var(--surface);box-shadow:var(--panel-shadow);font-weight:600;font-size:13px;gap:8px}
 #layersBtn:hover{color:var(--water);border-color:color-mix(in srgb,var(--water) 35%,var(--border))}
 #layersBtn.on{background:var(--primary);color:var(--on);border-color:var(--primary)}
+:root[data-theme=dark] #layersBtn.on{background:var(--surface);color:var(--text);border-color:var(--panel-border)}
 #layers{width:min(410px,94vw);padding:0;border-radius:18px;overflow:hidden;border:1px solid var(--panel-border);box-shadow:var(--panel-shadow);max-height:calc(100vh - 146px - var(--creditGap,0px));display:flex;flex-direction:column;background:var(--surface)}
 .panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:14px 14px 8px}
 .panel-head h2{margin:0;font-size:17px;letter-spacing:-.01em}

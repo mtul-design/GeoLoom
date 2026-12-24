@@ -1,7 +1,7 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=41"><link rel="icon" href="GeoLoom.ico">
-<script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
+<link rel="stylesheet" href="ui.css?v=42"><link rel="icon" href="GeoLoom.ico">
+<script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='light'?'light':'dark'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
 <div id="map"></div>
@@ -64,7 +64,7 @@
  <div class="panel-head"><h2>Карта и слои</h2><button id="hideLayers" class="icon-btn" title="Закрыть" data-icon="cross"></button></div>
  <div class="map-scroll" id="layersForm">
   <h3>Основная карта</h3>
-  <div class="layer-list"><button id="satellite" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Спутник</strong><small>Sentinel-2 · Esri</small></span><span class="layer-radio" aria-hidden="true"></span></button><button id="osm" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Улицы</strong><small>OpenStreetMap</small></span><span class="layer-radio" aria-hidden="true"></span></button></div>
+  <div class="layer-list"><button id="satellite" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Спутник</strong><small>Только Sentinel-2</small></span><span class="layer-radio" aria-hidden="true"></span></button><button id="osm" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Улицы</strong><small>OpenStreetMap</small></span><span class="layer-radio" aria-hidden="true"></span></button></div>
   <h3>Дополнительные слои</h3>
   <div id="overlays"></div>
  </div>
@@ -218,11 +218,12 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="logs.js?v=2"></script><script src="settings.js?v=21"></script><script src="atlas.js?v=31"></script><script src="menus.js?v=8"></script><script src="osm.js?v=30"></script><script src="library.js?v=36"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=32"></script><script src="contours.js?v=31"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=25"></script><script src="water.js?v=2"></script><script src="weather.js?v=6"></script><script src="imagery.js?v=33"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="logs.js?v=2"></script><script src="settings.js?v=22"></script><script src="atlas.js?v=31"></script><script src="menus.js?v=9"></script><script src="osm.js?v=30"></script><script src="library.js?v=37"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=32"></script><script src="contours.js?v=31"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=25"></script><script src="water.js?v=2"></script><script src="weather.js?v=7"></script><script src="imagery.js?v=34"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
  if(document.body.inert||!map.getLayer('points')||!map.getSource('draw')||!map.getLayer('water-surface'))throw Error('startup');
+ if(document.documentElement.dataset.theme!=='dark')throw Error('default theme');
  const navEl=document.querySelector('nav'),headEl=document.querySelector('header');
  if(!navEl.querySelector('#world')||!navEl.querySelector('#lock')||navEl.querySelector('#settingsBtn,#help')||document.querySelector('.zoom #world,.zoom #lock'))throw Error('toolbar tools');
  if(innerWidth-navEl.getBoundingClientRect().right>24||headEl.getBoundingClientRect().left<8)throw Error('toolbar right');
@@ -232,6 +233,11 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  settingsCmd.click();if(!$('options').open)throw Error('settings menu');
  $('closeOptions').click();
  $('resetLayers').click();
+ if(preferences.satelliteMode!=='sentinel'||preferences.weather?.step!=='6'||$('ecmwfStep').value!=='6')throw Error('menu defaults');
+ {
+  const groups=[...document.querySelectorAll('#overlays>.layer-group')];
+  if(groups.length!==4||groups.slice(0,3).some(g=>g.open)||!groups[3].open||[...groups[3].querySelectorAll('.layer-group')].some(g=>g.open))throw Error('layer groups default');
+ }
  if(!sentinelUrl(6,38,20).endsWith('/6/20/38.jpg'))throw Error('WMTS row/column');
  await document.fonts.ready;
  if(!document.body.classList.contains('space'))$('space').click();
@@ -250,7 +256,8 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
   layersOpen(false)
  }
  openSettings();if(!$('options').open)throw Error('settings');
- $('defaults').click();$('units').value='imperial';$('notation').value='dms';$('settingsForm').requestSubmit();
+ $('defaults').click();if($('appearance').value!=='dark')throw Error('default appearance');$('units').value='imperial';$('notation').value='dms';$('settingsForm').requestSubmit();
+ if(document.documentElement.dataset.theme!=='dark')throw Error('default theme saved');
  if($('terrainCheck').disabled||$('space').disabled||!document.body.classList.contains('space')||!distance([[0,0],[1,0]]).includes('миль')||!format([40,50]).includes('N'))throw Error('options');
  if($('graphicsQuality').value!=='medium'||options.graphicsQuality!=='medium'||JSON.parse(localStorage.geoOptions).graphicsQuality!=='medium')throw Error('graphics default');
  const lods=[];
@@ -335,7 +342,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
    if(urls.length!==2||!urls[0].endsWith('/g/2/3/3.jpg')||urls[1]!=='esri'||p2[0]>100||p2[1]<180||p2[2]<180)throw Error('sentinel ocean esri');
   }finally{window.fetch=origFetch}
  }
- $('satellite').click();$('osmOverlay').click();
+ $('satellite').click();$('osmOverlay').click();setSatelliteMode('both');
  if(!map.getSource('osm')||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('satellite + OSM');
  $('osmOverlay').click();
  openSettings();$('defaults').click();$('settingsForm').requestSubmit();
@@ -373,7 +380,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  await waitIdle();
  if(!map.style.tileManagers.overview.getRenderableIds().length)throw Error('south overview');
  map.jumpTo(home);
- $('satellite').click();
+ setSatelliteMode('sentinel');$('satellite').click();
  if(map.getSource('satellite')||map.getSource('hd')||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('satellite overview');
  $('osmOverlay').click();
  const satCard=$('satellite'),satMenu=$('satelliteMenu');
@@ -383,7 +390,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  if(layersWasHidden)$('layersBtn').click();
  menuOpen();
  const mRect=satMenu.getBoundingClientRect();
- if(satMenu.hidden||satMenu.querySelectorAll('[data-satellite-mode]').length!==3||!$('satelliteSources')||satMenu.querySelector('[data-satellite-mode="both"]').getAttribute('aria-checked')!=='true'||mRect.left<0||mRect.top<0||mRect.right>innerWidth||mRect.bottom>innerHeight)throw Error('satellite menu');
+ if(satMenu.hidden||satMenu.querySelectorAll('[data-satellite-mode]').length!==3||!$('satelliteSources')||satMenu.querySelector('[data-satellite-mode="sentinel"]').getAttribute('aria-checked')!=='true'||mRect.left<0||mRect.top<0||mRect.right>innerWidth||mRect.bottom>innerHeight)throw Error('satellite menu');
  $('layersBtn').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
  if(!satMenu.hidden)throw Error('satellite menu outside');
  menuOpen();$('satelliteSources').click();

@@ -283,10 +283,10 @@ let weatherEpoch=0,weatherController=null,weatherPrefKey='',weatherError='';
 function pruneCache(cache,max){while(cache.size>max)cache.delete(cache.keys().next().value)}
 function ensureWeatherPrefs(){
  let w=preferences.weather;
- if(!w||typeof w!=='object')w=preferences.weather={model:'ifs025',step:'24',run:'',layers:{}};
+ if(!w||typeof w!=='object')w=preferences.weather={model:'ifs025',step:'6',run:'',layers:{}};
  if(!WEATHER_MODELS[w.model])w.model='ifs025';
  const step=Number(w.step);
- if(!Number.isInteger(step)||step<0||step>72||step%6!==0)w.step='24';
+ if(!Number.isInteger(step)||step<0||step>72||step%6!==0)w.step='6';
  w.step=String(w.step);
  if(typeof w.run!=='string'||!/^[0-9]{14}$/.test(w.run))w.run='';
  if(!w.layers||typeof w.layers!=='object')w.layers={};

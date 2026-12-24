@@ -92,23 +92,23 @@ function layerRow(id){
  row.append(label,more);return row
 }
 const layerGroups=[
- {title:'Векторные слои',open:true,ids:['osmOverlay','city','line','water','contours']},
+ {title:'Векторные слои',ids:['osmOverlay','city','line','water','contours']},
  {title:'Картографические подложки',ids:['ggc250','topo1000','wikimapia']},
  {title:'Данные и освещение',ids:['worldcover','night']},
  {title:'Погода · ECMWF Open Data',open:true,weather:true}
 ];
 for(const group of layerGroups){
  const box=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div');
- box.className='layer-group';box.open=!!group.open;
+ box.className='layer-group';box.open=!!group.open;box.dataset.defaultOpen=String(box.open);
  summary.textContent=group.title;body.className='layer-group-body';
  box.append(summary,body);
  if(group.weather){
   const controls=document.createElement('div');controls.className='weather-controls';
-  controls.innerHTML='<label><span>Модель</span><select id="ecmwfModel"><option value="ifs025">IFS · 25 км (0.25°)</option><option value="ifs01">IFS · 9 км (0.1°)</option><option value="aifs025">AIFS · 25 км (0.25°)</option></select></label><label><span>Срок прогноза</span><select id="ecmwfStep"><option value="0">+0 ч</option><option value="6">+6 ч</option><option value="12">+12 ч</option><option value="18">+18 ч</option><option value="24">+24 ч</option><option value="30">+30 ч</option><option value="36">+36 ч</option><option value="42">+42 ч</option><option value="48">+48 ч</option><option value="54">+54 ч</option><option value="60">+60 ч</option><option value="66">+66 ч</option><option value="72">+72 ч</option></select></label><small id="ecmwfStatus" class="panel-note" role="status">Данные ECMWF Open Data · CC BY 4.0</small>';
+  controls.innerHTML='<label><span>Модель</span><select id="ecmwfModel"><option value="ifs025">IFS · 25 км (0.25°)</option><option value="ifs01">IFS · 9 км (0.1°)</option><option value="aifs025">AIFS · 25 км (0.25°)</option></select></label><label><span>Срок прогноза</span><select id="ecmwfStep"><option value="0">+0 ч</option><option value="6" selected>+6 ч</option><option value="12">+12 ч</option><option value="18">+18 ч</option><option value="24">+24 ч</option><option value="30">+30 ч</option><option value="36">+36 ч</option><option value="42">+42 ч</option><option value="48">+48 ч</option><option value="54">+54 ч</option><option value="60">+60 ч</option><option value="66">+66 ч</option><option value="72">+72 ч</option></select></label><small id="ecmwfStatus" class="panel-note" role="status">Данные ECMWF Open Data · CC BY 4.0</small>';
   body.append(controls);
   for(const [title,ids] of [['Температура',['temp2m','temp850','temp500','temp250']],['Ветер',['wind10m','wind850','wind250']]]){
    const sub=document.createElement('details'),subSummary=document.createElement('summary'),subBody=document.createElement('div');
-   sub.className='layer-group';sub.open=true;
+   sub.className='layer-group';sub.open=false;sub.dataset.defaultOpen='false';
    subSummary.textContent=title;subBody.className='layer-group-body';
    for(const id of ids)subBody.append(layerRow(id));
    sub.append(subSummary,subBody);body.append(sub)
@@ -116,9 +116,10 @@ for(const group of layerGroups){
  }else for(const id of group.ids)body.append(layerRow(id));
  $('overlays').append(box)
 }
+function resetLayerGroups(){for(const box of document.querySelectorAll('#overlays .layer-group'))box.open=box.dataset.defaultOpen==='true'}
 const satMenu=$('satelliteMenu');
 function syncSatelliteMenu(){
- const mode=typeof satelliteMode==='function'?satelliteMode():'both';
+ const mode=typeof satelliteMode==='function'?satelliteMode():'sentinel';
  for(const item of satMenu.querySelectorAll('[data-satellite-mode]'))
   item.setAttribute('aria-checked',String(item.dataset.satelliteMode===mode));
 }

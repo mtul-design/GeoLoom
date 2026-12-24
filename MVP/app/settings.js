@@ -62,14 +62,14 @@ function applySettings(){
 }
 function openSettings(focusId){
  layersOpen(false);
- fillSettings(options,document.documentElement.dataset.theme||'light');
+ fillSettings(options,document.documentElement.dataset.theme||'dark');
  if(typeof updateCacheStatus==='function')updateCacheStatus();
  $('options').showModal();
  if(focusId)$(focusId).focus()
 }
 function setupSettings(){
  $('closeOptions').onclick=()=>$('options').close();
- $('defaults').onclick=()=>fillSettings(defaultOptions,'light');
+ $('defaults').onclick=()=>fillSettings(defaultOptions,'dark');
  $('settingsForm').onsubmit=e=>{
   e.preventDefault();
   for(const key of Object.keys(defaultOptions)){
