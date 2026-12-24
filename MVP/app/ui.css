@@ -358,7 +358,15 @@ aside,#shapeMenu{top:94px;max-height:calc(100dvh - 144px)}
 #weatherOptions{margin:8px 0 2px}
 #weatherLegend{height:14px;border-radius:5px;border:1px solid var(--rule);background:linear-gradient(90deg,#3b1c8c,#2b8cff,#a6e8e0,#5bc85b,#f4e75a,#ff9f2e,#e94b2b,#6d0b2a)}
 #weatherMeta{display:block;margin-top:6px;font-size:11px;line-height:1.45;color:var(--muted)}
-#wind{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#wind{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+#timeline{position:fixed;left:50%;bottom:54px;transform:translateX(-50%);z-index:3;width:min(560px,calc(100vw - 24px));padding:8px 14px 7px;border:1px solid var(--panel-border);border-radius:14px;background:var(--glass,var(--surface));backdrop-filter:blur(6px);box-shadow:var(--panel-shadow);display:grid;gap:4px;transition:opacity .45s ease,transform .45s ease;pointer-events:auto}
+#timeline.off{opacity:0;transform:translate(-50%,12px);pointer-events:none}
+#timeline .timeline-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+#timelineTitle{font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#timelineLabel{font:12px var(--mono);color:var(--text);white-space:nowrap}
+#timelineSlider{width:100%;margin:0;accent-color:var(--water);height:20px;cursor:pointer}
+#timelineSlider:disabled{opacity:.5;cursor:default}
+.timeline-marks{display:flex;justify-content:space-between;font:10px var(--mono);color:var(--muted)}
 #layerDetails{width:min(370px,94vw);max-height:88dvh;overflow:auto;padding:16px}
 #layerDetails label{margin:0;padding:6px 2px;min-height:34px}
 #layerDetails .libtitle{margin-bottom:10px}

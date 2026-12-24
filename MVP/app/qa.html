@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=33"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=34"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -112,6 +112,11 @@
 <div id="toast" role="status" aria-atomic="true" hidden></div>
 <div class="zoom"><button id="north" title="Север сверху"><svg viewBox="0 0 24 24"><path d="M12 1L4 20L12 16Z" fill="#ff856f"/><path d="M12 1L20 20L12 16Z" fill="#d2e3ef"/></svg></button><button id="plus" data-icon="plus" title="Приблизить"></button><button id="minus" data-icon="minus" title="Отдалить"></button></div>
 <footer><span id="coords">—</span><small id="elevation" title="Высота точки под курсором над уровнем моря">высота —</small><small id="level"></small><small id="cameraAlt" title="Высота камеры над уровнем моря">камера —</small></footer>
+<div id="timeline" class="off" aria-hidden="true" inert>
+ <div class="timeline-head"><strong id="timelineTitle">ECMWF Open Data</strong><span id="timelineLabel">—</span></div>
+ <input id="timelineSlider" type="range" min="0" max="0" step="1" value="0" disabled aria-label="Время прогноза">
+ <div class="timeline-marks"><span id="timelineStart"></span><span id="timelineEnd"></span></div>
+</div>
 <div id="intro" hidden></div>
 <div id="shapeEditBar" role="region" aria-label="Редактирование объекта" hidden>
  <strong id="editBarTitle">Редактирование</strong>
@@ -204,7 +209,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="logs.js?v=1"></script><script src="settings.js?v=20"></script><script src="atlas.js?v=29"></script><script src="menus.js?v=5"></script><script src="osm.js?v=29"></script><script src="library.js?v=33"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=30"></script><script src="contours.js?v=30"></script><script src="atmosphere.js?v=26"></script><script src="sky.js?v=24"></script><script src="weather.js?v=1"></script><script src="imagery.js?v=29"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="logs.js?v=1"></script><script src="settings.js?v=20"></script><script src="atlas.js?v=29"></script><script src="menus.js?v=5"></script><script src="osm.js?v=29"></script><script src="library.js?v=34"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=30"></script><script src="contours.js?v=30"></script><script src="atmosphere.js?v=27"></script><script src="sky.js?v=24"></script><script src="weather.js?v=2"></script><script src="imagery.js?v=29"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -368,6 +373,20 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  const extinction=airGL.getUniform(airProgram,airGL.getUniformLocation(airProgram,'extinction0'));
  if(Math.abs(Math.exp(-50*extinction)-.02)>.0001)throw Error('ground visibility');
  if(fog.hidden||cameraAltitude()>18000||column[column.length-1]<254||column[3]>=column[column.length-1])throw Error('daylight and visibility');
+ const savedCloud=preferences.cloudMode;
+ preferences.cloudMode='off';syncAtmosphere();
+ const airSamples=[];
+ for(const z of [0,2,4,6]){
+  map.jumpTo({center:[37,55],zoom:z,pitch:0,bearing:0});
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+  const center=new Uint8Array(4),row=new Uint8Array(fog.width*4);
+  airGL.readPixels(Math.floor(fog.width/2),Math.floor(fog.height/2),1,1,airGL.RGBA,airGL.UNSIGNED_BYTE,center);
+  airGL.readPixels(0,Math.floor(fog.height/2),fog.width,1,airGL.RGBA,airGL.UNSIGNED_BYTE,row);
+  let maxA=0;for(let i=3;i<row.length;i+=4)maxA=Math.max(maxA,row[i]);
+  airSamples.push({alpha:center[3],maxA});
+ }
+ preferences.cloudMode=savedCloud;syncAtmosphere();
+ if(airSamples.some(o=>o.alpha<40)||Math.max(...airSamples.map(o=>o.alpha))-Math.min(...airSamples.map(o=>o.alpha))>3||airSamples[0].maxA<120)throw Error('static atmosphere');
  map.jumpTo(prior);
  await new Promise(resolve=>requestAnimationFrame(resolve));
  updateSky();

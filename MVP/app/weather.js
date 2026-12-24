@@ -225,7 +225,7 @@ function weatherLut(cfg){
   lut[i*4]=Math.round(c0[0]+(c1[0]-c0[0])*f);
   lut[i*4+1]=Math.round(c0[1]+(c1[1]-c0[1])*f);
   lut[i*4+2]=Math.round(c0[2]+(c1[2]-c0[2])*f);
-  lut[i*4+3]=cfg.kind==='wind'?Math.round(230*Math.min(1,t*5)):255
+  lut[i*4+3]=cfg.kind==='wind'?Math.round(90+150*Math.min(1,t*4)):255
  }
  return lut
 }
@@ -278,14 +278,16 @@ maplibregl.addProtocol('ecmwf',async({url})=>{
 
 // --- ECMWF Open Data requests ---------------------------------------------------
 const weatherRunCache=new Map(),weatherFieldCache=new Map(),weatherLayerCache=new Map(),weatherPending=new Map();
+const weatherHistoryCache=new Map(),weatherHistoryPending=new Map(),weatherHistoryIndex=new Map();
 let weatherEpoch=0,weatherController=null,weatherPrefKey='',weatherError='';
 function pruneCache(cache,max){while(cache.size>max)cache.delete(cache.keys().next().value)}
 function ensureWeatherPrefs(){
  let w=preferences.weather;
- if(!w||typeof w!=='object')w=preferences.weather={model:'ifs025',step:'24',layers:{}};
+ if(!w||typeof w!=='object')w=preferences.weather={model:'ifs025',step:'24',run:'',layers:{}};
  if(!WEATHER_MODELS[w.model])w.model='ifs025';
  if(!['0','6','12','24','48'].includes(String(w.step)))w.step='24';
  w.step=String(w.step);
+ if(typeof w.run!=='string'||!/^[0-9]{14}$/.test(w.run))w.run='';
  if(!w.layers||typeof w.layers!=='object')w.layers={};
  for(const id of weatherLayerIds)w.layers[id]=!!w.layers[id];
  const winds=weatherLayerIds.filter(id=>id.startsWith('wind')&&w.layers[id]);
@@ -311,6 +313,32 @@ function weatherPaths(run,model,step,levtype){
  const base=ECMWF_BASE+'/'+run.date+'/'+run.hour+'z/'+model.dir+'/'+run.stamp+'-'+step+'h-oper-fc'+suffix;
  return {index:base+'.index',grib:base+'.grib2'}
 }
+function runFromStamp(stamp){return {date:stamp.slice(0,8),hour:stamp.slice(8,10),stamp,indexes:new Map()}}
+function latestHistoryStamp(key){const runs=weatherHistoryCache.get(key);return runs&&runs.length?runs[runs.length-1]:''}
+async function probeWeatherHistory(modelKey,model,step){
+ const found=[];
+ await Promise.all(candidateRuns().slice(0,16).map(async candidate=>{
+  try{
+   const res=await fetch(weatherPaths(candidate,model,step,'sfc').index);
+   if(!res.ok)return;
+   const text=await res.text();if(!text.trim())return;
+   weatherHistoryIndex.set(candidate.stamp,text);found.push(candidate.stamp)
+  }catch{}
+ }));
+ return found.sort()
+}
+function ensureWeatherHistory(w,key,epoch){
+ if(weatherHistoryCache.has(key)||weatherHistoryPending.has(key))return;
+ const model=WEATHER_MODELS[w.model],job=probeWeatherHistory(w.model,model,w.step);
+ weatherHistoryPending.set(key,job);
+ job.then(runs=>{
+  weatherHistoryPending.delete(key);weatherHistoryCache.set(key,runs);
+  if(epoch!==weatherEpoch||weatherPrefKey!==key)return;
+  const ww=ensureWeatherPrefs();
+  if(runs.length&&ww.run&&!runs.includes(ww.run)){ww.run='';weatherError='';syncWeather();return}
+  updateTimeline()
+ }).catch(()=>weatherHistoryPending.delete(key))
+}
 function resolveWeatherRun(modelKey,model,step,signal){
  const cacheKey=modelKey+'|'+step;
  if(!weatherRunCache.has(cacheKey)){
@@ -334,6 +362,9 @@ function resolveWeatherRun(modelKey,model,step,signal){
 }
 async function fetchIndex(run,model,step,levtype,signal){
  if(run.indexes.has(levtype))return run.indexes.get(levtype);
+ if(levtype==='sfc'&&weatherHistoryIndex.has(run.stamp)){
+  const text=weatherHistoryIndex.get(run.stamp);run.indexes.set(levtype,text);return text
+ }
  const paths=weatherPaths(run,model,step,levtype);
  const res=await fetch(paths.index,{signal});
  if(!res.ok)throw Error('индекс ECMWF HTTP '+res.status);
@@ -368,27 +399,34 @@ async function fetchWeatherField(run,modelKey,model,step,spec,signal){
  pruneCache(weatherFieldCache,6);
  return job
 }
-async function loadWeatherData(modelKey,model,step,id,signal){
+async function loadWeatherData(modelKey,model,step,id,signal,runStamp){
  const key=modelKey+'|'+step,cfg=WEATHER_LAYERS[id];
- const run=await resolveWeatherRun(modelKey,model,step,signal);
+ const run=runStamp?runFromStamp(runStamp):await resolveWeatherRun(modelKey,model,step,signal);
  const fields=await Promise.all(cfg.fields.map(spec=>fetchWeatherField(run,modelKey,model,step,spec,signal)));
  if(cfg.kind==='temp')return {id,key,grid:fields[0].grid,values:fields[0].values,run}
- return {id,key,grid:fields[0].grid,u:fields[0].values,v:fields[1].values,run}
+ return {id,key,grid:fields[0].grid,u:fields[0],v:fields[1],run}
 }
-function formatRun(run,step){
- const d=run.stamp.slice(0,8),h=run.stamp.slice(8,10);
- return d.slice(6,8)+'.'+d.slice(4,6)+' '+h+' UTC · +'+step+' ч'
+function formatShortStamp(stamp){
+ const d=stamp.slice(0,8),h=stamp.slice(8,10);
+ return d.slice(6,8)+'.'+d.slice(4,6)+' '+h+' UTC'
+}
+function formatRun(run,step){return formatShortStamp(run.stamp)+' · +'+step+' ч'}
+function showWeatherLoading(){
+ const n=weatherPending.size;
+ notify(n>1?'Загрузка ECMWF Open Data… ('+n+')':'Загрузка ECMWF Open Data…','weather-load');
+ const toast=$('toast'),item=Array.from(toast.children).find(el=>el.dataset.key==='weather-load');
+ if(item)clearTimeout(item.timer)
 }
 function setWeatherStatus(text,error=false){
  const el=$('ecmwfStatus');if(!el)return;
  el.textContent=text;el.classList.toggle('error',error)
 }
 function refreshWeatherStatus(){
- const w=ensureWeatherPrefs(),key=w.model+'|'+w.step;
+ const w=ensureWeatherPrefs();
  if(weatherPending.size){setWeatherStatus('Загрузка ECMWF Open Data…');return}
  if(weatherError&&!weatherAdded.size){setWeatherStatus('ECMWF: '+weatherError,true);return}
- const entry=[...weatherAdded.keys()].map(id=>activeWeather.get(id)).find(d=>d&&d.key===key);
- if(entry&&entry.run){setWeatherStatus('ECMWF · '+formatRun(entry.run,w.step));return}
+ const entry=[...weatherAdded.keys()].map(id=>activeWeather.get(id)).find(d=>d&&d.run);
+ if(entry){setWeatherStatus('ECMWF · '+formatRun(entry.run,w.step));return}
  setWeatherStatus('Данные ECMWF Open Data · CC BY 4.0')
 }
 function removeWeatherLayer(id){
@@ -407,7 +445,7 @@ function ensureWeatherLayer(id,data,key){
  const source='ecmwf-'+id,layers=layer;
  try{
   map.addSource(source,{type:'raster',tiles:['ecmwf://'+id+'/'+token+'/{z}/{x}/{y}'],tileSize:WEATHER_TILE_SIZE,minzoom:0,maxzoom:model.maxTileZoom,attribution:ECMWF_ATTRIBUTION});
-  map.addLayer({id:layers,type:'raster',source,paint:{'raster-opacity':cfg.kind==='temp'?.76:.66,'raster-fade-duration':0,'raster-resampling':'linear'}});
+  map.addLayer({id:layers,type:'raster',source,paint:{'raster-opacity':cfg.kind==='temp'?.76:.72,'raster-fade-duration':0,'raster-resampling':'linear'}});
   map.moveLayer(layers);
   weatherAdded.set(id,{key})
  }catch(error){
@@ -470,6 +508,36 @@ function stopWind(){
  windFrame=0;windId=null;windData=null;windParticles=[];
  windCtx.clearRect(0,0,windCanvas.width,windCanvas.height);windCanvas.hidden=true
 }
+function drawWindArrows(ctx,w,h,data,cfg,max){
+ const spacing=Math.max(66,Math.min(104,Math.round(Math.min(w,h)/7)));
+ let row=0;
+ for(let y=spacing*.55;y<h;y+=spacing,row++){
+  for(let x=spacing*(row%2?.78:.45);x<w;x+=spacing){
+   const point=new maplibregl.Point(x,y);
+   if(!map.transform.isPointOnMapSurface(point))continue;
+   const ll=map.unproject(point);if(!ll)continue;
+   const lng=((ll.lng+540)%360)-180,lat=ll.lat;
+   const u=sampleGrid(data.u,lng,lat),v=sampleGrid(data.v,lng,lat);
+   if(!Number.isFinite(u)||!Number.isFinite(v))continue;
+   const speed=Math.hypot(u,v);if(speed<.15)continue;
+   const cos=Math.max(.15,Math.cos(lat*Math.PI/180));
+   const tip=map.project([lng+u/speed*.04/cos,lat+v/speed*.04]);
+   let dx=tip.x-x,dy=tip.y-y;const len=Math.hypot(dx,dy);if(len<.01)continue;
+   dx/=len;dy/=len;
+   const arrowLen=8+7*Math.min(1,speed/max),x1=x-dx*arrowLen*.5,y1=y-dy*arrowLen*.5,x2=x+dx*arrowLen*.5,y2=y+dy*arrowLen*.5;
+   const color=WIND_RGB[Math.max(0,Math.min(255,Math.round(speed/max*255)))];
+   ctx.strokeStyle=ctx.fillStyle='rgba('+color[0]+','+color[1]+','+color[2]+',0.88)';
+   ctx.lineWidth=2;ctx.lineCap='round';
+   ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+   const head=4.4;
+   ctx.beginPath();
+   ctx.moveTo(x2,y2);
+   ctx.lineTo(x2-dx*head-dy*head*.55,y2-dy*head+dx*head*.55);
+   ctx.lineTo(x2-dx*head+dy*head*.55,y2-dy*head-dx*head*.55);
+   ctx.closePath();ctx.fill()
+  }
+ }
+}
 function windTick(now){
  if(!windId){windFrame=0;return}
  windFrame=requestAnimationFrame(windTick);
@@ -483,6 +551,7 @@ function windTick(now){
  ctx.setTransform(windDpr,0,0,windDpr,0,0);
  ctx.globalCompositeOperation='destination-out';ctx.fillStyle='rgba(0,0,0,0.13)';ctx.fillRect(0,0,w,h);
  ctx.globalCompositeOperation='source-over';ctx.lineWidth=1.15;ctx.lineCap='round';
+ drawWindArrows(ctx,w,h,windData,cfg,max);
  const k=7.5/Math.pow(2,map.getZoom());
  for(const p of windParticles){
   if(!p.ok){spawnWindParticle(p);continue}
@@ -504,10 +573,35 @@ function windTick(now){
  }
 }
 function syncWindOverlay(){
- const w=ensureWeatherPrefs(),key=w.model+'|'+w.step;
+ const w=ensureWeatherPrefs();
  const id=weatherLayerIds.find(id=>id.startsWith('wind')&&w.layers[id]);
- const data=id&&weatherAdded.get(id)?.key===key?activeWeather.get(id):null;
+ const data=id&&weatherAdded.has(id)?activeWeather.get(id):null;
  if(id&&data)startWind(id);else stopWind()
+}
+let timelineTimer=0;
+function timelineRuns(w){
+ const key=w.model+'|'+w.step,list=(weatherHistoryCache.get(key)||[]).slice();
+ if(!list.length)for(const data of activeWeather.values())if(data?.run?.stamp)list.push(data.run.stamp);
+ return [...new Set(list)].sort()
+}
+function updateTimeline(){
+ const box=$('timeline');if(!box)return;
+ const w=ensureWeatherPrefs(),key=w.model+'|'+w.step;
+ const active=weatherLayerIds.some(id=>w.layers[id]);
+ if(!active){box.classList.add('off');box.setAttribute('aria-hidden','true');box.inert=true;return}
+ box.classList.remove('off');box.setAttribute('aria-hidden','false');box.inert=false;
+ const runs=timelineRuns(w),current=w.run||runs[runs.length-1]||'',idx=Math.max(0,runs.indexOf(current));
+ const slider=$('timelineSlider');
+ slider.disabled=runs.length<=1;slider.min='0';slider.max=String(Math.max(0,runs.length-1));slider.value=String(runs.length?idx:0);
+ $('timelineTitle').textContent='ECMWF Open Data · '+WEATHER_MODELS[w.model].name;
+ $('timelineLabel').textContent=current?formatRun({stamp:current},w.step):(weatherHistoryPending.has(key)?'Загрузка времени…':'Нет данных времени');
+ $('timelineStart').textContent=runs.length?formatShortStamp(runs[0]):'';
+ $('timelineEnd').textContent=runs.length>1?formatShortStamp(runs[runs.length-1]):''
+}
+function selectTimelineStamp(stamp){
+ const w=ensureWeatherPrefs();if(!stamp||w.run===stamp)return;
+ w.run=stamp;weatherError='';weatherEpoch++;weatherController?.abort();weatherController=new AbortController();weatherPending.clear();
+ applyLayers()
 }
 
 // --- UI and synchronisation -----------------------------------------------------
@@ -522,34 +616,49 @@ function syncWeather(){
   weatherRunCache.clear();weatherPending.clear();weatherError=''
  }
  const epoch=weatherEpoch,signal=weatherController.signal;
+ const anyActive=weatherLayerIds.some(id=>w.layers[id]);
+ if(anyActive)ensureWeatherHistory(w,key,epoch);
+ const latestStamp=latestHistoryStamp(key),desiredStamp=w.run||latestStamp,desiredKey=desiredStamp?key+'|'+desiredStamp:'';
  for(const [id,added] of [...weatherAdded]){
-  if(!w.layers[id]||added.key!==key){removeWeatherLayer(id);if(activeWeather.get(id))activeWeather.delete(id)}
+  const stale=!w.layers[id]||(desiredKey?added.key!==desiredKey:!added.key.startsWith(key+'|'));
+  if(stale){removeWeatherLayer(id);activeWeather.delete(id)}
  }
  for(const id of weatherLayerIds){
   if(!w.layers[id])continue;
-  if(weatherAdded.has(id)&&weatherAdded.get(id).key===key){map.moveLayer('ecmwf-'+id);continue}
-  const cacheKey=key+'|'+id,cached=weatherLayerCache.get(cacheKey);
-  if(cached){ensureWeatherLayer(id,cached,key);continue}
-  if(weatherPending.get(id)===key)continue;
-  weatherPending.set(id,key);weatherError='';
-  const model=WEATHER_MODELS[w.model],step=w.step;
+  const added=weatherAdded.get(id);
+  if(added&&(desiredKey?added.key===desiredKey:added.key.startsWith(key+'|'))){map.moveLayer('ecmwf-'+id);continue}
+  if(desiredStamp){
+   const cacheKey=desiredKey+'|'+id,cached=weatherLayerCache.get(cacheKey);
+   if(cached){ensureWeatherLayer(id,cached,desiredKey);syncWindOverlay();continue}
+  }
+  const pendingKey=w.run||'latest';
+  if(weatherPending.get(id)===pendingKey)continue;
+  weatherPending.set(id,pendingKey);weatherError='';showWeatherLoading();
+  const model=WEATHER_MODELS[w.model],step=w.step,runStamp=desiredStamp||null;
   (async()=>{
    try{
-    const data=await loadWeatherData(w.model,model,step,id,signal);
+    const data=await loadWeatherData(w.model,model,step,id,signal,runStamp);
+    const stamp=data.run.stamp,dataKey=key+'|'+stamp,cacheKey=dataKey+'|'+id;
     weatherLayerCache.set(cacheKey,data);pruneCache(weatherLayerCache,6);
     if(epoch!==weatherEpoch||weatherPrefKey!==key||!ensureWeatherPrefs().layers[id])return;
-    ensureWeatherLayer(id,data,key);syncWindOverlay()
+    const ww=ensureWeatherPrefs(),want=ww.run||latestHistoryStamp(key);
+    if(want&&stamp!==want)return;
+    ensureWeatherLayer(id,data,dataKey);syncWindOverlay()
    }catch(error){
     if(error.name==='AbortError')return;
     console.warn('ECMWF',error);
-    if(epoch===weatherEpoch){weatherError=error.message||String(error);notify('ECMWF Open Data · '+weatherError,'weather')}
+    if(epoch===weatherEpoch){weatherError=error.message||String(error);notify('ECMWF Open Data · '+weatherError,'weather-load')}
    }finally{
-    if(weatherPending.get(id)===key)weatherPending.delete(id);
-    if(epoch===weatherEpoch)refreshWeatherStatus()
+    if(weatherPending.get(id)===pendingKey)weatherPending.delete(id);
+    if(epoch===weatherEpoch){
+     if(weatherPending.size)showWeatherLoading();
+     else if(!weatherError)notify('ECMWF Open Data · слой загружен','weather-load');
+     refreshWeatherStatus();updateTimeline()
+    }
    }
   })()
  }
- syncWindOverlay();refreshWeatherStatus()
+ syncWindOverlay();refreshWeatherStatus();updateTimeline()
 }
 for(const id of weatherLayerIds){
  const input=$(id);if(!input)continue;
@@ -561,7 +670,22 @@ for(const id of weatherLayerIds){
 }
 for(const [id,prop] of [['ecmwfModel','model'],['ecmwfStep','step']]){
  const el=$(id);if(!el)continue;
- el.onchange=()=>{const w=ensureWeatherPrefs();w[prop]=el.value;weatherError='';applyLayers()}
+ el.onchange=()=>{const w=ensureWeatherPrefs();w[prop]=el.value;w.run='';weatherError='';applyLayers()}
+}
+const timelineSlider=$('timelineSlider');
+if(timelineSlider){
+ const pick=()=>{
+  const w=ensureWeatherPrefs(),runs=weatherHistoryCache.get(w.model+'|'+w.step)||[],stamp=runs[Number(timelineSlider.value)];
+  if(!stamp)return;
+  $('timelineLabel').textContent=formatRun({stamp},w.step);
+  clearTimeout(timelineTimer);timelineTimer=setTimeout(()=>selectTimelineStamp(stamp),220)
+ };
+ timelineSlider.oninput=pick;
+ timelineSlider.onchange=()=>{
+  clearTimeout(timelineTimer);
+  const w=ensureWeatherPrefs(),runs=weatherHistoryCache.get(w.model+'|'+w.step)||[],stamp=runs[Number(timelineSlider.value)];
+  if(stamp)selectTimelineStamp(stamp)
+ };
 }
 if(typeof map!=='undefined'&&map)map.on('resize',()=>{if(windId)resetWindParticles()});
 window.addEventListener('resize',()=>{if(windId)resetWindParticles()});
