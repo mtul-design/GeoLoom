@@ -327,3 +327,7 @@ dialog#layerDialog{width:min(610px,94vw)}
 #shapeEditBar button.on{background:var(--primary);color:var(--on);border-color:var(--primary)}
 #shapeEditBar #barDelete{color:#b91c1c}
 @media(max-width:720px){#shapeMenu{top:100px;right:8px}#shapeEditBar{bottom:76px;gap:6px}#shapeEditBar input[type=range]{width:80px}}
+
+#wcLevel{display:grid;grid-template-columns:1fr auto;gap:6px;font-size:12px;padding:12px 8px;border-top:1px solid var(--rule)}
+#wcLevel input{grid-column:1/-1;width:100%;margin:0;accent-color:var(--water)}
+#wcPercent{font-variant-numeric:tabular-nums;color:var(--water)}

@@ -52,6 +52,8 @@ IBM Plex Sans и IBM Plex Mono из Google Fonts поставляются лок
 
 [Mapterhorn Terrain](https://mapterhorn.com/) — резервный источник Terrarium-высот (`tiles.mapterhorn.com/{z}/{x}/{y}.webp`, tileSize 512): глобальные 30 м и более детальные национальные данные, открытые лицензии с обязательной атрибуцией [Mapterhorn](https://mapterhorn.com/attribution). Загружается только при ошибке основного источника Mapzen; сервер получает номера видимых тайлов.
 
+[Copernicus DEM GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM) — второй резервный Terrarium-источник через публичный сервис OpenAerialMap (`https://api.imagery.hotosm.org/raster/collections/cop-dem-glo-30/tiles/WebMercatorQuad/{z}/{x}/{y}.png?assets=data&algorithm=terrarium`), включается только при ошибке Mapzen и Mapterhorn. Атрибуция: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Данные используются для отображения рельефа и расчёта изолиний без постоянного хранения; сервис получает номера запрошенных тайлов и IP-адрес. Доступность зависит от публичного бакета Copernicus на AWS.
+
 
 
 ## Ночное небо · 24.12.2026
@@ -77,6 +79,18 @@ IBM Plex Sans и IBM Plex Mono из Google Fonts поставляются лок
 ## Изолинии высот · 24.12.2026
 
 Строятся в браузере из тех же DEM-тайлов Mapzen Terrain Tiles / Mapterhorn (см. раздел «Рельеф»), без дополнительного источника данных. Линии и высоты приблизительные, зависят от разрешения DEM и не являются измерением. Экспорт растров отключён.
+
+## ESA WorldCover 2021 · 24.12.2026
+
+[ESA WorldCover](https://esa-worldcover.org/) 2021 v200, 10 м: ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Лицензия [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Слой «ESA WorldCover · 2021» в настройках слоёв загружает видимые тайлы WMS (`https://mapproxy.terrascope.be/mapproxy/service`, Terrascope / VITO Remote Sensing) по запросу, без постоянного кэша и экспорта растров; атрибуция выводится на карте и в диалоге источников. Цветовая легенда — стандартные классы WorldCover (деревья, кустарник, луга, пашня, застройка, голая земля, вода, водно-болотные, мангры, снег/лёд).
+
+## Дополнительные источники · проверка 24.12.2026
+
+- **Natural Earth** — уже в поставке (`data/land.js`, `lakes.js`, `borders.js`, `rivers.js`, `cities.js`), public domain, атрибуция «Made with Natural Earth».
+- **OpenStreetMap** — уже используется через Shortbread v1 (ODbL 1.0), только онлайн-запрос видимого вида с атрибуцией; постоянного кэша и экспорта растров нет.
+- **OpenMapTiles schema** — открытая схема (CC BY 4.0) с реализацией BSD; отдельный слой не подключается, приложение использует Shortbread v1.
+- **Overture Maps** — Places/Addresses выходят под CDLA Permissive 2.0 и Apache 2.0, Base/Buildings/Divisions/Transportation — под ODbL (атрибуция «© Overture Maps Foundation» обязательна). Официальные PMTiles Overture прямо помечены как предназначенные только для просмотра/инспекции, не для продакшена, без гарантии стабильности слоёв; файлы мест/зданий — десятки-сотни ГБ. В этой сборке Overture не подключён: нужны собственные тайлы или API с соблюдением ODbL и атрибуции.
+- **EOX Sentinel-2 cloudless** — в приложении остаётся только слой 2016 года `s2cloudless_3857` (CC BY 4.0). Версии 2018–2025 (CC BY-NC-SA 4.0, только некоммерческое использование) не подключать без отдельной коммерческой лицензии EOX.
 
 ## Высоты Айси-Бей, Аляска
 

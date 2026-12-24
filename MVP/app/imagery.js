@@ -5,6 +5,8 @@ const providers={
  attribution:'<a href="https://www.esri.com/">Esri World Imagery</a> · Esri, Maxar, Earthstar Geographics, and the GIS User Community',exportAllowed:false},
  night:{maxzoom:8,url:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_CityLights_2012/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
  attribution:'VIIRS 2012 · NASA Earth Observatory / NOAA via NASA GIBS',exportAllowed:false},
+ worldcover:{minzoom:0,maxzoom:15,url:'worldcover://{z}/{x}/{y}',
+ attribution:'<a href="https://esa-worldcover.org/">ESA WorldCover 2021</a> · CC BY 4.0',exportAllowed:false},
  ggc250:{minzoom:7,maxzoom:15,url:'nakarte://ggc250/{z}/{x}/{y}',
  attribution:'<a href="https://nakarte.me/">Nakarte.me</a> · GGC 250m (ГосГИСЦентр)',exportAllowed:false},
  ggc1000:{minzoom:7,maxzoom:13,url:'nakarte://ggc1000/{z}/{x}/{y}',
@@ -34,6 +36,16 @@ maplibregl.addProtocol('wikimapia',async({url},controller)=>{
  if(!m)throw Error('Некорректный адрес Викимапии');
  const [,z,x,y]=m.map(Number),host='i'+((x%4)+(y%4)*4)+'.wikimapia.org';
  return {data:await fetchTileBuffer(`https://${host}/?x=${x}&y=${y}&zoom=${z}`,controller.signal)}
+});
+maplibregl.addProtocol('worldcover',async({url},controller)=>{
+ const m=url.match(/^worldcover:\/\/(\d+)\/(\d+)\/(\d+)$/);
+ if(!m)throw Error('Некорректный адрес WorldCover');
+ const [,zs,xs,ys]=m,z=+zs,x=+xs,y=+ys,n=2**z,C=40075016.68557849;
+ const bbox=[(x/n-.5)*C,(.5-(y+1)/n)*C,((x+1)/n-.5)*C,(.5-y/n)*C].map(v=>v.toFixed(2)).join(',');
+ const query=new URLSearchParams({SERVICE:'WMS',VERSION:'1.1.1',REQUEST:'GetMap',LAYERS:'esa-worldcover-map-10m-2021-v2_map',STYLES:'',FORMAT:'image/png',TRANSPARENT:'false',WIDTH:'256',HEIGHT:'256',SRS:'EPSG:3857',BBOX:bbox});
+ const res=await fetch('https://mapproxy.terrascope.be/mapproxy/service?'+query,{signal:controller.signal});
+ if(!res.ok)throw Error('WorldCover HTTP '+res.status);
+ return {data:await res.arrayBuffer()}
 });
 const TILE_LIMIT=500*1024*1024;
 let retryTimer=0,retryStep=0,tileDBPromise=null,cacheBytes=0;
@@ -185,7 +197,7 @@ function satelliteDetail(){
 map.on('zoomend',()=>{if(map.getLayer('land'))satelliteDetail()});
 function refreshSatellite(){
  clearTimeout(retryTimer);retryTimer=0;
- for(const id of ['satellite','hd',...rasterMaps]){
+ for(const id of ['satellite','hd',...rasterMaps,'worldcover']){
   const source=map.getSource(id);
   if(source)source.setTiles([id==='satellite'?'sentinel://{z}/{x}/{y}':providers[id].url])
  }
@@ -194,17 +206,17 @@ window.addEventListener('online',()=>{refreshSatellite()});
 
 function tileFailure(id){
  if(!map.getSource(id))return;
- if(id==='satellite'||id==='hd'||rasterMaps.includes(id)){
+ if(id==='satellite'||id==='hd'||rasterMaps.includes(id)||id==='worldcover'){
   // Keep successful tiles visible while failed requests wait for a retry.
   if(retryTimer)return;
   retryTimer=setTimeout(refreshSatellite,[4000,12000,30000][Math.min(retryStep++,2)]);
-  notify(id==='satellite'?'Часть снимков Sentinel не загрузилась. Повторю загрузку автоматически.':id==='hd'?'Часть снимков Esri не загрузилась. Повторю загрузку автоматически.':'Часть тайлов карты не загрузилась. Повторю загрузку автоматически.')
+  notify(id==='satellite'?'Часть снимков Sentinel не загрузилась. Повторю загрузку автоматически.':id==='hd'?'Часть снимков Esri не загрузилась. Повторю загрузку автоматически.':id==='worldcover'?'Часть тайлов WorldCover не загрузилась. Повторю загрузку автоматически.':'Часть тайлов карты не загрузилась. Повторю загрузку автоматически.')
  }else{
   preferences.night=false;applyLayers();
   notify('Не удалось загрузить ночные огни. Слой отключён.')
  }
 }
-map.on('sourcedata',e=>{if((e.sourceId==='satellite'||e.sourceId==='hd'||rasterMaps.includes(e.sourceId))&&!retryTimer&&e.isSourceLoaded&&retryStep)retryStep=0});
+map.on('sourcedata',e=>{if((e.sourceId==='satellite'||e.sourceId==='hd'||e.sourceId==='worldcover'||rasterMaps.includes(e.sourceId))&&!retryTimer&&e.isSourceLoaded&&retryStep)retryStep=0});
 function handleTileError(e){
  const id=e.sourceId||e.tile?.source;
  if(id==='osm'){
@@ -232,6 +244,7 @@ function raster(id,active){
   map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':sat?0:120}},before)
  }
  if(id==='night')map.setPaintProperty('night','raster-opacity',Number($('nightOpacity').value)/100)
+ if(id==='worldcover')map.setPaintProperty('worldcover','raster-opacity',Number($('worldcoverOpacity').value)/100)
 }
 function syncRasterBase(){
  const base=preferences.base;
@@ -242,10 +255,12 @@ function syncRasterBase(){
  }
 }
 function applyImagery(){
- const id=preferences.base,night=!!preferences.night,sat=id==='satellite'||id==='hybrid',paper=rasterMaps.includes(id);
+ const id=preferences.base,night=!!preferences.night,wc=!!preferences.worldcover,sat=id==='satellite'||id==='hybrid',paper=rasterMaps.includes(id);
  $('sourceInfo').textContent=baseInfo[id];
- document.body.classList.toggle('onlineMap',sat||paper||usesOSM()||night||!!preferences.terrain);
+ document.body.classList.toggle('onlineMap',sat||paper||usesOSM()||night||wc||!!preferences.terrain);
  $('night').checked=night;$('lightLevel').hidden=!night;
+ $('worldcover').checked=wc;$('wcLevel').hidden=!wc;
+ $('worldcoverOpacity').value=preferences.worldcoverOpacity??60;$('wcPercent').textContent=$('worldcoverOpacity').value+'%';
  $('layersBtn').title='Карта и слои · '+baseNames[id];
  for(const n of Object.keys(baseNames)){
   $(n).classList.toggle('on',id===n);$(n).setAttribute('aria-pressed',String(n===id))
@@ -253,7 +268,7 @@ function applyImagery(){
  show(['marbleWorld','marble'],sat);
  show(['land'],!sat);
  map.setPaintProperty('sea','background-color',sat?'#020617':'#28556f');
- satelliteDetail();syncRasterBase();raster('night',night);
+ satelliteDetail();syncRasterBase();raster('night',night);raster('worldcover',wc);
  const fade=['interpolate',['linear'],['zoom'],7,1,10,0];
  map.setPaintProperty('rivers','line-opacity',sat?fade:1);
  map.setPaintProperty('lakes','fill-opacity',sat?['interpolate',['linear'],['zoom'],7,.18,10,0]:(night ? .18 : 1));
@@ -269,6 +284,12 @@ $('nightOpacity').oninput=()=>{
  if(map.getLayer('night'))map.setPaintProperty('night','raster-opacity',Number($('nightOpacity').value)/100)
 };
 $('nightOpacity').onchange=()=>{preferences.nightOpacity=$('nightOpacity').value;applyLayers()};
+$('worldcover').onchange=()=>{preferences.worldcover=$('worldcover').checked;applyLayers()};
+$('worldcoverOpacity').oninput=()=>{
+ $('wcPercent').textContent=$('worldcoverOpacity').value+'%';
+ if(map.getLayer('worldcover'))map.setPaintProperty('worldcover','raster-opacity',Number($('worldcoverOpacity').value)/100)
+};
+$('worldcoverOpacity').onchange=()=>{preferences.worldcoverOpacity=$('worldcoverOpacity').value;applyLayers()};
 $('sourcesBtn').onclick=()=>$('sourcesDialog').showModal();
 $('closeSources').onclick=()=>$('sourcesDialog').close();
 document.addEventListener('click',e=>{
