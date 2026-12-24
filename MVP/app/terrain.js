@@ -200,6 +200,7 @@ function addTerrainSource(){
 function switchDem(){
  if(demIndex+1>=demProviders.length||!terrainActive)return;
  demIndex++;demReady=false;demFailed=false;
+ if(typeof clearContourCache==='function')clearContourCache();
  removeSunlight();
  map.setTerrain(null);
  if(map.getSource('heightmap'))map.removeSource('heightmap');

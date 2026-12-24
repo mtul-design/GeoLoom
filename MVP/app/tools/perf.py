@@ -122,7 +122,8 @@ INIT_SCRIPT = r"""
   window.__lt = [];
   try {
     new PerformanceObserver(list => {
-      for (const e of list.getEntries()) window.__lt.push({start: e.startTime, dur: e.duration});
+      for (const e of list.getEntries()) window.__lt.push({start: e.startTime, dur: e.duration,
+        attr: (e.attribution || []).map(a => ({name: a.name, src: a.containerSrc, type: a.containerType}))});
     }).observe({entryTypes: ['longtask']});
   } catch {}
 })();
@@ -288,6 +289,7 @@ def scenario_steady(pw, url, runs):
           function loop(t) { if (!run) return; frames.push(t); requestAnimationFrame(loop); }
           requestAnimationFrame(loop);
           window.__lt.length = 0;
+          const animStart = performance.now();
           await new Promise(res => {
             map.easeTo({center: [40, 50], zoom: 5.1, duration: 1200});
             map.once('moveend', res); setTimeout(res, 2500);
@@ -295,6 +297,7 @@ def scenario_steady(pw, url, runs):
           const zoomFrames = frames.splice(0);
           map.rotateTo(140, {duration: 900});
           await new Promise(res => { map.once('moveend', res); setTimeout(res, 2000); });
+          const animEnd = performance.now();
           run = false;
           const d = a => a.slice(1).map((t, i) => t - a[i]).sort((x, y) => x - y);
           const stats = a => {
@@ -302,7 +305,7 @@ def scenario_steady(pw, url, runs):
             return {frames: a.length, avg: +(1000 * n / Math.max(1, a[a.length - 1] - a[0])).toFixed(1),
                     p50: +x[Math.floor(n * .5)]?.toFixed(1), p95: +x[Math.floor(n * .95)]?.toFixed(1)};
           };
-          return {zoom: stats(zoomFrames), rotate: stats(frames), lt: window.__lt.slice()};
+          return {zoom: stats(zoomFrames), rotate: stats(frames), lt: window.__lt.filter(x => x.start >= animStart && x.start <= animEnd)};
         }""")
         run['anim_zoom'] = anim['zoom']
         run['anim_rotate'] = anim['rotate']
@@ -322,8 +325,9 @@ def scenario_steady(pw, url, runs):
             const before = performance.now();
             map.jumpTo({center: [42.45, 43.35], zoom: z, pitch: 65, bearing: 0});
             await Promise.race([new Promise(r => map.once('idle', r)), new Promise(r => setTimeout(r, 4500))]);
-            const idle = performance.now() - before;
-            const lt = window.__lt.slice();
+            const tEnd = performance.now();
+            const idle = tEnd - before;
+            const lt = window.__lt.filter(x => x.start >= before && x.start <= tEnd);
             out.push({z, idle_ms: +idle.toFixed(1), lt_max: +Math.max(0, ...lt.map(x => x.dur)).toFixed(1),
                       lt_count: lt.length, terrain: !!map.terrain,
                       tiles: map.style.tileManagers.heightmap ? map.style.tileManagers.heightmap._tiles ? Object.keys(map.style.tileManagers.heightmap._tiles).length : null : 0});
@@ -355,26 +359,23 @@ def scenario_steady(pw, url, runs):
         wait_ready_idle(page)
         page.wait_for_timeout(600)
         contours = page.evaluate("""async () => {
-          const src = map.getSource('contours');
-          const orig = src.setData.bind(src);
-          const waiters = [];
-          window.__contourSets = [];
-          src.setData = d => {
-            const rec = {t: performance.now(), n: d.features.length};
-            window.__contourSets.push(rec);
-            while (waiters.length) waiters.shift()(rec);
-            return orig(d);
-          };
           const out = [];
           async function run(z, label) {
             const before = performance.now();
             window.__lt.length = 0;
             const p = new Promise(resolve => {
               const timer = setTimeout(() => resolve({label, z, timeout: true}), 9000);
-              waiters.push(rec => { clearTimeout(timer); const lt = window.__lt.slice();
-                resolve({label, z, features: rec.n, total_ms: +(rec.t - before).toFixed(1),
+              const onDone = ev => {
+                clearTimeout(timer);
+                map.off('contoursupdated', onDone);
+                const tEnd = performance.now();
+                const lt = window.__lt.filter(x => x.start >= before && x.start <= tEnd);
+                resolve({label, z, features: ev.features, cached: !!ev.cached,
+                         total_ms: +(tEnd - before).toFixed(1),
                          lt_max: +Math.max(0, ...lt.map(x => x.dur)).toFixed(1), lt_count: lt.length,
-                         lt_sum: +lt.reduce((a, b) => a + b.dur, 0).toFixed(1)}); });
+                         lt_sum: +lt.reduce((a, b) => a + b.dur, 0).toFixed(1), lt_items: lt});
+              };
+              map.on('contoursupdated', onDone);
             });
             map.jumpTo({center: [42.45, 43.35], zoom: z, pitch: 0, bearing: 0});
             out.push(await p);
@@ -491,6 +492,8 @@ def aggregate(results):
                 [next((u['lt_max'] for u in r['contours']['updates'] if u['label'] == zl), 0) for r in steady])
             agg[f'contours.{zl}.features'] = summarize(
                 [next((u['features'] for u in r['contours']['updates'] if u['label'] == zl), 0) for r in steady])
+        agg['contours.z14repeat.cached'] = summarize(
+            [1 if next((u.get('cached') for u in r['contours']['updates'] if u['label'] == 'z14repeat'), False) else 0 for r in steady])
         agg['contours.dem_requests'] = summarize([r['contours']['dem_requests'] for r in steady])
         agg['contours.dem_repeat'] = summarize([r['contours']['dem_repeat'] for r in steady])
         for k in ['initial_render_ms', 'search_all_ms', 'search_none_ms', 'draw_ms', 'save_ms', 'nodes', 'after_nodes']:

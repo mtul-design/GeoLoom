@@ -68,7 +68,7 @@ function contourFeatures(h,nx,ny,xs,ys,interval){
     const p1=contourEdge(e1,a,b,c,d,level,x0,x1,y0,y1),p2=contourEdge(e2,a,b,c,d,level,x0,x1,y0,y1);
     if(!Number.isFinite(p1[0]+p1[1]+p2[0]+p2[1]))continue;
     if(Math.abs(p1[0]-p2[0])<1e-9&&Math.abs(p1[1]-p2[1])<1e-9)continue;
-    const pa=[+p1[0].toFixed(6),+p1[1].toFixed(6)],pb=[+p2[0].toFixed(6),+p2[1].toFixed(6)];
+    const pa=[Math.round(p1[0]*1e6)/1e6,Math.round(p1[1]*1e6)/1e6],pb=[Math.round(p2[0]*1e6)/1e6,Math.round(p2[1]*1e6)/1e6];
     if(pa[0]===pb[0]&&pa[1]===pb[1])continue;
     bucket.segs.push({a:contourEdgeId(e1,i,j,nx),b:contourEdgeId(e2,i,j,nx),pa,pb})
    }
@@ -78,8 +78,36 @@ function contourFeatures(h,nx,ny,xs,ys,interval){
  for(const [level,bucket] of levels)if(bucket.segs.length)features.push(...contourChains(bucket.segs,level,bucket.major));
  return features
 }
-function tileContourFeatures(img,z,x,y,step,interval){
- const {width:w,height:h,data}=img,ix=[],iy=[];
+const CONTOUR_SIMPLIFY=4e-5;
+function contourSimplify(pts,tolerance){
+ if(pts.length<=2)return pts;
+ const sq=tolerance*tolerance,keep=new Uint8Array(pts.length),stack=[[0,pts.length-1]];
+ keep[0]=keep[pts.length-1]=1;
+ while(stack.length){
+  const [a,b]=stack.pop(),ax=pts[a][0],ay=pts[a][1],dx=pts[b][0]-ax,dy=pts[b][1]-ay,len2=dx*dx+dy*dy;
+  let maxD=0,idx=-1;
+  for(let i=a+1;i<b;i++){
+   const px=pts[i][0]-ax,py=pts[i][1]-ay,d=len2?(px*dy-py*dx)**2/len2:px*px+py*py;
+   if(d>maxD){maxD=d;idx=i}
+  }
+  if(maxD>sq&&idx>0){keep[idx]=1;stack.push([a,idx],[idx,b])}
+ }
+ const out=[];
+ for(let i=0;i<pts.length;i++)if(keep[i])out.push(pts[i]);
+ return out
+}
+function contourTileOutput(features){
+ const groups=new Map(),out=[];
+ for(const f of features){
+  const elevation=f.properties.elevation,major=f.properties.major,key=elevation+'|'+major;
+  let g=groups.get(key);
+  if(!g){g={type:'Feature',properties:{elevation,major},geometry:{type:'MultiLineString',coordinates:[]}};groups.set(key,g);out.push(g)}
+  g.geometry.coordinates.push(contourSimplify(f.geometry.coordinates,CONTOUR_SIMPLIFY))
+ }
+ return out
+}
+function contourTileFromPixels(data,w,h,z,x,y,step,interval){
+ const ix=[],iy=[];
  for(let i=0;i<w-1;i+=step)ix.push(i);
  ix.push(w-1);
  for(let j=0;j<h-1;j+=step)iy.push(j);
@@ -93,7 +121,104 @@ function tileContourFeatures(img,z,x,y,step,interval){
   const g=(y+j/(h-1))/n;
   return Math.atan(Math.sinh(Math.PI*(1-2*g)))*180/Math.PI
  });
- return contourFeatures(heights,nx,ny,xs,ys,interval)
+ return contourTileOutput(contourFeatures(heights,nx,ny,xs,ys,interval))
+}
+function contourTileJson(features){
+ return {body:features.length?JSON.stringify(features).slice(1,-1):'',count:features.length}
+}
+function contourWorkerRun(data){
+ const features=contourTileFromPixels(new Uint8ClampedArray(data.buffer),data.w,data.h,data.z,data.x,data.y,data.step,data.interval);
+ const json=features.length?JSON.stringify(features):'[]';
+ self.postMessage({id:data.id,body:json.slice(1,-1),count:features.length})
+}
+function tileContourFeatures(img,z,x,y,step,interval){
+ return contourTileFromPixels(img.data,img.width,img.height,z,x,y,step,interval)
+}
+const CONTOUR_WORKERS=Math.max(1,Math.min(2,(navigator.hardwareConcurrency||2)-1));
+const contourWorkers=[];
+let contourWorkerUrl='',contourJobId=0;
+function contourWorkerSource(){
+ if(!contourWorkerUrl){
+  const src=[contourEdge,contourEdgeId,contourChains,contourFeatures,contourSimplify,contourTileOutput,CONTOUR_SIMPLIFY,contourTileFromPixels,contourTileJson,contourWorkerRun]
+   .map(fn=>typeof fn==='function'?fn.toString():'const CONTOUR_SIMPLIFY='+fn+';')
+   .map(fn=>fn.toString()).join('\n')+'\nself.onmessage=e=>contourWorkerRun(e.data);';
+  contourWorkerUrl=URL.createObjectURL(new Blob([src],{type:'text/javascript'}))
+ }
+ return contourWorkerUrl
+}
+function abortError(){const e=new Error('Aborted');e.name='AbortError';return e}
+function runContourWorker(img,z,x,y,step,interval,signal){
+ return new Promise((resolve,reject)=>{
+  if(signal.aborted)return reject(abortError());
+  let worker=null,busy=true;
+  for(const w of contourWorkers)if(!w._busy){worker=w;busy=false;break}
+  if(!worker&&contourWorkers.length<CONTOUR_WORKERS){
+   try{worker=new Worker(contourWorkerSource());contourWorkers.push(worker);busy=false}
+   catch{
+    try{resolve(contourTileJson(tileContourFeatures(img,z,x,y,step,interval)))}catch(err){reject(err)}
+    return
+   }
+  }
+  if(busy){
+   const onAbort=()=>reject(abortError());
+   signal.addEventListener('abort',onAbort,{once:true});
+   setTimeout(()=>{
+    signal.removeEventListener('abort',onAbort);
+    if(signal.aborted)return;
+    runContourWorker(img,z,x,y,step,interval,signal).then(resolve,reject)
+   },10);
+   return
+  }
+  worker._busy=true;
+  const id=++contourJobId;
+  let settled=false;
+  const finish=()=>{worker._busy=false;signal.removeEventListener('abort',onAbort)};
+  const onAbort=()=>{
+   if(settled)return;
+   settled=true;
+   signal.removeEventListener('abort',onAbort);
+   try{worker.terminate()}catch{}
+   const i=contourWorkers.indexOf(worker);if(i>=0)contourWorkers.splice(i,1);
+   reject(abortError())
+  };
+  signal.addEventListener('abort',onAbort,{once:true});
+  worker.onmessage=e=>{
+   if(settled||e.data.id!==id)return;
+   settled=true;finish();resolve({body:e.data.body,count:e.data.count})
+  };
+  worker.onerror=e=>{
+   if(settled)return;
+   settled=true;finish();
+   try{worker.terminate()}catch{}
+   const i=contourWorkers.indexOf(worker);if(i>=0)contourWorkers.splice(i,1);
+   reject(e.error||Error('Contour worker failed'))
+  };
+  const buffer=img.data.slice().buffer;
+  worker.postMessage({id,buffer,w:img.width,h:img.height,z,x,y,step,interval},[buffer])
+ })
+}
+const CONTOUR_CACHE_LIMIT=24*1024*1024;
+const contourCache=new Map();
+let contourCacheBytes=0,contourLastKey='',contourLastCount=0,contourBlobUrl='';
+function clearContourCache(){
+ contourCache.clear();contourCacheBytes=0;contourLastKey='';contourLastCount=0;
+ if(contourBlobUrl){URL.revokeObjectURL(contourBlobUrl);contourBlobUrl=''}
+}
+function contourCacheGet(key){
+ const entry=contourCache.get(key);
+ if(!entry)return null;
+ contourCache.delete(key);contourCache.set(key,entry);
+ return entry
+}
+function contourCacheSet(key,entry){
+ const old=contourCache.get(key);
+ if(old){contourCache.delete(key);contourCacheBytes-=old.bytes}
+ entry.bytes=entry.body.length+128;
+ contourCache.set(key,entry);contourCacheBytes+=entry.bytes;
+ while(contourCacheBytes>CONTOUR_CACHE_LIMIT&&contourCache.size>1){
+  const [first,oldEntry]=contourCache.entries().next().value;
+  contourCache.delete(first);contourCacheBytes-=oldEntry.bytes
+ }
 }
 function contourTiles(){
  const zoom=map.getZoom();
@@ -111,6 +236,17 @@ function contourTiles(){
  for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++)tiles.push([demZ,wrap(xx),yy]);
  return {tiles,interval:contourInterval(zoom),step:contourStep(zoom)}
 }
+async function computeContourTile(img,z,x,y,step,interval,signal){
+ try{
+  const result=await runContourWorker(img,z,x,y,step,interval,signal);
+  if(signal.aborted)throw abortError();
+  return result
+ }catch(e){
+  if(e?.name==='AbortError'||signal.aborted)throw e;
+  if(signal.aborted)throw abortError();
+  return contourTileJson(tileContourFeatures(img,z,x,y,step,interval))
+ }
+}
 async function updateContours(){
  if(!contourActive)return;
  const serial=++contourSerial;
@@ -118,19 +254,48 @@ async function updateContours(){
  const source=map.getSource('contours');if(!source)return;
  const plan=contourTiles();
  if(!plan){
-  if(serial===contourSerial)source.setData({type:'FeatureCollection',features:[]});
+  if(serial===contourSerial){
+   source.setData({type:'FeatureCollection',features:[]});
+   contourLastKey='';contourLastCount=0;
+   map.fire('contoursupdated',{serial,cached:false,features:0})
+  }
+  return
+ }
+ const planKey=demIndex+'|'+plan.interval+'|'+plan.step+'|'+plan.tiles.map(t=>t.join('/')).join(',');
+ if(planKey===contourLastKey){
+  map.fire('contoursupdated',{serial,cached:true,features:contourLastCount});
   return
  }
  const results=await Promise.allSettled(plan.tiles.map(async([z,x,y])=>{
+  const key=demIndex+'/'+z+'/'+x+'/'+y+'/'+plan.step+'/'+plan.interval;
+  const hit=contourCacheGet(key);
+  if(hit)return hit;
   const img=await fetchDemTile(z,x,y,ctrl.signal);
-  if(ctrl.signal.aborted)return [];
-  return tileContourFeatures(img,z,x,y,plan.step,plan.interval)
+  if(ctrl.signal.aborted)throw abortError();
+  const entry=await computeContourTile(img,z,x,y,plan.step,plan.interval,ctrl.signal);
+  contourCacheSet(key,entry);
+  return entry
  }));
  if(ctrl.signal.aborted||serial!==contourSerial)return;
- const features=[];
- for(const r of results)if(r.status==='fulfilled'&&r.value)features.push(...r.value);
+ const bodies=[];let count=0,complete=true;
+ for(const r of results){
+  if(r.status==='fulfilled'&&r.value){bodies.push(r.value.body);count+=r.value.count}
+  else complete=false
+ }
  const live=map.getSource('contours');
- if(live)live.setData({type:'FeatureCollection',features})
+ if(live){
+  if(count){
+   const json='{"type":"FeatureCollection","features":['+bodies.join(',')+']}';
+   if(contourBlobUrl)URL.revokeObjectURL(contourBlobUrl);
+   contourBlobUrl=URL.createObjectURL(new Blob([json],{type:'application/geo+json'}));
+   live.setData(contourBlobUrl)
+  }else{
+   if(contourBlobUrl){URL.revokeObjectURL(contourBlobUrl);contourBlobUrl=''}
+   live.setData({type:'FeatureCollection',features:[]})
+  }
+  if(complete){contourLastKey=planKey;contourLastCount=count}else{contourLastKey='';contourLastCount=0}
+ }
+ map.fire('contoursupdated',{serial,cached:false,features:count})
 }
 function scheduleContours(delay=140){
  if(!contourActive)return;
@@ -146,13 +311,17 @@ function syncContours(){
  const want=contoursWanted();
  if(!want){
   contourActive=false;clearTimeout(contourTimer);contourController?.abort();
+  clearContourCache();
   if(map.getLayer('contours'))map.removeLayer('contours');
   if(map.getSource('contours'))map.removeSource('contours');
   return
  }
  const created=!map.getSource('contours');
  contourActive=true;
- if(created)map.addSource('contours',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+ if(created){
+  map.addSource('contours',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  contourLastKey='';contourLastCount=0
+ }
  if(!map.getLayer('contours'))map.addLayer({
   id:'contours',type:'line',source:'contours',
   paint:{'line-color':'#8b5a2b','line-opacity':['case',['get','major'],.8,.45],
