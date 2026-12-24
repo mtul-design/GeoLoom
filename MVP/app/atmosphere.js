@@ -1,7 +1,7 @@
 // Transparent foreground above MapLibre, using its globe camera in Earth radii.
 const syncAtmosphere=(()=>{
  const canvas=$('air'),source=$('cloudMode'),status=$('cloudStatus');
- let ctx,program,texture,uniforms,frame=0,mode='',level=0,request,loaded='',refresh;
+ let ctx,program,texture,uniforms,dirty=true,mode='',level=0,request,loaded='',refresh;
  const vertex=`#version 300 es
  out vec2 p;
  void main(){
@@ -176,11 +176,11 @@ const syncAtmosphere=(()=>{
   onRemove(_,gpu){if(terrainPass)gpu.deleteProgram(terrainPass.program);terrainPass=null},
   render(gpu){
    const depth=depthTexture();
-   if(usingDepth!==!!depth){usingDepth=!!depth;queue()}
+   if(usingDepth!==!!depth){usingDepth=!!depth;dirty=true}
    if(!depth)return;
    const cam=skyCamera();
    if(!cam)return;
-   if(!terrainPass){terrainPass=compileAir(gpu);queue()}
+   if(!terrainPass){terrainPass=compileAir(gpu);dirty=true}
    const {program,uniforms:u}=terrainPass;
    const t=map.transform,m=t.modelViewProjectionMatrix;
    const along=k=>cam.F.reduce((v,x,i)=>v+x*m[k+4*i],0);
@@ -206,7 +206,7 @@ const syncAtmosphere=(()=>{
  }
  const cloudFloorKm=80,cloudFadeStartKm=500;
  function draw(){
-  frame=0;
+  dirty=false;
   if(document.hidden)return;
   const cam=(level||mode!=='off')&&skyCamera();
   const eye=cam&&map.transform.cameraPosition;
@@ -216,7 +216,7 @@ const syncAtmosphere=(()=>{
   if(!ctx)init();
   if(!ctx)return;
   if(mode!=='off'&&!loaded&&!request&&!refresh&&km>cloudFloorKm)load(mode);
-  const scale=Math.min(devicePixelRatio||1,moving ? [1,.65,.75,.9][level] : [1,.65,1.5,2][level]);
+  const scale=Math.min(devicePixelRatio||1,[1,.65,1.5,2][level]);
   const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale);
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
   ctx.viewport(0,0,w,h);ctx.useProgram(program);
@@ -227,7 +227,10 @@ const syncAtmosphere=(()=>{
   ctx.uniform1f(uniforms.opacity,loaded ? .88*fade*fade*(3-2*fade) : 0);
   ctx.drawArrays(ctx.TRIANGLES,0,3)
  }
- function queue(){if(!frame)frame=requestAnimationFrame(draw)}
+ // MapLibre advances easeTo and drag inertia inside its own animation frame.
+ // Draw with that frame's camera before compositing the two canvases.
+ map.on('render',()=>{if(dirty)draw()});
+ function queue(){dirty=true;map.triggerRepaint()}
  function note(message){status.textContent=message;status.hidden=!message}
  function scheduleIfVisible(){
   if(document.hidden||canvas.hidden)refresh=setTimeout(scheduleIfVisible,60000);
@@ -277,14 +280,13 @@ const syncAtmosphere=(()=>{
  source.onchange=()=>{preferences.cloudMode=source.value;applyLayers()};
  map.on('move',()=>{
   moving=true;clearTimeout(settle);
-  settle=setTimeout(()=>{moving=false;queue();if(usingDepth)map.triggerRepaint()},160);
-  if(!usingDepth||!depthTexture())queue()
+  settle=setTimeout(()=>{moving=false;queue()},160);
+  if(!usingDepth)dirty=true
  });
- map.on('moveend',queue);
+ map.on('moveend',()=>{dirty=true});
  window.addEventListener('resize',queue);document.addEventListener('visibilitychange',queue);
  return ()=>{
   level=[0,1,2,3].includes(Number(options.airQuality))?Number(options.airQuality):2;
-  map.triggerRepaint();
   const next=['off','local','live'].includes(preferences.cloudMode)?preferences.cloudMode:'local';
   if(next!==mode){
    reset();mode=source.value=next;

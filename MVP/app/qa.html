@@ -214,7 +214,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=19"></script><script src="atlas.js?v=19"></script><script src="osm.js?v=19"></script><script src="library.js?v=19"></script><script src="navigation.js?v=19"></script><script src="ui.js?v=19"></script><script src="terrain.js?v=19"></script><script src="contours.js?v=19"></script><script src="atmosphere.js?v=22"></script><script src="sky.js?v=21"></script><script src="imagery.js?v=19"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=19"></script><script src="atlas.js?v=19"></script><script src="osm.js?v=19"></script><script src="library.js?v=19"></script><script src="navigation.js?v=19"></script><script src="ui.js?v=19"></script><script src="terrain.js?v=19"></script><script src="contours.js?v=19"></script><script src="atmosphere.js?v=23"></script><script src="sky.js?v=21"></script><script src="imagery.js?v=19"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -341,7 +341,20 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  // At J2000 Greenwich points to RA 280.46 degrees. Check handedness too.
  const frame=equatorialFrame(0);
  if(Math.abs(frame([0,0,1])[1]+.98338)>.0001||frame([1,0,0])[0]<.98||frame([0,1,0])[2]!==1)throw Error('sky orientation');
- map.jumpTo({center:map.getCenter(),zoom:map.getZoom(),bearing:45});
+ // Sample during the animation, before a separate RAF could catch up.
+ const cloudRight=airGL.getUniformLocation(airProgram,'R');
+ let mismatch=false,frames=0;
+ const verifyCloudFrame=()=>{
+  const actual=airGL.getUniform(airProgram,cloudRight),expected=skyCamera().R;
+  if(expected.some((v,i)=>Math.abs(v-actual[i])>1e-5))mismatch=true;
+  frames++
+ };
+ map.on('render',verifyCloudFrame);
+ const rotated=map.once('moveend');
+ map.easeTo({bearing:45,duration:180,essential:true});
+ await rotated;
+ map.off('render',verifyCloudFrame);
+ if(!frames||mismatch)throw Error('cloud camera sync');
  await new Promise(resolve=>requestAnimationFrame(resolve));
  if(Math.hypot(...gl.getUniform(skyProg,skyU.uR).map((v,i)=>v-skyBefore[i]))<0.05||gl.getError())throw Error('sky rotate');
  map.jumpTo({bearing:0});
