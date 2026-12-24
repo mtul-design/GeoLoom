@@ -327,7 +327,7 @@ function contoursWanted(){
 }
 function syncContours(){
  const on=preferences.contours!==false;
- $('contours').checked=on;$('quick-contours').setAttribute('aria-pressed',String(on));
+ $('contours').checked=on;
  const want=contoursWanted();
  if(!want){
   contourActive=false;clearTimeout(contourTimer);contourController?.abort();
@@ -353,4 +353,3 @@ function syncContours(){
 }
 map.on('moveend',()=>{if(contourActive)scheduleContours()});
 $('contours').onchange=()=>{preferences.contours=$('contours').checked;applyLayers()};
-$('quick-contours').onclick=()=>{preferences.contours=preferences.contours===false;applyLayers()};

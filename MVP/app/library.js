@@ -391,14 +391,23 @@ $('file').onchange=async()=>{
 const toggles={city:['cities'],water:['rivers','lakes'],line:['borders']};
 let preferences={};
 try{Object.assign(preferences,JSON.parse(localStorage[layerKey]))}catch{}
+// Older versions stored city label size in application settings.
+if(!preferences.fontSize)try{preferences.fontSize=JSON.parse(localStorage.geoOptions).fontSize}catch{}
+$('fontSize').value=preferences.fontSize||'12';
+if(!$('fontSize').value)$('fontSize').value='12';
+$('fontSize').onchange=applyLayers;
 if(preferences.base==='vector')preferences.base='osm';
 if(!Object.hasOwn(baseNames,preferences.base))preferences.base='satellite';
 for(const id of [...Object.keys(toggles),'mine']){
  $(id).checked=preferences[id]!==false;$(id).onchange=applyLayers
 }
 function applyLayers(){
+ preferences.fontSize=$('fontSize').value;
+ $('fontSize').disabled=!$('city').checked;
  for(const id of [...Object.keys(toggles),'mine'])preferences[id]=$(id).checked;
  if(map.getLayer('land')){
+  const size=Number(preferences.fontSize);
+  if(map.getLayoutProperty('cities','text-size')!==size)map.setLayoutProperty('cities','text-size',size);
   syncSpace();
   for(const [id,names] of Object.entries(toggles))show(names,preferences[id]);
   applyImagery();draw()
@@ -411,11 +420,28 @@ function layersOpen(open){
  $('layersBtn').classList.toggle('on',open)
 }
 $('layersBtn').onclick=()=>layersOpen($('layers').hidden);$('hideLayers').onclick=()=>layersOpen(false);
-$('openLayerList').onclick=()=>{$('layerDialog').showModal();layersOpen(false)};
-$('closeLayerDialog').onclick=()=>$('layerDialog').close();
+for(const group of document.querySelectorAll('.map-tabs')){
+ const tabs=group.querySelectorAll('button');
+ for(const tab of tabs)tab.onclick=()=>{
+  for(const item of tabs){
+   item.setAttribute('aria-pressed',String(item===tab));
+   $(item.getAttribute('aria-controls')).hidden=item!==tab
+  }
+  if($('layers').contains(group)){
+   $('resetLayers').hidden=$('overlays').hidden;
+   $('resetScene').hidden=$('scene').hidden;
+   $('layersForm').scrollTop=0
+  }else $('options').scrollTop=0
+ }
+}
 $('resetLayers').onclick=()=>{
- for(const id of ['water','line','city','mine'])$(id).checked=true;
- Object.assign(preferences,{terrain:false,space:true,airQuality:2,cloudMode:"local",night:false,nightOpacity:65,osmOpacity:100,osmLayers:{},contours:true,worldcover:false,worldcoverOpacity:60});
+ for(const id of ['water','line','city'])$(id).checked=true;
+ $('fontSize').value='12';
+ Object.assign(preferences,{osmOpacity:100,osmLayers:{},contours:true,worldcover:false,worldcoverOpacity:60});
+ applyLayers()
+};
+$('resetScene').onclick=()=>{
+ Object.assign(preferences,{terrain:false,space:true,airQuality:2,cloudMode:'local',night:false,nightOpacity:65});
  $('nightOpacity').value=65;
  applyLayers()
 };

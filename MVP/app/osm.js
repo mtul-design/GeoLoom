@@ -35,7 +35,6 @@ function syncOSM(){
  $('layerBase').textContent=baseNames[base];
  for(const group of osmGroups){
   $(group).checked=enabledOSM(group);
-  $('quick-'+group).setAttribute('aria-pressed',String(enabledOSM(group)))
  }
  $('osmStrength').hidden=!osmGroups.some(enabledOSM);
  map.setPaintProperty('land','fill-color',street?(dark?'#27313c':'#f3efe6'):'#dce4cb');
@@ -108,7 +107,6 @@ function buildOSM(street,dark,contrast){
 }
 for(const group of osmGroups){
  $(group).onchange=()=>setOSM(group,$(group).checked);
- $('quick-'+group).onclick=()=>setOSM(group,!enabledOSM(group))
 }
 $('osmOpacity').oninput=updateOpacity;
 $('osmOpacity').onchange=()=>{preferences.osmOpacity=Number($('osmOpacity').value);applyLayers()};

@@ -1,4 +1,4 @@
-const defaultOptions={startup:'last',fontSize:'12',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true};
+const defaultOptions={startup:'last',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true};
 let options={...defaultOptions};
 try{const saved=JSON.parse(localStorage.geoOptions||'{}');
  for(const k of Object.keys(defaultOptions))if(Object.hasOwn(saved,k))options[k]=saved[k]}catch{}
@@ -30,7 +30,6 @@ function applySettings(){
  document.querySelector('footer').hidden=!options.coordsVisible;
  document.querySelector('.maplibregl-ctrl-scale').hidden=!options.scaleVisible;
  scaleBar.setUnit(options.units);
- if(map.getLayer('cities'))map.setLayoutProperty('cities','text-size',Number(options.fontSize));
  updateCoords(map.getCenter());
  renderLibrary();updateMetric()
 }
