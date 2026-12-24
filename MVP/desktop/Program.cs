@@ -18,12 +18,23 @@ internal static class Program
         };
         var view = new WebView2 {Dock = DockStyle.Fill, DefaultBackgroundColor = form.BackColor};
         form.Controls.Add(view);
+        CoreWebView2 core = null;
+        bool lowMemory = false;
+        void SetLowMemory(bool want) {
+            if (core == null || lowMemory == want) return;
+            lowMemory = want;
+            try { core.MemoryUsageTargetLevel = want ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }
+            catch { }
+        }
+        form.Resize += (_,_) => SetLowMemory(form.WindowState == FormWindowState.Minimized);
+        form.Deactivate += (_,_) => SetLowMemory(true);
+        form.Activated += (_,_) => { if (form.WindowState != FormWindowState.Minimized) SetLowMemory(false); };
         form.Shown += async (_,_) => {
             try {
                 var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GeoLoom",qa?"DesktopTests":"Desktop");
                 var env = await CoreWebView2Environment.CreateAsync(null,folder);
                 await view.EnsureCoreWebView2Async(env);
-                var core = view.CoreWebView2;
+                core = view.CoreWebView2;
                 core.SetVirtualHostNameToFolderMapping("atlas.geoloom.local",Path.Combine(AppContext.BaseDirectory,"app"),CoreWebView2HostResourceAccessKind.DenyCors);
                 core.Settings.IsStatusBarEnabled=false;
                 core.Settings.AreDefaultContextMenusEnabled=false;

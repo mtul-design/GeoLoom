@@ -427,7 +427,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  $('hits').replaceChildren();$('search').value='';
  $('path').click();
  for(let ll of [[40,50],[41,50]])map.fire('click',{point:map.project(ll),lngLat:map.unproject(map.project(ll))});
- if(route.length!==2||!$('metric').textContent.includes('71'))throw Error('line '+$('summary').textContent);
+ if(route.length!==2||!$('metric').textContent.includes('71'))throw Error('line '+$('metric').textContent);
 
  $('finish').click();$('name').value='Долина Дона';$('folder').value='Экспедиция';$('form').requestSubmit();
  if(rows.length!==1||rows[0].pts.length!==2)throw Error('save path');

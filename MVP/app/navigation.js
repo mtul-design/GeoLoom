@@ -72,7 +72,7 @@ function setLocked(on){
  mapLocked=on;
  lockBtn.classList.toggle('on',on);
  lockBtn.setAttribute('aria-pressed',String(on));
- lockBtn.title=on?'?????????????? ??????????? ?????':'????????????? ??????????? ?????';
+ lockBtn.title=on?'Разблокировать перемещение карты':'Заблокировать перемещение карты';
  if(on){
   finish();finishLook();map.stop();dismiss();
   map.dragPan.disable();map.scrollZoom.disable();map.touchZoomRotate.disable();
@@ -294,7 +294,7 @@ $('places').onclick=async e=>{
  if(action==='zoom')map.easeTo({center:pos,zoom:Math.min(map.getZoom()+2,map.getMaxZoom()),duration:650});
  if(action==='copy'){
   const value=pos[1].toFixed(6)+', '+pos[0].toFixed(6);
-  try{await navigator.clipboard.writeText(value);$('coords').textContent='??????????? ? '+value}
-  catch{prompt('?????????? ?????',value)}
+  try{await navigator.clipboard.writeText(value);$('coords').textContent='Скопировано: '+value}
+  catch{prompt('Скопируйте координаты',value)}
  }
 };
