@@ -49,26 +49,130 @@ maplibregl.addProtocol('worldcover',async({url},controller)=>{
 });
 const TILE_LIMIT=500*1024*1024;
 let retryTimer=0,retryStep=0,tileDBPromise=null,cacheBytes=0;
+const cacheIndex=new Map(),dirtyIndex=new Map();
+let indexFlushTimer=0,cacheStatusTimer=0,indexBuild=null;
 function tileDB(){
  if(tileDBPromise)return tileDBPromise;
  tileDBPromise=new Promise(resolve=>{
   try{
-   const req=indexedDB.open('geoloom-tiles-xyz',1);
-   req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('tiles'))db.createObjectStore('tiles');if(!db.objectStoreNames.contains('meta'))db.createObjectStore('meta')};
+   const req=indexedDB.open('geoloom-tiles-xyz',2);
+   req.onupgradeneeded=()=>{
+    const db=req.result;
+    if(!db.objectStoreNames.contains('tiles'))db.createObjectStore('tiles');
+    if(!db.objectStoreNames.contains('meta'))db.createObjectStore('meta');
+    if(!db.objectStoreNames.contains('index'))db.createObjectStore('index')
+   };
    req.onsuccess=()=>resolve(req.result);req.onerror=()=>resolve(null)
   }catch{resolve(null)}
  });
  return tileDBPromise
 }
 function idbReq(r){return new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+function updateCacheStatus(){
+ const el=document.getElementById('cacheStatus');
+ if(el)el.textContent=(cacheBytes/1048576).toFixed(1).replace('.',',')+' МБ'
+}
+function scheduleCacheStatus(){clearTimeout(cacheStatusTimer);cacheStatusTimer=setTimeout(updateCacheStatus,250)}
+function loadCacheIndex(db){
+ return new Promise((resolve,reject)=>{
+  const out=[];
+  try{
+   const req=db.transaction('index').objectStore('index').openCursor();
+   req.onerror=()=>reject(req.error);
+   req.onsuccess=()=>{
+    const c=req.result;
+    if(!c)return resolve(out);
+    const v=c.value||{};
+    out.push({key:String(c.key),size:+v.size||0,at:+v.at||0});
+    c.continue()
+   }
+  }catch(e){reject(e)}
+ })
+}
+function rebuildTileIndex(){
+ if(indexBuild)return indexBuild;
+ indexBuild=(async()=>{
+  const db=await tileDB();if(!db)return;
+  try{
+   let total=0,order=1;
+   await new Promise((resolve,reject)=>{
+    const tx=db.transaction(['tiles','index','meta'],'readwrite'),ts=tx.objectStore('tiles'),ix=tx.objectStore('index'),ms=tx.objectStore('meta');
+    tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+    ix.clear();
+    const req=ts.openCursor();
+    req.onerror=()=>reject(req.error);
+    req.onsuccess=()=>{
+     const c=req.result;
+     if(!c){ms.put(total,'sentinelTotal');return}
+     const size=c.value?.byteLength||0;
+     if(size){ix.put({size,at:order++},String(c.key));total+=size}
+     c.continue()
+    }
+   });
+   cacheBytes=total;
+   const entries=await loadCacheIndex(db);
+   cacheIndex.clear();
+   for(const e of entries)cacheIndex.set(e.key,{size:e.size,at:e.at});
+   dirtyIndex.clear();
+  }catch{}
+ })().finally(()=>{indexBuild=null;scheduleCacheStatus()});
+ return indexBuild
+}
+async function trimCache(){
+ if(cacheBytes<=TILE_LIMIT)return;
+ if(!cacheIndex.size)await rebuildTileIndex();
+ if(cacheBytes<=TILE_LIMIT||!cacheIndex.size)return;
+ const db=await tileDB();if(!db)return;
+ const evict=[];let projected=cacheBytes;
+ for(const [k,v] of cacheIndex){if(projected<=TILE_LIMIT)break;evict.push([k,v.size]);projected-=v.size}
+ if(!evict.length)return;
+ try{
+  const tx=db.transaction(['tiles','index','meta'],'readwrite'),ts=tx.objectStore('tiles'),ix=tx.objectStore('index'),ms=tx.objectStore('meta');
+  for(const [k] of evict){ts.delete(k);ix.delete(k);cacheIndex.delete(k);dirtyIndex.delete(k)}
+  ms.put(projected,'sentinelTotal');
+  await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
+  cacheBytes=projected;scheduleCacheStatus()
+ }catch{}
+}
 async function cacheInit(){
  const db=await tileDB();if(!db)return;
- try{const total=(await idbReq(db.transaction('meta').objectStore('meta').get('sentinelTotal')))||0;cacheBytes=total;}catch{}
-
+ try{
+  cacheBytes=(await idbReq(db.transaction('meta').objectStore('meta').get('sentinelTotal')))||0;
+  const entries=await loadCacheIndex(db);
+  entries.sort((a,b)=>a.at-b.at);
+  cacheIndex.clear();
+  for(const e of entries)cacheIndex.set(e.key,{size:e.size,at:e.at});
+  if(cacheBytes>0&&!cacheIndex.size)setTimeout(rebuildTileIndex,2500);
+  else if(cacheBytes>TILE_LIMIT)setTimeout(()=>{cacheQueue=cacheQueue.then(trimCache).catch(()=>{})},500)
+ }catch{}
+ scheduleCacheStatus()
+}
+function touchCacheIndex(key,size){
+ const now=Date.now(),old=cacheIndex.get(key);
+ if(old){old.at=now;old.size=size||old.size;cacheIndex.delete(key);cacheIndex.set(key,old)}
+ else cacheIndex.set(key,{size,at:now});
+ dirtyIndex.set(key,{size:size||old?.size||0,at:now});
+ if(!indexFlushTimer)indexFlushTimer=setTimeout(flushCacheIndex,1500)
+}
+async function flushCacheIndex(){
+ indexFlushTimer=0;
+ if(!dirtyIndex.size)return;
+ const db=await tileDB();if(!db){dirtyIndex.clear();return}
+ const batch=[...dirtyIndex];dirtyIndex.clear();
+ try{
+  const tx=db.transaction('index','readwrite'),ix=tx.objectStore('index');
+  for(const [k,v] of batch)ix.put(v,String(k));
+ }catch{}
+ if(dirtyIndex.size&&!indexFlushTimer)indexFlushTimer=setTimeout(flushCacheIndex,1500)
 }
 async function cacheGet(key){
+ key=String(key);
  const db=await tileDB();if(!db)return null;
- try{return await idbReq(db.transaction('tiles').objectStore('tiles').get(key))||null}catch{return null}
+ try{
+  const buf=await idbReq(db.transaction('tiles').objectStore('tiles').get(key))||null;
+  if(buf)touchCacheIndex(key,buf.byteLength);
+  return buf
+ }catch{return null}
 }
 let cacheQueue=Promise.resolve();
 function cachePut(key,buf){
@@ -77,17 +181,52 @@ function cachePut(key,buf){
 }
 async function doCachePut(key,buf){
  if(!buf||buf.byteLength>32*1024*1024)return;
+ key=String(key);
  const db=await tileDB();if(!db)return;
  try{
-  if(cacheBytes+buf.byteLength>TILE_LIMIT)return;
-  const tx=db.transaction(['tiles','meta'],'readwrite'),ts=tx.objectStore('tiles'),ms=tx.objectStore('meta');
-  if(await idbReq(ts.get(key)))return;
-  const prev=await idbReq(ms.get('sentinelTotal'))||0;
-  if(prev+buf.byteLength>TILE_LIMIT)return;
-  await idbReq(ts.put(buf,key));
-  await idbReq(ms.put(prev+buf.byteLength,'sentinelTotal'));
-  cacheBytes=prev+buf.byteLength
+  const size=buf.byteLength;
+  if(await idbReq(db.transaction('tiles').objectStore('tiles').get(key)))return;
+  if(cacheBytes+size>TILE_LIMIT){
+   if(!cacheIndex.size&&cacheBytes>0)await rebuildTileIndex();
+   const evict=[];let projected=cacheBytes;
+   for(const [k,v] of cacheIndex){
+    if(projected+size<=TILE_LIMIT)break;
+    if(k===key||v.size<=0)continue;
+    evict.push(k);projected-=v.size
+   }
+   if(projected+size>TILE_LIMIT)return;
+   const tx=db.transaction(['tiles','index','meta'],'readwrite'),ts=tx.objectStore('tiles'),ix=tx.objectStore('index'),ms=tx.objectStore('meta');
+   for(const k of evict){ts.delete(k);ix.delete(k);cacheIndex.delete(k);dirtyIndex.delete(k)}
+   await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
+   cacheBytes=projected
+  }
+  const now=Date.now();
+  const tx=db.transaction(['tiles','index','meta'],'readwrite'),ts=tx.objectStore('tiles'),ix=tx.objectStore('index'),ms=tx.objectStore('meta');
+  ts.put(buf,key);ix.put({size,at:now},key);ms.put(cacheBytes+size,'sentinelTotal');
+  await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
+  cacheBytes+=size;
+  cacheIndex.set(key,{size,at:now});
+  scheduleCacheStatus()
  }catch{}
+}
+async function clearTileCache(){
+ try{
+  const db=await tileDB();
+  if(db)await new Promise((res,rej)=>{
+   const tx=db.transaction(['tiles','index','meta'],'readwrite');
+   tx.objectStore('tiles').clear();tx.objectStore('index').clear();tx.objectStore('meta').clear();
+   tx.oncomplete=res;tx.onerror=()=>rej(tx.error)
+  });
+ }catch{}
+ cacheIndex.clear();dirtyIndex.clear();
+ if(typeof reserve!=='undefined')reserve.clear();
+ cacheBytes=0;updateCacheStatus();
+ if(typeof notify==='function')notify('Кэш снимков очищен')
+}
+window.addEventListener('pagehide',()=>{if(dirtyIndex.size)flushCacheIndex()});
+if(typeof $==='function'){
+ $('clearCache').onclick=()=>clearTileCache();
+ $('settingsBtn').addEventListener('click',updateCacheStatus)
 }
 // MapLibre uses z/x/y. EOX WMTS places the row before the column.
 function sentinelUrl(z,x,y){
@@ -102,7 +241,7 @@ function viewLod(zoom,distance,height,centerDistance){
  const grazing=Math.max(0,1-tilt/.65);
  return zoom+Math.min(1,-Math.log2(scale))-grazing*Math.min(2.5,scale*2.7)
 }
-const reserve=new Map();
+const reserve=new Map(),sentinelPending=new Set();
 let warmTimer,warmController;
 function stopWarmup(){
  clearTimeout(warmTimer);warmController?.abort()
@@ -133,21 +272,21 @@ async function warmNearby(){
  const signal=warmController.signal;
  // Speculative images stay in a small RAM cache until actually viewed.
  for(const {key} of candidates.sort((a,b)=>a.d-b.d).slice(0,10)){
-  if(signal.aborted)return;
-  if(reserve.has(key))continue;
+  if(signal.aborted)break;
+  if(reserve.has(key)||sentinelPending.has(key))continue;
   try{
    let buf=await cacheGet(key);
-   if(signal.aborted)return;
+   if(signal.aborted)break;
    if(!buf){
     const res=await fetch(sentinelUrl(...key.split('/')),{signal,priority:'low'});
-    if(!res.ok)return;
+    if(!res.ok)continue;
     buf=await res.arrayBuffer()
    }
    if(buf.byteLength>=500&&buf.byteLength<=256*1024){
     reserve.set(key,buf);
     if(reserve.size>32)reserve.delete(reserve.keys().next().value)
    }
-  }catch{return}
+  }catch{continue}
  }
 }
 maplibregl.addProtocol('sentinel',async({url},controller)=>{
@@ -161,13 +300,16 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
  const cached=await cacheGet(key);
  if(cached?.byteLength)return {data:cached};
  const tileUrl=sentinelUrl(m[1],m[2],m[3]);
- const response=await fetch(tileUrl,{signal:controller.signal});
- if(!response.ok)throw Error('EOX HTTP '+response.status);
- const blob=await response.blob();
- if(blob.size<500)return {data:await blob.arrayBuffer()};
- const buf=await blob.arrayBuffer();
- cachePut(key,buf.slice(0));
- return {data:buf}
+ sentinelPending.add(key);
+ try{
+  const response=await fetch(tileUrl,{signal:controller.signal});
+  if(!response.ok)throw Error('EOX HTTP '+response.status);
+  const blob=await response.blob();
+  if(blob.size<500)return {data:await blob.arrayBuffer()};
+  const buf=await blob.arrayBuffer();
+  cachePut(key,buf.slice(0));
+  return {data:buf}
+ }finally{sentinelPending.delete(key)}
 });
 cacheInit();
 const ESRI_ALTITUDE=35000;
@@ -203,7 +345,11 @@ function refreshSatellite(){
   if(source)source.setTiles([id==='satellite'?'sentinel://{z}/{x}/{y}':providers[id].url])
  }
 }
-window.addEventListener('online',()=>{refreshSatellite()});
+window.addEventListener('online',()=>{
+ refreshSatellite();
+ if(typeof refreshOSM==='function')refreshOSM();
+ if(typeof contourActive!=='undefined'&&contourActive&&typeof scheduleContours==='function')scheduleContours(0)
+});
 
 function tileFailure(id){
  if(!map.getSource(id))return;

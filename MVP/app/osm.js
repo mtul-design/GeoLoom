@@ -59,6 +59,11 @@ function syncOSM(){
   show([id],group==='city'||group==='water'?preferences[group]:group==='base'||enabledOSM(group));
  updateOpacity()
 }
+function refreshOSM(){
+ if(!osmWarning)return;
+ osmWarning=false;osmStyle='';
+ syncOSM()
+}
 // Only request Shortbread tiles for the current view through the browser cache.
 function buildOSM(street,dark,contrast){
  if(!map.getSource('osm'))map.addSource('osm',{type:'vector',
