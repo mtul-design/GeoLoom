@@ -319,6 +319,50 @@ async function warmNearby(){
   }catch{continue}
  }
 }
+const SENTINEL_BLANK=500,SENTINEL_OCEAN_BYTES=5000;
+async function esriTileBuffer(z,x,y,signal){
+ try{
+  const url=providers.hd.url.replace('{z}',z).replace('{y}',y).replace('{x}',x);
+  const res=await fetch(url,{signal});
+  if(!res.ok)return null;
+  const buf=await res.arrayBuffer();
+  return buf.byteLength>=SENTINEL_BLANK?buf:null
+ }catch{return null}
+}
+async function cropSentinelParent(parent,scale,dx,dy){
+ const bmp=await createImageBitmap(new Blob([parent],{type:'image/jpeg'}));
+ try{
+  const size=bmp.width/scale;
+  const cv=new OffscreenCanvas(256,256),ctx=cv.getContext('2d');
+  ctx.imageSmoothingEnabled=true;
+  ctx.drawImage(bmp,dx*size,dy*size,size,size,0,0,256,256);
+  return await (await cv.convertToBlob({type:'image/jpeg',quality:.9})).arrayBuffer()
+ }finally{bmp.close()}
+}
+// EOX water-only tiles arrive as jagged solid-blue placeholders or with
+// mismatched tones. Use Esri World Imagery for them; keep EOX parent crop
+// as a fallback when Esri is unavailable.
+async function sentinelTileBuffer(z,x,y,signal){
+ const response=await fetch(sentinelUrl(z,x,y),{signal});
+ if(!response.ok)throw Error('EOX HTTP '+response.status);
+ const buf=await response.arrayBuffer();
+ if(buf.byteLength>=SENTINEL_OCEAN_BYTES)return buf;
+ const esri=await esriTileBuffer(z,x,y,signal);
+ if(esri)return esri;
+ if(buf.byteLength>=SENTINEL_BLANK||z<=0)return buf;
+ for(let level=1;z-level>=0;level++){
+  const scale=2**level,pz=z-level,px=Math.floor(x/scale),py=Math.floor(y/scale);
+  const res=await fetch(sentinelUrl(pz,px,py),{signal});
+  if(!res.ok)continue;
+  const parent=await res.arrayBuffer();
+  if(parent.byteLength<SENTINEL_BLANK)continue;
+  try{
+   const out=await cropSentinelParent(parent,scale,x-px*scale,y-py*scale);
+   if(out.byteLength>=SENTINEL_BLANK)return out
+  }catch{}
+ }
+ return buf
+}
 maplibregl.addProtocol('sentinel',async({url},controller)=>{
  const m=url.match(/^sentinel:\/\/(\d+)\/(\d+)\/(\d+)$/);
  if(!m)throw Error('Некорректный адрес снимка');
@@ -330,14 +374,11 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
  const cached=await cacheGet(key);
  controller.signal.throwIfAborted();
  if(cached?.byteLength)return {data:cached};
- const tileUrl=sentinelUrl(m[1],m[2],m[3]);
  sentinelPending.add(key);
  try{
-  const response=await fetch(tileUrl,{signal:controller.signal});
-  if(!response.ok)throw Error('EOX HTTP '+response.status);
-  const buf=await response.arrayBuffer();
+  const buf=await sentinelTileBuffer(+m[1],+m[2],+m[3],controller.signal);
   controller.signal.throwIfAborted();
-  if(buf.byteLength>=500)cachePut(key,buf.slice(0));
+  if(buf.byteLength>=SENTINEL_BLANK)cachePut(key,buf.slice(0));
   return {data:buf}
  }finally{sentinelPending.delete(key)}
 });
@@ -434,7 +475,7 @@ function raster(id,active){
  if(!map.getSource(id)){
   const sat=id==='satellite'||id==='hd';
   const tileSize=['satellite','hd','ggc250'].includes(id)?(map.isMoving()?graphicsPreset().zoomTileSize:graphicsPreset().restTileSize):256;
-  map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:id==='satellite'?'':config.attribution});
+  map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:id==='satellite'?providers.hd.attribution:config.attribution});
   if(sat||id==='ggc250')map.getSource(id).calculateTileZoom=viewLod;
   // Zoom changes recreate the base tiles while overlays stay mounted.
   const overlays=['night','worldcover',...rasterMaps,'bathy','lakes'];
@@ -478,7 +519,7 @@ function applyImagery(){
  const fade=['interpolate',['linear'],['zoom'],7,1,10,0];
  map.setPaintProperty('rivers','line-opacity',sat?fade:1);
  map.setPaintProperty('lakes','fill-opacity',sat?['interpolate',['linear'],['zoom'],7,.18,10,0]:(night ? .18 : 1));
- map.setPaintProperty('cities','text-color',sat||night?'#ffffff':'#152b36');
+ map.setPaintProperty('cities','text-color',['match',['get','kind'],'water',sat||night?'#b9e2ff':'#1f5f8f','relief',sat||night?'#ffe2b5':'#6f5a45','land',sat||night?'#cdeec6':'#3f6b4a',sat||night?'#ffffff':'#152b36']);
  map.setPaintProperty('cities','text-halo-color',sat||night?'#102136':'#f1f3e7');
  map.setPaintProperty('borders','line-color',sat||night?'#f7f5de':'#493b45');
  syncTerrain();syncOSM();syncContours();level()

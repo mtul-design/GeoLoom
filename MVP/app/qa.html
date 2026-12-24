@@ -217,7 +217,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="logs.js?v=2"></script><script src="settings.js?v=21"></script><script src="atlas.js?v=30"></script><script src="menus.js?v=7"></script><script src="osm.js?v=29"></script><script src="library.js?v=35"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=31"></script><script src="contours.js?v=31"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=25"></script><script src="weather.js?v=5"></script><script src="imagery.js?v=31"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="logs.js?v=2"></script><script src="settings.js?v=21"></script><script src="atlas.js?v=30"></script><script src="menus.js?v=7"></script><script src="osm.js?v=29"></script><script src="library.js?v=35"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=31"></script><script src="contours.js?v=31"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=25"></script><script src="weather.js?v=5"></script><script src="imagery.js?v=32"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -298,6 +298,42 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  if(Math.abs(map.getPaintProperty('worldcover','raster-opacity')-.4)>.01)throw Error('worldcover opacity');
  $('worldcover').click();
  if(map.getSource('worldcover')||map.getLayer('worldcover')||preferences.worldcover)throw Error('worldcover off');
+ {
+  const origFetch=window.fetch,cv=document.createElement('canvas');cv.width=cv.height=256;
+  const cx=cv.getContext('2d');
+  cx.fillStyle='#f00';cx.fillRect(0,0,128,128);cx.fillStyle='#0f0';cx.fillRect(128,0,128,128);
+  cx.fillStyle='#00f';cx.fillRect(0,128,128,128);cx.fillStyle='#ff0';cx.fillRect(128,128,128,128);
+  const parent=await new Promise(r=>cv.toBlob(r,'image/jpeg',.95)).then(b=>b.arrayBuffer());
+  cx.fillStyle='#0ff';cx.fillRect(0,0,256,256);
+  const esri=await new Promise(r=>cv.toBlob(r,'image/jpeg',.95)).then(b=>b.arrayBuffer());
+  const pixelOf=async buf=>{
+   const bmp=await createImageBitmap(new Blob([buf],{type:'image/jpeg'}));
+   const c=document.createElement('canvas');c.width=c.height=256;
+   const g=c.getContext('2d');g.drawImage(bmp,0,0);bmp.close();
+   return g.getImageData(128,128,1,1).data;
+  };
+  const urls=[];let esriMode='fail';
+  window.fetch=async (url,...args)=>{
+   const s=String(url);
+   if(s.includes('/s2cloudless_3857/default/g/')){
+    urls.push(s);
+    if(s.endsWith('/g/2/3/3.jpg'))return new Response(new Uint8Array(116),{status:200});
+    if(s.endsWith('/g/1/1/1.jpg'))return new Response(parent,{status:200});
+   }else if(s.includes('/World_Imagery/MapServer/tile/2/3/3')){
+    urls.push('esri');
+    return esriMode==='ok'?new Response(esri,{status:200}):new Response(new Uint8Array(0),{status:503});
+   }
+   return origFetch.call(window,url,...args);
+  };
+  try{
+   urls.length=0;esriMode='fail';
+   const p1=await pixelOf(await sentinelTileBuffer(2,3,3,new AbortController().signal));
+   if(urls.length!==3||!urls[0].endsWith('/g/2/3/3.jpg')||urls[1]!=='esri'||!urls[2].endsWith('/g/1/1/1.jpg')||p1[0]<180||p1[1]<180||p1[2]>100)throw Error('sentinel ocean parent');
+   urls.length=0;esriMode='ok';
+   const p2=await pixelOf(await sentinelTileBuffer(2,3,3,new AbortController().signal));
+   if(urls.length!==2||!urls[0].endsWith('/g/2/3/3.jpg')||urls[1]!=='esri'||p2[0]>100||p2[1]<180||p2[2]<180)throw Error('sentinel ocean esri');
+  }finally{window.fetch=origFetch}
+ }
  $('satellite').click();$('osmOverlay').click();
  if(!map.getSource('osm')||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('satellite + OSM');
  $('osmOverlay').click();
@@ -328,9 +364,12 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  if(map.getSource('hd')||!map.getSource('satellite')||flatAltitude()<=35000)throw Error('altitude pitch');
  map.jumpTo({center:[37.6,55.75],zoom:6.5,pitch:0});
  if(map.getSource('hd')||map.getSource('satellite')||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('local overview zoom');
+ const waitIdle=async ()=>{const settled=new Promise(resolve=>map.once('idle',resolve));map.triggerRepaint();await Promise.race([settled,new Promise(resolve=>setTimeout(resolve,2000))])};
  map.jumpTo({center:[0,88.5],zoom:3.2,pitch:0,bearing:0});
+ await waitIdle();
  if(!map.style.tileManagers.overview.getRenderableIds().length||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('north overview');
  map.jumpTo({center:[0,-88.5],zoom:3.2,pitch:0,bearing:0});
+ await waitIdle();
  if(!map.style.tileManagers.overview.getRenderableIds().length)throw Error('south overview');
  map.jumpTo(home);
  $('satellite').click();
