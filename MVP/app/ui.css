@@ -224,6 +224,10 @@ aside{top:66px;left:var(--gap);width:min(352px,calc(100vw - 24px));max-height:ca
 .maplibregl-ctrl-bottom-left>.maplibregl-ctrl{float:none;margin:0;pointer-events:none}
 .maplibregl-ctrl-bottom-left .maplibregl-ctrl-scale{flex:none;background:var(--bg);border:1px solid var(--muted);border-radius:5px;padding:0 5px;line-height:16px}
 footer{gap:8px;background:none;border:0;border-radius:0;box-shadow:none;padding:0;max-width:calc(100vw - 190px);color:var(--text);text-shadow:none;flex-wrap:wrap;row-gap:2px;line-height:1.35}
+.maplibregl-ctrl-bottom-right{left:0;right:0;bottom:0;width:100%}
+.maplibregl-ctrl-bottom-right>.maplibregl-ctrl{float:none;margin:0;width:100%;pointer-events:none}
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib{width:100%;max-width:none;text-align:center;padding:3px 10px;line-height:1.35;border-top:1px solid var(--rule);overflow-wrap:anywhere}
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib a{pointer-events:auto}
 @media(max-width:720px){:root{--left:264px}aside,#layers{width:calc(100vw - 16px);left:8px}#dock{right:8px;bottom:8px}nav{right:8px}}
 
 /* Base previews */
