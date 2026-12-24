@@ -8,8 +8,41 @@ const poleConstrain=(c,z)=>{
 };
 map.transform.setConstrainOverride(poleConstrain);map.transform.constrainOverride=poleConstrain;
 const globeHelper=map.cameraHelper,mercatorPan=globeHelper.handleMapControlsPan.bind(globeHelper);
+// Rotate the globe so the point under the previous mouse position lands
+// under the new one. Transport north with the center, including across poles.
+function panSurface(t,from,to){
+ const rad=Math.PI/180;
+ function unit({lng,lat}){
+  const c=Math.cos(lat*rad);
+  return [c*Math.cos(lng*rad),c*Math.sin(lng*rad),Math.sin(lat*rad)]
+ }
+ const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
+ const scalar=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+ const a=unit(t.screenPointToLocation(to)),b=unit(t.screenPointToLocation(from));
+ const axis=cross(a,b),den=1+scalar(a,b);
+ if(!(den>1e-6))return false;
+ // Rodrigues rotation in geographic coordinates, from destination to source.
+ function rotate(v){
+  const first=cross(axis,v),second=cross(axis,first);
+  return v.map((x,i)=>x+first[i]+second[i]/den)
+ }
+ const center=unit(t.center),east=unit({lng:t.center.lng+90,lat:0});
+ const [x,y,z]=rotate(center),north=rotate(cross(center,east));
+ const lng=Math.atan2(y,x)/rad,lat=Math.atan2(z,Math.hypot(x,y))/rad;
+ const nextEast=unit({lng:lng+90,lat:0});
+ const turn=Math.atan2(scalar(north,nextEast),scalar(north,cross([x,y,z],nextEast)));
+ const zoom=t.zoom+Math.log2(Math.max(Math.cos(poleLimit*rad),Math.hypot(x,y))/Math.cos(t.center.lat*rad));
+ t.setBearing(t.bearing+turn/rad);
+ t.setCenter(new maplibregl.LngLat(lng,lat));
+ t.setZoom(zoom);
+ return true
+}
 globeHelper.handleMapControlsPan=function(d,t,around){
  if(!d.panDelta||!globeHelper.useGlobeControls)return mercatorPan(d,t,around);
+ const to=d.around||t.centerPoint.add(d.panDelta),from=to.sub(d.panDelta);
+ if(!d.zoomDelta&&!d.bearingDelta&&!d.pitchDelta&&t.isPointOnMapSurface(from)&&
+    t.isPointOnMapSurface(to)&&panSurface(t,from,to))return;
+ // Sky and combined gestures have no fixed pair of surface points.
  const p=new maplibregl.Point(d.panDelta.x,d.panDelta.y).rotate(t.bearingInRadians);
  const deg=360*Math.cos(t.center.lat*Math.PI/180)/t.worldSize,east=-p.x*deg,north=p.y*deg;
  const lat=t.center.lat,lng=t.center.lng,phi=lng*Math.PI/180,lam=lat*Math.PI/180,sl=Math.sin(lam),cl=Math.cos(lam);

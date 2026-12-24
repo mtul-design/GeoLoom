@@ -218,7 +218,12 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  canvas.dispatchEvent(new MouseEvent('contextmenu',{clientX:mx+rect.left,clientY:my+rect.top,button:2,bubbles:true,cancelable:true}));
  menu.querySelector('[data-action=path]').click();
  if(route.length!==1||!menu.hidden)throw Error('route menu');
- route=[];choose('');
+ route=[];
+ canvas.dispatchEvent(new PointerEvent('pointerdown',{clientX:mx,clientY:my,pointerId:1,button:1,buttons:4,bubbles:true}));
+ if(!orbit)throw Error('orbit during drawing');
+ canvas.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+ if(orbit||mode!=='path')throw Error('escape during drawing');
+ choose('');
  if(!map.dragPan.isEnabled()||map.dragRotate.isEnabled())throw Error('buttons');
  const prev=map.getCenter();
  for(const [type,dx] of [['mousedown',0],['mousemove',30],['mousemove',70],['mouseup',70]])
@@ -236,6 +241,14 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
   globeHelper.handleMapControlsPan({panDelta:delta},t,t.centerPoint);
   const drift=t.locationToScreenPoint(grabbed).dist(t.centerPoint.add(delta));
   if(!(drift<.5))throw Error('pan scale '+lat+' '+drift)
+ }
+ for(const pitch of [0,60,82]){
+  const t=map.transform.clone();
+  t.setCenter(new maplibregl.LngLat(40,50));t.setZoom(10);t.setPitch(pitch);t.setBearing(42);
+  const from=t.centerPoint.add(new maplibregl.Point(80,60)),delta=new maplibregl.Point(25,20);
+  const grabbed=t.screenPointToLocation(from),to=from.add(delta);
+  globeHelper.handleMapControlsPan({panDelta:delta,around:to},t,grabbed);
+  if(!(t.locationToScreenPoint(grabbed).dist(to)<.5))throw Error('tilted drag '+pitch)
  }
  // At a globe overview scale the drag traverses the north pole.
  map.jumpTo({center:[0,86],zoom:-2,pitch:0,bearing:0});

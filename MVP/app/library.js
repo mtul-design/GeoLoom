@@ -267,6 +267,7 @@ map.on('click',e=>{
 window.addEventListener('keydown',e=>{
  if(document.querySelector('dialog[open]'))return;
  if(e.key==='Escape'){
+  if(orbit)return; // Let navigation finish rotation without cancelling the drawing.
   if(!$('layers').hidden){layersOpen(false);return}
   if(!$('places').hidden)return;
   if($('hits').childNodes.length){$('hits').replaceChildren();$('search').blur();return}
