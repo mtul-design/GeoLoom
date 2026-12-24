@@ -75,7 +75,7 @@ const mapReady=map.once('load');
 const scaleBar=new maplibregl.ScaleControl({unit:options.units});
 map.addControl(new maplibregl.AttributionControl({compact:false})).addControl(scaleBar,'bottom-left');
 const bottomLeft=map.getContainer().querySelector('.maplibregl-ctrl-bottom-left');
-if(bottomLeft)bottomLeft.prepend(document.querySelector('footer'));
+if(bottomLeft)bottomLeft.append(document.querySelector('footer'));
 map.on('error',e=>{
  if(typeof handleTerrainError==='function'&&handleTerrainError(e))return;
  if(typeof handleTileError==='function'&&handleTileError(e))return;
