@@ -9,13 +9,13 @@ const WEATHER_MODELS={
  aifs025:{name:'AIFS 0.25°',dir:'aifs-single/0p25/oper',split:false,maxTileZoom:3}
 };
 const WEATHER_LAYERS={
- temp2m:{kind:'temp',title:'Температура 2 м',unit:'°C',range:[-40,45],palette:'temp',fields:[{param:'2t',levtype:'sfc',celsius:true}]},
- temp850:{kind:'temp',title:'Температура 850 гПа',unit:'°C',range:[-50,35],palette:'temp',fields:[{param:'t',levtype:'pl',level:'850',celsius:true}]},
- temp500:{kind:'temp',title:'Температура 500 гПа',unit:'°C',range:[-55,10],palette:'temp',fields:[{param:'t',levtype:'pl',level:'500',celsius:true}]},
- temp250:{kind:'temp',title:'Температура 250 гПа',unit:'°C',range:[-75,-15],palette:'temp',fields:[{param:'t',levtype:'pl',level:'250',celsius:true}]},
- wind10m:{kind:'wind',title:'Ветер 10 м',unit:'м/с',range:[0,35],palette:'wind',fields:[{param:'10u',levtype:'sfc'},{param:'10v',levtype:'sfc'}]},
- wind850:{kind:'wind',title:'Ветер 850 гПа',unit:'м/с',range:[0,65],palette:'wind',fields:[{param:'u',levtype:'pl',level:'850'},{param:'v',levtype:'pl',level:'850'}]},
- wind250:{kind:'wind',title:'Ветер 250 гПа',unit:'м/с',range:[0,100],palette:'wind',fields:[{param:'u',levtype:'pl',level:'250'},{param:'v',levtype:'pl',level:'250'}]}
+ temp2m:{kind:'temp',title:'Температура 2 м',unit:'°C',range:[-40,45],palette:'temp',contourStep:5,fields:[{param:'2t',levtype:'sfc',celsius:true}]},
+ temp850:{kind:'temp',title:'Температура 850 гПа',unit:'°C',range:[-50,35],palette:'temp',contourStep:5,fields:[{param:'t',levtype:'pl',level:'850',celsius:true}]},
+ temp500:{kind:'temp',title:'Температура 500 гПа',unit:'°C',range:[-55,10],palette:'temp',contourStep:5,fields:[{param:'t',levtype:'pl',level:'500',celsius:true}]},
+ temp250:{kind:'temp',title:'Температура 250 гПа',unit:'°C',range:[-75,-15],palette:'temp',contourStep:5,fields:[{param:'t',levtype:'pl',level:'250',celsius:true}]},
+ wind10m:{kind:'wind',title:'Ветер 10 м',unit:'м/с',range:[0,35],palette:'wind',contourStep:5,fields:[{param:'10u',levtype:'sfc'},{param:'10v',levtype:'sfc'}]},
+ wind850:{kind:'wind',title:'Ветер 850 гПа',unit:'м/с',range:[0,65],palette:'wind',contourStep:10,fields:[{param:'u',levtype:'pl',level:'850'},{param:'v',levtype:'pl',level:'850'}]},
+ wind250:{kind:'wind',title:'Ветер 250 гПа',unit:'м/с',range:[0,100],palette:'wind',contourStep:10,fields:[{param:'u',levtype:'pl',level:'250'},{param:'v',levtype:'pl',level:'250'}]}
 };
 const WEATHER_PALETTES={
  temp:[[0,'#27156e'],[.14,'#2446c7'],[.28,'#2788e8'],[.40,'#57c8e8'],[.50,'#c8f0e4'],[.59,'#64c86a'],[.69,'#f4e35a'],[.79,'#ff9d2e'],[.89,'#e7482b'],[1,'#7a0d2d']],
@@ -289,6 +289,7 @@ function ensureWeatherPrefs(){
  if(!Number.isInteger(step)||step<0||step>72||step%6!==0)w.step='24';
  w.step=String(w.step);
  if(typeof w.run!=='string'||!/^[0-9]{14}$/.test(w.run))w.run='';
+ if(typeof w.contours!=='boolean')w.contours=true;
  if(!w.layers||typeof w.layers!=='object')w.layers={};
  for(const id of weatherLayerIds)w.layers[id]=!!w.layers[id];
  const winds=weatherLayerIds.filter(id=>id.startsWith('wind')&&w.layers[id]);
@@ -504,6 +505,7 @@ function refreshWeatherStatus(){
  setWeatherStatus('Данные ECMWF Open Data · CC BY 4.0')
 }
 function removeWeatherLayer(id){
+ removeWeatherContours(id);
  const layer='ecmwf-'+id;
  if(map.getLayer(layer))map.removeLayer(layer);
  if(map.getSource(layer))map.removeSource(layer);
@@ -534,6 +536,115 @@ function fillWeatherDetails(id){
  const w=ensureWeatherPrefs(),entry=[...weatherLayerCache.entries()].find(([k])=>k.startsWith(w.model+'|'+w.step+'|'))?.[1];
  const meta=entry?.run?'Запуск '+formatRun(entry.run,w.step)+'. ':'Данные загрузятся при включении слоя. ';
  $('weatherMeta').textContent='Шкала: '+cfg.range[0]+'…'+cfg.range[1]+' '+cfg.unit+'. '+meta+'Источник: ECMWF Open Data (IFS/AIFS), CC BY 4.0.'
+}
+
+// --- Weather contour lines -------------------------------------------------------
+const weatherContourCache=new Map(),weatherContours=new Map();
+function joinContourSegments(segments){
+ const key=(x,y)=>Math.round(x*1e5)+','+Math.round(y*1e5),adj=new Map();
+ const push=(k,e)=>{const list=adj.get(k);if(list)list.push(e);else adj.set(k,[e])};
+ segments.forEach(([x1,y1,x2,y2],index)=>{
+  const k1=key(x1,y1),k2=key(x2,y2);
+  if(k1===k2)return;
+  push(k1,[k2,x1,y1,x2,y2,index]);push(k2,[k1,x2,y2,x1,y1,index])
+ });
+ const used=new Uint8Array(segments.length),lines=[];
+ for(const edges of adj.values())for(const first of edges){
+  if(used[first[5]])continue;
+  used[first[5]]=1;
+  const line=[[first[1],first[2]],[first[3],first[4]]];let current=first;
+  for(;;){
+   const nextEdges=adj.get(current[0]);let next=null;
+   if(nextEdges)for(const edge of nextEdges)if(!used[edge[5]]){next=edge;break}
+   if(!next)break;
+   used[next[5]]=1;line.push([next[3],next[4]]);current=next
+  }
+  lines.push(line)
+ }
+ return lines
+}
+function buildWeatherContours(id,data,cfg){
+ const nc=360,nr=181,rows=[];let min=Infinity,max=-Infinity;
+ for(let r=0;r<nr;r++){
+  const lat=90-r,row=new Float32Array(nc+1);
+  for(let c=0;c<=nc;c++){
+   const lng=-180+c;
+   let value;
+   if(cfg.kind==='temp')value=sampleGrid(data,lng,lat);
+   else{
+    const u=sampleGrid(data.u,lng,lat),v=sampleGrid(data.v,lng,lat);
+    value=Math.hypot(u,v)
+   }
+   row[c]=Number.isFinite(value)?value:NaN;
+   if(c<nc&&Number.isFinite(value)){if(value<min)min=value;if(value>max)max=value}
+  }
+  rows.push(row)
+ }
+ if(!Number.isFinite(min)||!(max-min>1e-6))return {type:'FeatureCollection',features:[]};
+ const step=cfg.contourStep||5,features=[];
+ for(let level=Math.ceil(min/step)*step;level<max;level+=step){
+  const segments=[];
+  for(let r=0;r<nr-1;r++){
+   const row0=rows[r],row1=rows[r+1];
+   for(let c=0;c<nc;c++){
+    const tl=row0[c],tr=row0[c+1],br=row1[c+1],bl=row1[c];
+    if(!Number.isFinite(tl)||!Number.isFinite(tr)||!Number.isFinite(br)||!Number.isFinite(bl))continue;
+    const idx=(tl>=level?1:0)|(tr>=level?2:0)|(br>=level?4:0)|(bl>=level?8:0);
+    if(idx===0||idx===15)continue;
+    const top=()=>[c+(level-tl)/(tr-tl),r],right=()=>[c+1,r+(level-tr)/(br-tr)];
+    const bottom=()=>[c+(level-bl)/(br-bl),r+1],left=()=>[c,r+(level-tl)/(bl-tl)];
+    const add=(a,b)=>{const p=a(),q=b();segments.push([p[0],p[1],q[0],q[1]])};
+    const center=(tl+tr+br+bl)/4;
+    switch(idx){
+     case 1:case 14:add(left,top);break;
+     case 2:case 13:add(top,right);break;
+     case 3:case 12:add(left,right);break;
+     case 4:case 11:add(right,bottom);break;
+     case 6:case 9:add(top,bottom);break;
+     case 7:case 8:add(left,bottom);break;
+     case 5:
+      if(center>=level){add(top,right);add(bottom,left)}else{add(left,top);add(right,bottom)}
+      break;
+     case 10:
+      if(center>=level){add(left,top);add(right,bottom)}else{add(top,right);add(bottom,left)}
+      break;
+    }
+   }
+  }
+  for(const line of joinContourSegments(segments)){
+   if(line.length<2)continue;
+   features.push({type:'Feature',properties:{level},geometry:{type:'LineString',coordinates:line.map(([x,y])=>[
+    Math.max(-180,Math.min(180,-180+x)),Math.max(-85,Math.min(85,90-y))
+   ])}})
+  }
+ }
+ return {type:'FeatureCollection',features}
+}
+function removeWeatherContours(id){
+ for(const layer of ['ecmwf-contours-'+id,'ecmwf-contours-'+id+'-halo'])if(map.getLayer(layer))map.removeLayer(layer);
+ if(map.getSource('ecmwf-contours-'+id))map.removeSource('ecmwf-contours-'+id);
+ weatherContours.delete(id)
+}
+function addWeatherContours(id,data,dataKey){
+ const source='ecmwf-contours-'+id,main=source,halo=source+'-halo',cacheKey=dataKey+'|'+id;
+ if(weatherContours.get(id)===cacheKey&&map.getLayer(main)){map.moveLayer(halo);map.moveLayer(main);return}
+ removeWeatherContours(id);
+ let geojson=weatherContourCache.get(cacheKey);
+ if(!geojson){
+  geojson=buildWeatherContours(id,data,WEATHER_LAYERS[id]);
+  weatherContourCache.set(cacheKey,geojson);pruneCache(weatherContourCache,10)
+ }
+ map.addSource(source,{type:'geojson',data:geojson});
+ map.addLayer({id:halo,type:'line',source,layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'rgba(8,18,28,0.55)','line-width':3.2,'line-opacity':0.55}});
+ map.addLayer({id:main,type:'line',source,layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#ffffff','line-width':1.25,'line-opacity':0.9}});
+ weatherContours.set(id,cacheKey)
+}
+function syncWeatherContours(w){
+ for(const id of weatherLayerIds){
+  const data=activeWeather.get(id),added=weatherAdded.get(id);
+  if(w.contours&&w.layers[id]&&data&&added)addWeatherContours(id,data,added.key);
+  else removeWeatherContours(id)
+ }
 }
 
 // --- Wind particle overlay -------------------------------------------------------
@@ -728,6 +839,7 @@ function syncWeather(){
  const w=ensureWeatherPrefs(),key=w.model+'|'+w.step;
  if($('ecmwfModel'))$('ecmwfModel').value=w.model;
  if($('ecmwfStep'))$('ecmwfStep').value=w.step;
+ if($('ecmwfContours'))$('ecmwfContours').checked=!!w.contours;
  for(const id of weatherLayerIds){const input=$(id);if(input)input.checked=!!w.layers[id]}
  if(key!==weatherPrefKey){
   weatherPrefKey=key;weatherEpoch++;
@@ -748,7 +860,7 @@ function syncWeather(){
   if(added&&(desiredKey?added.key===desiredKey:added.key.startsWith(key+'|'))){map.moveLayer('ecmwf-'+id);continue}
   if(desiredStamp){
    const cacheKey=desiredKey+'|'+id,cached=weatherLayerCache.get(cacheKey);
-   if(cached){ensureWeatherLayer(id,cached,desiredKey);syncWindOverlay();continue}
+   if(cached){ensureWeatherLayer(id,cached,desiredKey);syncWeatherContours(w);syncWindOverlay();continue}
   }
   const pendingKey=w.run||'latest';
   if(weatherPending.get(id)===pendingKey)continue;
@@ -762,7 +874,7 @@ function syncWeather(){
     if(epoch!==weatherEpoch||weatherPrefKey!==key||!ensureWeatherPrefs().layers[id])return;
     const ww=ensureWeatherPrefs(),want=ww.run||latestHistoryStamp(ww.model);
     if(want&&stamp!==want)return;
-    ensureWeatherLayer(id,data,dataKey);syncWindOverlay()
+    ensureWeatherLayer(id,data,dataKey);syncWeatherContours(ww);syncWindOverlay()
    }catch(error){
     if(error.name==='AbortError')return;
     console.warn('ECMWF',error);
@@ -777,7 +889,7 @@ function syncWeather(){
    }
   })()
  }
- syncWindOverlay();refreshWeatherStatus();updateTimeline();updateWeatherTip()
+ syncWeatherContours(w);syncWindOverlay();refreshWeatherStatus();updateTimeline();updateWeatherTip()
 }
 for(const id of weatherLayerIds){
  const input=$(id);if(!input)continue;
@@ -787,6 +899,8 @@ for(const id of weatherLayerIds){
   w.layers[id]=input.checked;weatherError='';applyLayers()
  }
 }
+const contourInput=$('ecmwfContours');
+if(contourInput)contourInput.onchange=()=>{const w=ensureWeatherPrefs();w.contours=contourInput.checked;weatherError='';applyLayers()};
 for(const [id,prop] of [['ecmwfModel','model'],['ecmwfStep','step']]){
  const el=$(id);if(!el)continue;
  el.onchange=()=>{const w=ensureWeatherPrefs();w[prop]=el.value;w.run='';weatherError='';stopTimelinePlay();applyLayers()}

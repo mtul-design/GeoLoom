@@ -472,7 +472,7 @@ $('layersBtn').onclick=()=>layersOpen($('layers').hidden);$('hideLayers').onclic
 $('resetLayers').onclick=()=>{
  for(const id of ['water','line','city'])$(id).checked=true;
  $('fontSize').value='12';$('nightOpacity').value=65;
- Object.assign(preferences,{showRivers:true,showLakes:true,osmTheme:'auto',osmOpacity:100,osmLayers:{},osmEnabled:false,streetDetails:true,contours:false,ggc250:false,topo1000:false,wikimapia:false,paperOpacity:{},night:false,nightOpacity:65,worldcover:false,worldcoverOpacity:60,weather:{model:'ifs025',step:'24',run:'',layers:{}},satelliteMode:'both'});
+ Object.assign(preferences,{showRivers:true,showLakes:true,osmTheme:'auto',osmOpacity:100,osmLayers:{},osmEnabled:false,streetDetails:true,contours:false,ggc250:false,topo1000:false,wikimapia:false,paperOpacity:{},night:false,nightOpacity:65,worldcover:false,worldcoverOpacity:60,weather:{model:'ifs025',step:'24',run:'',contours:true,layers:{}},satelliteMode:'both'});
  applyLayers()
 };
 document.addEventListener('pointerdown',e=>{

@@ -352,8 +352,10 @@ aside,#shapeMenu{top:94px;max-height:calc(100dvh - 144px)}
 .layer-group .layer-group>summary{padding:6px 8px;letter-spacing:0;text-transform:none;font-size:12px}
 .weather-controls{display:grid;gap:4px;padding:2px 4px 6px}
 .weather-controls label{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px;padding:0 4px;font-size:12px;color:var(--muted);cursor:default}
+.weather-controls label span{flex:1}
 .weather-controls label:hover{background:none}
 .weather-controls select{max-width:64%;font:12px var(--ui);color:var(--text);background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:4px 6px}
+.weather-controls input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--water);cursor:pointer;flex:none}
 #layers #ecmwfStatus{padding:1px 4px 2px;white-space:normal}
 #weatherOptions{margin:8px 0 2px}
 #weatherLegend{height:14px;border-radius:5px;border:1px solid var(--rule);background:linear-gradient(90deg,#3b1c8c,#2b8cff,#a6e8e0,#5bc85b,#f4e75a,#ff9f2e,#e94b2b,#6d0b2a)}
