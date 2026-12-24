@@ -204,7 +204,7 @@ const syncAtmosphere=(()=>{
   ctx.texParameteri(ctx.TEXTURE_2D,ctx.TEXTURE_WRAP_T,ctx.CLAMP_TO_EDGE);
   ctx.texImage2D(ctx.TEXTURE_2D,0,ctx.R8,1,1,0,ctx.RED,ctx.UNSIGNED_BYTE,new Uint8Array(1))
  }
- const cloudFloorKm=500;
+ const cloudFloorKm=80,cloudFadeStartKm=500;
  function draw(){
   frame=0;
   if(document.hidden)return;
@@ -223,7 +223,7 @@ const syncAtmosphere=(()=>{
   for(const axis of ['F','R','U'])ctx.uniform3fv(uniforms[axis],cam[axis]);
   ctx.uniform3fv(uniforms.eye,eye);
   setQuality(ctx,uniforms);
-  const fade=Math.min(1,Math.max(0,(km-cloudFloorKm)/1000));
+  const fade=Math.min(1,Math.max(0,(km-cloudFloorKm)/(cloudFadeStartKm-cloudFloorKm)));
   ctx.uniform1f(uniforms.opacity,loaded ? .88*fade*fade*(3-2*fade) : 0);
   ctx.drawArrays(ctx.TRIANGLES,0,3)
  }
