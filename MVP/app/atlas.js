@@ -85,11 +85,21 @@ function cameraAltitude(){
  return null
 }
 let cursorTimer=0,cursorSerial=0,coordFrame=0,cursorPoint;
+function cursorLocation(p){
+ const t=map.transform;
+ if(!t.isPointOnMapSurface(p))return null;
+ if(map.terrain){
+  const ll=t.screenPointToLocation(p);
+  return ll&&ll.wrap?ll.wrap():ll
+ }
+ const ll=map.unproject(p);
+ return ll&&map.project(ll).dist(p)<2?ll:null
+}
 function refreshCursor(){
  if(!cursorPoint||coordFrame||map.isMoving()||orbit)return;
  coordFrame=requestAnimationFrame(()=>{
   coordFrame=0;
-  if(cursorPoint&&!map.isMoving()&&!orbit)updateCoords(surface(cursorPoint),true)
+  if(cursorPoint&&!map.isMoving()&&!orbit)updateCoords(cursorLocation(cursorPoint),true)
  })
 }
 map.on('mousemove',e=>{cursorPoint=e.point;refreshCursor()});

@@ -46,7 +46,8 @@ async function correctIcyBay(img,z,x,y){
 }
 async function fetchDemTile(z,x,y,signal){
  const key=demKey(z,x,y);
- if(demSamples.has(key))return demSamples.get(key);
+ const cached=demSamples.get(key);
+ if(cached){demSamples.delete(key);demSamples.set(key,cached);return cached}
  let job=demPending.get(key);
  if(!job){
   const url=activeDem().url.replace('{z}',z).replace('{x}',x).replace('{y}',y);
@@ -149,7 +150,18 @@ function removeSunlight(){
  if(map.getLayer('sunlight'))map.removeLayer('sunlight');
  lightActive=false
 }
+let terrainRetryTimer=0,terrainRetryStep=0,bathyRetryTimer=0;
 function handleTerrainError(e){
+ if(e.sourceId==='bathy'){
+  if(e.error?.name==='AbortError'||!terrainActive)return true;
+  if(!bathyRetryTimer)bathyRetryTimer=setTimeout(()=>{
+   bathyRetryTimer=0;
+   if(!terrainActive)return;
+   const src=map.getSource('bathy');
+   if(src)src.setTiles(['bathy://{z}/{x}/{y}'])
+  },4000);
+  return true
+ }
  if(e.sourceId!=='heightmap')return false;
  if(e.error?.name==='AbortError'||!terrainActive||demFailed)return true;
  demFailed=true;
@@ -159,8 +171,21 @@ function handleTerrainError(e){
  }
  setTimeout(()=>{
   if(!terrainActive)return;
-  preferences.terrain=false;applyLayers();
+  clearTimeout(terrainRetryTimer);
+  removeSunlight();removeBathy();
+  clearTimeout(bathyRetryTimer);bathyRetryTimer=0;
+  map.setTerrain(null);map.transform.setElevation(0);
+  if(map.getSource('heightmap'))map.removeSource('heightmap');
+  terrainActive=false;demReady=false;
+  $('terrainStatus').textContent='Высоты недоступны · повторю автоматически';
   notify('Сервис высот недоступен. Карта осталась в 2D.')
+  const delay=[5000,15000,30000][Math.min(terrainRetryStep++,2)];
+  terrainRetryTimer=setTimeout(()=>{
+   terrainRetryTimer=0;
+   if(!preferences.terrain)return;
+   demIndex=0;demFailed=false;
+   updateTerrain()
+  },delay)
  },0);
  return true
 }
@@ -201,14 +226,18 @@ function updateTerrain(){
  if(active!==terrainActive){
   terrainActive=active;demReady=false;demFailed=false;
   if(active){
+   clearTimeout(terrainRetryTimer);terrainRetryTimer=0;
    addTerrainSource();addBathy()
   }else{
+   clearTimeout(terrainRetryTimer);terrainRetryTimer=0;
+   clearTimeout(bathyRetryTimer);bathyRetryTimer=0;
    removeSunlight();removeBathy();
    map.setTerrain(null);
    map.transform.setElevation(0);
    if(map.getSource('heightmap'))map.removeSource('heightmap');
   }
  }
+ if(!preferences.terrain){clearTimeout(terrainRetryTimer);terrainRetryTimer=0;terrainRetryStep=0}
  syncTerrainLight();
  $('terrainStatus').textContent=!preferences.terrain?'':!active?'Приблизьте карту для загрузки высот':demReady?'Рельеф · '+activeDem().name:'Загрузка высот…';
 }
@@ -229,10 +258,17 @@ $('terrainCheck').onchange=()=>toggleTerrain($('terrainCheck').checked);
 map.on('zoomend',()=>{if(map.getLayer('land'))updateTerrain()});
 map.on('sourcedata',e=>{
  if(e.sourceId==='heightmap'&&e.tile&&terrainActive){
-  demFailed=false;
+  demFailed=false;terrainRetryStep=0;
   if(!demReady){
    demReady=true;$('terrainStatus').textContent='Рельеф · '+activeDem().name
   }
+ }
+});
+window.addEventListener('online',()=>{
+ if(preferences.terrain&&!terrainActive){
+  clearTimeout(terrainRetryTimer);terrainRetryTimer=0;
+  demIndex=0;demFailed=false;
+  updateTerrain()
  }
 });
 // Keep the sea-level reference until the camera or its target would be buried.

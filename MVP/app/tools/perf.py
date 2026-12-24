@@ -333,7 +333,7 @@ def scenario_steady(pw, url, runs):
           for (let i = 0; i < 100; i++) {
             const pt = new maplibregl.Point(c.getBoundingClientRect().left + w * (.2 + .6 * (i % 10) / 9),
                                             c.getBoundingClientRect().top + h * (.2 + .6 * Math.floor(i / 10) / 9));
-            updateCoords(surface(pt), true);
+            updateCoords(cursorLocation(pt), true);
           }
           const cursor_ms = (performance.now() - before) / 100;
           return {zooms: out, cursor_ms: +cursor_ms.toFixed(3), dem_samples: demSamples.size,
