@@ -1,11 +1,12 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=32"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=33"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
 <div id="map"></div>
 <canvas id="air" aria-hidden="true" hidden></canvas>
+<canvas id="wind" aria-hidden="true" hidden></canvas>
 <div id="menubar" aria-label="Главное меню">
  <button>Файл</button><button>Данные</button><button>Вид</button><button>Параметры</button>
  <div id="commands" hidden></div>
@@ -87,6 +88,7 @@
  <div id="cityOptions"><label class="check-row"><span>Размер подписей городов</span><select id="fontSize"><option value="11">Мелкие</option><option value="12">Обычные</option><option value="15">Крупные</option><option value="18">Очень крупные</option></select></label></div>
  <label id="wcLevel">Непрозрачность <output id="wcPercent"></output><input type="range" min="10" max="100" step="5" id="worldcoverOpacity"></label><label id="lightLevel" hidden><span>Яркость огней</span><input type="range" id="nightOpacity" min="10" max="100" step="5" value="65"></label>
  <label id="paperLevel">Непрозрачность <output id="paperPercent"></output><input type="range" min="10" max="100" step="5" id="paperOpacity"></label>
+ <section id="weatherOptions" hidden><div id="weatherLegend" aria-hidden="true"></div><small id="weatherMeta"></small></section>
  <h3>Легенда</h3><div id="legend"></div>
  <a id="originLink" target="_blank" rel="noopener noreferrer"></a>
 </dialog>
@@ -183,6 +185,7 @@
 <p><strong>Спутник · Esri World Imagery</strong><br>Esri, Maxar, Earthstar Geographics, and the GIS User Community. Снимки Sentinel-2 используются выше 35 км (обзор), ниже 35 км (30–40 км) загружается Esri World Imagery.</p>
 <p><strong>GGC 250m, Topo 1km</strong><br>Тайлы предоставлены сервисом <a href="https://nakarte.me/">Nakarte.me</a>: карты ГосГИСЦентра (ГГЦ) и топографические карты Генштаба. Покрытие неполное, права на исходные карты не проверены; экспорт растров отключён.</p>
 <p><strong>ESA WorldCover · 2021</strong><br>ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Данные земного покрова 10 м, CC BY 4.0. Тайлы WMS предоставлены Terrascope (VITO Remote Sensing), загружаются только видимые тайлы, экспорт растров отключён.</p>
+<p><strong>Погода · ECMWF Open Data</strong><br>Прогнозы IFS и AIFS: Европейский центр среднесрочных прогнозов погоды (ECMWF), <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">Open Data</a>, лицензия <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Данные загружаются по HTTP Range при включении слоя и не распространяются вместе с приложением.</p>
 <p><strong>Викимапия</strong><br>Тайлы <a href="https://wikimapia.org/">Wikimapia</a>, данные сообщества Wikimapia, CC BY-SA. Экспорт растров отключён.</p>
 <p><strong>© OpenStreetMap contributors</strong> · векторные данные Shortbread v1, ODbL 1.0. https://www.openstreetmap.org/copyright</p>
 <p><strong>Ночные огни · 2012</strong><br>VIIRS · NASA Earth Observatory / NOAA. Архивный слой низкого разрешения. Ползунок меняет его непрозрачность.</p>
@@ -208,5 +211,5 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="logs.js?v=1"></script><script src="settings.js?v=20"></script><script src="atlas.js?v=29"></script><script src="menus.js?v=4"></script><script src="osm.js?v=29"></script><script src="library.js?v=32"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=30"></script><script src="contours.js?v=30"></script><script src="atmosphere.js?v=26"></script><script src="sky.js?v=24"></script><script src="imagery.js?v=29"></script></body></html>
+<script src="vendor/maplibre-gl.js"></script><script src="logs.js?v=1"></script><script src="settings.js?v=20"></script><script src="atlas.js?v=29"></script><script src="menus.js?v=5"></script><script src="osm.js?v=29"></script><script src="library.js?v=33"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=30"></script><script src="contours.js?v=30"></script><script src="atmosphere.js?v=26"></script><script src="sky.js?v=24"></script><script src="weather.js?v=1"></script><script src="imagery.js?v=29"></script></body></html>
 

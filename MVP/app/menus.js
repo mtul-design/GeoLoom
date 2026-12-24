@@ -9,8 +9,16 @@ const layerCatalog={
  topo1000:['Генштаб 1 км','https://nakarte.me/','Топографические листы · 1 см соответствует 1 км. Синий — вода, зелёный — лес, коричневый — рельеф. Покрытие неполное.'],
  wikimapia:['Викимапия','https://wikimapia.org/','Контуры обозначают территории и объекты, отмеченные участниками Викимапии.'],
  worldcover:['ESA WorldCover · 2021','https://esa-worldcover.org/','Земной покров · разрешение 10 м.'],
- night:['Ночные огни · 2012','https://earthdata.nasa.gov/','VIIRS · Чем светлее участок, тем ярче ночное освещение.']
+ night:['Ночные огни · 2012','https://earthdata.nasa.gov/','VIIRS · Чем светлее участок, тем ярче ночное освещение.'],
+ temp2m:['Температура 2 м','https://www.ecmwf.int/en/forecasts/datasets/open-data','ECMWF Open Data · IFS/AIFS · 2t. Температура воздуха на высоте 2 м, °C.'],
+ temp850:['Температура 850 гПа','https://www.ecmwf.int/en/forecasts/datasets/open-data','ECMWF Open Data · IFS/AIFS · t. Температура на уровне 850 гПа (≈1,5 км), °C.'],
+ temp500:['Температура 500 гПа','https://www.ecmwf.int/en/forecasts/datasets/open-data','ECMWF Open Data · IFS/AIFS · t. Температура на уровне 500 гПа (≈5,5 км), °C.'],
+ temp250:['Температура 250 гПа','https://www.ecmwf.int/en/forecasts/datasets/open-data','ECMWF Open Data · IFS/AIFS · t. Температура на уровне 250 гПа (≈10,5 км), °C.'],
+ wind10m:['Ветер 10 м','https://www.ecmwf.int/en/forecasts/datasets/open-data','ECMWF Open Data · IFS/AIFS · 10u/10v. Скорость и направление ветра на высоте 10 м, м/с; частицы показывают поток.'],
+ wind850:['Ветер 850 гПа','https://www.ecmwf.int/en/forecasts/datasets/open-data','ECMWF Open Data · IFS/AIFS · u/v. Скорость и направление ветра на уровне 850 гПа, м/с.'],
+ wind250:['Ветер 250 гПа','https://www.ecmwf.int/en/forecasts/datasets/open-data','ECMWF Open Data · IFS/AIFS · u/v. Скорость и направление ветра на уровне 250 гПа, м/с.']
 };
+const weatherLayerIds=['temp2m','temp850','temp500','temp250','wind10m','wind850','wind250'];
 const coverClasses=[
  ['006400','Деревья'],['ffbb22','Кустарники'],['ffff4c','Травы'],['f096ff','Посевы'],
  ['fa0000','Застройка'],['b4b4b4','Открытый грунт'],['f0f0f0','Снег и лёд'],['0064c8','Вода'],
@@ -31,6 +39,9 @@ function layerDetails(id){
  $('originLink').textContent='Источник · '+new URL(url).hostname.replace(/^www\./,'')+' ↗';
  for(const [section,key] of Object.entries({osmOptions:'osmOverlay',waterOptions:'water',cityOptions:'city',wcLevel:'worldcover',lightLevel:'night'}))
   $(section).hidden=key!==id;
+ const weather=weatherLayerIds.includes(id);
+ $('weatherOptions').hidden=!weather;
+ if(weather&&typeof fillWeatherDetails==='function')fillWeatherDetails(id);
  paperId=rasterMaps.includes(id)?id:null;
  $('paperLevel').hidden=!paperId;
  if(paperId){
@@ -67,16 +78,43 @@ document.addEventListener('click',e=>{
  Object.assign(preferences,{terrain:false,space:true,cloudMode:'local'});
  applyLayers()
 });
-for(const [id,[name]] of Object.entries(layerCatalog)){
+function layerRow(id){
+ const [name]=layerCatalog[id];
  const row=document.createElement('div'),label=document.createElement('label');
  const check=document.createElement('input'),more=document.createElement('button');
+ row.className='layer-row';
  check.type='checkbox';check.id=id;
  label.append(check,name);
  more.textContent='⋯';more.title='Настройки, легенда и источник · '+name;
  more.setAttribute('aria-label',more.title);
  more.onclick=()=>layerDetails(id);
  row.oncontextmenu=e=>{e.preventDefault();layerDetails(id)};
- row.append(label,more);$('overlays').append(row)
+ row.append(label,more);return row
+}
+const layerGroups=[
+ {title:'Векторные слои',open:true,ids:['osmOverlay','city','line','water','contours']},
+ {title:'Картографические подложки',ids:['ggc250','topo1000','wikimapia']},
+ {title:'Данные и освещение',ids:['worldcover','night']},
+ {title:'Погода · ECMWF Open Data',open:true,weather:true}
+];
+for(const group of layerGroups){
+ const box=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div');
+ box.className='layer-group';box.open=!!group.open;
+ summary.textContent=group.title;body.className='layer-group-body';
+ box.append(summary,body);
+ if(group.weather){
+  const controls=document.createElement('div');controls.className='weather-controls';
+  controls.innerHTML='<label><span>Модель</span><select id="ecmwfModel"><option value="ifs025">IFS · 25 км (0.25°)</option><option value="ifs01">IFS · 9 км (0.1°)</option><option value="aifs025">AIFS · 25 км (0.25°)</option></select></label><label><span>Срок прогноза</span><select id="ecmwfStep"><option value="0">+0 ч</option><option value="6">+6 ч</option><option value="12">+12 ч</option><option value="24">+24 ч</option><option value="48">+48 ч</option></select></label><small id="ecmwfStatus" class="panel-note" role="status">Данные ECMWF Open Data · CC BY 4.0</small>';
+  body.append(controls);
+  for(const [title,ids] of [['Температура',['temp2m','temp850','temp500','temp250']],['Ветер',['wind10m','wind850','wind250']]]){
+   const sub=document.createElement('details'),subSummary=document.createElement('summary'),subBody=document.createElement('div');
+   sub.className='layer-group';sub.open=true;
+   subSummary.textContent=title;subBody.className='layer-group-body';
+   for(const id of ids)subBody.append(layerRow(id));
+   sub.append(subSummary,subBody);body.append(sub)
+  }
+ }else for(const id of group.ids)body.append(layerRow(id));
+ $('overlays').append(box)
 }
 for(const [base,id] of [['osm','osmOverlay'],['satellite',null]]){
  $(base).oncontextmenu=e=>{

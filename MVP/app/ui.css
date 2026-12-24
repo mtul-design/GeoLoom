@@ -318,7 +318,7 @@ footer{bottom:32px;border:1px solid var(--panel-border);border-radius:8px;box-sh
 }
 #menubar{position:fixed;inset:0 0 auto;z-index:9;display:flex;align-items:center;padding:0 6px;border-bottom:1px solid var(--rule);height:31px;box-shadow:0 1px 5px #0001}
 #menubar button{font-size:13px;border-radius:4px;padding:3px 11px;min-height:26px}
-#menubar button:hover,#menubar [aria-expanded=true],#overlays>div:hover{background:color-mix(in srgb,var(--water) 10%,var(--surface))}
+#menubar button:hover,#menubar [aria-expanded=true],.layer-row:hover{background:color-mix(in srgb,var(--water) 10%,var(--surface))}
 #commands{position:absolute;top:30px;width:278px;max-width:calc(100vw - 12px);padding:5px;border:1px solid var(--rule);border-radius:0 0 8px 8px;box-shadow:var(--panel-shadow)}
 #commands button{justify-content:flex-start;width:100%;min-height:33px}
 #commands .scene-panel{border-top:1px solid var(--rule);margin-top:5px;padding:5px 3px 3px}
@@ -337,11 +337,28 @@ aside,#shapeMenu{top:94px;max-height:calc(100dvh - 144px)}
 #layers .layer-list{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 0 4px;gap:6px}
 #layers .layer-option{grid-template-columns:40px 1fr;padding:5px;min-height:50px;border-radius:8px;gap:7px}
 #layers .layer-thumb{width:40px;height:38px;border-radius:5px}
-#overlays>div,#overlays label{display:flex;align-items:center;border-radius:5px}
-#overlays label{flex:1;cursor:pointer;gap:10px;padding:0 6px;min-height:32px;background:transparent}
-#overlays input{width:16px;height:16px;flex:none;margin:0;accent-color:var(--water);cursor:pointer}
-#overlays button{font-size:18px;line-height:1;color:var(--muted);min-height:28px;padding:0 6px}
-#overlays button:hover{color:var(--water)}
+.layer-row{display:flex;align-items:center;border-radius:5px}
+.layer-row label{display:flex;align-items:center;flex:1;cursor:pointer;gap:10px;padding:0 6px;min-height:32px;background:transparent;border-radius:5px}
+.layer-row input{width:16px;height:16px;flex:none;margin:0;accent-color:var(--water);cursor:pointer}
+.layer-row button{font-size:18px;line-height:1;color:var(--muted);min-height:28px;padding:0 6px}
+.layer-row button:hover{color:var(--water)}
+.layer-group{margin:0 12px 6px;border:1px solid var(--rule);border-radius:11px;overflow:hidden;background:color-mix(in srgb,var(--surface) 72%,transparent)}
+.layer-group>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:7px;padding:8px 10px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);user-select:none}
+.layer-group>summary::-webkit-details-marker{display:none}
+.layer-group>summary:before{content:'▸';font-size:11px;transition:transform .15s;color:var(--water)}
+.layer-group[open]>summary:before{transform:rotate(90deg)}
+.layer-group-body{padding:0 4px 5px}
+.layer-group .layer-group{margin:4px 5px;border-radius:9px;background:var(--bg)}
+.layer-group .layer-group>summary{padding:6px 8px;letter-spacing:0;text-transform:none;font-size:12px}
+.weather-controls{display:grid;gap:4px;padding:2px 4px 6px}
+.weather-controls label{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px;padding:0 4px;font-size:12px;color:var(--muted);cursor:default}
+.weather-controls label:hover{background:none}
+.weather-controls select{max-width:64%;font:12px var(--ui);color:var(--text);background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:4px 6px}
+#layers #ecmwfStatus{padding:1px 4px 2px;white-space:normal}
+#weatherOptions{margin:8px 0 2px}
+#weatherLegend{height:14px;border-radius:5px;border:1px solid var(--rule);background:linear-gradient(90deg,#3b1c8c,#2b8cff,#a6e8e0,#5bc85b,#f4e75a,#ff9f2e,#e94b2b,#6d0b2a)}
+#weatherMeta{display:block;margin-top:6px;font-size:11px;line-height:1.45;color:var(--muted)}
+#wind{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 #layerDetails{width:min(370px,94vw);max-height:88dvh;overflow:auto;padding:16px}
 #layerDetails label{margin:0;padding:6px 2px;min-height:34px}
 #layerDetails .libtitle{margin-bottom:10px}
@@ -367,8 +384,8 @@ aside,#shapeMenu{top:94px;max-height:calc(100dvh - 144px)}
  #layers .layer-option{min-height:40px;padding:3px}
  #layers .layer-thumb{height:32px}
  #layersForm{padding-bottom:3px}
- #overlays label,#overlays button{min-height:clamp(21px,calc(10dvh - 33px),30px);font-size:12px}
- #overlays button{font-size:16px}
+ .layer-row label,.layer-row button{min-height:clamp(21px,calc(10dvh - 33px),30px);font-size:12px}
+ .layer-row button{font-size:16px}
 }
 #toast>div+div{margin-top:7px;padding-top:7px;border-top:1px solid var(--rule)}
 @media(min-width:890px) and (max-width:1120px){
