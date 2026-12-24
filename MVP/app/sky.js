@@ -49,7 +49,7 @@ void main(){
  float lat=asin(clamp(d.y,-1.0,1.0));
  float lon=atan(d.x,d.z);
  vec2 uv=vec2(lon/(2.0*PI)+0.5+uLon,0.5-lat/PI);
- outColor=vec4(texture(uTex,uv).rgb,1.0);}`;
+ outColor=vec4(texture(uTex,uv).rgb*(textureSize(uTex,0).x>=8192?1.6:1.0),1.0);}`;
  const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
  try{
   const prog=gl.createProgram();
@@ -75,7 +75,7 @@ void main(){
   gl.generateMipmap(gl.TEXTURE_2D);
   skyReady=true;if(spaceOn&&!skyCovered)updateSky()
  };
- img.src='data/sky/stars.jpg'
+ img.src=gl.getParameter(gl.MAX_TEXTURE_SIZE)>=8192?'data/sky/stars8k.jpg':'data/sky/stars.jpg'
 }
 const SKY_LON=0.0;
 function skyCamera(){
@@ -148,7 +148,8 @@ function updateSky(){
  const w=innerWidth,h=innerHeight;
  if(skyDims[0]!==w||skyDims[1]!==h){skyDims=[w,h];resizeSky()}
  const diameter=512*Math.pow(2,map.getZoom())/Math.PI;
- const cover=diameter>Math.hypot(w,h)*1.02;
+ const cover=diameter>Math.hypot(w,h)*1.02&&
+  [[0,0],[w,0],[0,h],[w,h]].every(([x,y])=>map.transform.isPointOnMapSurface(new maplibregl.Point(x,y)));
  if(cover){
   if(!skyCovered){skyCovered=true;showSky(false)}
   return

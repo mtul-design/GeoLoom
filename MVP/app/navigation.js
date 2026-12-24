@@ -106,46 +106,53 @@ canvas.addEventListener('pointermove',e=>{
  const dx=locked?e.movementX:e.clientX-a.x,dy=locked?e.movementY:e.clientY-a.y;
  a.x=e.clientX;a.y=e.clientY;
  if(!dx&&!dy)return;
- const t=map.transform.clone();
  const bearing=map.getBearing()+dx*.48*options.sensitivity;
  const pitch=Math.max(0,Math.min(map.getMaxPitch(),map.getPitch()-dy*.38*options.sensitivity*(options.invert?-1:1)));
- t.setBearing(bearing);t.setPitch(pitch);
- // Move the pivot away from sky at grazing angles; never drop the entire drag.
- const mid=t.centerPoint;
- let p=a.p.clone();
- while(!t.isPointOnMapSurface(p)&&p.dist(mid)>1)p=p.add(mid).mult(.5);
- if(p.dist(mid)<1)p=mid;
- let solved=false;
- if(map.terrain&&Number.isFinite(a.h)){
-  const fake={getElevationForLngLatZoom:()=>a.h,getElevationForLngLat:()=>a.h};
-  for(let i=0;i<5;i++){
-   const q=t.locationToScreenPoint(a.ll,fake);
-   if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y))break;
-   const ex=p.x-q.x,ey=p.y-q.y;
-   if(Math.hypot(ex,ey)<.25){solved=true;break}
-   const target=t.locationToScreenPoint(a.ll).add(new maplibregl.Point(ex,ey));
-   if(!t.isPointOnMapSurface(target))break;
-   t.setLocationAtPoint(a.ll,target)
+ // Stop at the horizon instead of moving the grab point towards the center.
+ function solve(angle){
+  const t=map.transform.clone(),p=a.p;
+  t.setBearing(bearing);t.setPitch(angle);
+  if(!t.isPointOnMapSurface(p))return null;
+  let solved=false;
+  if(map.terrain&&Number.isFinite(a.h)){
+   const fake={getElevationForLngLatZoom:()=>a.h,getElevationForLngLat:()=>a.h};
+   for(let i=0;i<5;i++){
+    const q=t.locationToScreenPoint(a.ll,fake);
+    if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y))break;
+    const ex=p.x-q.x,ey=p.y-q.y;
+    if(Math.hypot(ex,ey)<.25){solved=true;break}
+    const target=t.locationToScreenPoint(a.ll).add(new maplibregl.Point(ex,ey));
+    if(!t.isPointOnMapSurface(target))break;
+    t.setLocationAtPoint(a.ll,target)
+   }
+   if(!solved){const q=t.locationToScreenPoint(a.ll,fake);if(q&&q.dist(p)<1)solved=true}
   }
-  if(!solved){const q=t.locationToScreenPoint(a.ll,fake);if(q&&q.dist(p)<1)solved=true}
+  if(!solved&&t.isPointOnMapSurface(p)){
+   t.setLocationAtPoint(a.ll,p);
+   // Refine against the actual elevation, not only the zero-height plane.
+   for(let i=0;i<3;i++){
+    const actual=t.locationToScreenPoint(a.ll,map.terrain);
+    const err=actual.dist(p);
+    if(!Number.isFinite(err)||err>canvas.clientHeight)break;
+    if(err<.25){solved=true;break}
+    const correction=t.locationToScreenPoint(a.ll).add(p.sub(actual));
+    if(!t.isPointOnMapSurface(correction))break;
+    t.setLocationAtPoint(a.ll,correction)
+   }
+  }
+  return solved?t:null
  }
- if(!solved&&t.isPointOnMapSurface(p)){
-  t.setLocationAtPoint(a.ll,p);
-  // Refine against the actual elevation, not only the zero-height plane.
-  for(let i=0;i<3;i++){
-   const actual=t.locationToScreenPoint(a.ll,map.terrain);
-   const err=actual.dist(p);
-   if(!Number.isFinite(err)||err>canvas.clientHeight)break;
-   if(err<2){solved=true;break}
-   const correction=t.locationToScreenPoint(a.ll).add(p.sub(actual));
-   if(!t.isPointOnMapSurface(correction))break;
-   t.setLocationAtPoint(a.ll,correction)
+ let t=solve(pitch);
+ if(!t){
+  let low=map.getPitch(),high=pitch;
+  t=solve(low);
+  if(!t)return;
+  for(let i=0;i<8;i++){
+   const angle=(low+high)/2,candidate=solve(angle);
+   if(candidate){low=angle;t=candidate}else high=angle
   }
  }
- if(!solved){p=mid;t.setCenter(a.ll)}
- a.p=p;
- map.jumpTo({center:t.center,zoom:t.zoom,bearing,pitch});
- dot(p)
+ map.jumpTo({center:t.center,zoom:t.zoom,bearing,pitch:t.pitch})
 });
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{
  if(orbit?.id!==e.pointerId)return;

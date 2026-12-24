@@ -142,6 +142,7 @@
 <script src="vendor/maplibre-gl.js"></script><script src="data/earth.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="settings.js"></script><script src="atlas.js"></script><script src="library.js"></script><script src="navigation.js"></script><script src="ui.js"></script><script src="terrain.js"></script><script src="sky.js"></script><script src="imagery.js"></script><script>
 map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  try{
+ if(!sentinelUrl(6,38,20).endsWith('/6/20/38.jpg'))throw Error('WMTS row/column');
  await document.fonts.ready;
  if(!document.body.classList.contains('space'))$('space').click();
  for(const f of ['IBM Plex Sans','IBM Plex Mono'])if(!(await document.fonts.load('14px "'+f+'"','Карта 42')).length)throw Error('font '+f);
@@ -174,9 +175,9 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  if($('panel').getBoundingClientRect().right>document.querySelector('nav').getBoundingClientRect().left)throw Error('overlap');
  $('panel').click();if($('library').offsetWidth<240||canvas.clientWidth!==rect.width)throw Error('panel');
  $('panel').click();$('help').click();$('close').click();
- function checkOrbit(z){
+ function checkOrbit(z,steep=false){
  map.jumpTo({center:[40,50],zoom:z,pitch:0,bearing:0});
- const x=canvas.clientWidth/2+68,y=canvas.clientHeight/2+40;
+ const x=canvas.clientWidth/2+68,y=canvas.clientHeight/2+(steep?-canvas.clientHeight*.18:40);
  const ll=map.unproject([x,y]);
  canvas.dispatchEvent(new MouseEvent('contextmenu',{clientX:x+rect.left,clientY:y+rect.top,button:2,bubbles:true,cancelable:true}));
  if(menu.hidden||!target)throw Error('menu');
@@ -186,14 +187,14 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  commit([]);choose('');
  const capture=canvas.setPointerCapture;
  canvas.setPointerCapture=()=>{};
- for(const [type,dx,dy] of [['pointerdown',0,0],['pointermove',60,-54],['pointerup',60,-54]])
+ for(const [type,dx,dy] of [['pointerdown',0,0],['pointermove',60,steep?-250:-54],['pointerup',60,-54]])
  canvas.dispatchEvent(new PointerEvent(type,{pointerId:8,button:1,buttons:type==='pointerup'?0:4,clientX:x+rect.left+dx,clientY:y+rect.top+dy,bubbles:true,cancelable:true}));
  canvas.setPointerCapture=capture;
  const pt=map.project(ll);
  if(map.getPitch()<10||map.getBearing()<15||Math.hypot(pt.x-x,pt.y-y)>3||orbit)throw Error('orbit '+z+' '+map.getPitch()+' '+map.getBearing());
  }
  if(!map.getLayer('land'))throw Error('style');
- commit([]);route=[];checkOrbit(2);checkOrbit(7);
+ commit([]);route=[];checkOrbit(2);checkOrbit(4,true);checkOrbit(7);
  const mx=canvas.clientWidth/2,my=canvas.clientHeight/2;
  canvas.dispatchEvent(new MouseEvent('contextmenu',{clientX:mx+rect.left,clientY:my+rect.top,button:2,bubbles:true,cancelable:true}));
  menu.querySelector('[data-action=path]').click();
