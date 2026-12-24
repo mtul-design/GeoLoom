@@ -200,9 +200,13 @@ function runContourWorker(img,z,x,y,step,interval,signal){
 const CONTOUR_CACHE_LIMIT=24*1024*1024;
 const contourCache=new Map();
 let contourCacheBytes=0,contourLastKey='',contourLastCount=0,contourBlobUrl='';
+// The GeoJSON worker fetches blob URLs asynchronously; keep replaced blobs alive briefly.
+function retireContourBlob(url){
+ if(url)setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
 function clearContourCache(){
  contourCache.clear();contourCacheBytes=0;contourLastKey='';contourLastCount=0;
- if(contourBlobUrl){URL.revokeObjectURL(contourBlobUrl);contourBlobUrl=''}
+ if(contourBlobUrl){retireContourBlob(contourBlobUrl);contourBlobUrl=''}
 }
 function contourCacheGet(key){
  const entry=contourCache.get(key);
@@ -306,11 +310,11 @@ async function updateContours(){
  if(live){
   if(count){
    const json='{"type":"FeatureCollection","features":['+bodies.join(',')+']}';
-   if(contourBlobUrl)URL.revokeObjectURL(contourBlobUrl);
+   if(contourBlobUrl)retireContourBlob(contourBlobUrl);
    contourBlobUrl=URL.createObjectURL(new Blob([json],{type:'application/geo+json'}));
    live.setData(contourBlobUrl)
   }else{
-   if(contourBlobUrl){URL.revokeObjectURL(contourBlobUrl);contourBlobUrl=''}
+   if(contourBlobUrl){retireContourBlob(contourBlobUrl);contourBlobUrl=''}
    live.setData({type:'FeatureCollection',features:[]})
   }
   if(complete){contourLastKey=planKey;contourLastCount=count}else{contourLastKey='';contourLastCount=0}

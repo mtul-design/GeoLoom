@@ -390,7 +390,10 @@ $('file').onchange=async()=>{
   if(file.size>3000000)throw Error('Размер GeoJSON превышает 3 МБ.');
   const added=parseImport(JSON.parse(await file.text()));
   if(confirm('Добавить объектов: '+added.length+'? Существующие останутся на месте.')&&commit([...added,...rows])){resetList();notify('Добавлено: '+added.length)}
- }catch(e){notify(e instanceof SyntaxError?'Не удалось прочитать GeoJSON':e.message)}
+ }catch(e){
+  if(typeof logIssue==='function')logIssue('import',e?.message||String(e),e,{file:file.name,size:file.size});
+  notify(e instanceof SyntaxError?'Не удалось прочитать GeoJSON':e.message)
+ }
  finally{$('file').value=''}
 };
 const toggles={city:['cities'],line:['borders']};

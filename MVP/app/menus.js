@@ -89,7 +89,7 @@ const commandGroups=[
  [['Импорт GeoJSON…','import'],['Экспорт GeoJSON…','save'],['Мои объекты',()=>{toggleLibrary(true);if(bin)resetList()}],['Корзина',()=>{toggleLibrary(true);resetList(true)}]],
  [['Карта и слои',()=>layersOpen(true)],['Источники карт','sourcesBtn'],['Добавить метку','pin'],['Измерить путь','path']],
  [['Весь мир','world'],['Север сверху','north']],
- [['Настройки приложения…',()=>openSettings()],['Управление камерой…',()=>openSettings('sensitivity')],['Сеть и хранилище…',()=>openSettings('clearCache')],['Справка по управлению',()=>$('guide').showModal()]]
+ [['Настройки приложения…',()=>openSettings()],['Управление камерой…',()=>openSettings('sensitivity')],['Сеть и хранилище…',()=>openSettings('clearCache')],['Журнал ошибок…',()=>typeof openLogs==='function'&&openLogs()],['Справка по управлению',()=>$('guide').showModal()]]
 ];
 const commandBar=$('menubar'),commands=$('commands');
 let currentMenu;

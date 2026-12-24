@@ -35,7 +35,7 @@ function loadNaturalEarth(id){
   if(source)source.setData(data);
   return data
  })();
- job.catch(error=>{delete neJobs[id];console.warn(error.message)});
+ job.catch(error=>{delete neJobs[id];console.warn(error.message);if(typeof logIssue==='function')logIssue('data','Natural Earth '+id+': '+error.message,error,{source:id})});
  neJobs[id]=job;
  return job
 }
@@ -74,8 +74,12 @@ const map=new maplibregl.Map({container:'map',style:{version:8,projection:{type:
 const mapReady=map.once('load');
 const scaleBar=new maplibregl.ScaleControl({unit:options.units});
 map.addControl(new maplibregl.AttributionControl({compact:false})).addControl(scaleBar,'bottom-left');
-map.on('error',e=>{if(!(typeof handleTerrainError==='function'&&handleTerrainError(e))&&
- !(typeof handleTileError==='function'&&handleTileError(e)))window.onerror(e.error.message)});
+map.on('error',e=>{
+ if(typeof handleTerrainError==='function'&&handleTerrainError(e))return;
+ if(typeof handleTileError==='function'&&handleTileError(e))return;
+ if(typeof logMapError==='function')logMapError(e);
+ window.onerror(e.error?.message||'Ошибка карты')
+});
 function show(ids,b){for(const id of ids)map.setLayoutProperty(id,'visibility',b?'visible':'none')}
 $('world').onclick=()=>map.flyTo({...home,duration:1300});
 function goDon(){map.flyTo({center:[40.2,50.7],zoom:5.35,duration:1450,pitch:0,bearing:0})}

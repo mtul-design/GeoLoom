@@ -173,7 +173,58 @@ def contours_flow(pw, url):
     }""")
     assert not state['fail'] and state['statusHidden'], state
     assert state['count'] > 0 and state['features'] == state['count'], state
+    race = page.evaluate("""async () => {
+      const old = contourBlobUrl;
+      map.jumpTo({center:[39.4,46.2],zoom:7.4,pitch:0,bearing:0});
+      const t0 = Date.now();
+      while (Date.now() - t0 < 12000 && contourBlobUrl === old) await new Promise(r => setTimeout(r, 100));
+      const changed = contourBlobUrl !== old;
+      const readable = changed ? await fetch(old).then(r => r.ok).catch(() => false) : false;
+      return {changed, readable};
+    }""")
+    assert race['changed'] and race['readable'], race
+    page.wait_for_timeout(600)
+    state = page.evaluate("({fail,hidden:$('status').hidden})")
+    assert not state['fail'] and state['hidden'], state
     assert not errors, errors
+    browser.close()
+
+
+def logging_flow(pw, url):
+    perf.mock_assets()
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    ctx = browser.new_context(viewport={'width': 960, 'height': 540}, device_scale_factor=1)
+    ctx.add_init_script(perf.seed_script(layers={'space': False, 'base': 'satellite', 'terrain': False, 'contours': False}))
+    rec = perf.Recorder()
+    ctx.route('**/*', rec.handle)
+    page = ctx.new_page()
+    page.goto(url, wait_until='commit')
+    page.wait_for_function("document.readyState === 'complete' && typeof openLogs === 'function'", timeout=30000)
+    perf.wait_ready_idle(page)
+    page.evaluate("setTimeout(() => { throw new Error('QA log capture'); }, 0)")
+    page.wait_for_function("$('status').textContent.includes('QA log capture')", timeout=5000)
+    page.evaluate("map.fire('error', {error: new SyntaxError('QA map JSON'), sourceId: 'contours'})")
+    page.wait_for_function("$('status').textContent.includes('QA map JSON')", timeout=5000)
+    page.wait_for_timeout(200)
+    state = page.evaluate("""() => {
+      const logs = JSON.parse(localStorage.getItem('geo.logs.v1') || '[]');
+      const js = logs.find(e => e.kind === 'js' && e.message.includes('QA log capture'));
+      const mapErr = logs.find(e => e.kind === 'map' && e.message.includes('QA map JSON'));
+      document.querySelectorAll('#menubar>button')[3].click();
+      [...$('commands').children].find(b => b.textContent === 'Журнал ошибок…').click();
+      const open = $('logsDialog').open;
+      const text = $('logsText').value;
+      $('logsDialog').close();
+      return {open, js: js && {stack: !!js.stack, view: !!js.context?.view},
+              map: mapErr && {source: mapErr.context?.sourceId, name: mapErr.name, stack: !!mapErr.stack},
+              text: text.includes('QA log capture') && text.includes('QA map JSON'), count: $('logsCount').textContent};
+    }""")
+    assert state['open'] and state['text'], state
+    assert state['js'] and state['js']['stack'] and state['js']['view'], state
+    assert state['map'] and state['map']['source'] == 'contours' and state['map']['name'] == 'SyntaxError' and state['map']['stack'], state
+    assert int(state['count']) >= 2, state
+    page.evaluate("clearLogs()")
+    assert page.evaluate("JSON.parse(localStorage.getItem('geo.logs.v1') || '[]').length") == 0
     browser.close()
 
 
@@ -186,6 +237,7 @@ def main():
             terrain_flow(pw, url)
             cache_and_library(pw, url)
             contours_flow(pw, url)
+            logging_flow(pw, url)
     finally:
         srv.shutdown()
     print('Robustness regressions OK')

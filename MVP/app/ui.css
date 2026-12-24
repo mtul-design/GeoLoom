@@ -108,6 +108,10 @@ dialog{max-width:396px;line-height:1.55;padding:16px}dialog::backdrop{background
 #nightOpacity{width:52%;accent-color:var(--water)}
 #sourcesBtn{color:var(--water);font-size:12px;padding:4px 0}
 #sourcesDialog{overflow-wrap:anywhere}
+#logsDialog{width:min(760px,94vw);max-width:94vw}
+#logsDialog .libtitle{margin-bottom:6px}
+#logsInfo{padding:0 0 6px}
+#logsText{height:min(52vh,420px);min-height:200px;font:11px/1.45 var(--mono);white-space:pre;resize:vertical}
 .maplibregl-ctrl-attrib{max-width:44vw;text-align:right}
 #dock{bottom:calc(34px + var(--creditGap,0px))}
 @media(max-width:1050px){#drawing,#intro{top:auto;bottom:46px}}
@@ -272,10 +276,10 @@ footer{bottom:32px;border:1px solid var(--panel-border);border-radius:8px;box-sh
 #wcLevel input{grid-column:1/-1;width:100%;margin:0;accent-color:var(--water)}
 #wcPercent{font-variant-numeric:tabular-nums;color:var(--water)}
 
-#cacheRow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0;font-size:12px;color:var(--muted)}
-#cacheRow small{display:inline;margin-left:4px;color:var(--water)}
-#clearCache{min-height:30px;padding:0 10px;border:1px solid var(--rule);border-radius:8px;font-size:12px;color:var(--text)}
-#clearCache:hover{background:var(--bg)}
+#cacheRow,#logsRow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0;font-size:12px;color:var(--muted)}
+#cacheRow small,#logsRow small{display:inline;margin-left:4px;color:var(--water)}
+#clearCache,#logsOpen{min-height:30px;padding:0 10px;border:1px solid var(--rule);border-radius:8px;font-size:12px;color:var(--text)}
+#clearCache:hover,#logsOpen:hover{background:var(--bg)}
 
 .object{content-visibility:auto;contain-intrinsic-size:auto 44px}
 

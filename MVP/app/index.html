@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=31"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=32"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -156,6 +156,7 @@
 <h3>Сеть и хранилище</h3>
 <small>При выборе онлайн-слоя сервер получает IP-адрес и номера тайлов видимой территории. Метки и заметки остаются на устройстве.</small>
 <label id="cacheRow"><span>Кэш снимков Sentinel <small id="cacheStatus"></small></span><button type="button" id="clearCache">Очистить</button></label>
+<label id="logsRow"><span>Журнал ошибок <small id="logsCount"></small></span><button type="button" id="logsOpen">Открыть</button></label>
 </div>
 <div class="actions"><button id="defaults" type="button">Сбросить все разделы</button><button class="on" type="submit">Сохранить</button></div>
 </form></dialog>
@@ -187,6 +188,12 @@
 <p><strong>Ночные огни · 2012</strong><br>VIIRS · NASA Earth Observatory / NOAA. Архивный слой низкого разрешения. Ползунок меняет его непрозрачность.</p>
 <p>We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).</p>
 </dialog>
+<dialog id="logsDialog" aria-labelledby="logsTitle">
+ <div class="libtitle"><h2 id="logsTitle">Журнал ошибок</h2><button type="button" id="closeLogs" data-icon="cross" title="Закрыть"></button></div>
+ <small id="logsInfo" class="panel-note" role="status"></small>
+ <textarea id="logsText" readonly spellcheck="false" aria-label="Журнал ошибок"></textarea>
+ <div class="actions"><button type="button" id="logsCopy">Копировать всё</button><button type="button" id="logsDownload">Скачать .txt</button><button type="button" id="logsClear">Очистить</button></div>
+</dialog>
 <dialog id="guide"><button id="close" aria-label="Закрыть">×</button><h2>Управление картой</h2>
 <p>Кнопка ☰ слева от поиска открывает метки, пути и импорт. Меню «Слои» внизу справа меняет карту.</p><p>Левая кнопка — перемещение. В режиме метки нажмите на карту и задайте название. Для пути укажите точки и нажмите «Готово» или Enter.</p>
 <p>Колесо меняет масштаб. Зажмите его над поверхностью и двигайте мышь в стороны для поворота, вверх и вниз для наклона. Ctrl+ЛКМ вращает камеру на месте на полный оборот — как будто вы смотрите по сторонам из текущей точки; при достижении взгляда строго вверх, в небо, камера плавно разворачивается, не переворачиваясь.</p>
@@ -201,5 +208,5 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=20"></script><script src="atlas.js?v=28"></script><script src="menus.js?v=3"></script><script src="osm.js?v=29"></script><script src="library.js?v=31"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=30"></script><script src="contours.js?v=29"></script><script src="atmosphere.js?v=26"></script><script src="sky.js?v=24"></script><script src="imagery.js?v=29"></script></body></html>
+<script src="vendor/maplibre-gl.js"></script><script src="logs.js?v=1"></script><script src="settings.js?v=20"></script><script src="atlas.js?v=29"></script><script src="menus.js?v=4"></script><script src="osm.js?v=29"></script><script src="library.js?v=32"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=30"></script><script src="contours.js?v=30"></script><script src="atmosphere.js?v=26"></script><script src="sky.js?v=24"></script><script src="imagery.js?v=29"></script></body></html>
 
