@@ -186,8 +186,9 @@ function handleTerrainError(e){
   if(map.getSource('heightmap'))map.removeSource('heightmap');
   terrainActive=false;demReady=false;
   const delay=[5000,15000,30000][Math.min(terrainRetryStep++,2)];
-  $('terrainStatus').textContent='DEM · Тайлы высот недоступны. Автоматический повтор через '+delay/1000+' с.';
-  notify($('terrainStatus').textContent,'dem');
+  const message='DEM · Тайлы высот недоступны. Автоматический повтор через '+delay/1000+' с.';
+  setSceneStatus('terrain',message);
+  notify(message,'dem');
   terrainRetryTimer=setTimeout(()=>{
    terrainRetryTimer=0;
    if(!preferences.terrain)return;
@@ -214,7 +215,7 @@ function switchDem(){
  if(map.getSource('heightmap'))map.removeSource('heightmap');
  removeBathy();
  addTerrainSource();addBathy();syncTerrainLight();
- $('terrainStatus').textContent='Загрузка высот · '+activeDem().name+'…'
+ setSceneStatus('terrain','Загрузка высот · '+activeDem().name+'…')
 }
 function setTerrainLightVisible(on){
  if(!map.getLayer('sunlight'))return;
@@ -271,12 +272,12 @@ function updateTerrain(){
  }
  if(!preferences.terrain){clearTimeout(terrainRetryTimer);terrainRetryTimer=0;terrainRetryStep=0}
  syncTerrainLight();
- $('terrainStatus').textContent=!preferences.terrain?'':!active?'Загрузка DEM доступна при приближении':demReady?'Рельеф · '+activeDem().name:'Загрузка высот…';
+ setSceneStatus('terrain',!preferences.terrain?'':!active?'Загрузка DEM доступна при приближении':demReady?'Рельеф · '+activeDem().name:'Загрузка высот…');
 }
 function syncTerrain(){
  const enabled=!!preferences.terrain;
- $('terrainCheck').checked=enabled;
- $('terrainStatus').hidden=!enabled;
+ for(const el of document.querySelectorAll('[data-scene="terrain"]'))el.checked=enabled;
+ setSceneStatus('terrain',undefined,!enabled);
  updateTerrain()
 }
 function toggleTerrain(enabled){
@@ -286,13 +287,12 @@ function toggleTerrain(enabled){
   map.easeTo({pitch:Math.max(58,map.getPitch()),zoom:z<minTerrainZoom?8.5:z,duration:700})
  }else map.easeTo({pitch:0,duration:450})
 }
-$('terrainCheck').onchange=()=>toggleTerrain($('terrainCheck').checked);
 map.on('zoomend',()=>{if(map.getLayer('land'))updateTerrain()});
 map.on('sourcedata',e=>{
  if(e.sourceId==='heightmap'&&e.tile&&terrainActive){
   demFailed=false;terrainRetryStep=0;
   if(!demReady){
-   demReady=true;$('terrainStatus').textContent='Рельеф · '+activeDem().name
+   demReady=true;setSceneStatus('terrain','Рельеф · '+activeDem().name)
   }
  }
 });

@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=30"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=31"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -9,6 +9,14 @@
 <div id="menubar" aria-label="Главное меню">
  <button>Файл</button><button>Данные</button><button>Вид</button><button>Параметры</button>
  <div id="commands" hidden></div>
+</div>
+<div id="viewScene" class="scene-panel" hidden>
+ <label class="check-row" data-icon="mountain"><span>3D-рельеф</span><input data-scene="terrain" type="checkbox"></label>
+ <small class="panel-note" data-scene-status="terrain" role="status" hidden></small>
+ <label class="check-row" data-icon="star"><span>Звёздное небо</span><input data-scene="space" type="checkbox" checked></label>
+ <label class="check-row"><span>Облака</span><select data-scene="cloud"><option value="off">Выкл.</option><option value="local">Локальная карта</option><option value="live">Спутник · онлайн</option></select></label>
+ <small class="panel-note" data-scene-status="cloud" role="status" hidden></small>
+ <button type="button" class="scene-reset" data-scene-action="reset">Сбросить вид</button>
 </div>
 <header>
 <button id="panel" title="Мои объекты" aria-label="Мои объекты" data-icon="panel" aria-expanded="false" aria-controls="library">Объекты</button>
@@ -82,15 +90,6 @@
  <h3>Легенда</h3><div id="legend"></div>
  <a id="originLink" target="_blank" rel="noopener noreferrer"></a>
 </dialog>
-<dialog id="scene" aria-labelledby="sceneTitle">
- <div class="libtitle"><h2 id="sceneTitle">Вид Земли</h2><button id="closeScene" data-icon="cross" title="Закрыть"></button></div>
- <label class="check-row" data-icon="mountain"><span>3D-рельеф</span><input id="terrainCheck" type="checkbox"></label>
-<small id="terrainStatus" class="panel-note" role="status" hidden></small>
-<label class="check-row" data-icon="star"><span>Звёздное небо</span><input id="space" type="checkbox" checked></label>
-<label class="check-row"><span>Облака</span><select id="cloudMode"><option value="off">Выкл.</option><option value="local">Локальная карта</option><option value="live">Спутник · онлайн</option></select></label>
-<small id="cloudStatus" class="panel-note" role="status" hidden></small>
- <button id="resetScene">Сбросить вид Земли</button>
-</dialog>
 <button id="layersBtn" data-icon="layers" aria-expanded="false" aria-controls="layers">Карта и слои</button></div>
 <div id="drawing" hidden><input type="color" id="draftColor" value="#a8390b" title="Цвет линии"><strong id="metric"></strong><button id="undo" data-icon="undo" title="Убрать последнюю точку"></button><button id="finish">Готово</button><button id="cancel" title="Отменить построение" data-icon="cross"></button></div>
 <dialog id="edit"><form id="form">
@@ -137,6 +136,13 @@
 <h3>Атмосфера</h3>
 <label>Качество<select id="airQuality"><option value="0">Выкл.</option><option value="1">Низкое</option><option value="2">Среднее</option><option value="3">Высокое</option></select></label>
 <label>Видимость у земли<select id="visibilityKm"><option value="25">25 км</option><option value="50">50 км</option><option value="100">100 км</option><option value="200">200 км</option></select></label>
+<h3>Вид</h3>
+<label class="check-row" data-icon="mountain"><span>3D-рельеф</span><input id="terrainCheck" data-scene="terrain" type="checkbox"></label>
+<small id="terrainStatus" class="panel-note" data-scene-status="terrain" role="status" hidden></small>
+<label class="check-row" data-icon="star"><span>Звёздное небо</span><input id="space" data-scene="space" type="checkbox" checked></label>
+<label class="check-row"><span>Облака</span><select id="cloudMode" data-scene="cloud"><option value="off">Выкл.</option><option value="local">Локальная карта</option><option value="live">Спутник · онлайн</option></select></label>
+<small id="cloudStatus" class="panel-note" data-scene-status="cloud" role="status" hidden></small>
+<button type="button" id="resetScene" class="scene-reset" data-scene-action="reset">Сбросить вид</button>
 <h3>Единицы и форматы</h3>
 <label>Координаты<select id="notation"><option value="decimal">Десятичные градусы</option><option value="dms">Градусы, минуты, секунды</option></select></label>
 <label>Расстояния<select id="units"><option value="metric">Метры и километры</option><option value="imperial">Футы и мили</option><option value="nautical">Морские мили</option></select></label>
@@ -184,7 +190,7 @@
 <dialog id="guide"><button id="close" aria-label="Закрыть">×</button><h2>Управление картой</h2>
 <p>Кнопка ☰ слева от поиска открывает метки, пути и импорт. Меню «Слои» внизу справа меняет карту.</p><p>Левая кнопка — перемещение. В режиме метки нажмите на карту и задайте название. Для пути укажите точки и нажмите «Готово» или Enter.</p>
 <p>Колесо меняет масштаб. Зажмите его над поверхностью и двигайте мышь в стороны для поворота, вверх и вниз для наклона. Ctrl+ЛКМ вращает камеру на месте на полный оборот — как будто вы смотрите по сторонам из текущей точки; при достижении взгляда строго вверх, в небо, камера плавно разворачивается, не переворачиваясь.</p>
-<p>Галочка «3D-рельеф» в меню «Вид → Вид Земли» включает онлайн-высоты. Кнопка с замочком в верхней панели блокирует перемещение карты, чтобы удобно ставить метки и пути. Галочка «Звёздное небо» включает звёздный фон и Луну. Компас возвращает вид сверху.</p><p>Правая кнопка открывает меню точки. Esc возвращает в режим обзора. Стрелка компаса сбрасывает поворот и наклон. Настройки приложения и качество графики открываются в меню «Параметры».</p>
+<p>Галочка «3D-рельеф» в меню «Вид» или в настройках приложения включает онлайн-высоты; там же выбираются звёздное небо и облака. Кнопка с замочком в верхней панели блокирует перемещение карты, чтобы удобно ставить метки и пути. Компас возвращает вид сверху.</p><p>Правая кнопка открывает меню точки. Esc возвращает в режим обзора. Стрелка компаса сбрасывает поворот и наклон. Настройки приложения и качество графики открываются в меню «Параметры».</p>
 <p>В поиске укажите город или широту и долготу через запятую. Длина пути рассчитывается по сфере.</p><p>Кнопка «Линии и фигуры» добавляет линию, путь с делениями расстояния, 2D- и 3D-круг, квадрат или пятигранник. Кнопка с карандашом включает редактирование выбранного объекта: тяните точки ЛКМ, меняйте цвет, размер, высоту и отсчёт от рельефа или уровня моря. Ctrl+Z отменяет действия.</p></dialog>
 <div id="pivot" hidden></div>
 <div id="places" hidden>
@@ -195,5 +201,5 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=20"></script><script src="atlas.js?v=28"></script><script src="menus.js?v=2"></script><script src="osm.js?v=29"></script><script src="library.js?v=30"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=29"></script><script src="contours.js?v=28"></script><script src="atmosphere.js?v=25"></script><script src="sky.js?v=23"></script><script src="imagery.js?v=29"></script></body></html>
+<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=20"></script><script src="atlas.js?v=28"></script><script src="menus.js?v=3"></script><script src="osm.js?v=29"></script><script src="library.js?v=31"></script><script src="navigation.js?v=22"></script><script src="ui.js?v=30"></script><script src="terrain.js?v=30"></script><script src="contours.js?v=29"></script><script src="atmosphere.js?v=26"></script><script src="sky.js?v=24"></script><script src="imagery.js?v=29"></script></body></html>
 

@@ -1,6 +1,6 @@
 // Transparent foreground above MapLibre, using its globe camera in Earth radii.
 const syncAtmosphere=(()=>{
- const canvas=$('air'),source=$('cloudMode'),status=$('cloudStatus');
+ const canvas=$('air');
  let ctx,program,texture,uniforms,dirty=true,mode='',level=0,request,loaded='',refresh;
  const vertex=`#version 300 es
  out vec2 p;
@@ -249,7 +249,7 @@ const syncAtmosphere=(()=>{
  // Draw with that frame's camera before compositing the two canvases.
  map.on('render',()=>{if(dirty)draw()});
  function queue(){dirty=true;map.triggerRepaint()}
- function note(message){status.textContent=message;status.hidden=!message}
+ function note(message){setSceneStatus('cloud',message,!message)}
  function scheduleIfVisible(){
   if(document.hidden||canvas.hidden)refresh=setTimeout(scheduleIfVisible,60000);
   else load('live')
@@ -295,7 +295,6 @@ const syncAtmosphere=(()=>{
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ctx=null;reset()});
  canvas.addEventListener('webglcontextrestored',queue);
 
- source.onchange=()=>{preferences.cloudMode=source.value;applyLayers()};
  map.on('move',()=>{
   moving=true;clearTimeout(settle);
   settle=setTimeout(()=>{moving=false;queue()},160);
@@ -307,8 +306,9 @@ const syncAtmosphere=(()=>{
  return ()=>{
   level=[0,1,2,3].includes(Number(options.airQuality))?Number(options.airQuality):2;
   const next=['off','local','live'].includes(preferences.cloudMode)?preferences.cloudMode:'local';
+  for(const el of document.querySelectorAll('[data-scene="cloud"]'))el.value=next;
   if(next!==mode){
-   reset();mode=source.value=next;
+   reset();mode=next;
    note(mode==='live'?'Спутниковая карта · обновление каждые 3 ч':'')
   }
   queue()

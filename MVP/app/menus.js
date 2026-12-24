@@ -47,7 +47,26 @@ $('paperOpacity').oninput=()=>{
 };
 $('paperOpacity').onchange=()=>applyLayers();
 $('closeDetails').onclick=()=>$('layerDetails').close();
-$('closeScene').onclick=()=>$('scene').close();
+const viewScene=$('viewScene');
+function setSceneStatus(kind,text,hidden){
+ for(const el of document.querySelectorAll('[data-scene-status="'+kind+'"]')){
+  if(text!==undefined)el.textContent=text;
+  if(hidden!==undefined)el.hidden=hidden
+ }
+}
+document.addEventListener('change',e=>{
+ const el=e.target.closest?.('[data-scene]');
+ if(!el)return;
+ const kind=el.dataset.scene;
+ if(kind==='terrain'&&typeof toggleTerrain==='function')toggleTerrain(el.checked);
+ else if(kind==='space'){preferences.space=el.checked;applyLayers()}
+ else if(kind==='cloud'){preferences.cloudMode=el.value;applyLayers()}
+});
+document.addEventListener('click',e=>{
+ if(!e.target.closest?.('[data-scene-action="reset"]'))return;
+ Object.assign(preferences,{terrain:false,space:true,cloudMode:'local'});
+ applyLayers()
+});
 for(const [id,[name]] of Object.entries(layerCatalog)){
  const row=document.createElement('div'),label=document.createElement('label');
  const check=document.createElement('input'),more=document.createElement('button');
@@ -69,14 +88,15 @@ for(const [base,id] of [['osm','osmOverlay'],['satellite',null]]){
 const commandGroups=[
  [['Импорт GeoJSON…','import'],['Экспорт GeoJSON…','save'],['Мои объекты',()=>{toggleLibrary(true);if(bin)resetList()}],['Корзина',()=>{toggleLibrary(true);resetList(true)}]],
  [['Карта и слои',()=>layersOpen(true)],['Источники карт','sourcesBtn'],['Добавить метку','pin'],['Измерить путь','path']],
- [['Весь мир','world'],['Север сверху','north'],['Вид Земли…',()=>$('scene').showModal()],['Блокировка карты','lock']],
+ [['Весь мир','world'],['Север сверху','north']],
  [['Настройки приложения…',()=>openSettings()],['Управление камерой…',()=>openSettings('sensitivity')],['Сеть и хранилище…',()=>openSettings('clearCache')],['Справка по управлению',()=>$('guide').showModal()]]
 ];
 const commandBar=$('menubar'),commands=$('commands');
 let currentMenu;
 function closeCommands(){
  currentMenu?.setAttribute('aria-expanded','false');
- currentMenu=null;commands.hidden=true
+ currentMenu=null;commands.hidden=true;
+ if(viewScene.parentElement===commands)viewScene.hidden=true
 }
 commandBar.querySelectorAll(':scope > button').forEach((button,index)=>{
  button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls','commands');
@@ -87,10 +107,11 @@ commandBar.querySelectorAll(':scope > button').forEach((button,index)=>{
   commands.replaceChildren();
   for(const [name,action] of commandGroups[index]){
    const item=document.createElement('button');
-   item.textContent=action==='lock'?$('lock').title:name;
+   item.textContent=name;
    item.onclick=()=>{closeCommands();if(typeof action==='string')$(action).click();else action()};
    commands.append(item)
   }
+  if(index===2){viewScene.hidden=false;commands.append(viewScene)}
   commands.hidden=false;
   commands.style.left=Math.min(button.offsetLeft,innerWidth-commands.offsetWidth-8)+'px'
  };

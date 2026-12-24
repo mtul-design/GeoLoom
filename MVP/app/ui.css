@@ -315,8 +315,12 @@ footer{bottom:32px;border:1px solid var(--panel-border);border-radius:8px;box-sh
 #menubar{position:fixed;inset:0 0 auto;z-index:9;display:flex;align-items:center;padding:0 6px;border-bottom:1px solid var(--rule);height:31px;box-shadow:0 1px 5px #0001}
 #menubar button{font-size:13px;border-radius:4px;padding:3px 11px;min-height:26px}
 #menubar button:hover,#menubar [aria-expanded=true],#overlays>div:hover{background:color-mix(in srgb,var(--water) 10%,var(--surface))}
-#commands{position:absolute;top:30px;width:232px;padding:5px;border:1px solid var(--rule);border-radius:0 0 8px 8px;box-shadow:var(--panel-shadow)}
+#commands{position:absolute;top:30px;width:278px;max-width:calc(100vw - 12px);padding:5px;border:1px solid var(--rule);border-radius:0 0 8px 8px;box-shadow:var(--panel-shadow)}
 #commands button{justify-content:flex-start;width:100%;min-height:33px}
+#commands .scene-panel{border-top:1px solid var(--rule);margin-top:5px;padding:5px 3px 3px}
+#commands .scene-panel .check-row{padding:5px 6px;min-height:34px}
+#commands .scene-panel .panel-note{padding:0 6px 5px}
+#commands .scene-reset{margin-top:4px}
 header,nav{top:41px}
 aside,#shapeMenu{top:94px;max-height:calc(100dvh - 144px)}
 #objectType{width:100%;padding:6px;border:1px solid var(--rule);border-radius:6px;background:var(--surface)}
@@ -334,15 +338,16 @@ aside,#shapeMenu{top:94px;max-height:calc(100dvh - 144px)}
 #overlays input{width:16px;height:16px;flex:none;margin:0;accent-color:var(--water);cursor:pointer}
 #overlays button{font-size:18px;line-height:1;color:var(--muted);min-height:28px;padding:0 6px}
 #overlays button:hover{color:var(--water)}
-#layerDetails,#scene{width:min(370px,94vw);max-height:88dvh;overflow:auto;padding:16px}
-#layerDetails label,#scene label{margin:0;padding:6px 2px;min-height:34px}
-#layerDetails .libtitle,#scene .libtitle{margin-bottom:10px}
+#layerDetails{width:min(370px,94vw);max-height:88dvh;overflow:auto;padding:16px}
+#layerDetails label{margin:0;padding:6px 2px;min-height:34px}
+#layerDetails .libtitle{margin-bottom:10px}
 #paperLevel{display:grid;grid-template-columns:1fr auto;gap:8px}
 #paperOpacity{grid-column:1/-1;width:100%;accent-color:var(--water)}
 #legend{line-height:1.55}
 #legend span{display:flex;gap:8px;align-items:center;margin-top:3px}
 #legend span:before{content:'';width:14px;height:14px;border:1px solid var(--rule);background:var(--swatch);border-radius:3px}
-#originLink,#resetScene{display:block;color:var(--water);margin-top:14px}
+#originLink{display:block;color:var(--water);margin-top:14px}
+.scene-reset{justify-content:flex-start;width:100%;color:var(--water);margin-top:8px;padding:4px 2px;text-align:left}
 #settingsForm h3{padding-top:8px;border-top:1px solid var(--rule)}
 @media(min-width:981px){#drawing,#intro{top:42px}}
 @media(max-width:1120px){#toast,#status{top:95px}}

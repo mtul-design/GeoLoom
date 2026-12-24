@@ -182,14 +182,13 @@ map.on('moveend',()=>{skyLast=0;queueSky()});
 function syncSpace(){
  syncAtmosphere();
  spaceOn=preferences.space!==false;
- $('space').checked=spaceOn;
+ for(const el of document.querySelectorAll('[data-scene="space"]'))el.checked=spaceOn;
  document.body.classList.toggle('space',spaceOn);
  skyCanvas.hidden=!spaceOn;
  if(!spaceOn){skyCovered=false;showSky(false);releaseSkyTexture();return}
  if(!gl)initSky();else loadSkyTexture();
  skyDims=[innerWidth,innerHeight];resizeSky();updateSky()
 }
-$('space').onchange=()=>{preferences.space=$('space').checked;applyLayers()};
 map.on('rotate',queueSky);map.on('move',queueSky);
 window.addEventListener('resize',queueSky);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)queueSky()});

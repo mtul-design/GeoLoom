@@ -452,10 +452,6 @@ $('resetLayers').onclick=()=>{
  Object.assign(preferences,{showRivers:true,showLakes:true,osmTheme:'auto',osmOpacity:100,osmLayers:{},osmEnabled:false,streetDetails:true,contours:false,ggc250:false,topo1000:false,wikimapia:false,paperOpacity:{},night:false,nightOpacity:65,worldcover:false,worldcoverOpacity:60});
  applyLayers()
 };
-$('resetScene').onclick=()=>{
- Object.assign(preferences,{terrain:false,space:true,cloudMode:'local'});
- applyLayers()
-};
 document.addEventListener('pointerdown',e=>{
  if(!$('dock').contains(e.target))layersOpen(false);
  if(!$('search').parentElement.contains(e.target))$('hits').replaceChildren()
