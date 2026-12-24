@@ -68,6 +68,3 @@ function syncTheme(){
   if(map.getLayer(id))map.setPaintProperty(id,key,colors.getPropertyValue('--'+token).trim());
  }
 }
-syncTheme();map.on('load',syncTheme);
-
-renderLibrary();

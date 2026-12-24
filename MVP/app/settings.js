@@ -52,5 +52,4 @@ function setupSettings(){
  let saveTimer;
  map.on('moveend',()=>{clearTimeout(saveTimer);saveTimer=setTimeout(rememberView,200)});
  window.addEventListener('pagehide',rememberView);
- map.on('load',applySettings);
 }

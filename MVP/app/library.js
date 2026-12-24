@@ -279,9 +279,8 @@ window.addEventListener('keydown',e=>{
  if(e.key==='Enter'&&mode==='path')$('finish').click();
  if(e.key==='Backspace'&&mode==='path')$('undo').click()
 });
-map.on('load',()=>{
+function setupDrawing(){
  map.addSource('draw',{type:'geojson',data:collection([])});
  map.addLayer({id:'path',source:'draw',type:'line',filter:['==',['geometry-type'],'LineString'],paint:{'line-width':3,'line-color':'#a8390b'}});
  map.addLayer({id:'points',source:'draw',type:'circle',filter:['==',['geometry-type'],'Point'],paint:{'circle-radius':5,'circle-color':'#a8390b','circle-stroke-width':2,'circle-stroke-color':'white'}});
- applyLayers()
-});
+}

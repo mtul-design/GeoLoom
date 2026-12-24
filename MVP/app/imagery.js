@@ -221,7 +221,15 @@ $('closeSources').onclick=()=>$('sourcesDialog').close();
 document.addEventListener('click',e=>{
  if(e.target.closest('.maplibregl-ctrl-attrib a')){e.preventDefault();$('sourcesDialog').showModal()}
 },true);
-setupSettings();
+// Last script in both entry points. Run once in either load order.
+const atlasReady=mapReady.then(()=>{
+ setupDrawing();
+ setupSettings();
+ syncTheme();
+ applySettings();
+ applyLayers();
+ document.body.inert=false
+}).catch(error=>{window.onerror(error.message);throw error});
 const creditObserver=new ResizeObserver(([entry])=>{
  document.documentElement.style.setProperty('--creditGap',Math.max(0,entry.contentRect.height-16)+'px')
 });

@@ -23,9 +23,12 @@ const home={center:[36,37],zoom:Math.max(-1,Math.log2(Math.min(innerHeight,inner
 // globe camera helper and spherical transform throughout the zoom range.
 const globeProjection=['interpolate',['linear'],['zoom'],0,'vertical-perspective',24,'vertical-perspective'];
 const map=new maplibregl.Map({container:'map',style:{version:8,projection:{type:globeProjection},sources,layers},...initialCamera(home),minZoom:-1.6,maxZoom:16,maxPitch:85,cancelPendingTileRequestsWhileZooming:false,centerClampedToGround:false,localFontFamily:'IBM Plex Sans',attributionControl:false,renderWorldCopies:false});
+// The map can finish before the parser reaches imagery.js.
+const mapReady=map.once('load');
 const scaleBar=new maplibregl.ScaleControl({unit:options.units});
 map.addControl(new maplibregl.AttributionControl({compact:false})).addControl(scaleBar,'bottom-left');
-map.on('error',e=>{if(!handleTerrainError(e)&&!handleTileError(e))window.onerror(e.error.message)});
+map.on('error',e=>{if(!(typeof handleTerrainError==='function'&&handleTerrainError(e))&&
+ !(typeof handleTileError==='function'&&handleTileError(e)))window.onerror(e.error.message)});
 function show(ids,b){for(const id of ids)map.setLayoutProperty(id,'visibility',b?'visible':'none')}
 $('world').onclick=()=>map.flyTo({...home,duration:1300});
 function goDon(){map.flyTo({center:[40.2,50.7],zoom:5.35,duration:1450,pitch:0,bearing:0})}

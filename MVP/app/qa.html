@@ -1,8 +1,8 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=2"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
-<body class="fold">
+<body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas><canvas id="moonBack" width="192" height="192" aria-hidden="true"></canvas>
 <div id="map"></div><canvas id="moonFront" width="192" height="192" aria-hidden="true"></canvas>
 <header>
@@ -157,9 +157,11 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="settings.js"></script><script src="atlas.js"></script><script src="osm.js"></script><script src="library.js"></script><script src="navigation.js"></script><script src="ui.js"></script><script src="terrain.js"></script><script src="sky.js"></script><script src="imagery.js"></script><script>
-map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
+<script src="vendor/maplibre-gl.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="settings.js?v=2"></script><script src="atlas.js?v=2"></script><script src="osm.js?v=2"></script><script src="library.js?v=2"></script><script src="navigation.js?v=2"></script><script src="ui.js?v=2"></script><script src="terrain.js?v=2"></script><script src="sky.js?v=2"></script><script src="imagery.js?v=2"></script><script>
+map.getCanvas().style.pointerEvents='none';
+atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
+ if(document.body.inert||!map.getLayer('points')||!map.getSource('draw'))throw Error('startup');
  $('resetLayers').click();
  if(!sentinelUrl(6,38,20).endsWith('/6/20/38.jpg'))throw Error('WMTS row/column');
  await document.fonts.ready;
@@ -168,7 +170,13 @@ map.getCanvas().style.pointerEvents='none';map.once('idle',async()=>{
  for(const [theme,color] of [['dark','rgb(23, 36, 30)'],['light','rgb(251, 252, 250)']]){
   $('settingsBtn').click();$('appearance').value=theme;$('settingsForm').requestSubmit();
   if(getComputedStyle(document.querySelector('header')).backgroundColor!==color)throw Error('theme');
-  if($('panel').getBoundingClientRect().height<32)throw Error('height')
+  if($('panel').getBoundingClientRect().height<32)throw Error('height');
+  layersOpen(true);
+  const cards=document.querySelectorAll('.layer-option');
+  if(cards.length!==4||document.querySelectorAll('.layer-option.on').length!==1||
+    [...cards].some(card=>getComputedStyle(card.firstChild).backgroundImage==='none'))throw Error('map previews '+theme);
+  if(innerWidth>=720&&cards[0].offsetTop!==cards[1].offsetTop)throw Error('map columns '+theme);
+  layersOpen(false)
  }
  $('settingsBtn').click();if(!$('options').open)throw Error('settings');
  $('defaults').click();$('units').value='imperial';$('notation').value='dms';$('fontSize').value='15';$('settingsForm').requestSubmit();
