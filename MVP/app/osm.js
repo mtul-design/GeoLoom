@@ -25,9 +25,13 @@ function updateOpacity(){
  $('osmPercent').textContent=value+'%';
  for(const {id,prop,factor} of osmLayers)if(prop)map.setPaintProperty(id,prop,value/100*factor)
 }
+$('osmTheme').onchange=()=>{preferences.osmTheme=$('osmTheme').value;applyLayers()};
 function syncOSM(){
- const base=preferences.base,street=streetBase(),dark=street&&document.documentElement.dataset.theme==='dark';
- const contrast=dark||!street;
+ const base=preferences.base,street=streetBase();
+ const theme=preferences.osmTheme??'auto';
+ $('osmTheme').value=theme;
+ const dark=theme==='auto'?street&&document.documentElement.dataset.theme==='dark':theme==='dark';
+ const contrast=dark||(!street&&theme==='auto');
  $('osmOpacity').value=preferences.osmOpacity??100;
  $('layerBase').textContent=baseNames[base];
  for(const group of osmGroups){
@@ -43,7 +47,7 @@ function syncOSM(){
   show(['rivers','lakes'],false)
  }
  map.setLayerZoomRange('cities',1.5,street?7:24);
- const style=usesOSM()?base+dark:'';
+ const style=usesOSM()?base+dark+contrast:'';
  if(style!==osmStyle){
   for(const {id} of osmLayers)map.removeLayer(id);
   osmLayers.length=0;
