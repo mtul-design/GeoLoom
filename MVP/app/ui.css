@@ -361,12 +361,21 @@ aside,#shapeMenu{top:94px;max-height:calc(100dvh - 144px)}
 #wind{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
 #timeline{position:fixed;left:50%;bottom:54px;transform:translateX(-50%);z-index:3;width:min(560px,calc(100vw - 24px));padding:8px 14px 7px;border:1px solid var(--panel-border);border-radius:14px;background:var(--glass,var(--surface));backdrop-filter:blur(6px);box-shadow:var(--panel-shadow);display:grid;gap:4px;transition:opacity .45s ease,transform .45s ease;pointer-events:auto}
 #timeline.off{opacity:0;transform:translate(-50%,12px);pointer-events:none}
-#timeline .timeline-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+#timeline .timeline-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
 #timelineTitle{font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.timeline-actions{display:flex;align-items:center;gap:8px;min-width:0}
 #timelineLabel{font:12px var(--mono);color:var(--text);white-space:nowrap}
+#timelinePlay{font-size:10.5px;padding:2px 7px;min-height:24px;border:1px solid var(--rule);border-radius:7px;color:var(--water);background:var(--surface);white-space:nowrap}
+#timelinePlay:hover,#timelinePlay.on{background:var(--bg);border-color:var(--water)}
 #timelineSlider{width:100%;margin:0;accent-color:var(--water);height:20px;cursor:pointer}
 #timelineSlider:disabled{opacity:.5;cursor:default}
-.timeline-marks{display:flex;justify-content:space-between;font:10px var(--mono);color:var(--muted)}
+.timeline-marks{display:flex;justify-content:space-between;gap:8px;font:10px var(--mono);color:var(--muted)}
+.timeline-marks span{flex:1;white-space:nowrap}
+.timeline-now{text-align:center;color:var(--text);font-weight:600}
+#timelineEnd{text-align:right}
+#weatherTip{position:fixed;z-index:7;pointer-events:none;max-width:260px;padding:7px 9px;border:1px solid var(--panel-border);border-radius:10px;background:var(--glass,var(--surface));backdrop-filter:blur(6px);box-shadow:var(--panel-shadow);font:11.5px/1.45 var(--mono);color:var(--text);white-space:nowrap}
+#weatherTip strong{display:block;margin-bottom:2px;font:600 11px var(--ui);color:var(--muted)}
+#weatherTip .tip-row{display:flex;justify-content:space-between;gap:12px}
 #layerDetails{width:min(370px,94vw);max-height:88dvh;overflow:auto;padding:16px}
 #layerDetails label{margin:0;padding:6px 2px;min-height:34px}
 #layerDetails .libtitle{margin-bottom:10px}
