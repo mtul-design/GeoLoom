@@ -2,7 +2,7 @@
 
 ## Текущая версия
 
-GeoLoom для Windows x64 запускается через `MVP/GeoLoom/GeoLoom.exe`. Оболочка WinForms на .NET 9 открывает локальную страницу в WebView2. MapLibre GL JS рисует глобус. Python и отдельный сервер при работе с атласом не нужны.
+GeoLoom для Windows x64 распространяется установщиком `GeoLoom-Setup-<версия>.exe` из [GitHub Releases](https://github.com/mtul-design/GeoLoom/releases/latest); установка пер-пользовательская, без прав администратора. Оболочка WinForms на .NET 10 (self-contained) открывает локальную страницу в WebView2; при отсутствии WebView2 Runtime установщик ставит его через Microsoft Evergreen Bootstrapper. MapLibre GL JS рисует глобус. Python и отдельный сервер при работе с атласом не нужны. Для локальной сборки см. [корневой README](../README.md).
 
 Пользовательские настройки, вид камеры, пути и метки хранятся в профиле `%LOCALAPPDATA%/GeoLoom/Desktop`. Проверка с параметром `--qa` использует отдельный профиль `DesktopTests`. Для переноса объектов используйте экспорт GeoJSON.
 

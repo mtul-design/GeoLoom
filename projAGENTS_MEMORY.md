@@ -6,11 +6,11 @@
 
 ## Stack
 
-- .NET 9 WinForms + WebView2, интерфейс на MapLibre GL JS 5.15.0 (локально в `MVP/app/vendor`), без сторонних JS-библиотек.
+- .NET 10 WinForms + WebView2, интерфейс на MapLibre GL JS 5.15.0 (локально в `MVP/app/vendor`), без сторонних JS-библиотек. Публичные сборки — self-contained `win-x64` в NSIS-установщике (`MVP/desktop/installer/GeoLoom.nsi`), пер-пользовательская установка в `%LOCALAPPDATA%\Programs\GeoLoom`, WebView2 Evergreen Bootstrapper внутри установщика.
 
 ## Commands
 
-- Сборка и установка рабочей версии из корня: `dotnet publish MVP/desktop/GeoLoom.csproj -c Release -o MVP/GeoLoom`.
+- Сборка и установка рабочей версии из корня: `dotnet publish MVP/desktop/GeoLoom.csproj -c Release -r win-x64 --self-contained true -o MVP/GeoLoom` (нужен .NET 10 SDK). Установщик для GitHub Releases: `powershell -ExecutionPolicy Bypass -File MVP/desktop/build-installer.ps1 -Version 1.0.0` → `MVP/artifacts/GeoLoom-Setup-1.0.0.exe`; артефакты в `MVP/artifacts/` игнорируются git.
 - После правок в `MVP/app` синхронизировать файлы с `MVP/GeoLoom/app` (включая `data/sentinel`, `data/sky`) и перезапустить окно; `MVP/app/GeoLoom.cmd` запускает `MVP/GeoLoom/GeoLoom.exe`.
 - QA: `MVP/GeoLoom/GeoLoom.exe --qa` или `qa.html` в Edge; успешный заголовок — `Atlas QA Don`.
 

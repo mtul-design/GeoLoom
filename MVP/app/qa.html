@@ -223,7 +223,7 @@ map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
  if(document.body.inert||!map.getLayer('points')||!map.getSource('draw')||!map.getLayer('water-surface'))throw Error('startup');
- if(document.documentElement.dataset.theme!=='dark')throw Error('default theme');
+ if(!localStorage.geoTheme&&document.documentElement.dataset.theme!=='dark')throw Error('default theme');
  const navEl=document.querySelector('nav'),headEl=document.querySelector('header');
  if(!navEl.querySelector('#world')||!navEl.querySelector('#lock')||navEl.querySelector('#settingsBtn,#help')||document.querySelector('.zoom #world,.zoom #lock'))throw Error('toolbar tools');
  if(innerWidth-navEl.getBoundingClientRect().right>24||headEl.getBoundingClientRect().left<8)throw Error('toolbar right');

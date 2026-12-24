@@ -73,7 +73,11 @@ internal static class Program
                 };
                 core.Navigate(page);
             } catch(Exception ex) {
-                if(!form.IsDisposed)MessageBox.Show(form,ex.Message,"Ошибка запуска GeoLoom");
+                if(!form.IsDisposed) {
+                    if(ex is WebView2RuntimeNotFoundException)
+                        MessageBox.Show(form,"Для работы GeoLoom нужен Microsoft Edge WebView2 Runtime.\n\nУстановите его и запустите GeoLoom снова:\nhttps://go.microsoft.com/fwlink/p/?LinkId=2124703","GeoLoom — не найден WebView2 Runtime",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                    else MessageBox.Show(form,ex.Message,"Ошибка запуска GeoLoom");
+                }
             }
         };
         Application.Run(form);
