@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=6"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=7"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas><canvas id="moonBack" width="192" height="192" aria-hidden="true"></canvas>
@@ -15,17 +15,29 @@
 <button id="lock" data-icon="lock" aria-pressed="false" title="Заблокировать перемещение карты"></button>
 <button id="pin" data-icon="pin" title="Поставить метку"></button>
 <button id="path" data-icon="ruler" title="Измерить и сохранить путь"></button>
+<button id="shapes" data-icon="shapes" title="Линии и фигуры" aria-expanded="false" aria-controls="shapeMenu"></button>
+<button id="shapeEdit" data-icon="edit" title="Редактировать объект на карте"></button>
 <i></i>
 <button id="world" data-icon="globe" title="Весь мир"></button>
 <i></i>
 <button id="settingsBtn" data-icon="settings" title="Настройки"></button>
 <button id="help" data-icon="help" title="Управление"></button>
 </nav>
+<div id="shapeMenu" role="menu" aria-label="Линии и фигуры" hidden>
+ <button data-shape-mode="line" role="menuitem"><strong>Линия</strong><small>ломаная с точками и цветом</small></button>
+ <button data-shape-mode="path" role="menuitem"><strong>Путь</strong><small>ломаная с делениями расстояния</small></button>
+ <button data-shape-mode="circle" role="menuitem"><strong>Круг 2D</strong><small>радиус от центра</small></button>
+ <button data-shape-mode="square" role="menuitem"><strong>Квадрат 2D</strong><small>радиус от центра</small></button>
+ <button data-shape-mode="pentagon" role="menuitem"><strong>Пятигранник 2D</strong><small>радиус от центра</small></button>
+ <button data-shape-mode="circle3d" role="menuitem"><strong>Круг 3D</strong><small>объёмная фигура</small></button>
+ <button data-shape-mode="square3d" role="menuitem"><strong>Квадрат 3D</strong><small>объёмная фигура</small></button>
+ <button data-shape-mode="pentagon3d" role="menuitem"><strong>Пятигранник 3D</strong><small>объёмная фигура</small></button>
+</div>
 <aside id="library" aria-label="Мои объекты">
 <div class="lib-head">
  <div class="libtitle"><div class="lib-heading"><h2 id="libHeading">Мои объекты</h2><span id="amount">0</span></div><button id="hideLibrary" class="icon-btn" data-icon="cross" title="Свернуть библиотеку"></button></div>
  <div class="search" data-icon="search"><input type="search" id="query" placeholder="Найти в библиотеке" aria-label="Поиск в библиотеке"></div>
- <div class="tabs" role="tablist"><button class="on" data-type="all">Все</button><button data-type="pin">Метки</button><button data-type="path">Пути</button><button data-type="star" title="Избранное" data-icon="star" aria-label="Избранное"></button></div>
+ <div class="tabs" role="tablist"><button class="on" data-type="all">Все</button><button data-type="pin">Метки</button><button data-type="path">Линии и фигуры</button><button data-type="star" title="Избранное" data-icon="star" aria-label="Избранное"></button></div>
  <div class="filters"><select id="group" aria-label="Папка"></select><button id="order" title="Порядок сортировки">Новые ↓</button></div>
  <label class="visibility-switch"><span>Показывать объекты на карте</span><input id="mine" type="checkbox" checked></label>
 </div>
@@ -91,20 +103,35 @@
  </div>
  <div class="dialog-actions"><button type="button" id="resetLayers" class="ghost">Сбросить все слои</button><button type="submit" class="on">Готово</button></div>
 </form></dialog>
-<div id="drawing" hidden><strong id="metric"></strong><button id="undo" data-icon="undo" title="Убрать последнюю точку"></button><button id="finish">Готово</button><button id="cancel" title="Отменить построение" data-icon="cross"></button></div>
+<div id="drawing" hidden><input type="color" id="draftColor" value="#a8390b" title="Цвет линии"><strong id="metric"></strong><button id="undo" data-icon="undo" title="Убрать последнюю точку"></button><button id="finish">Готово</button><button id="cancel" title="Отменить построение" data-icon="cross"></button></div>
 <dialog id="edit"><form id="form">
 <div class="libtitle"><h2 id="editTitle"></h2><button type="button" id="exitEdit" data-icon="cross" title="Закрыть"></button></div>
 <div id="meta"></div>
+<small id="threeDLabel" class="panel-note"></small>
+<label id="colorRow">Цвет<input type="color" id="color" value="#a8390b"></label>
+<label id="sizeRow">Размер от центра <output id="sizeOut"></output><span class="range-row"><input type="range" id="sizeRange" min="10" max="100000" step="10"> <input type="number" id="size" min="10" max="500000" step="1"></span></label>
+<label id="baseModeRow">Высота относительно<select id="baseMode"><option value="terrain">рельефа</option><option value="sea">уровня моря</option></select></label>
+<label id="baseRow">Высота базы, м<input type="number" id="base" step="1"></label>
+<label id="heightRow">Высота 3D, м<input type="number" id="shapeHeight" min="10" step="1"></label>
 <label>Название<input id="name" maxlength="100" required></label>
 <label>Папка<input id="folder" list="folders" maxlength="64" placeholder="Без папки или новая папка"></label><datalist id="folders"></datalist>
 <label>Заметка<textarea id="note" rows="3" maxlength="1500" placeholder="Что важно об этом месте?"></textarea></label>
 <label class="fav"><input type="checkbox" id="favorite"> В избранное</label>
-<div class="actions"><button type="button" id="remove" title="В корзину" data-icon="trash"></button><button type="button" id="single" title="Экспорт объекта" data-icon="save"></button><button type="button" id="locate">На карте</button><button type="submit" class="on">Сохранить</button></div>
+<div class="actions"><button type="button" id="remove" title="В корзину" data-icon="trash"></button><button type="button" id="single" title="Экспорт объекта" data-icon="save"></button><button type="button" id="locate">На карте</button><button type="button" id="editMap" title="Редактировать точки на карте">Точки</button><button type="submit" class="on">Сохранить</button></div>
 </form></dialog>
 <div id="toast" role="status" hidden></div>
 <div class="zoom"><button id="north" title="Север сверху"><svg viewBox="0 0 24 24"><path d="M12 1L4 20L12 16Z" fill="#ff856f"/><path d="M12 1L20 20L12 16Z" fill="#d2e3ef"/></svg></button><button id="plus" data-icon="plus" title="Приблизить"></button><button id="minus" data-icon="minus" title="Отдалить"></button></div>
 <footer><span id="coords">—</span><small id="elevation" title="Высота точки под курсором над уровнем моря">высота —</small><small id="level"></small><small id="cameraAlt" title="Высота камеры над уровнем моря">камера —</small></footer>
 <div id="intro" hidden></div>
+<div id="shapeEditBar" role="region" aria-label="Редактирование объекта" hidden>
+ <strong id="editBarTitle">Редактирование</strong>
+ <label>Цвет<input type="color" id="barColor"></label>
+ <label class="shape-field">Размер <output id="barSizeOut"></output><span class="range-row"><input type="range" id="barSizeRange" min="10" max="100000" step="10"> <input type="number" id="barSize" min="10" max="500000" step="1"></span></label>
+ <label class="shape-field">Отсчёт<select id="barBaseMode"><option value="terrain">рельеф</option><option value="sea">уровень моря</option></select></label>
+ <label class="shape-field">База, м<input type="number" id="barBase" step="1"></label>
+ <label id="barHeightRow" class="shape-field">Высота 3D, м<input type="number" id="barHeight" min="10" step="1"></label>
+ <button type="button" id="barProps">Свойства</button><button type="button" id="barDelete">В корзину</button><button type="button" id="barDone" class="on">Готово</button>
+</div>
 <div id="status" role="status">Загружаю атлас…</div>
 <dialog id="options">
 <form id="settingsForm">
@@ -156,7 +183,7 @@
 <p>Кнопка ☰ слева от поиска открывает метки, пути и импорт. Меню «Слои» внизу справа меняет карту.</p><p>Левая кнопка — перемещение. В режиме метки нажмите на карту и задайте название. Для пути укажите точки и нажмите «Готово» или Enter.</p>
 <p>Колесо меняет масштаб. Зажмите его над поверхностью и двигайте мышь в стороны для поворота, вверх и вниз для наклона. Ctrl+ЛКМ вращает камеру на месте — как будто вы смотрите по сторонам из текущей точки.</p>
 <p>Галочка «3D-рельеф» в слоях включает онлайн-высоты. Кнопка с замочком блокирует перемещение карты, чтобы удобно ставить метки и пути. Галочка «Ночное небо» включает звёздный фон и Луну. Компас возвращает вид сверху.</p><p>Правая кнопка открывает меню точки. Esc возвращает в режим обзора. Стрелка компаса сбрасывает поворот и наклон.</p>
-<p>В поиске укажите город или широту и долготу через запятую. Длина пути рассчитывается по сфере.</p></dialog>
+<p>В поиске укажите город или широту и долготу через запятую. Длина пути рассчитывается по сфере.</p><p>Кнопка «Линии и фигуры» добавляет линию, путь с делениями расстояния, 2D- и 3D-круг, квадрат или пятигранник. Кнопка с карандашом включает редактирование выбранного объекта: тяните точки ЛКМ, меняйте цвет, размер, высоту и отсчёт от рельефа или уровня моря. Ctrl+Z отменяет действия.</p></dialog>
 <div id="pivot" hidden></div>
 <div id="places" hidden>
 <div id="placeCoords"></div>
@@ -166,7 +193,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="settings.js?v=6"></script><script src="atlas.js?v=6"></script><script src="osm.js?v=6"></script><script src="library.js?v=6"></script><script src="navigation.js?v=6"></script><script src="ui.js?v=6"></script><script src="terrain.js?v=6"></script><script src="contours.js?v=6"></script><script src="sky.js?v=6"></script><script src="imagery.js?v=6"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="data/land.js"></script><script src="data/lakes.js"></script><script src="data/borders.js"></script><script src="data/rivers.js"></script><script src="data/cities.js"></script><script src="settings.js?v=7"></script><script src="atlas.js?v=7"></script><script src="osm.js?v=7"></script><script src="library.js?v=7"></script><script src="navigation.js?v=7"></script><script src="ui.js?v=7"></script><script src="terrain.js?v=7"></script><script src="contours.js?v=7"></script><script src="sky.js?v=7"></script><script src="imagery.js?v=7"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -397,6 +424,61 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  $('query').value='створ';renderLibrary();if($('amount').textContent!=='1')throw Error('search');
  resetList();editor(rows[0]);$('remove').click();if(!rows[0].deleted)throw Error('trash');
  restore(rows[0]);if(rows[0].deleted)throw Error('restore');
+ const clickLL=ll=>map.fire('click',{point:map.project(ll),lngLat:map.unproject(map.project(ll))});
+ choose('line');clickLL([40,50]);const routeBeforeUndo=route.length;
+ window.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true}));
+ if(route.length!==routeBeforeUndo-1)throw Error('undo line point');
+ clickLL([40,50]);clickLL([41,50]);clickLL([41,51]);
+ if(route.length!==3||!map.getSource('draw').serialize().data.features.some(f=>f.properties.role==='vertex'&&f.properties.id==='draft'))throw Error('line draft');
+ $('finish').click();$('name').value='Линия QA';$('color').value='#0891b2';$('form').requestSubmit();
+ if(rows[0].kind!=='line'||rows[0].color!=='#0891b2'||rows[0].pts.length!==3)throw Error('line save');
+ if(!map.getSource('draw').serialize().data.features.some(f=>f.properties.role==='divider'&&f.properties.label)||!map.getLayer('path-labels'))throw Error('path divisions');
+ choose('circle');clickLL([40.5,50.8]);
+ if(!$('edit').open||$('sizeRow').hidden||!$('heightRow').hidden||$('size').value!=='500')throw Error('shape editor');
+ $('name').value='Круг QA';$('size').value='1500';$('size').oninput();$('color').value='#059669';$('baseMode').value='sea';$('base').value='120';$('form').requestSubmit();
+ let shapeRow=rows[0];
+ if(shapeRow.kind!=='circle'||shapeRow.threeD||shapeRow.size!==1500||shapeRow.base!==120||shapeRow.baseMode!=='sea'||shapeRow.color!=='#059669')throw Error('shape 2d');
+ choose('square3d');clickLL([40.6,50.7]);
+ if(!$('edit').open||$('heightRow').hidden)throw Error('shape 3d editor');
+ $('name').value='Квадрат 3D QA';$('sizeRange').value='2000';$('sizeRange').oninput();$('base').value='50';$('shapeHeight').value='500';$('color').value='#db2777';$('form').requestSubmit();
+ shapeRow=rows[0];
+ if(shapeRow.kind!=='square'||!shapeRow.threeD||shapeRow.size!==2000||shapeRow.height!==500||shapeRow.base!==50)throw Error('shape 3d');
+ const polyFeat=map.getSource('draw').serialize().data.features.find(f=>f.properties.id===shapeRow.id&&f.geometry.type==='Polygon');
+ if(!polyFeat||polyFeat.properties.topHeight!==550||polyFeat.properties.baseHeight!==50||!polyFeat.properties.threeD)throw Error('shape 3d feature');
+ for(const [kind,n] of [['circle',49],['square',5],['pentagon',6]])if(shapeRing(makeShape(kind,false,[40,50])).length!==n)throw Error('shape ring '+kind);
+ const roundShapes=parseImport(collection(rows));
+ if(roundShapes.length!==rows.length||roundShapes[0].kind!=='square'||!roundShapes[0].threeD||roundShapes[0].size!==2000||roundShapes[1].kind!=='circle'||roundShapes[1].height!==0)throw Error('shape geojson');
+ const lineRow=rows.find(r=>r.kind==='line');
+ map.jumpTo({center:[40.7,50.4],zoom:7,pitch:0,bearing:0});
+ startShapeEdit(lineRow);
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ if($('shapeEditBar').hidden||!editId)throw Error('edit bar');
+ const vp=map.project(lineRow.pts[0]),vr=canvas.getBoundingClientRect(),oldPt=lineRow.pts[0].slice();
+ const dragEv=(type,pt,buttons)=>canvas.dispatchEvent(new PointerEvent(type,{pointerId:12,button:0,buttons,clientX:vr.left+pt.x,clientY:vr.top+pt.y,bubbles:true,cancelable:true}));
+ const dragTo=map.project([oldPt[0]+.5,oldPt[1]+.3]);
+ dragEv('pointerdown',vp,1);dragEv('pointermove',dragTo,1);dragEv('pointerup',dragTo,0);
+ if(Math.abs(rows.find(r=>r.id===lineRow.id).pts[0][0]-oldPt[0])<.1)throw Error('vertex drag');
+ window.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true}));
+ if(Math.abs(rows.find(r=>r.id===lineRow.id).pts[0][0]-oldPt[0])>.001||!editId)throw Error('undo drag');
+ $('barColor').value='#7c3aed';$('barColor').onchange();
+ if(rows.find(r=>r.id===lineRow.id).color!=='#7c3aed')throw Error('bar color');
+ window.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true}));
+ if(rows.find(r=>r.id===lineRow.id).color==='#7c3aed')throw Error('undo color');
+ stopShapeEdit();
+ selected=shapeRow.id;startShapeEdit(shapeRow);
+ $('barSizeRange').value='3000';$('barSizeRange').oninput();
+ if(rows.find(r=>r.id===shapeRow.id).size!==3000)throw Error('size slider live');
+ $('barSizeRange').onchange();
+ if(JSON.parse(localStorage.getItem(libKey)).find(r=>r.id===shapeRow.id).size!==3000)throw Error('size slider save');
+ window.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true}));
+ if(rows.find(r=>r.id===shapeRow.id).size!==2000)throw Error('undo size');
+ stopShapeEdit();
+ const countBefore=rows.length;
+ choose('pentagon');clickLL([40.2,50.2]);$('name').value='Пятигранник QA';$('form').requestSubmit();
+ if(rows.length!==countBefore+1)throw Error('pentagon save');
+ window.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true}));
+ if(rows.length!==countBefore)throw Error('undo shape create');
+ choose('');
  $('layersBtn').click();$('mine').click();$('mine').click();
  if($('layers').hidden||!preferences.mine)throw Error('layers');
   $('satellite').click();document.title='Atlas QA World';

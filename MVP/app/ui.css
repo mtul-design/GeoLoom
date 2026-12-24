@@ -301,3 +301,29 @@ dialog#layerDialog{width:min(610px,94vw)}
  #layers .panel-foot{padding:5px 12px}
  #sourceInfo{font-size:10.5px;padding:0 12px 5px}
 }
+
+/* Shape tools, edit bar and menu */
+#shapeMenu{position:fixed;top:66px;right:var(--gap);z-index:6;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px;width:min(360px,calc(100vw - 16px));background:var(--surface);color:var(--text);border:1px solid var(--panel-border);border-radius:14px;box-shadow:var(--panel-shadow)}
+#shapeMenu button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:7px 9px;border:1px solid var(--rule);border-radius:10px;background:var(--bg)}
+#shapeMenu button:hover{border-color:var(--water);color:var(--water)}
+#shapeMenu strong{font-size:12px;font-weight:600}
+#shapeMenu small{font-size:10px;color:var(--muted);line-height:1.25}
+#drawing input[type=color],#shapeEditBar input[type=color],#edit input[type=color]{width:34px;height:30px;padding:2px;border:1px solid var(--rule);border-radius:7px;background:var(--bg);cursor:pointer}
+#drawing input[type=color]{width:28px;height:28px;min-height:28px}
+.range-row{display:flex;align-items:center;gap:8px}
+.range-row input[type=range]{flex:1;min-width:0;padding:0;width:auto;min-height:28px;accent-color:var(--water)}
+.range-row input[type=number]{width:92px;flex:none}
+#form #sizeRange{padding:0;min-height:28px;accent-color:var(--water)}
+#edit{max-height:92vh;overflow:auto}
+#edit .actions{flex-wrap:wrap}
+#shapeEditBar{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;max-width:calc(100vw - 24px);background:var(--surface);color:var(--text);border:1px solid var(--panel-border);border-radius:14px;box-shadow:var(--panel-shadow)}
+#shapeEditBar strong{font-size:12px;white-space:nowrap}
+#shapeEditBar label{display:flex;align-items:center;gap:6px;font-size:11px;min-height:30px;border:0;padding:0;cursor:default}
+#shapeEditBar label:hover{background:none}
+#shapeEditBar input[type=number],#shapeEditBar select{background:var(--bg);border:1px solid var(--rule);border-radius:7px;padding:4px 6px;min-height:28px;width:76px}
+#shapeEditBar input[type=range]{width:110px;accent-color:var(--water);padding:0;min-height:28px}
+#shapeEditBar output{font:11px var(--mono);color:var(--muted);min-width:46px}
+#shapeEditBar button{min-height:30px;padding:0 10px;border:1px solid var(--rule);border-radius:8px;font-size:12px;font-weight:600}
+#shapeEditBar button.on{background:var(--primary);color:var(--on);border-color:var(--primary)}
+#shapeEditBar #barDelete{color:#b91c1c}
+@media(max-width:720px){#shapeMenu{top:100px;right:8px}#shapeEditBar{bottom:76px;gap:6px}#shapeEditBar input[type=range]{width:80px}}

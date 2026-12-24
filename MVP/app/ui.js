@@ -27,7 +27,7 @@ const symbols={
  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6',
  border:'M3 7V3h4m4 0h3m4 0h3v4m0 4v3m0 4v3h-4m-4 0h-3m-4 0H3v-4m0-4v-3',
  city:'M2 21H22M4 21V8h7v13m0-16V3h9v18M7 12v1m0 3v1M15 7h1m-1 4h1',
- focus:'M2 20C9 20 4 8 12 12S13 4 22 3',
+ focus:'M2 20C9 20 4 8 12 12S13 4 22 3',shapes:'M4 5H12V13H4Z M20 13a5 5 0 1 1-10 0a5 5 0 1 1 10 0',
  plus:'M4 12H20M12 4V20',minus:'M4 12H20'
 };
 function icon(key){
