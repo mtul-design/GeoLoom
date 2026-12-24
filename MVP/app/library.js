@@ -50,9 +50,10 @@ try{
   rows=migrate(JSON.parse(localStorage.atlasDraw));
   if(rows.length){snapshot=JSON.stringify(rows);localStorage.setItem(libKey,snapshot);notify('Перенесено объектов: '+rows.length)}
  }
-}catch{
+}catch(error){
  locked=true;$('storage').textContent='Только чтение';
  try{if(localStorage[backupKey])rows=decode(localStorage[backupKey])}catch{}
+ if(typeof logIssue==='function')logIssue('storage','Хранилище недоступно: '+error.message,error,{key:libKey});
  notify('Хранилище недоступно. Доступен экспорт объектов в GeoJSON.');
 }
 function pushUndo(){
@@ -60,15 +61,27 @@ function pushUndo(){
  if(undoStack.length>80)undoStack.shift();
 }
 function commit(next,keepUndo=false){
- if(locked){notify('Хранилище недоступно. Изменения не сохранены.');return false}
+ if(locked){
+  const message='Хранилище недоступно. Изменения не сохранены.';
+  if(typeof logIssue==='function')logIssue('storage',message,null,{stage:'write',key:libKey});
+  notify(message);return false
+ }
  try{
-  if(localStorage.getItem(libKey)!==snapshot){notify('Объекты изменены в другом окне. Требуется перезапуск приложения.');return false}
+  if(localStorage.getItem(libKey)!==snapshot){
+   const message='Объекты изменены в другом окне. Требуется перезапуск приложения.';
+   if(typeof logIssue==='function')logIssue('storage',message,null,{stage:'conflict',key:libKey});
+   notify(message);return false
+  }
   if(!keepUndo)pushUndo();
   const text=JSON.stringify(next);
   if(snapshot)try{localStorage.setItem(backupKey,snapshot)}catch{}
   try{localStorage.setItem(libKey,text)}catch{localStorage.removeItem(backupKey);localStorage.setItem(libKey,text)}
   snapshot=text;rows=next;$('storage').textContent='Сохранено';
- }catch{$('storage').textContent='Не сохранено';notify('Ошибка записи в хранилище. Доступен экспорт в GeoJSON.');return false}
+ }catch(error){
+  $('storage').textContent='Не сохранено';
+  if(typeof logIssue==='function')logIssue('storage','Ошибка записи в хранилище: '+error.message,error,{stage:'write',key:libKey});
+  notify('Ошибка записи в хранилище. Доступен экспорт в GeoJSON.');return false
+ }
  renderLibrary();draw();syncEditUI();return true
 }
 function undoLast(){
@@ -81,7 +94,10 @@ function undoLast(){
 }
 window.addEventListener('storage',e=>{
  if(e.key!==libKey||!e.newValue||editing)return;
- try{rows=decode(e.newValue);snapshot=e.newValue;renderLibrary();draw();syncEditUI()}catch{notify('Некорректные данные из другого окна')}
+ try{rows=decode(e.newValue);snapshot=e.newValue;renderLibrary();draw();syncEditUI()}catch(error){
+  if(typeof logIssue==='function')logIssue('storage','Некорректные данные из другого окна: '+error.message,error,{stage:'sync',key:libKey});
+  notify('Некорректные данные из другого окна')
+ }
 });
 function patch(r,fields){return commit(rows.map(x=>x.id===r.id?{...x,...fields}:x))}
 function meters(a,b){return maplibregl.LngLat.convert(a).distanceTo(maplibregl.LngLat.convert(b))}
@@ -442,7 +458,10 @@ function applyLayers(){
   applyImagery();draw();
   if(typeof syncWeather==='function')syncWeather()
  }
- try{localStorage.setItem(layerKey,JSON.stringify(preferences))}catch{notify('Настройки слоёв не сохранены')}
+ try{localStorage.setItem(layerKey,JSON.stringify(preferences))}catch(error){
+  if(typeof logIssue==='function')logIssue('storage','Настройки слоёв не сохранены: '+error.message,error,{stage:'save',key:layerKey});
+  notify('Настройки слоёв не сохранены')
+ }
 }
 function layersOpen(open){
  if(open&&innerWidth<880)toggleLibrary(false);
@@ -453,7 +472,7 @@ $('layersBtn').onclick=()=>layersOpen($('layers').hidden);$('hideLayers').onclic
 $('resetLayers').onclick=()=>{
  for(const id of ['water','line','city'])$(id).checked=true;
  $('fontSize').value='12';$('nightOpacity').value=65;
- Object.assign(preferences,{showRivers:true,showLakes:true,osmTheme:'auto',osmOpacity:100,osmLayers:{},osmEnabled:false,streetDetails:true,contours:false,ggc250:false,topo1000:false,wikimapia:false,paperOpacity:{},night:false,nightOpacity:65,worldcover:false,worldcoverOpacity:60,weather:{model:'ifs025',step:'24',run:'',layers:{}}});
+ Object.assign(preferences,{showRivers:true,showLakes:true,osmTheme:'auto',osmOpacity:100,osmLayers:{},osmEnabled:false,streetDetails:true,contours:false,ggc250:false,topo1000:false,wikimapia:false,paperOpacity:{},night:false,nightOpacity:65,worldcover:false,worldcoverOpacity:60,weather:{model:'ifs025',step:'24',run:'',layers:{}},satelliteMode:'both'});
  applyLayers()
 };
 document.addEventListener('pointerdown',e=>{

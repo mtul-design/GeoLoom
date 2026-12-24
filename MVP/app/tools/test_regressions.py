@@ -201,28 +201,42 @@ def logging_flow(pw, url):
     page.goto(url, wait_until='commit')
     page.wait_for_function("document.readyState === 'complete' && typeof openLogs === 'function'", timeout=30000)
     perf.wait_ready_idle(page)
+    page.evaluate("""() => {
+      document.querySelectorAll('#menubar>button')[3].click();
+      [...$('commands').children].find(b => b.textContent === 'Журнал ошибок…').click();
+    }""")
+    assert page.evaluate("$('logsDialog').open")
     page.evaluate("setTimeout(() => { throw new Error('QA log capture'); }, 0)")
     page.wait_for_function("$('status').textContent.includes('QA log capture')", timeout=5000)
+    page.wait_for_timeout(100)
+    assert page.evaluate("$('logsText').value.includes('QA log capture')")
     page.evaluate("map.fire('error', {error: new SyntaxError('QA map JSON'), sourceId: 'contours'})")
     page.wait_for_function("$('status').textContent.includes('QA map JSON')", timeout=5000)
+    page.evaluate("map.fire('error', {error: new Error('QA osm tile'), sourceId: 'osm'})")
+    page.evaluate("console.warn('QA warning', new Error('QA warning detail'))")
     page.wait_for_timeout(200)
     state = page.evaluate("""() => {
       const logs = JSON.parse(localStorage.getItem('geo.logs.v1') || '[]');
       const js = logs.find(e => e.kind === 'js' && e.message.includes('QA log capture'));
       const mapErr = logs.find(e => e.kind === 'map' && e.message.includes('QA map JSON'));
-      document.querySelectorAll('#menubar>button')[3].click();
-      [...$('commands').children].find(b => b.textContent === 'Журнал ошибок…').click();
+      const tile = logs.find(e => e.kind === 'tile' && e.message.includes('OpenStreetMap'));
+      const warn = logs.find(e => e.kind === 'warn' && e.message.includes('QA warning'));
       const open = $('logsDialog').open;
       const text = $('logsText').value;
       $('logsDialog').close();
       return {open, js: js && {stack: !!js.stack, view: !!js.context?.view},
               map: mapErr && {source: mapErr.context?.sourceId, name: mapErr.name, stack: !!mapErr.stack},
-              text: text.includes('QA log capture') && text.includes('QA map JSON'), count: $('logsCount').textContent};
+              tile: tile && {source: tile.context?.sourceId, stack: !!tile.stack},
+              warn: warn && {message: warn.message, stack: !!warn.stack},
+              text: text.includes('QA log capture') && text.includes('QA map JSON') && text.includes('OpenStreetMap') && text.includes('QA warning'),
+              count: $('logsCount').textContent};
     }""")
     assert state['open'] and state['text'], state
     assert state['js'] and state['js']['stack'] and state['js']['view'], state
     assert state['map'] and state['map']['source'] == 'contours' and state['map']['name'] == 'SyntaxError' and state['map']['stack'], state
-    assert int(state['count']) >= 2, state
+    assert state['tile'] and state['tile']['source'] == 'osm' and state['tile']['stack'], state
+    assert state['warn'] and state['warn']['stack'] and 'QA warning detail' in state['warn']['message'], state
+    assert int(state['count']) >= 4, state
     page.evaluate("clearLogs()")
     assert page.evaluate("JSON.parse(localStorage.getItem('geo.logs.v1') || '[]').length") == 0
     browser.close()

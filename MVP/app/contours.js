@@ -268,6 +268,7 @@ async function computeContourTile(img,z,x,y,step,interval,signal){
  }catch(e){
   if(e?.name==='AbortError'||signal.aborted)throw e;
   if(signal.aborted)throw abortError();
+  if(typeof logIssue==='function')logIssue('contour','Ошибка worker изолиний, расчёт в основном потоке: '+(e?.message||e),e||null,{});
   return contourTileJson(tileContourFeatures(img,z,x,y,step,interval))
  }
 }

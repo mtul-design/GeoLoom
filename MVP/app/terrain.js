@@ -174,6 +174,7 @@ function handleTerrainError(e){
  if(e.error?.name==='AbortError'||!terrainActive||demFailed)return true;
  demFailed=true;
  if(demIndex+1<demProviders.length){
+  if(typeof logIssue==='function')logIssue('terrain','DEM '+activeDem().name+': '+(e.error?.message||'ошибка загрузки тайлов'),e.error||null,{sourceId:'heightmap',provider:activeDem().name,demIndex,next:demProviders[demIndex+1].name});
   setTimeout(()=>switchDem(),0);
   return true
  }
@@ -188,6 +189,7 @@ function handleTerrainError(e){
   const delay=[5000,15000,30000][Math.min(terrainRetryStep++,2)];
   const message='DEM · Тайлы высот недоступны. Автоматический повтор через '+delay/1000+' с.';
   setSceneStatus('terrain',message);
+  if(typeof logIssue==='function')logIssue('terrain',message,e.error||null,{sourceId:'heightmap',provider:activeDem().name,demIndex,retry:delay/1000});
   notify(message,'dem');
   terrainRetryTimer=setTimeout(()=>{
    terrainRetryTimer=0;

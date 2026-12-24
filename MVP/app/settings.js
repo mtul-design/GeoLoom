@@ -7,19 +7,21 @@ const graphicsPresets={
 };
 let options={...defaultOptions};
 try{const saved=JSON.parse(localStorage.geoOptions||'{}');
- for(const k of Object.keys(defaultOptions))if(Object.hasOwn(saved,k))options[k]=saved[k]}catch{}
+ for(const k of Object.keys(defaultOptions))if(Object.hasOwn(saved,k))options[k]=saved[k]}catch(error){
+ if(typeof logIssue==='function')logIssue('storage','Настройки приложения повреждены: '+error.message,error,{key:'geoOptions'})
+}
 // Preserve the previous layer preference until the first settings save.
 try{
  const legacy=JSON.parse(localStorage['geo.layers']||'{}').airQuality;
  if(!Object.hasOwn(JSON.parse(localStorage.geoOptions||'{}'),'airQuality')&&[0,1,2,3].includes(legacy))options.airQuality=String(legacy)
-}catch{}
+}catch(error){if(typeof logIssue==='function')logIssue('storage','Старые настройки слоёв повреждены: '+error.message,error,{key:'geo.layers'})}
 function graphicsPreset(){return graphicsPresets[options.graphicsQuality]||graphicsPresets.medium}
 function initialCamera(home){
  if(options.startup==='don')return {center:[40.2,50.7],zoom:5.35};
  if(options.startup==='last')try{
   const c=JSON.parse(localStorage.geoView);
   if(c&&Array.isArray(c.center)&&[...c.center,c.pitch,c.zoom,c.bearing].every(Number.isFinite))return c
- }catch{}
+ }catch(error){if(localStorage.geoView&&typeof logIssue==='function')logIssue('storage','Сохранённый вид повреждён: '+error.message,error,{key:'geoView'})}
  return home
 }
 function sexagesimal(p){
@@ -74,7 +76,10 @@ function setupSettings(){
    const el=$(key);options[key]=el.type==='checkbox'?el.checked:el.value
   }
   document.documentElement.dataset.theme=$('appearance').value;
-  try{localStorage.geoOptions=JSON.stringify(options);localStorage.geoTheme=$('appearance').value}catch{notify('Не удалось сохранить настройки на диске')}
+  try{localStorage.geoOptions=JSON.stringify(options);localStorage.geoTheme=$('appearance').value}catch(error){
+   if(typeof logIssue==='function')logIssue('storage','Не удалось сохранить настройки: '+error.message,error,{key:'geoOptions'});
+   notify('Не удалось сохранить настройки на диске')
+  }
   rememberView();syncTheme();applySettings();applyLayers();$('options').close()
  };
  let saveTimer;

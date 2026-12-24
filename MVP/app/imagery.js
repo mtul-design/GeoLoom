@@ -14,6 +14,15 @@ const providers={
  wikimapia:{minzoom:1,maxzoom:18,url:'wikimapia://{z}/{x}/{y}',
  attribution:'<a href="https://wikimapia.org/">Wikimapia</a> · CC BY-SA',exportAllowed:false}
 };
+const satelliteModes=['both','sentinel','esri'];
+const satelliteModeLabels={both:'Sentinel-2 и Esri',sentinel:'Только Sentinel-2',esri:'Только Esri'};
+function satelliteMode(){return satelliteModes.includes(preferences.satelliteMode)?preferences.satelliteMode:'both'}
+function setSatelliteMode(mode){
+ if(!satelliteModes.includes(mode))return;
+ preferences.satelliteMode=mode;
+ preferences.base='satellite';
+ applyLayers()
+}
 const rasterMaps=['ggc250','topo1000','wikimapia'];
 // Empty tiles outside the partial coverage of paper maps.
 const BLANK_TILE=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg=='),c=>c.charCodeAt(0)).buffer;
@@ -343,7 +352,11 @@ function flatAltitude(){
 const OVERVIEW_MAX_ZOOM=6,ONLINE_MIN_ZOOM=OVERVIEW_MAX_ZOOM+1;
 function desiredSatellite(){
  const base=preferences.base,zoom=map.getZoom();
- if(base!=='satellite'||zoom<=ONLINE_MIN_ZOOM)return null;
+ if(base!=='satellite')return null;
+ const mode=satelliteMode();
+ if(mode==='esri')return 'hd';
+ if(zoom<=ONLINE_MIN_ZOOM)return null;
+ if(mode==='sentinel')return 'satellite';
  const alt=flatAltitude();
  return (Number.isFinite(alt)?alt<ESRI_ALTITUDE:zoom>=10.4)?'hd':'satellite'
 }
@@ -377,7 +390,7 @@ window.addEventListener('online',()=>{
  if(typeof contourActive!=='undefined'&&contourActive&&typeof scheduleContours==='function')scheduleContours(0)
 });
 
-function tileFailure(id){
+function tileFailure(id,error){
  if(!map.getSource(id))return;
  if(id==='satellite'||id==='hd'||rasterMaps.includes(id)||id==='worldcover'){
   // Keep successful tiles visible while failed requests wait for a retry.
@@ -385,10 +398,14 @@ function tileFailure(id){
   const delay=[4,12,30][Math.min(retryStep++,2)];
   retryTimer=setTimeout(refreshSatellite,delay*1000);
   const name={satellite:'Sentinel-2',hd:'Esri',worldcover:'WorldCover'}[id]||$(id).parentElement.textContent;
-  notify(name+' · Ошибка загрузки тайлов. Автоматический повтор через '+delay+' с.', 'raster')
+  const message=name+' · Ошибка загрузки тайлов. Автоматический повтор через '+delay+' с.';
+  if(typeof logIssue==='function')logIssue('tile',message,error||null,{layer:id,retry:delay});
+  notify(message,'raster')
  }else{
   preferences.night=false;applyLayers();
-  notify('VIIRS · Ошибка загрузки тайлов. Слой ночных огней отключён.', 'night')
+  const message='VIIRS · Ошибка загрузки тайлов. Слой ночных огней отключён.';
+  if(typeof logIssue==='function')logIssue('tile',message,error||null,{layer:'night'});
+  notify(message,'night')
  }
 }
 map.on('sourcedata',e=>{if((e.sourceId==='satellite'||e.sourceId==='hd'||e.sourceId==='worldcover'||rasterMaps.includes(e.sourceId))&&!retryTimer&&e.isSourceLoaded&&retryStep)retryStep=0});
@@ -396,12 +413,15 @@ function handleTileError(e){
  const id=e.sourceId||e.tile?.source;
  if(id==='osm'){
   if(e.error?.name!=='AbortError'&&!osmWarning){
-   osmWarning=true;notify('OpenStreetMap · Часть векторных тайлов недоступна.', 'osm')
+   osmWarning=true;
+   const message='OpenStreetMap · Часть векторных тайлов недоступна.';
+   if(typeof logIssue==='function')logIssue('tile',message,e.error||null,{sourceId:'osm'});
+   notify(message,'osm')
   }
   return true
  }
  if(!Object.hasOwn(providers,id))return false;
- if(e.error?.name!=='AbortError')setTimeout(()=>tileFailure(id),0);
+ if(e.error?.name!=='AbortError')setTimeout(()=>tileFailure(id,e.error),0);
  return true
 }
 function raster(id,active){
@@ -414,7 +434,7 @@ function raster(id,active){
  if(!map.getSource(id)){
   const sat=id==='satellite'||id==='hd';
   const tileSize=['satellite','hd','ggc250'].includes(id)?(map.isMoving()?graphicsPreset().zoomTileSize:graphicsPreset().restTileSize):256;
-  map.addSource(id,{type:'raster',minzoom:sat?ONLINE_MIN_ZOOM:(config.minzoom??0),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:id==='satellite'?'':config.attribution});
+  map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:id==='satellite'?'':config.attribution});
   if(sat||id==='ggc250')map.getSource(id).calculateTileZoom=viewLod;
   // Zoom changes recreate the base tiles while overlays stay mounted.
   const overlays=['night','worldcover',...rasterMaps,'bathy','lakes'];
@@ -443,7 +463,11 @@ function applyImagery(){
  for(const n of Object.keys(baseNames)){
   $(n).classList.toggle('on',id===n);$(n).setAttribute('aria-pressed',String(n===id))
  }
- show(['overview'],sat);
+ const mode=satelliteMode();
+ const sub=$('satellite').querySelector('small');
+ if(sub)sub.textContent=satelliteModeLabels[mode];
+ if(typeof syncSatelliteMenu==='function')syncSatelliteMenu();
+ show(['overview'],sat&&mode!=='esri');
  // Both water overlays fade to zero at z10 on satellite imagery.
  for(const layer of ['rivers','lakes'])map.setLayerZoomRange(layer,2,sat?10:24);
  loadVisibleWater();

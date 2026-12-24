@@ -1,6 +1,6 @@
 'use strict';
 // Local error log for diagnosing failures reported by the map and scripts.
-const LOG_STORAGE='geo.logs.v1',LOG_MAX=120;
+const LOG_STORAGE='geo.logs.v1',LOG_MAX=200;
 let logEntries=[];
 try{
  const saved=JSON.parse(localStorage.getItem(LOG_STORAGE)||'[]');
@@ -48,7 +48,8 @@ function logIssue(kind,message,error,extra){
   logEntries.push(entry);
   if(logEntries.length>LOG_MAX)logEntries=logEntries.slice(-LOG_MAX);
   logsSave();
-  refreshLogsButton()
+  refreshLogsButton();
+  if(document.getElementById('logsDialog')?.open)renderLogs()
  }catch{}
 }
 function logMapError(e){
@@ -116,15 +117,23 @@ window.addEventListener('unhandledrejection',e=>{
  const r=e.reason;
  logIssue('promise',r?.message||String(r),r&&typeof r==='object'?r:null,{reasonType:typeof r})
 });
+window.addEventListener('webglcontextlost',e=>{
+ const target=e.target;
+ logIssue('webgl','Контекст WebGL потерян: '+(target?.id||'canvas'),null,{target:target?.id||''})
+},true);
 try{
- const originalError=console.error.bind(console);
- console.error=(...args)=>{
-  try{
-   const message=args.map(a=>a instanceof Error?a.message:typeof a==='string'?a:JSON.stringify(a)).join(' ').slice(0,800);
-   logIssue('console',message,args.find(a=>a instanceof Error),null)
-  }catch{}
-  originalError(...args)
- }
+ const wrapConsole=(method,kind)=>{
+  const original=console[method].bind(console);
+  console[method]=(...args)=>{
+   try{
+    const message=args.map(a=>a instanceof Error?a.message:typeof a==='string'?a:JSON.stringify(a)).join(' ').slice(0,800);
+    logIssue(kind,message,args.find(a=>a instanceof Error),null)
+   }catch{}
+   original(...args)
+  }
+ };
+ wrapConsole('error','console');
+ wrapConsole('warn','warn')
 }catch{}
 window.addEventListener('load',()=>{
  const extra={};

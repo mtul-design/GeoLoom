@@ -94,7 +94,10 @@ function loadSkyTexture(){
   gl.generateMipmap(gl.TEXTURE_2D);
   skyReady=true;skyLoading=false;if(spaceOn&&!skyCovered)updateSky()
  };
- img.onerror=()=>{if(skyImg===img)skyImg=null};
+ img.onerror=()=>{
+  if(typeof logIssue==='function')logIssue('resource','Не удалось загрузить текстуру звёзд: '+img.src,null,{url:img.src});
+  if(skyImg===img)skyImg=null
+ };
  img.src=gl.getParameter(gl.MAX_TEXTURE_SIZE)>=8192?'data/sky/stars8k.jpg':'data/sky/stars.jpg'
 }
 function releaseSkyTexture(){
