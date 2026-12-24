@@ -15,6 +15,8 @@ const syncAtmosphere=(()=>{
  uniform int steps;
  uniform float opacity;
  uniform sampler2D clouds;
+ uniform highp sampler2D terrainDepth;
+ uniform vec2 depthProjection;
  out vec4 result;
  void main(){
   vec3 ray=normalize(F+p.x*R+p.y*U);
@@ -27,7 +29,10 @@ const syncAtmosphere=(()=>{
                0.5-asin(clamp(normal.y,-1.0,1.0))/3.14159265);
   vec2 dx=dFdx(uv),dy=dFdy(uv);
   dx.x-=round(dx.x);dy.x-=round(dy.x);
-  if(mid<=0.0||b>1.035+foot){result=vec4(0);return;}
+  bool high=steps==24;
+  float radius=high?1.125:(steps==15?1.05:1.035);
+  float nearView=1.-smoothstep(.012,.11,length(eye)-1.);
+  if((mid<=0.0&&nearView==0.)||b>radius+foot){result=vec4(0);return;}
   float mask=0.0;
   if(opacity>0.0&&b<cloudR+foot){
    float density=textureGrad(clouds,uv,dx,dy).r;
@@ -36,26 +41,109 @@ const syncAtmosphere=(()=>{
   vec3 rgb=vec3(.97,.985,1.0)*mask;
   float haze=0.0;
   if(steps>0){
-   // Integrate an exponentially thinning shell up to the ground or far limb.
-   float outer=sqrt(max(0.0,1.035*1.035-b*b));
-   float end=b<1.0?-sqrt(1.0-b*b):outer;
-   float start=max(-mid,-outer),ds=(end-start)/float(steps);
-   float depth=0.0;
-   for(int i=0;i<steps;i++){
-    float x=start+(float(i)+.5)*ds;
-    float altitude=max(0.0,sqrt(b*b+x*x)-1.0);
-    depth+=exp(-altitude*140.0)*ds;
+   vec3 tint=vec3(0);
+   if(nearView<1.&&mid>0.){
+    // Integrate an exponentially thinning shell up to the ground or far limb.
+    float outer=sqrt(max(0.0,radius*radius-b*b));
+    float end=b<1.0?-sqrt(1.0-b*b):outer;
+    float start=max(-mid,-outer),ds=(end-start)/float(steps);
+    // A camera-relative key keeps the atlas readable on the entire globe.
+    vec3 light=normalize(normalize(U)-.85*normalize(R)-.48*F);
+    float sun=dot(tangent,light);
+    float depth=0.0,aerosol=0.0,lit=0.0;
+    for(int i=0;i<steps;i++){
+     float x=start+(float(i)+.5)*ds;
+     float altitude=max(0.0,sqrt(b*b+x*x)-1.0);
+     float column=exp(-altitude*(high?112.0:140.0))*ds;
+     depth+=column;
+     if(high){
+      float illumination=smoothstep(-.4,.95,sun+x*dot(ray,light));
+      lit+=column*illumination;
+      aerosol+=exp(-altitude*340.0)*illumination*ds;
+     }
+    }
+    haze=1.0-exp(-depth*5.2);
+    tint=mix(vec3(.12,.43,1.0),vec3(.63,.86,1.0),smoothstep(.15,.7,haze));
+    if(steps==15){
+     haze=1.0-exp(-depth*6.4);
+     tint=mix(vec3(.10,.44,1.),vec3(.69,.92,1.),smoothstep(.10,.72,haze));
+    }
+    if(high){
+     // Separate the broad blue halo, dense lower air and bright grazing light.
+     float daylight=lit/max(depth,1e-6);
+     float rim=smoothstep(.72,1.0,b);
+     float glow=exp(-max(b-1.,0.)*32.)*rim*(1.-smoothstep(1.075,radius,b));
+     float glint=pow(max(0.,dot(normalize(tangent+1e-7),normalize(light-F*dot(light,F)))),8.);
+     float optical=depth*(4.0+daylight*6.0+rim*3.0)+aerosol*(6.+10.*glint);
+     float scatter=1.-exp(-optical);
+     float halo=glow*(.21+.34*daylight+.19*glint);
+     vec3 blue=mix(vec3(.035,.22,.85),vec3(.10,.65,1.),daylight);
+     vec3 lower=mix(vec3(.28,.65,1.),vec3(.78,.96,1.),daylight);
+     vec3 air=mix(blue,lower,smoothstep(.16,.88,scatter));
+     air=mix(air,vec3(1.,.98,.91),glint*smoothstep(.47,.98,scatter));
+     haze=scatter+halo*(1.-scatter);
+     tint=(air*scatter+vec3(.06,.32,1.)*halo*(1.-scatter))/max(haze,1e-6);
+    }
    }
-   haze=1.0-exp(-depth*5.2);
-   vec3 tint=mix(vec3(.12,.43,1.0),vec3(.63,.86,1.0),smoothstep(.15,.7,haze));
+   if(nearView>0.){
+    // Integrate in km from the camera to the first terrain hit or top of air.
+    float disc=1.-b*b;
+    float distanceKm=mid>0.&&disc>=0.?max(0.,mid-sqrt(disc))*6371.:1e5;
+    if(depthProjection.y>0.){
+     // MapLibre terrainDepth packs clip z/w in base 256 into RGBA8.
+     vec4 packedDepth=texture(terrainDepth,p*.5+.5);
+     float z=dot(packedDepth,vec4(1./16777216.,1./65536.,1./256.,1.))*255./256.;
+     if(z>0.)distanceKm=depthProjection.y/(max(1e-7,depthProjection.x-z)*dot(ray,F));
+    }
+    float top=1.+90./6371.;
+    float halfChord=sqrt(max(0.,top*top-b*b));
+    float entry=max(0.,mid-halfChord)*6371.;
+    float exitKm=min(distanceKm,(mid+halfChord)*6371.);
+    float span=max(0.,exitKm-entry);
+    float transmittance=1.;
+    vec3 incoming=vec3(0);
+    float shine=pow(max(0.,dot(ray,normalize(F-.48*normalize(R)+.2*normalize(U)))),12.);
+    float strength=high?1.:(steps==15?.82:.63);
+    // Quadratic spacing resolves the denser end of long paths.
+    bool descending=mid*6371.>(entry+exitKm)*.5;
+    for(int i=0;i<steps;i++){
+     float u=float(i)/float(steps),v=float(i+1)/float(steps);
+     float t0=descending?u*(2.-u):u*u,t1=descending?v*(2.-v):v*v;
+     float t=entry+span*(t0+t1)*.5;
+     float h=max(0.,(length(eye+ray*(t/6371.))-1.)*6371.);
+     float molecular=.0075*exp(-h/8.);
+     float dust=(high?.023:.012)*exp(-h/1.65);
+     float extinction=(molecular+dust)*strength;
+     float absorbed=1.-exp(-extinction*span*(t1-t0));
+     vec3 air=mix(vec3(.085,.35,.92),vec3(.48,.77,1.),exp(-h/6.));
+     vec3 mist=vec3(.81,.88,.97)+shine*vec3(.18,.105,.025);
+     vec3 source=mix(air,mist,dust/max(1e-8,dust+molecular));
+     incoming+=transmittance*absorbed*source;
+     transmittance*=1.-absorbed;
+    }
+    float lowHaze=1.-transmittance;
+    incoming=mix(incoming,vec3(.80,.91,1.)*lowHaze,smoothstep(.58,1.,lowHaze)*(.38+.32*shine));
+    // Daylight outshines the stellar background. Only rays escaping
+    // the atmosphere receive sky radiance behind their scattering path.
+    if(distanceKm>=1e5){
+     float altitudeKm=max(0.,(length(eye)-1.)*6371.);
+     float day=1.-smoothstep(18.,85.,altitudeKm);
+     float elevation=max(0.,-mid/length(eye));
+     vec3 daylight=mix(vec3(.11,.46,.91),vec3(.69,.86,1.),exp(-elevation*6.));
+     daylight*=1.-.84*smoothstep(5.,68.,altitudeKm);
+     incoming+=transmittance*day*daylight;
+     lowHaze+=transmittance*day;
+    }
+    float blend=mix(haze,lowHaze,nearView);
+    tint=mix(tint*haze,incoming,nearView)/max(blend,1e-6);
+    haze=blend;
+   }
    rgb=mix(rgb,tint,haze);
   }
   result=vec4(rgb,haze+mask*(1.0-haze));
  }`;
- function init(){
-  ctx=canvas.getContext('webgl2',{alpha:true,depth:false,antialias:false});
-  if(!ctx)return;
-  program=ctx.createProgram();
+ function compileAir(ctx){
+  const program=ctx.createProgram();
   for(const [type,code] of [[ctx.VERTEX_SHADER,vertex],[ctx.FRAGMENT_SHADER,fragment]]){
    const shader=ctx.createShader(type);
    ctx.shaderSource(shader,code);ctx.compileShader(shader);
@@ -64,8 +152,47 @@ const syncAtmosphere=(()=>{
   }
   ctx.linkProgram(program);
   if(!ctx.getProgramParameter(program,ctx.LINK_STATUS))throw Error(ctx.getProgramInfoLog(program));
-  uniforms={};
-  for(const name of ['F','R','U','eye','steps','opacity'])uniforms[name]=ctx.getUniformLocation(program,name);
+  const uniforms={};
+  for(const name of ['F','R','U','eye','steps','opacity','terrainDepth','depthProjection'])uniforms[name]=ctx.getUniformLocation(program,name);
+  return {program,uniforms}
+ }
+ // Sample the renderer's depth texture directly on the GPU. Keep the
+ // standalone globe pass as a fallback while terrain is loading.
+ const samples=[0,3,15,24];
+ let terrainPass,usingDepth=false;
+ function depthTexture(){
+  return level&&cameraAltitude()<76000&&map.terrain?._fboDepthTexture?.texture
+ }
+ mapReady.then(()=>map.addLayer({
+  id:'air-volume',type:'custom',renderingMode:'2d',
+  onAdd(){terrainPass=null},
+  onRemove(_,gpu){if(terrainPass)gpu.deleteProgram(terrainPass.program);terrainPass=null},
+  render(gpu){
+   const depth=depthTexture();
+   if(usingDepth!==!!depth){usingDepth=!!depth;queue()}
+   if(!depth)return;
+   const cam=skyCamera();
+   if(!cam)return;
+   if(!terrainPass){terrainPass=compileAir(gpu);queue()}
+   const {program,uniforms:u}=terrainPass;
+   const t=map.transform,m=t.modelViewProjectionMatrix;
+   const along=k=>cam.F.reduce((v,x,i)=>v+x*m[k+4*i],0);
+   // Convert clip z/w to axial distance in km, then correct for ray angle in GLSL.
+   const scale=along(3);
+   const projection=t.projectionMatrix;
+   gpu.useProgram(program);
+   gpu.activeTexture(gpu.TEXTURE0);gpu.bindTexture(gpu.TEXTURE_2D,depth);
+   gpu.uniform2f(u.depthProjection,along(2)/scale,-projection[14]*6371/scale);
+   for(const axis of ['F','R','U'])gpu.uniform3fv(u[axis],cam[axis]);
+   gpu.uniform3fv(u.eye,t.cameraPosition);
+   gpu.uniform1i(u.steps,samples[level]);
+   gpu.drawArrays(gpu.TRIANGLES,0,3);
+  }
+ }));
+ function init(){
+  ctx=canvas.getContext('webgl2',{alpha:true,depth:false,antialias:false});
+  if(!ctx)return;
+  ({program,uniforms}=compileAir(ctx));
   texture=ctx.createTexture();ctx.bindTexture(ctx.TEXTURE_2D,texture);
   ctx.texParameteri(ctx.TEXTURE_2D,ctx.TEXTURE_WRAP_T,ctx.CLAMP_TO_EDGE);
   ctx.texImage2D(ctx.TEXTURE_2D,0,ctx.R8,1,1,0,ctx.RED,ctx.UNSIGNED_BYTE,new Uint8Array(1))
@@ -76,18 +203,18 @@ const syncAtmosphere=(()=>{
   const cam=(level||mode!=='off')&&skyCamera();
   const eye=cam&&map.transform.cameraPosition;
   const km=eye?cameraAltitude()/1000:0;
-  canvas.hidden=!cam||km<=(level?80:2000);
+  canvas.hidden=!cam||(!level&&km<=2000)||!!(terrainPass&&depthTexture());
   if(canvas.hidden)return;
   if(!ctx)init();
   if(!ctx)return;
   if(mode!=='off'&&!loaded&&!request&&!refresh&&km>2000)load(mode);
-  const scale=Math.min(devicePixelRatio||1,[1,.65,1,1.5][level]);
+  const scale=Math.min(devicePixelRatio||1,[1,.65,1.5,2][level]);
   const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale);
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
   ctx.viewport(0,0,w,h);ctx.useProgram(program);
   for(const axis of ['F','R','U'])ctx.uniform3fv(uniforms[axis],cam[axis]);
   ctx.uniform3fv(uniforms.eye,eye);
-  ctx.uniform1i(uniforms.steps,[0,3,7,15][level]);
+  ctx.uniform1i(uniforms.steps,samples[level]);
   const fade=Math.min(1,Math.max(0,(km-2000)/1000));
   ctx.uniform1f(uniforms.opacity,loaded ? .88*fade*fade*(3-2*fade) : 0);
   ctx.drawArrays(ctx.TRIANGLES,0,3)
@@ -145,6 +272,7 @@ const syncAtmosphere=(()=>{
  return ()=>{
   level=[0,1,2,3].includes(preferences.airQuality)?preferences.airQuality:2;
   quality.value=String(level);
+  map.triggerRepaint();
   const next=['off','local','live'].includes(preferences.cloudMode)?preferences.cloudMode:'local';
   if(next!==mode){
    reset();mode=source.value=next;

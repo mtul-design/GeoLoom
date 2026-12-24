@@ -212,7 +212,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=17"></script><script src="atlas.js?v=17"></script><script src="osm.js?v=17"></script><script src="library.js?v=17"></script><script src="navigation.js?v=17"></script><script src="ui.js?v=17"></script><script src="terrain.js?v=17"></script><script src="contours.js?v=17"></script><script src="atmosphere.js?v=17"></script><script src="sky.js?v=17"></script><script src="imagery.js?v=17"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=17"></script><script src="atlas.js?v=17"></script><script src="osm.js?v=17"></script><script src="library.js?v=17"></script><script src="navigation.js?v=17"></script><script src="ui.js?v=17"></script><script src="terrain.js?v=17"></script><script src="contours.js?v=17"></script><script src="atmosphere.js?v=18"></script><script src="sky.js?v=17"></script><script src="imagery.js?v=17"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -317,8 +317,18 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
   await new Promise(resolve=>requestAnimationFrame(resolve));
   const air=$('air'),gpu=air.getContext('webgl2');
   const program=gpu.getParameter(gpu.CURRENT_PROGRAM);
-  if(air.hidden||!program||gpu.getUniform(program,gpu.getUniformLocation(program,'steps'))!==[0,3,7,15][q]||gpu.getError())throw Error('atmosphere '+q);
+  if(air.hidden||!program||gpu.getUniform(program,gpu.getUniformLocation(program,'steps'))!==[0,3,15,24][q]||gpu.getError())throw Error('atmosphere '+q);
  }
+ const prior={center:map.getCenter(),zoom:map.getZoom(),pitch:map.getPitch(),bearing:map.getBearing()};
+ map.jumpTo({center:[42,43],zoom:11,pitch:81});
+ await new Promise(resolve=>requestAnimationFrame(resolve));
+ const fog=$('air'),airGL=fog.getContext('webgl2');
+ const column=new Uint8Array(fog.height*4);
+ airGL.readPixels(Math.floor(fog.width/2),0,1,fog.height,airGL.RGBA,airGL.UNSIGNED_BYTE,column);
+ if(fog.hidden||cameraAltitude()>18000||column[column.length-1]<254||column[3]>=column[column.length-1])throw Error('daylight and visibility');
+ map.jumpTo(prior);
+ await new Promise(resolve=>requestAnimationFrame(resolve));
+ updateSky();
  const skyBefore=gl.getUniform(skyProg,skyU.uR);
  // At J2000 Greenwich points to RA 280.46 degrees. Check handedness too.
  const frame=equatorialFrame(0);
