@@ -419,9 +419,11 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  for(let i=1;i<=70;i++)lookEv('pointermove',i,-45,1);
  if(Math.abs(map.getBearing()-20)>.001)throw Error('look updated before frame');
  await new Promise(requestAnimationFrame);
- if(!look||map.getBearing()>0||Math.abs(map.getPitch()-35)<10)throw Error('look rotate');
+ const expectedYaw=70*.38*options.sensitivity;
+ if(!look||Math.abs(look.yaw+expectedYaw)>.0001||map.getBearing()>0||Math.abs(map.getPitch()-35)<10)throw Error('look rotate');
  if(eyeDrift(startEye)>.01)throw Error('look anchor');
  lookEv('pointermove',-70,-45,1);
+ if(Math.abs(look.yaw-expectedYaw)>.0001)throw Error('look speed');
  lookEv('pointerup',-70,-45,0);
  if(map.getBearing()<40||eyeDrift(startEye)>.01)throw Error('look drag left');
  if(look)throw Error('look stop');
