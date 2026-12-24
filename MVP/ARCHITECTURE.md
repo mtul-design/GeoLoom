@@ -59,7 +59,7 @@
 | Изолинии (клиентская часть) | `MVP/app/contours.js` |
 | Небо за картой, атмосфера и облака над картой (WebGL2) | `MVP/app/sky.js`, `MVP/app/atmosphere.js` |
 | Метки, линии, пути, фигуры, редактор | `MVP/app/library.js` |
-| Настройки и тема | `MVP/app/settings.js` |
+| Настройки, тема и пресеты графики | `MVP/app/settings.js` |
 | Оболочка WinForms/WebView2 | `MVP/desktop/Program.cs` |
 | Локальные ассеты и шрифты | `MVP/app/data`, `MVP/app/fonts`, `vendor/` |
 

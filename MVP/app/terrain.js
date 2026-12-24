@@ -202,8 +202,8 @@ function addTerrainSource(){
  map.addSource('heightmap',{type:'raster-dem',encoding:'terrarium',tileSize:d.tileSize,maxzoom:d.maxzoom,tiles:['dem://{z}/{x}/{y}'],attribution:d.attribution});
  map.getSource('heightmap').calculateTileZoom=viewLod;
  map.setTerrain({source:'heightmap',exaggeration:1});
- // Limit the terrain grid to 48 subdivisions per edge.
- map.terrain.meshSize=48
+ // Limit the terrain grid subdivisions per edge according to graphics quality.
+ map.terrain.meshSize=graphicsPreset().terrainMesh
 }
 function switchDem(){
  if(demIndex+1>=demProviders.length||!terrainActive)return;

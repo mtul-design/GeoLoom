@@ -517,7 +517,7 @@ $('finish').onclick=()=>{
 };
 $('undo').onclick=()=>{if(route.length){pushUndo();route.pop();updateMetric()}};
 $('cancel').onclick=()=>choose('');
-$('shapes').onclick=()=>{const open=$('shapeMenu').hidden;$('shapeMenu').hidden=!open;$('shapes').setAttribute('aria-expanded',String(open))};
+$('shapes').onclick=()=>{const open=$('shapeMenu').hidden;if(open)toggleLibrary(false);$('shapeMenu').hidden=!open;$('shapes').setAttribute('aria-expanded',String(open))};
 for(const b of document.querySelectorAll('[data-shape-mode]'))b.onclick=()=>choose(b.dataset.shapeMode);
 $('draftColor').oninput=()=>{draftColor=$('draftColor').value;draw()};
 map.on('click',e=>{

@@ -226,10 +226,7 @@ async function clearTileCache(){
  if(typeof notify==='function')notify('Кэш снимков очищен')
 }
 window.addEventListener('pagehide',()=>{if(dirtyIndex.size)flushCacheIndex()});
-if(typeof $==='function'){
- $('clearCache').onclick=()=>clearTileCache();
- $('settingsBtn').addEventListener('click',updateCacheStatus)
-}
+if(typeof $==='function')$('clearCache').onclick=()=>clearTileCache();
 // MapLibre uses z/x/y. EOX WMTS places the row before the column.
 function sentinelUrl(z,x,y){
  return providers.satellite.url.replace('{z}',z).replace('{y}',y).replace('{x}',x)
@@ -240,10 +237,10 @@ function viewLod(zoom,distance,height,centerDistance){
  const scale=Math.hypot(distance,height)/centerDistance;
  const tilt=height/centerDistance;
  // At the horizon the ground recedes much faster than it does overhead.
- const grazing=Math.max(0,1-tilt/.65);
- return zoom+Math.min(1,-Math.log2(scale))-grazing*Math.min(2.5,scale*2.7)
+ const grazing=Math.max(0,1-tilt/.65),preset=graphicsPreset();
+ return zoom+Math.min(1,-Math.log2(scale))-grazing*Math.min(2.5,scale*2.7)*preset.lodDrop+preset.lodBias
 }
-// Request one coarser imagery level during continuous zoom. MapLibre
+// Request coarser imagery levels during continuous zoom. MapLibre
 // keeps loaded parents while refining. DEM and cursor resolution stay fixed.
 function imageryResolution(size){
  for(const id of ['overview','satellite','hd','ggc250']){
@@ -254,12 +251,13 @@ function imageryResolution(size){
 // Avoid requesting high-resolution Sentinel imagery on the way to Esri.
 // A large camera jump may cross several source levels before zoomend.
 map.on('zoomstart',()=>{
- imageryResolution(512);
+ const preset=graphicsPreset();
+ imageryResolution(preset.zoomTileSize);
  const sentinel=map.getSource('satellite');
  if(sentinel)sentinel.maxzoom=Math.min(providers.satellite.maxzoom,Math.max(ONLINE_MIN_ZOOM,Math.ceil(map.getZoom())+1))
 });
 map.on('zoomend',()=>{
- imageryResolution(256);
+ imageryResolution(graphicsPreset().restTileSize);
  const sentinel=map.getSource('satellite');
  if(sentinel)sentinel.maxzoom=providers.satellite.maxzoom;
  map.triggerRepaint()
@@ -415,7 +413,8 @@ function raster(id,active){
  }
  if(!map.getSource(id)){
   const sat=id==='satellite'||id==='hd';
-  map.addSource(id,{type:'raster',minzoom:sat?ONLINE_MIN_ZOOM:(config.minzoom??0),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize:256,attribution:id==='satellite'?'':config.attribution});
+  const tileSize=['satellite','hd','ggc250'].includes(id)?(map.isMoving()?graphicsPreset().zoomTileSize:graphicsPreset().restTileSize):256;
+  map.addSource(id,{type:'raster',minzoom:sat?ONLINE_MIN_ZOOM:(config.minzoom??0),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:id==='satellite'?'':config.attribution});
   if(sat||id==='ggc250')map.getSource(id).calculateTileZoom=viewLod;
   // Zoom changes recreate the base tiles while overlays stay mounted.
   const overlays=['night','worldcover',...rasterMaps,'bathy','lakes'];

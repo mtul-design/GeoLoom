@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=28"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=29"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='dark'?'dark':'light'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -22,8 +22,8 @@
 <button id="shapes" data-icon="shapes" title="Линии и фигуры" aria-expanded="false" aria-controls="shapeMenu"></button>
 <button id="shapeEdit" data-icon="edit" title="Редактировать объект на карте"></button>
 <i></i>
-<button id="settingsBtn" data-icon="settings" title="Настройки приложения"></button>
-<button id="help" data-icon="help" title="Управление"></button>
+<button id="world" data-icon="globe" title="Весь мир"></button>
+<button id="lock" data-icon="lock" aria-pressed="false" title="Заблокировать перемещение карты"></button>
 </nav>
 <div id="shapeMenu" role="menu" aria-label="Линии и фигуры" hidden>
  <button data-shape-mode="line" role="menuitem"><strong>Линия</strong><small>ломаная с точками и цветом</small></button>
@@ -109,8 +109,7 @@
 <div class="actions"><button type="button" id="remove" title="В корзину" data-icon="trash"></button><button type="button" id="single" title="Экспорт объекта" data-icon="save"></button><button type="button" id="locate">На карте</button><button type="button" id="editMap" title="Редактировать точки на карте">Точки</button><button type="submit" class="on">Сохранить</button></div>
 </form></dialog>
 <div id="toast" role="status" aria-atomic="true" hidden></div>
-<div class="zoom"><button id="world" data-icon="globe" title="Весь мир"></button>
-<button id="north" title="Север сверху"><svg viewBox="0 0 24 24"><path d="M12 1L4 20L12 16Z" fill="#ff856f"/><path d="M12 1L20 20L12 16Z" fill="#d2e3ef"/></svg></button><button id="plus" data-icon="plus" title="Приблизить"></button><button id="minus" data-icon="minus" title="Отдалить"></button><button id="lock" data-icon="lock" aria-pressed="false" title="Заблокировать перемещение карты"></button></div>
+<div class="zoom"><button id="north" title="Север сверху"><svg viewBox="0 0 24 24"><path d="M12 1L4 20L12 16Z" fill="#ff856f"/><path d="M12 1L20 20L12 16Z" fill="#d2e3ef"/></svg></button><button id="plus" data-icon="plus" title="Приблизить"></button><button id="minus" data-icon="minus" title="Отдалить"></button></div>
 <footer><span id="coords">—</span><small id="elevation" title="Высота точки под курсором над уровнем моря">высота —</small><small id="level"></small><small id="cameraAlt" title="Высота камеры над уровнем моря">камера —</small></footer>
 <div id="intro" hidden></div>
 <div id="shapeEditBar" role="region" aria-label="Редактирование объекта" hidden>
@@ -132,6 +131,9 @@
 <label>При запуске<select id="startup"><option value="world">Весь мир</option><option value="don">Бассейн Дона</option><option value="last">Последний вид</option></select></label>
 <label>Показывать масштаб<input type="checkbox" id="scaleVisible"></label>
 <label>Показывать координаты<input type="checkbox" id="coordsVisible"></label>
+<h3>Графика</h3>
+<label>Качество графики<select id="graphicsQuality"><option value="low">Низкое</option><option value="medium">Среднее</option><option value="high">Высокое</option></select></label>
+<small>Детализация LOD, сетка 3D-рельефа, разрешение неба и загрузка тайлов карты.</small>
 <h3>Атмосфера</h3>
 <label>Качество<select id="airQuality"><option value="0">Выкл.</option><option value="1">Низкое</option><option value="2">Среднее</option><option value="3">Высокое</option></select></label>
 <label>Видимость у земли<select id="visibilityKm"><option value="25">25 км</option><option value="50">50 км</option><option value="100">100 км</option><option value="200">200 км</option></select></label>
@@ -182,7 +184,7 @@
 <dialog id="guide"><button id="close" aria-label="Закрыть">×</button><h2>Управление картой</h2>
 <p>Кнопка ☰ слева от поиска открывает метки, пути и импорт. Меню «Слои» внизу справа меняет карту.</p><p>Левая кнопка — перемещение. В режиме метки нажмите на карту и задайте название. Для пути укажите точки и нажмите «Готово» или Enter.</p>
 <p>Колесо меняет масштаб. Зажмите его над поверхностью и двигайте мышь в стороны для поворота, вверх и вниз для наклона. Ctrl+ЛКМ вращает камеру на месте — как будто вы смотрите по сторонам из текущей точки.</p>
-<p>Галочка «3D-рельеф» в меню «Вид → Вид Земли» включает онлайн-высоты. Кнопка с замочком блокирует перемещение карты, чтобы удобно ставить метки и пути. Галочка «Звёздное небо» включает звёздный фон и Луну. Компас возвращает вид сверху.</p><p>Правая кнопка открывает меню точки. Esc возвращает в режим обзора. Стрелка компаса сбрасывает поворот и наклон.</p>
+<p>Галочка «3D-рельеф» в меню «Вид → Вид Земли» включает онлайн-высоты. Кнопка с замочком в верхней панели блокирует перемещение карты, чтобы удобно ставить метки и пути. Галочка «Звёздное небо» включает звёздный фон и Луну. Компас возвращает вид сверху.</p><p>Правая кнопка открывает меню точки. Esc возвращает в режим обзора. Стрелка компаса сбрасывает поворот и наклон. Настройки приложения и качество графики открываются в меню «Параметры».</p>
 <p>В поиске укажите город или широту и долготу через запятую. Длина пути рассчитывается по сфере.</p><p>Кнопка «Линии и фигуры» добавляет линию, путь с делениями расстояния, 2D- и 3D-круг, квадрат или пятигранник. Кнопка с карандашом включает редактирование выбранного объекта: тяните точки ЛКМ, меняйте цвет, размер, высоту и отсчёт от рельефа или уровня моря. Ctrl+Z отменяет действия.</p></dialog>
 <div id="pivot" hidden></div>
 <div id="places" hidden>
@@ -193,18 +195,26 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=19"></script><script src="atlas.js?v=28"></script><script src="menus.js?v=1"></script><script src="osm.js?v=29"></script><script src="library.js?v=29"></script><script src="navigation.js?v=19"></script><script src="ui.js?v=28"></script><script src="terrain.js?v=28"></script><script src="contours.js?v=28"></script><script src="atmosphere.js?v=24"></script><script src="sky.js?v=21"></script><script src="imagery.js?v=28"></script><script>
+<script src="vendor/maplibre-gl.js"></script><script src="settings.js?v=20"></script><script src="atlas.js?v=28"></script><script src="menus.js?v=2"></script><script src="osm.js?v=29"></script><script src="library.js?v=30"></script><script src="navigation.js?v=19"></script><script src="ui.js?v=29"></script><script src="terrain.js?v=29"></script><script src="contours.js?v=28"></script><script src="atmosphere.js?v=24"></script><script src="sky.js?v=22"></script><script src="imagery.js?v=29"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
  if(document.body.inert||!map.getLayer('points')||!map.getSource('draw'))throw Error('startup');
+ const navEl=document.querySelector('nav'),headEl=document.querySelector('header');
+ if(!navEl.querySelector('#world')||!navEl.querySelector('#lock')||navEl.querySelector('#settingsBtn,#help')||document.querySelector('.zoom #world,.zoom #lock'))throw Error('toolbar tools');
+ if(navEl.getBoundingClientRect().left>20||headEl.getBoundingClientRect().left<navEl.getBoundingClientRect().right)throw Error('toolbar left');
+ document.querySelectorAll('#menubar>button')[3].click();
+ const settingsCmd=[...$('commands').children].find(b=>b.textContent==='Настройки приложения…');
+ if(!settingsCmd)throw Error('settings in parameters');
+ settingsCmd.click();if(!$('options').open)throw Error('settings menu');
+ $('closeOptions').click();
  $('resetLayers').click();
  if(!sentinelUrl(6,38,20).endsWith('/6/20/38.jpg'))throw Error('WMTS row/column');
  await document.fonts.ready;
  if(!document.body.classList.contains('space'))$('space').click();
  for(const f of ['IBM Plex Sans','IBM Plex Mono'])if(!(await document.fonts.load('14px "'+f+'"','Карта 42')).length)throw Error('font '+f);
  for(const [theme,color] of [['dark','rgb(23, 36, 30)'],['light','rgb(251, 252, 250)']]){
-  $('settingsBtn').click();$('appearance').value=theme;$('settingsForm').requestSubmit();
+  openSettings();$('appearance').value=theme;$('settingsForm').requestSubmit();
   const probe=document.createElement('div');probe.style.backgroundColor='color-mix(in srgb,'+color+' 92%,transparent)';document.body.append(probe);
   const expected=getComputedStyle(probe).backgroundColor;probe.remove();
   if(getComputedStyle(document.querySelector('header')).backgroundColor!==expected)throw Error('theme');
@@ -216,9 +226,18 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
   if(innerWidth>=720&&cards[0].offsetTop!==cards[1].offsetTop)throw Error('map columns '+theme);
   layersOpen(false)
  }
- $('settingsBtn').click();if(!$('options').open)throw Error('settings');
+ openSettings();if(!$('options').open)throw Error('settings');
  $('defaults').click();$('units').value='imperial';$('notation').value='dms';$('settingsForm').requestSubmit();
  if($('terrainCheck').disabled||$('space').disabled||!document.body.classList.contains('space')||!distance([[0,0],[1,0]]).includes('миль')||!format([40,50]).includes('N'))throw Error('options');
+ if($('graphicsQuality').value!=='medium'||options.graphicsQuality!=='medium'||JSON.parse(localStorage.geoOptions).graphicsQuality!=='medium')throw Error('graphics default');
+ const lods=[];
+ for(const q of ['low','medium','high']){
+  openSettings();$('graphicsQuality').value=q;$('settingsForm').requestSubmit();
+  if(options.graphicsQuality!==q||JSON.parse(localStorage.geoOptions).graphicsQuality!==q||graphicsPreset().skyDpr!==graphicsPresets[q].skyDpr||graphicsPreset().terrainMesh!==graphicsPresets[q].terrainMesh)throw Error('graphics '+q);
+  lods.push(viewLod(10,50,10,100))
+ }
+ if(!(lods[0]<lods[1]&&lods[1]<lods[2]))throw Error('graphics LOD');
+ openSettings();$('graphicsQuality').value='medium';$('settingsForm').requestSubmit();
  // Start each run at the local world overview.
  map.jumpTo(home);
  $('satellite').click();
@@ -260,7 +279,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  $('satellite').click();$('osmOverlay').click();
  if(!map.getSource('osm')||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('satellite + OSM');
  $('osmOverlay').click();
- $('settingsBtn').click();$('defaults').click();$('settingsForm').requestSubmit();
+ openSettings();$('defaults').click();$('settingsForm').requestSubmit();
  if($('terrainCheck').disabled||options.units!=='metric')throw Error('reset');
  if(map.getSource('osm')||map.getSource('satellite')||map.getSource('hd')||map.getSource('night'))throw Error('unexpected raster');
  $('worldcover').click();
@@ -323,7 +342,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  if(!document.body.classList.contains('space')||$('sky').hidden||!$('space').checked||!skyReady)throw Error('sky');
  updateSky();
  for(const q of [1,3,2]){
-  $('settingsBtn').click();$('airQuality').value=String(q);$('settingsForm').requestSubmit();
+  openSettings();$('airQuality').value=String(q);$('settingsForm').requestSubmit();
   if(JSON.parse(localStorage.geoOptions).airQuality!==String(q))throw Error('air settings');
   await new Promise(resolve=>requestAnimationFrame(resolve));
   const air=$('air'),gpu=air.getContext('webgl2');
@@ -372,9 +391,14 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  if(!document.body.classList.contains('space')||$('sky').hidden||!preferences.space)throw Error('sky on');
  const rect=canvas.getBoundingClientRect();
  if(rect.width!==innerWidth||rect.height!==innerHeight||$('library').offsetWidth)throw Error('fullscreen');
- if($('panel').getBoundingClientRect().right>document.querySelector('nav').getBoundingClientRect().left)throw Error('overlap');
+ if(navEl.getBoundingClientRect().left>20||$('panel').getBoundingClientRect().right>headEl.getBoundingClientRect().right)throw Error('toolbar left');
  $('panel').click();if($('library').offsetWidth<240||canvas.clientWidth!==rect.width)throw Error('panel');
- $('panel').click();$('help').click();$('close').click();
+ $('panel').click();
+ document.querySelectorAll('#menubar>button')[3].click();
+ const helpCmd=[...$('commands').children].find(b=>b.textContent==='Справка по управлению');
+ if(!helpCmd)throw Error('guide in parameters');
+ helpCmd.click();if(!$('guide').open)throw Error('guide open');
+ $('close').click();if($('guide').open)throw Error('guide close');
  function checkOrbit(z,steep=false){
  map.jumpTo({center:[40,50],zoom:z,pitch:0,bearing:0});
  const x=canvas.clientWidth/2+68,y=canvas.clientHeight/2+(steep?-canvas.clientHeight*.18:40);

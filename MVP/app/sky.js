@@ -136,7 +136,7 @@ function drawSky(c){
 }
 let spaceOn=true,skyCovered=false,skyFrame=0,skyDims=[0,0],skyLast=0;
 function resizeSky(){
- const dpr=Math.min(devicePixelRatio||1,1.5);
+ const dpr=Math.min(devicePixelRatio||1,graphicsPreset().skyDpr);
  skyCanvas.width=Math.max(1,Math.round(innerWidth*dpr));
  skyCanvas.height=Math.max(1,Math.round(innerHeight*dpr))
 }

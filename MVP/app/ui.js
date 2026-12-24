@@ -1,7 +1,6 @@
 const symbols={
  mountain:'M2 20L10 4L15 14L18 9L23 20Z M7 10L10 12L13 10',
  lock:'M7 11V8a5 5 0 0 1 10 0v3M5 11H19V21H5ZM12 15V18',
- settings:'M9 2h6l.6 3 2 1.2 3-.8 2.4 4.3-2.3 2v1.5l2.3 2-2.4 4.2-3-.8-2 1.1-.6 2.3H9l-.6-2.3-2-1.1-3 .8L1 15.2l2.3-2v-1.5L1 9.7l2.4-4.3 3 .8L8.4 5ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
  menu:'M3 5H21M3 12H21M3 19H21',
  layers:'M2 7L12 2L22 7L12 12Z M2 12L12 17L22 12 M2 17L12 22L22 17',
  eye:'M2 12Q12 -3 22 12Q12 27 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
@@ -23,7 +22,6 @@ const symbols={
  undo:'M9 5L3 11l6 6M3 11h12q6 0 6 7',
  trash:'M3 6H21M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7',
  save:'M12 2V16M6 10l6 6 6-6M3 16v5h18v-5',
- help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 3q-1 .5-1 2M12 17v.3',
  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6',
  border:'M3 7V3h4m4 0h3m4 0h3v4m0 4v3m0 4v3h-4m-4 0h-3m-4 0H3v-4m0-4v-3',
  city:'M2 21H22M4 21V8h7v13m0-16V3h9v18M7 12v1m0 3v1M15 7h1m-1 4h1',
@@ -59,7 +57,6 @@ window.addEventListener('keydown',e=>{
   e.preventDefault();$('search').focus();$('search').select()
  }
 });
-$('help').onclick=()=>$('guide').showModal();
 $('close').onclick=()=>$('guide').close();
 map.on('rotate',()=>{$('north').firstChild.style.transform='rotate('+(-map.getBearing())+'deg)'});
 function syncTheme(){
