@@ -158,11 +158,18 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
  return {data:buf}
 });
 cacheInit();
-const DETAIL_ZOOM=12;
+const ESRI_ALTITUDE=35000;
+function flatAltitude(){
+ const t=map.transform,alt=cameraAltitude();
+ if(!Number.isFinite(alt))return alt;
+ const el=Number.isFinite(t?.elevation)?t.elevation:0;
+ return el+(alt-el)/Math.max(.05,Math.cos(t?.pitchInRadians??map.getPitch()*Math.PI/180))
+}
 function desiredSatellite(){
  const base=preferences.base,zoom=map.getZoom();
  if(!['satellite','hybrid'].includes(base)||zoom<5.5)return null;
- return zoom>=DETAIL_ZOOM?'satellite':'hd'
+ const alt=flatAltitude();
+ return (Number.isFinite(alt)?alt<ESRI_ALTITUDE:zoom>=10.4)?'hd':'satellite'
 }
 function satelliteDetail(){
  const want=desiredSatellite();

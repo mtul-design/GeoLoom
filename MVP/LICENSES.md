@@ -64,7 +64,7 @@ IBM Plex Sans и IBM Plex Mono из Google Fonts поставляются лок
 
 ## Спутник · Esri World Imagery и Sentinel-2 · 24.12.2026
 
-[Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer) — слой «Спутник» и снимки «Гибрида»: на обзорных масштабах до z12 по запросу загружаются тайлы Esri World Imagery до z19 (карта ограничена z16), с z12 используется Sentinel-2. Атрибуция Esri, Maxar, Earthstar Geographics и сообщества GIS User Community выводится на карте. Условия Esri ограничивают использование и распространение снимков: перед коммерческим использованием, кэшированием или распространением проверить актуальные условия Esri для World Imagery. Экспорт растра отключён; сервис получает номера запрошенных тайлов и IP-адрес.
+[Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer) — слой «Спутник» и снимки «Гибрида»: выше 35 км по запросу загружаются тайлы Sentinel-2, ниже 35 км (30–40 км) — Esri World Imagery до z19 (карта ограничена z16). Атрибуция Esri, Maxar, Earthstar Geographics и сообщества GIS User Community выводится на карте. Условия Esri ограничивают использование и распространение снимков: перед коммерческим использованием, кэшированием или распространением проверить актуальные условия Esri для World Imagery. Экспорт растра отключён; сервис получает номера запрошенных тайлов и IP-адрес.
 
 ## GGC 250m, GGC 1km, Topo 1km · Nakarte.me · 24.12.2026
 
