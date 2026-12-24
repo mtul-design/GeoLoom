@@ -11,12 +11,21 @@ for(const id of neLayers){
 }
 let citiesData={features:[]};
 const neJobs={};
+function neIdle(){
+ return new Promise(resolve=>{
+  if(!map.isMoving()){resolve();return}
+  map.once('idle',resolve)
+ })
+}
 function loadNaturalEarth(id){
  if(neJobs[id])return neJobs[id];
  const job=(async()=>{
+  await neIdle();
   const res=await fetch('data/'+id+'.json');
   if(!res.ok)throw Error('Natural Earth '+id+' HTTP '+res.status);
-  const data=await res.json();
+  const text=await res.text();
+  await neIdle();
+  const data=JSON.parse(text);
   if(id==='cities'){citiesData=data;if($('search').value.trim().length>=2)$('search').oninput()}
   const source=map.getSource(id);
   if(source)source.setData(data);

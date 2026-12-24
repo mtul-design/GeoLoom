@@ -80,12 +80,15 @@ window.addEventListener('storage',e=>{
 });
 function patch(r,fields){return commit(rows.map(x=>x.id===r.id?{...x,...fields}:x))}
 function meters(a,b){return maplibregl.LngLat.convert(a).distanceTo(maplibregl.LngLat.convert(b))}
-function distance(pts){
- let m=0;
- for(let i=1;i<pts.length;i++)m+=meters(pts[i-1],pts[i]);
+function formatDistance(m){
  if(options.units==='nautical')return (m/1852).toLocaleString('ru',{maximumFractionDigits:3})+' мор. миль';
  if(options.units==='imperial')return m<1609.344?Math.round(m/.3048)+' фут.':(m/1609.344).toLocaleString('ru',{maximumFractionDigits:2})+' миль';
  return m<1000?Math.round(m)+' м':(m/1000).toLocaleString('ru',{maximumFractionDigits:2})+' км';
+}
+function distance(pts){
+ let m=0;
+ for(let i=1;i<pts.length;i++)m+=meters(pts[i-1],pts[i]);
+ return formatDistance(m)
 }
 function fmtMeters(m){
  const n=Number(m)||0;return Math.abs(n)>=1000?(n/1000).toLocaleString('ru-RU',{maximumFractionDigits:2})+' км':Math.round(n).toLocaleString('ru-RU')+' м'
@@ -96,8 +99,12 @@ function offsetLL(center,dist,bearing){
  const λ2=λ1+Math.atan2(Math.sin(θ)*Math.sin(δ)*Math.cos(φ1),Math.cos(δ)-Math.sin(φ1)*Math.sin(φ2));
  return [λ2/rad,φ2/rad]
 }
+const ringCache=new WeakMap();
 function shapeRing(r){
- const center=r.pts[0],radius=Math.max(1,Number(r.size)||1),ring=[];
+ let ring=ringCache.get(r);
+ if(ring)return ring;
+ const center=r.pts[0],radius=Math.max(1,Number(r.size)||1);
+ ring=[];
  if(r.kind==='circle'){
   for(let i=0;i<48;i++)ring.push(offsetLL(center,radius,i*7.5));
  }else if(r.kind==='square'){
@@ -105,14 +112,14 @@ function shapeRing(r){
  }else{
   for(let i=0;i<5;i++)ring.push(offsetLL(center,radius,-90+i*72));
  }
- ring.push(ring[0].slice());return ring
+ ring.push(ring[0].slice());
+ ringCache.set(r,ring);
+ return ring
 }
 function shapeSummary(r){
  return (SHAPES[r.kind]||'Фигура')+(r.threeD?' 3D':'')+' · R '+fmtMeters(r.size||0)+(r.threeD?' · H '+fmtMeters(r.height||0):'')+' · '+(r.baseMode==='sea'?'от моря':'от рельефа')+' '+(Number(r.base)||0)+' м'
 }
-function pathDivisions(pts){
- const seg=[];let total=0;
- for(let i=1;i<pts.length;i++){const d=meters(pts[i-1],pts[i]);seg.push(d);total+=d}
+function divisionsFromSegments(pts,seg,total){
  if(!(total>0))return [];
  const steps=[1,2,5,10,25,50,100,250,500,1000,2000,5000,10000,25000,50000,100000,250000,500000,1000000,2000000,5000000];
  const step=steps.find(s=>total/s<=8)||steps[steps.length-1],out=[];
@@ -126,6 +133,30 @@ function pathDivisions(pts){
  }
  return out
 }
+function pathDivisions(pts){
+ const seg=[];let total=0;
+ for(let i=1;i<pts.length;i++){const d=meters(pts[i-1],pts[i]);seg.push(d);total+=d}
+ return divisionsFromSegments(pts,seg,total)
+}
+const rowCache=new WeakMap();
+function rowMetrics(r){
+ const key=(options.units||'metric')+'|'+(options.notation||'decimal');
+ const cached=rowCache.get(r);
+ if(cached&&cached.key===key)return cached;
+ const kind=kindLabel(r),m={key,kind,sub:'',search:'',divisions:null};
+ if(r.kind==='pin')m.sub=format(r.pts[0]);
+ else if(isShape(r))m.sub=shapeSummary(r);
+ else{
+  const seg=[];let total=0;
+  for(let i=1;i<r.pts.length;i++){const d=meters(r.pts[i-1],r.pts[i]);seg.push(d);total+=d}
+  m.sub=kind+' · '+formatDistance(total)+' · '+r.pts.length+' т.';
+  if(r.kind==='path')m.divisions=divisionsFromSegments(r.pts,seg,total)
+ }
+ m.sub=(r.folder?r.folder+' · ':'')+m.sub;
+ m.search=[r.name,r.folder,r.note,kind,format(r.pts[0])].join(' ').toLowerCase();
+ rowCache.set(r,m);
+ return m
+}
 function feature(r){
  const {id,kind,name,folder,note,favorite,hidden}=r;
  const p={id,kind,name,folder,note,favorite,hidden};
@@ -138,39 +169,66 @@ function feature(r){
  return {type:'Feature',properties:p,geometry:{type:'LineString',coordinates:r.pts}};
 }
 function collection(list){return {type:'FeatureCollection',features:list.map(feature)}}
+const drawStateIds=new Set();
+let lastDrawRows=null,lastDrawKey='',lastDrawSource=null;
+const rowDrawHashes=new WeakMap();
+function hashString(s){
+ let h=2166136261;
+ for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}
+ return h>>>0
+}
+function rowDrawHash(r){
+ let h=rowDrawHashes.get(r);
+ if(h!==undefined)return h;
+ h=hashString([r.id,r.kind,r.hidden?1:0,r.deleted?1:0,rowColor(r),r.threeD?1:0,Number(r.size)||0,Number(r.height)||0,Number(r.base)||0,r.baseMode||'',JSON.stringify(r.pts)].join('|'));
+ rowDrawHashes.set(r,h);
+ return h
+}
+function syncSelectionState(){
+ if(!map.getSource('draw'))return;
+ const ids=new Set(drawStateIds);
+ if(selected)ids.add(selected);
+ if(editId)ids.add(editId);
+ if(route.length)ids.add('draft');
+ for(const id of ids){
+  drawStateIds.add(id);
+  map.setFeatureState({source:'draw',id},{selected:id===selected,editing:id===editId||(id==='draft'&&route.length>0)})
+ }
+}
 function draw(){
  const source=map.getSource('draw');if(!source)return;
+ let rowsHash=2166136261;
+ for(const r of rows)rowsHash=Math.imul(rowsHash^rowDrawHash(r),16777619);
+ const key=[rowsHash>>>0,mode,$('mine').checked,!!map.terrain,draftColor,route.length,route.map(p=>p[0]+','+p[1]).join(';')].join('|');
+ if(lastDrawSource===source&&lastDrawKey===key){syncSelectionState();return}
  const feats=[],add=f=>feats.push(f);
  const point=(props,coord)=>add({type:'Feature',properties:props,geometry:{type:'Point',coordinates:coord}});
- const vertices=(id,kind,pts,color,active)=>{for(let i=0;i<pts.length;i++)point({id,kind,role:'vertex',index:i,color,edit:active},pts[i])};
+ const vertices=(id,kind,pts,color)=>{for(let i=0;i<pts.length;i++)point({id,kind,role:'vertex',index:i,color},pts[i])};
  if($('mine').checked)for(const r of rows){
   if(r.deleted||r.hidden)continue;
-  const color=rowColor(r),active=editId===r.id;
+  const color=rowColor(r);
   if(r.kind==='pin'){point({id:r.id,kind:'pin',role:'pin',color},r.pts[0]);continue}
   if(isShape(r)){
    const base=Math.max(0,Number(r.base)||0),height=Math.max(0,Number(r.height)||0);
    const ground=r.baseMode==='sea'&&map.terrain?Math.max(0,map.queryTerrainElevation(r.pts[0])||0):0;
    const baseHeight=base-ground,topHeight=baseHeight+(r.threeD?Math.max(1,height):0.01);
-   const props={id:r.id,kind:r.kind,color,threeD:!!r.threeD,baseHeight,topHeight,edit:active,twoD:!r.threeD};
+   const props={id:r.id,kind:r.kind,color,threeD:!!r.threeD,baseHeight,topHeight,twoD:!r.threeD};
    add({type:'Feature',properties:props,geometry:{type:'Polygon',coordinates:[shapeRing(r)]}});
-   point({id:r.id,kind:r.kind,role:'handle',color,edit:active},r.pts[0]);continue
+   point({id:r.id,kind:r.kind,role:'handle',color},r.pts[0]);continue
   }
-  add({type:'Feature',properties:{id:r.id,kind:r.kind,color,edit:active},geometry:{type:'LineString',coordinates:r.pts}});
-  vertices(r.id,r.kind,r.pts,color,active);
-  if(r.kind==='path')for(const d of pathDivisions(r.pts))point({id:r.id,kind:'divider',role:'divider',label:d.label,color},d.pos)
+  add({type:'Feature',properties:{id:r.id,kind:r.kind,color},geometry:{type:'LineString',coordinates:r.pts}});
+  vertices(r.id,r.kind,r.pts,color);
+  if(r.kind==='path')for(const d of rowMetrics(r).divisions||[])point({id:r.id,kind:'divider',role:'divider',label:d.label,color},d.pos)
  }
  if(route.length){
-  const id='draft',kind=mode==='line'?'line':'path',color=draftColor,active=true;
-  if(route.length>1)add({type:'Feature',properties:{id,kind,color,edit:active},geometry:{type:'LineString',coordinates:route}});
-  vertices(id,kind,route,color,active);
+  const id='draft',kind=mode==='line'?'line':'path',color=draftColor;
+  if(route.length>1)add({type:'Feature',properties:{id,kind,color},geometry:{type:'LineString',coordinates:route}});
+  vertices(id,kind,route,color);
   if(mode==='path'&&route.length>1)for(const d of pathDivisions(route))point({id,kind:'divider',role:'divider',label:d.label,color},d.pos)
  }
  source.setData({type:'FeatureCollection',features:feats});
- if(map.getLayer('points'))map.setPaintProperty('points','circle-radius',['case',['==',['get','id'],selected],8,['==',['get','role'],'pin'],5,5]);
- if(map.getLayer('handles'))map.setPaintProperty('handles','circle-radius',['case',['==',['get','edit'],true],8,6]);
- if(map.getLayer('path'))map.setPaintProperty('path','line-width',['case',['==',['get','id'],selected],4.5,2.8]);
- if(map.getLayer('shape-outline'))map.setPaintProperty('shape-outline','line-width',['case',['==',['get','id'],selected],3,1.5]);
- if(map.getLayer('vertices'))map.setPaintProperty('vertices','circle-radius',['case',['==',['get','edit'],true],6,4]);
+ lastDrawRows=rows;lastDrawKey=key;lastDrawSource=source;
+ syncSelectionState();
 }
 function locate(r){
  if(r.hidden&&!patch(r,{hidden:false}))return;
@@ -193,21 +251,21 @@ function renderLibrary(){
  if([...group.options].some(o=>o.value===old))group.value=old;
  const list=pool.filter(r=>(filter==='all'||(filter==='star'?r.favorite:filter==='pin'?r.kind==='pin':r.kind!=='pin'))&&
   (!group.value||(group.value==='-'?!r.folder:r.folder===group.value.slice(1)))&&
-  [r.name,r.folder,r.note,kindLabel(r),format(r.pts[0])].join(' ').toLowerCase().includes(q));
+  rowMetrics(r).search.includes(q));
  list.sort((a,b)=>alpha?a.name.localeCompare(b.name,'ru',{numeric:true}):b.time-a.time);
  $('amount').textContent=list.length;$('trash').classList.toggle('on',bin);
  $('trash').replaceChildren(icon(bin?'undo':'trash'),bin?'В библиотеку':'Корзина · '+rows.filter(r=>r.deleted).length);
  $('libHeading').textContent=bin?'Корзина':'Мои объекты';
  $('save').disabled=!rows.some(r=>!r.deleted);
  for(const b of document.querySelectorAll('[data-type]'))b.classList.toggle('on',b.dataset.type===filter);
- box.replaceChildren();
+ const frag=document.createDocumentFragment();
  for(const r of list){
   const card=document.createElement('div');card.className='object'+(selected===r.id?' selected':'')+(r.hidden?' muted':'')+(editId===r.id?' editing':'');
   const main=action(r.kind==='pin'?'pin':isShape(r)?'shapes':'ruler',bin?'Восстановить':r.name,()=>bin?restore(r):locate(r));
   main.className='main';
   const info=document.createElement('span'),title=document.createElement('strong'),sub=document.createElement('small');
   title.textContent=(r.favorite?'★ ':'')+r.name;
-  sub.textContent=(r.folder?r.folder+' · ':'')+(r.kind==='pin'?format(r.pts[0]):isShape(r)?shapeSummary(r):kindLabel(r)+' · '+distance(r.pts)+' · '+r.pts.length+' т.');
+  sub.textContent=rowMetrics(r).sub;
   info.append(title,sub);main.append(info);card.append(main);
   if(bin)card.append(action('restore','Восстановить',()=>restore(r)),action('trash','Удалить навсегда',()=>{
    if(confirm('Удалить «'+r.name+'» навсегда?'))commit(rows.filter(x=>x.id!==r.id))
@@ -216,7 +274,7 @@ function renderLibrary(){
    if(r.hidden&&!$('mine').checked){$('mine').checked=true;applyLayers()}
    patch(r,{hidden:!r.hidden})
   }),action('edit','Свойства и действия',()=>editor(r)));
-  box.append(card)
+  frag.append(card)
  }
  if(!list.length){
   const state=document.createElement('div');state.className='empty';
@@ -225,12 +283,13 @@ function renderLibrary(){
   desc.textContent=pool.length?'Измените запрос или сбросьте фильтры.':bin?'Удалённые объекты можно восстановить здесь.':'Поставьте метку на карте или нарисуйте линию, путь либо фигуру.';
   state.append(icon(bin?'trash':'folder'),head,desc);
   if(pool.length||!bin){const b=document.createElement('button');b.textContent=pool.length?'Сбросить фильтры':'+ Добавить метку';b.onclick=()=>pool.length?resetList(bin):choose('pin');state.append(b)}
-  box.append(state)
+  frag.append(state)
  }
+ box.replaceChildren(frag)
 }
 function resetList(deleted=false){bin=deleted;filter='all';$('query').value='';$('group').value='';renderLibrary()}
 function restore(r){if(patch(r,{deleted:false})){notify('Восстановлено: '+r.name)}}
-$('query').oninput=renderLibrary;$('group').onchange=renderLibrary;
+let queryTimer=0;$('query').oninput=()=>{clearTimeout(queryTimer);queryTimer=setTimeout(renderLibrary,120)};$('group').onchange=renderLibrary;
 $('order').onclick=()=>{alpha=!alpha;$('order').textContent=alpha?'А → Я':'Новые ↓';renderLibrary()};
 $('trash').onclick=()=>resetList(!bin);
 for(const b of document.querySelectorAll('[data-type]'))b.onclick=()=>{filter=b.dataset.type;renderLibrary()};
@@ -252,7 +311,7 @@ function syncEditorFields(r){
 }
 function editor(r){
  const existing=rows.some(x=>x.id===r.id);
- if(existing)selected=r.id;
+ if(existing){selected=r.id;syncSelectionState()}
  editing=r;$('editTitle').textContent=kindLabel(r)+(existing?'':' · создание');
  $('meta').textContent=r.kind==='pin'?format(r.pts[0]):isShape(r)?shapeSummary(r):distance(r.pts)+' · точек: '+r.pts.length;
  $('folders').replaceChildren(...[...new Set(rows.filter(x=>!x.deleted&&x.folder).map(x=>x.folder))].map(f=>new Option(f,f)));
@@ -445,7 +504,7 @@ function syncEditUI(){
  $('shapeEdit').classList.toggle('on',!!editId);
  const r=editId?rows.find(x=>x.id===editId):null;
  $('shapeEditBar').hidden=!r;
- if(!r){if(editId){editId=null;$('shapeEdit').classList.remove('on')}return}
+ if(!r){if(editId){editId=null;$('shapeEdit').classList.remove('on');syncSelectionState()}return}
  const shape=isShape(r);
  $('editBarTitle').textContent='Редактирование: '+r.name;
  $('barColor').value=rowColor(r);
@@ -559,15 +618,16 @@ window.addEventListener('keydown',e=>{
  if(e.key==='Backspace'&&(mode==='path'||mode==='line'))$('undo').click()
 });
 function setupDrawing(){
- map.addSource('draw',{type:'geojson',data:collection([])});
+ map.addSource('draw',{type:'geojson',data:collection([]),promoteId:'id'});
  const color=['coalesce',['get','color'],'#a8390b'];
+ const selectedExpr=['boolean',['feature-state','selected'],false],editingExpr=['boolean',['feature-state','editing'],false];
  map.addLayer({id:'shape-fill',type:'fill',source:'draw',filter:['all',['==',['geometry-type'],'Polygon'],['==',['get','twoD'],true]],paint:{'fill-color':color,'fill-opacity':.28}});
  map.addLayer({id:'shape-3d',type:'fill-extrusion',source:'draw',filter:['all',['==',['geometry-type'],'Polygon'],['==',['get','threeD'],true]],paint:{'fill-extrusion-color':color,'fill-extrusion-height':['coalesce',['get','topHeight'],0],'fill-extrusion-base':['coalesce',['get','baseHeight'],0],'fill-extrusion-opacity':.72}});
- map.addLayer({id:'shape-outline',type:'line',source:'draw',filter:['==',['geometry-type'],'Polygon'],paint:{'line-color':color,'line-width':1.5}});
- map.addLayer({id:'path',source:'draw',type:'line',filter:['==',['geometry-type'],'LineString'],layout:{'line-join':'round','line-cap':'round'},paint:{'line-width':2.8,'line-color':color}});
- map.addLayer({id:'vertices',source:'draw',type:'circle',filter:['==',['get','role'],'vertex'],paint:{'circle-radius':4,'circle-color':color,'circle-stroke-width':1.5,'circle-stroke-color':'#ffffff'}});
+ map.addLayer({id:'shape-outline',type:'line',source:'draw',filter:['==',['geometry-type'],'Polygon'],paint:{'line-color':color,'line-width':['case',selectedExpr,3,1.5]}});
+ map.addLayer({id:'path',source:'draw',type:'line',filter:['==',['geometry-type'],'LineString'],layout:{'line-join':'round','line-cap':'round'},paint:{'line-width':['case',selectedExpr,4.5,2.8],'line-color':color}});
+ map.addLayer({id:'vertices',source:'draw',type:'circle',filter:['==',['get','role'],'vertex'],paint:{'circle-radius':['case',editingExpr,6,4],'circle-color':color,'circle-stroke-width':1.5,'circle-stroke-color':'#ffffff'}});
  map.addLayer({id:'path-dividers',source:'draw',type:'circle',filter:['==',['get','role'],'divider'],paint:{'circle-radius':3,'circle-color':color,'circle-stroke-width':1,'circle-stroke-color':'#ffffff'}});
- map.addLayer({id:'points',source:'draw',type:'circle',filter:['==',['get','role'],'pin'],paint:{'circle-radius':5,'circle-color':color,'circle-stroke-width':2,'circle-stroke-color':'#ffffff'}});
- map.addLayer({id:'handles',source:'draw',type:'circle',filter:['==',['get','role'],'handle'],paint:{'circle-radius':6,'circle-color':color,'circle-stroke-width':2,'circle-stroke-color':'#ffffff'}});
+ map.addLayer({id:'points',source:'draw',type:'circle',filter:['==',['get','role'],'pin'],paint:{'circle-radius':['case',selectedExpr,8,5],'circle-color':color,'circle-stroke-width':2,'circle-stroke-color':'#ffffff'}});
+ map.addLayer({id:'handles',source:'draw',type:'circle',filter:['==',['get','role'],'handle'],paint:{'circle-radius':['case',editingExpr,8,6],'circle-color':color,'circle-stroke-width':2,'circle-stroke-color':'#ffffff'}});
  map.addLayer({id:'path-labels',source:'draw',type:'symbol',filter:['==',['get','role'],'divider'],layout:{'text-field':['get','label'],'text-font':['Arial Regular'],'text-size':11,'text-padding':2,'text-allow-overlap':true,'text-offset':[0,-.9]},paint:{'text-color':'#ffffff','text-halo-color':'#18212b','text-halo-width':1.5}});
 }
