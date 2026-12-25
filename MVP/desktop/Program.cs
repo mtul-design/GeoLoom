@@ -46,6 +46,8 @@ internal static class Program
                 core.Settings.IsZoomControlEnabled=false;
                 // Only user clicks on known data sources may leave WebView2.
                 var sources = new HashSet<string> {
+                    "https://www.geonames.org/", "https://creativecommons.org/licenses/by/4.0/",
+                    "https://www.ecmwf.int/en/forecasts/datasets/open-data",
                     "https://www.naturalearthdata.com/", "https://www.openstreetmap.org/",
                     "https://registry.opendata.aws/terrain-tiles/", "https://nakarte.me/",
                     "https://wikimapia.org/", "https://esa-worldcover.org/", "https://earthdata.nasa.gov/"

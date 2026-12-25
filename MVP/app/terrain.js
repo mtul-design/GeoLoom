@@ -160,7 +160,12 @@ function handleTerrainError(e){
 function addTerrainSource(){
  const d=activeDem();
  map.addSource('heightmap',{type:'raster-dem',encoding:'terrarium',tileSize:d.tileSize,maxzoom:d.maxzoom,tiles:['dem://{z}/{x}/{y}'],attribution:d.attribution});
- map.getSource('heightmap').calculateTileZoom=viewLod;
+ // The pinned MapLibre patch reads this before constructing the RTT pool.
+ map.getSource('heightmap').geoLoomRttSize=options.graphicsQuality==='high'?1024:256;
+ map.getSource('heightmap').calculateTileZoom=(zoom,distance,height,centerDistance)=>{
+  const tilt=Math.max(0,1-height/centerDistance/.55);
+  return viewLod(zoom,distance,height,centerDistance)-tilt*(options.graphicsQuality==='high'?.35:1.65)
+ };
  map.setTerrain({source:'heightmap',exaggeration:1});
  // Limit the terrain grid subdivisions per edge according to graphics quality.
  map.terrain.meshSize=graphicsPreset().terrainMesh

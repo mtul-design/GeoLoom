@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [string]$Version = '1.0.0',
+    [string]$Version = '1.0.1',
     [string]$DotnetPath = '',
     [string]$MakensisPath = '',
     [string]$BootstrapperPath = '',
@@ -84,7 +84,9 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet publish завершился с код�
 Copy-Item -LiteralPath (Join-Path $repoRoot 'MVP\LICENSES.md') -Destination (Join-Path $publishDir 'LICENSES.md') -Force
 $wv2Package = Join-Path $env:USERPROFILE '.nuget\packages\microsoft.web.webview2'
 if (Test-Path -LiteralPath $wv2Package) {
-    $wv2Version = Get-ChildItem -LiteralPath $wv2Package -Directory | Sort-Object Name -Descending | Select-Object -First 1
+    $assets = Get-Content -Raw (Join-Path $scriptDir 'obj/project.assets.json') | ConvertFrom-Json
+    $resolved = $assets.libraries.PSObject.Properties.Name | Where-Object { $_ -like 'Microsoft.Web.WebView2/*' } | Select-Object -First 1
+    $wv2Version = Get-Item -LiteralPath (Join-Path $wv2Package ($resolved.Split('/')[1]))
     if ($wv2Version) {
         foreach ($item in @(
             @{ Source = 'LICENSE.txt'; Target = 'WebView2-LICENSE.txt' },
@@ -100,6 +102,15 @@ if (Test-Path -LiteralPath $wv2Package) {
 
 $outFile = Join-Path $artifactsDir "GeoLoom-Setup-$Version.exe"
 if (Test-Path -LiteralPath $outFile) { Remove-Item -LiteralPath $outFile -Force }
+$manifest = @(
+    foreach ($file in Get-ChildItem -LiteralPath $publishDir -Recurse -File) {
+        'Delete "$INSTDIR' + $file.FullName.Substring($publishDir.Length).Replace('$','$$') + '"'
+    }
+    foreach ($dir in Get-ChildItem -LiteralPath $publishDir -Recurse -Directory | Sort-Object FullName -Descending) {
+        'RMDir "$INSTDIR' + $dir.FullName.Substring($publishDir.Length).Replace('$','$$') + '"'
+    }
+)
+$manifest | Set-Content -Encoding UTF8 (Join-Path $artifactsDir 'uninstall-files.nsh')
 Write-Host 'Сборка установщика NSIS...'
 & $makensis /V2 "/DAPP_VERSION=$Version" "/DVERSION_QUAD=$versionQuad" (Join-Path $scriptDir 'installer\GeoLoom.nsi')
 if ($LASTEXITCODE -ne 0) { throw "makensis завершился с кодом $LASTEXITCODE" }

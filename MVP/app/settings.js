@@ -2,7 +2,7 @@ const defaultOptions={airQuality:'2',visibilityKm:'50',graphicsQuality:'medium',
 // Graphics presets control LOD detail, terrain mesh subdivisions, sky resolution and raster tile LOD.
 const graphicsPresets={
  low:{lodDrop:1.45,lodBias:-.35,terrainMesh:24,skyDpr:1,zoomTileSize:512,restTileSize:512},
- medium:{lodDrop:1,lodBias:0,terrainMesh:48,skyDpr:1.5,zoomTileSize:512,restTileSize:256},
+ medium:{lodDrop:1,lodBias:0,terrainMesh:36,skyDpr:1.5,zoomTileSize:512,restTileSize:256},
  high:{lodDrop:.55,lodBias:.3,terrainMesh:80,skyDpr:2,zoomTileSize:256,restTileSize:256}
 };
 let options={...defaultOptions};
@@ -43,6 +43,10 @@ function fillSettings(data,theme){
 function applyGraphics(){
  if(typeof map==='undefined'||!map)return;
  const preset=graphicsPreset();
+ if(map.terrain&&map.getSource('heightmap')?.geoLoomRttSize!==(options.graphicsQuality==='high'?1024:256)){
+  removeSunlight();map.setTerrain(null);map.removeSource('heightmap');
+  demReady=false;addTerrainSource();syncTerrainLight()
+ }
  if(map.terrain&&map.terrain.meshSize!==preset.terrainMesh){
   map.terrain.meshSize=preset.terrainMesh;
   if(map.terrain._meshCache)map.terrain._meshCache={}

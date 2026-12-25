@@ -30,7 +30,7 @@ function loadNaturalEarth(id){
   const text=await res.text();
   await neIdle();
   const data=JSON.parse(text);
-  if(id==='cities'){citiesData=data;if($('search').value.trim().length>=2)$('search').oninput()}
+  if(id==='cities'){citiesData=data;indexPlaces(data.features);if($('search').value.trim().length>=2)$('search').oninput()}
   const source=map.getSource(id);
   if(source)source.setData(data);
   return data
@@ -84,6 +84,87 @@ map.on('error',e=>{
 });
 function show(ids,b){for(const id of ids)map.setLayoutProperty(id,'visibility',b?'visible':'none')}
 $('world').onclick=()=>map.flyTo({...home,duration:1300});
+const placeKey=s=>s.toLowerCase().replaceAll('ё','е').replace(/[\s.\-‐‑–—'’]+/gu,'');
+let placeNames=[],placeAliases=[];
+const nameLengths=new Map(),placePairs=new Map();
+function indexPlaces(features){
+ placeNames=features.map(f=>placeKey(f.properties.title));
+ placeAliases=[];nameLengths.clear();placePairs.clear();
+ for(let i=0;i<placeNames.length;i++){
+  const n=placeNames[i].length;
+  if(!nameLengths.has(n))nameLengths.set(n,[]);
+  nameLengths.get(n).push(i);
+  for(let j=1;j<n;j++){
+   const pair=placeNames[i].slice(j-1,j+1);
+   if(!placePairs.has(pair))placePairs.set(pair,[]);
+   const list=placePairs.get(pair);
+   if(list.at(-1)!==i)list.push(i)
+  }
+ }
+ for(let i=0;i<features.length;i++){
+  const title=features[i].properties.title,short=title.replace(/^(озеро|река|гора|остров|море) /i,'');
+  if(short!==title)placeAliases.push({name:placeKey(short),i})
+ }
+}
+function keyboardRu(s){
+ const en="qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+ const ru="йцукенгшщзхъфывапролджэячсмитьбю";
+ return Array.from(s,ch=>ru[en.indexOf(ch)]||ch).join('')
+}
+// Bounded optimal string alignment, including adjacent transpositions.
+function typoDistance(a,b,k){
+ if(Math.abs(a.length-b.length)>k)return k+1;
+ let prev=Array.from({length:b.length+1},(_,i)=>i),older;
+ for(let i=1;i<=a.length;i++){
+  const row=[i];let best=i;
+  for(let j=1;j<=b.length;j++){
+   let d=Math.min(prev[j]+1,row[j-1]+1,prev[j-1]+(a[i-1]!==b[j-1]));
+   if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])d=Math.min(d,older[j-2]+1);
+   row.push(d);best=Math.min(best,d)
+  }
+  if(best>k)return k+1;
+  older=prev;prev=row
+ }
+ return prev[b.length]
+}
+function findPlaces(text){
+ const q=placeKey(text),alt=placeKey(keyboardRu(text));
+ if(q.length<2)return [];
+ const keys=alt!==q?[q,alt]:[q],hits=[];
+ for(const key of keys){
+  const k=key.length>=8?2:key.length>=4?1:0;
+  for(const {name,i} of placeAliases){
+   if(name===key)hits.push({i,score:0});
+   else if(k&&typoDistance(key,name,k)<=k)hits.push({i,score:1})
+  }
+  for(const i of placePairs.get(key.slice(0,2))||[]){
+   const name=placeNames[i],pos=name.indexOf(key);
+   if(pos>=0)hits.push({i,score:name===key?0:pos===0?2:4})
+  }
+  if(!k)continue;
+  // A swap destroys at most three adjacent pairs. Count surviving pairs
+  // before spending time on the edit matrix. Four letters may lose all.
+  const need=key.length-1-3*k,counts=new Uint16Array(placeNames.length);
+  function check(i){
+   const name=placeNames[i];
+   if(Math.abs(name.length-key.length)>k)return;
+   if(k===1&&!name.slice(0,2).includes(key[0])&&!name.slice(0,2).includes(key[1]))return;
+   const d=typoDistance(key,name,k);
+   if(d<=k)hits.push({i,score:citiesData.features[i].properties.rank<4?d:1+d})
+  }
+  if(need<=0){
+   for(let len=key.length-k;len<=key.length+k;len++)for(const i of nameLengths.get(len)||[])check(i)
+  }else for(let j=1;j<key.length;j++){
+   for(const i of placePairs.get(key.slice(j-1,j+1))||[])if(++counts[i]===need)check(i)
+  }
+ }
+ const seen=new Set(),out=[];
+ for(const {i} of hits.sort((a,b)=>a.score-b.score||a.i-b.i)){
+  if(seen.has(placeNames[i]))continue;
+  seen.add(placeNames[i]);out.push(citiesData.features[i]);if(out.length===5)break
+ }
+ return out
+}
 function goDon(){map.flyTo({center:[40.2,50.7],zoom:5.35,duration:1450,pitch:0,bearing:0})}
 $('plus').onclick=()=>map.zoomIn();$('minus').onclick=()=>map.zoomOut();$('north').onclick=()=>map.resetNorthPitch();
 function format(p){if(options.notation==='dms')return sexagesimal(p);return p[1].toFixed(4)+'°, '+p[0].toFixed(4)+'°'}
@@ -146,7 +227,7 @@ $('search').oninput=()=>{
  const pair=q.split(/[,; ]+/).map(Number);
  if(pair.length===2&&Math.abs(pair[0])<=90&&Math.abs(pair[1])<=180)add(format([...pair].reverse()),pair.reverse());
  if('дон'.startsWith(q)){add('Дон · река',[40.2,50.7]);box.lastChild.onclick=()=>{goDon();box.replaceChildren();$('search').value='Дон'}}
- for(const f of citiesData.features.filter(f=>f.properties.title.toLowerCase().includes(q)).slice(0,5))add(f.properties.title,f.geometry.coordinates);
+ for(const f of findPlaces(q))add(f.properties.title,f.geometry.coordinates);
  if(!box.children.length)box.textContent='Нет совпадений в обзорном атласе'
 };
 $('search').onkeydown=e=>{if(e.key==='Enter')$('find').click()};

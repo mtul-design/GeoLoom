@@ -220,15 +220,22 @@ async function doCachePut(key,buf){
   scheduleCacheStatus()
  }catch{}
 }
-async function clearTileCache(){
+let cacheEpoch=0;
+function clearTileCache(){
+ cacheEpoch++;stopWarmup();reserve.clear();
+ cacheQueue=cacheQueue.then(clearStoredTiles);
+ return cacheQueue
+}
+async function clearStoredTiles(){
  try{
   const db=await tileDB();
-  if(db)await new Promise((res,rej)=>{
+  if(!db)throw Error('IndexedDB');
+   await new Promise((res,rej)=>{
    const tx=db.transaction(['tiles','index','meta'],'readwrite');
    tx.objectStore('tiles').clear();tx.objectStore('index').clear();tx.objectStore('meta').clear();
    tx.oncomplete=res;tx.onerror=()=>rej(tx.error)
   });
- }catch{}
+ }catch{notify('Не удалось очистить кэш снимков');return}
  cacheIndex.clear();dirtyIndex.clear();
  if(typeof reserve!=='undefined')reserve.clear();
  cacheBytes=0;updateCacheStatus();
@@ -312,7 +319,7 @@ async function warmNearby(){
     if(!res.ok)continue;
     buf=await res.arrayBuffer()
    }
-   if(buf.byteLength>=500&&buf.byteLength<=256*1024){
+   if(!signal.aborted&&buf.byteLength>=SENTINEL_OCEAN_BYTES&&buf.byteLength<=256*1024){
     reserve.set(key,buf);
     if(reserve.size>32)reserve.delete(reserve.keys().next().value)
    }
@@ -367,7 +374,7 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
  const m=url.match(/^sentinel:\/\/(\d+)\/(\d+)\/(\d+)$/);
  if(!m)throw Error('Некорректный адрес снимка');
  const key=m[1]+'/'+m[2]+'/'+m[3];
- const ready=reserve.get(key);
+ const epoch=cacheEpoch,ready=reserve.get(key);
  if(ready){
   reserve.delete(key);cachePut(key,ready.slice(0));return {data:ready}
  }
@@ -378,7 +385,7 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
  try{
   const buf=await sentinelTileBuffer(+m[1],+m[2],+m[3],controller.signal);
   controller.signal.throwIfAborted();
-  if(buf.byteLength>=SENTINEL_BLANK)cachePut(key,buf.slice(0));
+  if(epoch===cacheEpoch&&buf.byteLength>=SENTINEL_BLANK)cachePut(key,buf.slice(0));
   return {data:buf}
  }finally{sentinelPending.delete(key)}
 });
@@ -540,6 +547,8 @@ $('worldcoverOpacity').onchange=()=>{preferences.worldcoverOpacity=$('worldcover
 $('sourcesBtn').onclick=()=>$('sourcesDialog').showModal();
 $('closeSources').onclick=()=>$('sourcesDialog').close();
 document.addEventListener('click',e=>{
+ const external=e.target.closest('#sourcesDialog a');
+ if(external)external.target='_blank';
  if(e.target.closest('.maplibregl-ctrl-attrib a')){e.preventDefault();$('sourcesDialog').showModal()}
 },true);
 // Last script in both entry points. Run once in either load order.

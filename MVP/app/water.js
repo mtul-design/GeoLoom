@@ -286,6 +286,7 @@
      const depthZ=Math.min(spec.z,10),scale=2**(spec.z-depthZ);
      const px=Math.floor(x/scale),py=Math.floor(y/scale),dx=x-px*scale,dy=y-py*scale;
      let dem=null;
+      if(waterMask.some(Boolean))
      try{dem=await fetchDemTile(depthZ,px,py,ctrl.signal)}catch{if(ctrl.signal.aborted)throw Error('Aborted')}
      const packed=new Uint8Array(MASK_SIZE*MASK_SIZE*2);
      for(let v=0;v<MASK_SIZE;v++){
@@ -329,6 +330,7 @@
   const t=Math.min(1,Math.max(0,(WAVE_ALT_START-alt)/(WAVE_ALT_START-WAVE_ALT_FULL))),s=t*t*(3-2*t);
   return WAVE_ALT_MIN_FADE+(1-WAVE_ALT_MIN_FADE)*s
  }
+ let wet=false;
  const layer={
   id:'water-surface',type:'custom',renderingMode:'2d',
   onAdd(){program=null},
@@ -344,6 +346,7 @@
     gpu.activeTexture(gpu.TEXTURE0);gpu.bindTexture(gpu.TEXTURE_2D_ARRAY,program.texture);
     for(const {layer,data} of pendingUpload)
      gpu.texSubImage3D(gpu.TEXTURE_2D_ARRAY,0,0,0,layer,MASK_SIZE,MASK_SIZE,1,gpu.RG,gpu.UNSIGNED_BYTE,data);
+    wet=pendingUpload.some(({data})=>data.some((v,i)=>!(i&1)&&v));
     maskSpec=pendingSpec;maskKey=pendingKey;maskReady=true;
     pendingUpload=null;pendingSpec=null;pendingKey=''
    }
@@ -352,7 +355,7 @@
     nextMaskCheck=now+250;
     if(!map.isMoving())requestMask()
    }
-   if(!maskReady)return;
+   if(!maskReady||!wet)return;
    const cam=skyCamera();
    if(!cam)return;
    if(!program)program=compileWater(gpu);
@@ -375,7 +378,7 @@
   }
  };
  function active(){
-  if(document.hidden||typeof preferences==='undefined'||!preferences.terrain||!maskReady)return false;
+  if(document.hidden||typeof preferences==='undefined'||!preferences.terrain||!maskReady||!wet)return false;
   const fade=waveAltitudeFade(cameraAltitude());
   return fade>0&&!(typeof lookSkyBasis==='function'&&lookSkyBasis())
  }

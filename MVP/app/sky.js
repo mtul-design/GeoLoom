@@ -77,6 +77,7 @@ void main(){
  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
  loadSkyTexture()
 }
+let skyDetail;
 function loadSkyTexture(){
  if(!gl||skyTex||skyImg)return;
  const img=new Image();
@@ -98,7 +99,8 @@ function loadSkyTexture(){
   if(typeof logIssue==='function')logIssue('resource','Не удалось загрузить текстуру звёзд: '+img.src,null,{url:img.src});
   if(skyImg===img)skyImg=null
  };
- img.src=gl.getParameter(gl.MAX_TEXTURE_SIZE)>=8192?'data/sky/stars8k.jpg':'data/sky/stars.jpg'
+ skyDetail=options.graphicsQuality;
+ img.src=options.graphicsQuality==='high'&&gl.getParameter(gl.MAX_TEXTURE_SIZE)>=8192?'data/sky/stars8k.jpg':'data/sky/stars.jpg'
 }
 function releaseSkyTexture(){
  if(skyImg){skyImg.onload=null;skyImg.src='';skyImg=null}
@@ -142,6 +144,7 @@ function drawSky(c){
 let spaceOn=true,skyCovered=false,skyFrame=0,skyDims=[0,0],skyLast=0;
 function resizeSky(){
  const dpr=Math.min(devicePixelRatio||1,graphicsPreset().skyDpr);
+ if(skyCanvas.width===Math.round(innerWidth*dpr)&&skyCanvas.height===Math.round(innerHeight*dpr))return;
  skyCanvas.width=Math.max(1,Math.round(innerWidth*dpr));
  skyCanvas.height=Math.max(1,Math.round(innerHeight*dpr))
 }
@@ -160,7 +163,7 @@ function updateSky(){
   if(!skyCovered){skyCovered=true;showSky(false)}
   return
  }
- if(skyCovered||virtual){skyCovered=false;showSky(true)}
+ skyCovered=false;showSky(true)
  // Preserve geometric coverage for navigation. Skip stellar rendering
  // behind the opaque daytime atmosphere without hiding the horizon.
  if(!virtual&&Number(options.airQuality)>0&&cameraAltitude()<18000)return;
@@ -189,6 +192,7 @@ function syncSpace(){
  document.body.classList.toggle('space',spaceOn);
  skyCanvas.hidden=!spaceOn;
  if(!spaceOn){skyCovered=false;showSky(false);releaseSkyTexture();return}
+ if(skyDetail!==options.graphicsQuality)releaseSkyTexture();
  if(!gl)initSky();else loadSkyTexture();
  skyDims=[innerWidth,innerHeight];resizeSky();updateSky()
 }

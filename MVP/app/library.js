@@ -57,7 +57,7 @@ try{
  notify('Хранилище недоступно. Доступен экспорт объектов в GeoJSON.');
 }
 function pushUndo(){
- undoStack.push(JSON.stringify({rows,route,mode,selected,editId,draftColor}));
+ undoStack.push({rows,route:route.slice(),mode,selected,editId,draftColor});
  if(undoStack.length>80)undoStack.shift();
 }
 function commit(next,keepUndo=false){
@@ -72,10 +72,11 @@ function commit(next,keepUndo=false){
    if(typeof logIssue==='function')logIssue('storage',message,null,{stage:'conflict',key:libKey});
    notify(message);return false
   }
-  if(!keepUndo)pushUndo();
+
   const text=JSON.stringify(next);
   if(snapshot)try{localStorage.setItem(backupKey,snapshot)}catch{}
   try{localStorage.setItem(libKey,text)}catch{localStorage.removeItem(backupKey);localStorage.setItem(libKey,text)}
+  if(!keepUndo)pushUndo();
   snapshot=text;rows=next;$('storage').textContent='Сохранено';
  }catch(error){
   $('storage').textContent='Не сохранено';
@@ -85,15 +86,20 @@ function commit(next,keepUndo=false){
  renderLibrary();draw();syncEditUI();return true
 }
 function undoLast(){
- const raw=undoStack.pop();if(!raw)return false;
- let s;try{s=JSON.parse(raw)}catch{return false}
- rows=s.rows||[];route=s.route||[];selected=s.selected||'';editId=s.editId||null;draftColor=s.draftColor||'#a8390b';
- const text=JSON.stringify(rows);
- try{if(snapshot)localStorage.setItem(backupKey,snapshot);localStorage.setItem(libKey,text);snapshot=text}catch{}
+ const s=undoStack.at(-1);if(!s||shapeDrag||rangeUndo)return false;
+ if(!commit(s.rows,true))return true;
+ undoStack.pop();
+ route=s.route;selected=s.selected;editId=s.editId;draftColor=s.draftColor;
  applyMode(s.mode||'');renderLibrary();draw();syncEditUI();notify('Действие отменено');return true
 }
 window.addEventListener('storage',e=>{
- if(e.key!==libKey||!e.newValue||editing)return;
+ if(e.key!==libKey&&e.key!==null)return;
+ undoStack.length=0;shapeDrag=null;rangeUndo=false;
+ if(editing){
+  $('edit').close();editing=null;
+  notify('Библиотека изменена в другом окне. Откройте объект заново.')
+ }
+ if(!e.newValue){rows=[];snapshot=null;renderLibrary();draw();return}
  try{rows=decode(e.newValue);snapshot=e.newValue;renderLibrary();draw();syncEditUI()}catch(error){
   if(typeof logIssue==='function')logIssue('storage','Некорректные данные из другого окна: '+error.message,error,{stage:'sync',key:libKey});
   notify('Некорректные данные из другого окна')
@@ -140,6 +146,14 @@ function shapeRing(r){
 function shapeSummary(r){
  return (SHAPES[r.kind]||'Фигура')+(r.threeD?' 3D':'')+' · R '+fmtMeters(r.size||0)+(r.threeD?' · H '+fmtMeters(r.height||0):'')+' · '+(r.baseMode==='sea'?'от моря':'от рельефа')+' '+(Number(r.base)||0)+' м'
 }
+function arcPoint(a,b,t){
+ const rad=Math.PI/180;
+ const xyz=([x,y])=>[Math.cos(y*rad)*Math.cos(x*rad),Math.cos(y*rad)*Math.sin(x*rad),Math.sin(y*rad)];
+ const u=xyz(a),v=xyz(b),angle=Math.acos(Math.min(1,Math.max(-1,u.reduce((s,n,i)=>s+n*v[i],0))));
+ if(angle<1e-10)return a;
+ const [x,y,z]=u.map((n,i)=>n*Math.sin((1-t)*angle)+v[i]*Math.sin(t*angle));
+ return [Math.atan2(y,x)/rad,Math.atan2(z,Math.hypot(x,y))/rad]
+}
 function divisionsFromSegments(pts,seg,total){
  if(!(total>0))return [];
  const steps=[1,2,5,10,25,50,100,250,500,1000,2000,5000,10000,25000,50000,100000,250000,500000,1000000,2000000,5000000];
@@ -150,7 +164,7 @@ function divisionsFromSegments(pts,seg,total){
   while(idx<seg.length-1&&segAcc+seg[idx]<target){segAcc+=seg[idx];idx++}
   const t=seg[idx]?Math.max(0,Math.min(1,(target-segAcc)/seg[idx])):0;
   const a=pts[idx],b=pts[idx+1];
-  out.push({pos:[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],label:fmtMeters(target)})
+  out.push({pos:arcPoint(a,b,t),label:fmtMeters(target)})
  }
  return out
 }
@@ -207,12 +221,12 @@ function rowDrawHash(r){
 }
 function syncSelectionState(){
  if(!map.getSource('draw'))return;
- const ids=new Set(drawStateIds);
+ const ids=new Set(drawStateIds);drawStateIds.clear();
  if(selected)ids.add(selected);
  if(editId)ids.add(editId);
  if(route.length)ids.add('draft');
  for(const id of ids){
-  drawStateIds.add(id);
+  if(id===selected||id===editId||(id==='draft'&&route.length))drawStateIds.add(id);
   map.setFeatureState({source:'draw',id},{selected:id===selected,editing:id===editId||(id==='draft'&&route.length>0)})
  }
 }
@@ -230,7 +244,7 @@ function draw(){
   const color=rowColor(r);
   if(r.kind==='pin'){point({id:r.id,kind:'pin',role:'pin',color},r.pts[0]);continue}
   if(isShape(r)){
-   const base=Math.max(0,Number(r.base)||0),height=Math.max(0,Number(r.height)||0);
+   const base=Number(r.base)||0,height=Math.max(0,Number(r.height)||0);
    const ground=r.baseMode==='sea'&&map.terrain?Math.max(0,map.queryTerrainElevation(r.pts[0])||0):0;
    const baseHeight=base-ground,topHeight=baseHeight+(r.threeD?Math.max(1,height):0.01);
    const props={id:r.id,kind:r.kind,color,threeD:!!r.threeD,baseHeight,topHeight,twoD:!r.threeD};
@@ -257,7 +271,7 @@ function locate(r){
  selected=r.id;draw();renderLibrary();toggleLibrary(false);
  if(r.kind==='pin'||isShape(r))map.flyTo({center:r.pts[0],zoom:Math.max(map.getZoom(),isShape(r)?14:6),duration:700});
  else{
-  const bounds=new maplibregl.LngLatBounds();for(const pt of r.pts)bounds.extend(pt);
+  const bounds=new maplibregl.LngLatBounds();let lng=r.pts[0][0];for(const pt of r.pts){lng+=((pt[0]-lng+540)%360+360)%360-180;bounds.extend([lng,pt[1]])}
   map.fitBounds(bounds,{padding:64,maxZoom:8,duration:800});
  }
 }
@@ -279,8 +293,21 @@ function renderLibrary(){
  $('libHeading').textContent=bin?'Корзина':'Мои объекты';
  $('save').disabled=!rows.some(r=>!r.deleted);
  $('objectType').value=filter;
+ // Retain a small window of fixed-height cards for large libraries.
+ const virtual=list.length>100, stride=65;
+ let first=-1;
+ function paint(){
+ const start=virtual?Math.min(list.length-40,Math.max(0,Math.floor(box.scrollTop/stride)-8)):0;
+ if(start===first)return;
+ first=start;
+ const end=virtual?Math.min(list.length,start+Math.max(40,Math.ceil(box.clientHeight/stride)+16)):list.length;
  const frag=document.createDocumentFragment();
- for(const r of list){
+ function spacer(n){
+  if(!n)return;
+  const el=document.createElement('div');el.style.flex='0 0 '+(stride*n-3)+'px';frag.append(el)
+ }
+ spacer(start);
+ for(const r of list.slice(start,end)){
   const card=document.createElement('div');card.className='object'+(selected===r.id?' selected':'')+(r.hidden?' muted':'')+(editId===r.id?' editing':'');
   const main=action(r.kind==='pin'?'pin':isShape(r)?'shapes':'ruler',bin?'Восстановить':r.name,()=>bin?restore(r):locate(r));
   main.className='main';
@@ -295,6 +322,7 @@ function renderLibrary(){
    if(r.hidden&&!$('mine').checked){$('mine').checked=true;applyLayers()}
    patch(r,{hidden:!r.hidden})
   }),action('edit','Свойства и действия',()=>editor(r)));
+  if(virtual)card.style.flex='0 0 62px';
   frag.append(card)
  }
  if(!list.length){
@@ -306,7 +334,11 @@ function renderLibrary(){
   if(pool.length||!bin){const b=document.createElement('button');b.textContent=pool.length?'Сбросить фильтры':'+ Добавить метку';b.onclick=()=>pool.length?resetList(bin):choose('pin');state.append(b)}
   frag.append(state)
  }
+ spacer(list.length-end);
  box.replaceChildren(frag)
+ }
+ box.onscroll=virtual?paint:null;
+ paint()
 }
 function resetList(deleted=false){bin=deleted;filter='all';$('query').value='';$('group').value='';renderLibrary()}
 function restore(r){if(patch(r,{deleted:false})){notify('Восстановлено: '+r.name)}}
@@ -375,13 +407,14 @@ $('save').onclick=()=>exportRows(rows.filter(r=>!r.deleted));
 $('single').onclick=()=>exportRows([editing]);
 $('import').onclick=()=>$('file').click();
 function ringCenter(ring){
+ if(!Array.isArray(ring)||ring.length<4||!ring.every(valid)||ring[0][0]!==ring.at(-1)[0]||ring[0][1]!==ring.at(-1)[1])return null;
  let minx=180,maxx=-180,miny=90,maxy=-90;
  for(const [x,y] of ring||[]){minx=Math.min(minx,x);maxx=Math.max(maxx,x);miny=Math.min(miny,y);maxy=Math.max(maxy,y)}
  return [(minx+maxx)/2,(miny+maxy)/2]
 }
 function parseImport(data){
  const fs=data.type==='FeatureCollection'?data.features:[data];
- if(!Array.isArray(fs)||!fs.length||fs.length>2000)throw Error('Допустимое число объектов в GeoJSON — от 1 до 2000.');
+ if(!Array.isArray(fs)||!fs.length||fs.length>50000)throw Error('Допустимое число объектов в GeoJSON — от 1 до 50000.');
  return fs.map((f,i)=>{
   const g=f.geometry,p=f.properties||{},kind=typeof p.kind==='string'?p.kind:'';
   if(f.type!=='Feature'||!g)throw Error('Объект '+(i+1)+': нужен объект GeoJSON.');
@@ -403,7 +436,7 @@ function parseImport(data){
 $('file').onchange=async()=>{
  const file=$('file').files[0];if(!file)return;
  try{
-  if(file.size>3000000)throw Error('Размер GeoJSON превышает 3 МБ.');
+  if(file.size>32000000)throw Error('Размер GeoJSON превышает 32 МБ.');
   const added=parseImport(JSON.parse(await file.text()));
   if(confirm('Добавить объектов: '+added.length+'? Существующие останутся на месте.')&&commit([...added,...rows])){resetList();notify('Добавлено: '+added.length)}
  }catch(e){
@@ -600,6 +633,11 @@ $('shapeEdit').onclick=()=>{
 $('barColor').onchange=()=>{const r=rows.find(x=>x.id===editId);if(r)patch(r,{color:$('barColor').value})};
 $('barSize').onchange=()=>{const r=rows.find(x=>x.id===editId);if(r)patch(r,{size:clampNum($('barSize').value,10,500000,Number(r.size)||100)})};
 let rangeUndo=false;
+function commitPreview(){
+ if(commit(rows,true))return;
+ const prev=undoStack.pop();
+ if(prev){rows=prev.rows;renderLibrary();draw();syncEditUI()}
+}
 function liveField(field,value){
  const r=rows.find(x=>x.id===editId);if(!r)return;
  if(!rangeUndo){pushUndo();rangeUndo=true}
@@ -608,7 +646,7 @@ function liveField(field,value){
 $('barSizeRange').oninput=()=>{
  const v=Math.max(10,Number($('barSizeRange').value)||10);$('barSize').value=Math.round(v);$('barSizeOut').textContent=fmtMeters(v);liveField('size',v)
 };
-$('barSizeRange').onchange=()=>{rangeUndo=false;commit(rows,true);syncEditUI()};
+$('barSizeRange').onchange=()=>{rangeUndo=false;commitPreview();syncEditUI()};
 $('barBaseMode').onchange=()=>{const r=rows.find(x=>x.id===editId);if(r)patch(r,{baseMode:$('barBaseMode').value==='sea'?'sea':'terrain'})};
 $('barBase').onchange=()=>{const r=rows.find(x=>x.id===editId);if(r)patch(r,{base:Number($('barBase').value)||0})};
 $('barHeight').onchange=()=>{const r=rows.find(x=>x.id===editId);if(r)patch(r,{height:clampNum($('barHeight').value,10,100000,Number(r.height)||100)})};
@@ -645,7 +683,7 @@ if(typeof map!=='undefined'){
   const d=shapeDrag;shapeDrag=null;
   try{shapeCanvas.releasePointerCapture(d.id)}catch{}
   shapeCanvas.style.cursor=editId?'grab':'';
-  if(d.moved){rangeUndo=false;commit(rows,true)}else if(undoStack.length)undoStack.pop();
+  if(d.moved){rangeUndo=false;commitPreview()}else if(undoStack.length)undoStack.pop();
   renderLibrary();syncEditUI();
  };
  for(const ev of ['pointerup','pointercancel','lostpointercapture'])shapeCanvas.addEventListener(ev,e=>{
@@ -655,8 +693,8 @@ if(typeof map!=='undefined'){
  });
 }
 window.addEventListener('keydown',e=>{
- if(document.querySelector('dialog[open]'))return;
- if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='z'){
+ if(e.defaultPrevented||document.querySelector('dialog[open]')||e.target.isContentEditable||e.target.matches?.('input,textarea,select'))return;
+ if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&(e.code==='KeyZ'||e.key.toLowerCase()==='z')){
   if(undoLast()){e.preventDefault();e.stopPropagation()}
   return
  }
@@ -673,6 +711,11 @@ window.addEventListener('keydown',e=>{
  }
  if(e.key==='Enter'&&(mode==='path'||mode==='line'))$('finish').click();
  if(e.key==='Backspace'&&(mode==='path'||mode==='line'))$('undo').click()
+});
+let elevationFrame=0;
+map.on('sourcedata',e=>{
+ if(e.sourceId!=='heightmap'||!map.terrain||elevationFrame||!rows.some(r=>r.baseMode==='sea'))return;
+ elevationFrame=requestAnimationFrame(()=>{elevationFrame=0;lastDrawKey='';draw()})
 });
 function setupDrawing(){
  map.addSource('draw',{type:'geojson',data:collection([]),promoteId:'id'});

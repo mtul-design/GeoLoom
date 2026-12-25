@@ -13,6 +13,8 @@ print(d['version'],d['license'])
 def patch_globe(path):
  data=path.read_bytes()
  for old,new in [
+  # Bound terrain render targets even with 512px DEM providers.
+  (b'this.qualityFactor=2,this.meshSize=128',b'this.qualityFactor=(t._source.geoLoomRttSize||512)/this.tileManager.tileSize,this.meshSize=128'),
   # Beyond the Mercator tile limit, fade the stretched edge into a
   # schematic polar cap. Apply the same blend on draped terrain.
   (b'in vec2 v_pos0;in vec2 v_pos1;',b'in vec2 v_pos0;in vec2 v_pos1;in highp float v_pole;'),

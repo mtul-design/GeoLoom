@@ -118,11 +118,30 @@ function dot(p){
  if(p){const r=canvas.getBoundingClientRect();pivot.style.left=(p.x+r.left)+'px';pivot.style.top=(p.y+r.top)+'px'}
 }
 function dismiss(){menu.hidden=true;if(!orbit)dot(null)}
+// Preview orientation in the pinned globe transform. A full jumpTo for each
+// pointer sample also fires zoomend/moveend and rebuilds terrain targets.
+function previewLook(camera){
+ const t=map.transform;
+ if(!look.preview){
+  look.pixelRatio=map.getPixelRatio();
+  if(options.graphicsQuality!=='high')map.setPixelRatio(Math.min(look.pixelRatio,.75));
+  stopWarmup();setTerrainLightVisible(false)
+ }
+ look.preview=camera;
+ t.setCenter(camera.center);t.setZoom(camera.zoom);t.setBearing(camera.bearing);
+ t.setPitch(camera.pitch);t.setElevation(camera.elevation);
+ map._update(true);
+ $('north').firstChild.style.transform='rotate('+(-camera.bearing)+'deg)'
+}
 function finishLook(){
  if(!look)return;
  flushCameraInput();
  const state=look,pose=lookPose(state.angle);
  if(!pose.native&&state.turn!==state.toTurn){stopTurn();state.turn=state.toTurn;applyLook(state)}
+ if(state.preview){
+  if(map.getPixelRatio()!==state.pixelRatio)map.setPixelRatio(state.pixelRatio);
+  map.jumpTo(state.preview)
+ }
  if(pose.native)resetLookSky();
  else publishSkyLook(state,pose);
  look=null;
@@ -240,7 +259,14 @@ function applyLook(state){
   const center=new maplibregl.LngLat(lng,lat);
   // The target may be a mountainside. Re-solving the eye height from that
   // moving target can oscillate until the whole input frame is discarded.
-  map.jumpTo({center,zoom,bearing,pitch:pose.native?pitch:map.getMaxPitch(),elevation});
+  const camera={center,zoom,bearing,pitch:pose.native?pitch:map.getMaxPitch(),elevation};
+  if(state===look&&terrainActive&&(look.preview||pitch>=78)&&zoom>=12)previewLook(camera);
+  else{
+   if(state.preview){
+    map.setPixelRatio(state.pixelRatio);state.preview=null
+   }
+   map.jumpTo(camera)
+  }
   if(pose.native){
    resetLookSky();return
   }

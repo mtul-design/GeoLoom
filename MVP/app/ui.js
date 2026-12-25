@@ -61,7 +61,7 @@ $('close').onclick=()=>$('guide').close();
 map.on('rotate',()=>{$('north').firstChild.style.transform='rotate('+(-map.getBearing())+'deg)'});
 function syncTheme(){
  const colors=getComputedStyle(document.documentElement);
- for(const [id,key,token] of [['path','line-color','accent'],['points','circle-color','accent'],['points','circle-stroke-color','surface']]){
+ for(const [id,key,token] of [['points','circle-color','accent'],['points','circle-stroke-color','surface']]){
   if(map.getLayer(id))map.setPaintProperty(id,key,colors.getPropertyValue('--'+token).trim());
  }
 }
