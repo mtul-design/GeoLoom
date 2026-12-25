@@ -1,7 +1,7 @@
 """Performance harness for GeoLoom (Playwright + Edge, local mock tiles, fresh profiles).
 
 Run from repo root:
-  python MVP/app/tools/perf.py --label baseline --runs 3 --out MVP/perf/baseline.json
+  python tools/perf.py --label baseline --runs 3 --out perf/baseline.json
 """
 import argparse
 import io
@@ -17,7 +17,8 @@ from pathlib import Path
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
-APP = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / 'app'
 MOCK_DEM = {}
 
 
@@ -554,7 +555,7 @@ def main():
     if args.out:
         out = Path(args.out)
         if not out.is_absolute():
-            out = APP.parent.parent / out
+            out = ROOT / out
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding='utf-8')
     print(json.dumps(results['summary'], ensure_ascii=False, indent=1))

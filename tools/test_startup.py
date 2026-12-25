@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 from playwright.sync_api import sync_playwright
 
-app = Path(__file__).resolve().parents[1]
+app = Path(__file__).resolve().parents[1] / "app"
 index = (app / "index.html").read_text(encoding="utf-8")
 versions = {name: int(re.search(re.escape(name) + r'\?v=(\d+)', index).group(1)) for name in ("ui.js", "ui.css")}
 

@@ -3,7 +3,7 @@ d=json.load(urllib.request.urlopen('https://registry.npmjs.org/maplibre-gl/5.15.
 raw=urllib.request.urlopen(d['dist']['tarball']).read()
 assert 'sha512-'+base64.b64encode(hashlib.sha512(raw).digest()).decode()==d['dist']['integrity']
 t=tarfile.open(fileobj=io.BytesIO(raw))
-out=pathlib.Path('vendor');out.mkdir(exist_ok=True)
+out=pathlib.Path(__file__).resolve().parents[1]/'app'/'vendor';out.mkdir(parents=True,exist_ok=True)
 for f in ['dist/maplibre-gl.js','dist/maplibre-gl.css','LICENSE.txt']:
  (out/pathlib.Path(f).name).write_bytes(t.extractfile('package/'+f).read())
 print(d['version'],d['license'])

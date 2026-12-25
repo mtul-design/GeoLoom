@@ -17,8 +17,8 @@ if ($Version -notmatch '^\d+\.\d+\.\d+(?:\.\d+)?$') {
 $versionQuad = if ($Version.Split('.').Count -eq 4) { $Version } else { "$Version.0" }
 
 $scriptDir = $PSScriptRoot
-$repoRoot = (Resolve-Path (Join-Path $scriptDir '..\..')).Path
-$artifactsDir = Join-Path $repoRoot 'MVP\artifacts'
+$repoRoot = (Resolve-Path (Join-Path $scriptDir '..')).Path
+$artifactsDir = Join-Path $repoRoot 'artifacts'
 $toolsDir = Join-Path $artifactsDir 'tools'
 $publishDir = Join-Path $artifactsDir 'publish'
 New-Item -ItemType Directory -Force -Path $artifactsDir, $toolsDir | Out-Null
@@ -100,7 +100,7 @@ if ($publishedVersion -notlike "*+$sourceRevision*") {
     throw "Версия опубликованного GeoLoom.exe не содержит SHA ревизии: $publishedVersion"
 }
 
-Copy-Item -LiteralPath (Join-Path $repoRoot 'MVP\LICENSES.md') -Destination (Join-Path $publishDir 'LICENSES.md') -Force
+Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\LICENSES.md') -Destination (Join-Path $publishDir 'LICENSES.md') -Force
 $wv2Package = Join-Path $env:USERPROFILE '.nuget\packages\microsoft.web.webview2'
 if (-not (Test-Path -LiteralPath $wv2Package)) { throw "Не найден пакет WebView2: $wv2Package" }
 $assetsPath = Join-Path $scriptDir 'obj/project.assets.json'

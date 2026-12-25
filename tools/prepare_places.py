@@ -1,6 +1,6 @@
-"""Build data/places.json from GeoNames dumps (allCountries + alternateNamesV2).
+"""Build app/data/places.json from GeoNames dumps (allCountries + alternateNamesV2).
 
-Run from MVP/app:
+Run from repo root:
     python tools/prepare_places.py [--source DIR]
 
 If the dumps are missing in --source (default tools/), they are downloaded there.
@@ -11,7 +11,9 @@ to the local GeoNames name. GeoNames data is CC BY 4.0.
 import argparse, collections, json, re, sys, urllib.request, zipfile
 from pathlib import Path
 
-APP = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / 'app'
+TOOLS = ROOT / 'tools'
 GEONAMES = 'https://download.geonames.org/export/dump/'
 FILES = {'all': 'allCountries', 'alt': 'alternateNamesV2'}
 CITY_CODES = {'PPLC', 'PPLA', 'PPLA2', 'PPLA3', 'PPLA4', 'PPLA5', 'PPLG', 'PPL', 'PPLX', 'PPLL', 'PPLF', 'PPLS', 'PPLW', 'PPLR', 'STLMT'}
@@ -176,7 +178,7 @@ def load_russian(source, ids):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--source', default=str(APP / 'tools'))
+    ap.add_argument('--source', default=str(TOOLS))
     ap.add_argument('--out', default=str(APP / 'data' / 'places.json'))
     args = ap.parse_args()
     source = Path(args.source)

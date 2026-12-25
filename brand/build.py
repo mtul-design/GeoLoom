@@ -55,7 +55,7 @@ for f in mesh.polygons:
 m,node,link,em=material('Earth | daylight and atmosphere');mesh.materials.append(m)
 tex=node('TexImage',-1050,300)
 file=P/'earth.tif'
-if not file.exists():file.write_bytes(zipfile.ZipFile(P.parent/'app/tools/world.zip').read('NE2_50M_SR_W/NE2_50M_SR_W.tif'))
+if not file.exists():file.write_bytes(zipfile.ZipFile(P.parent/'tools/world.zip').read('NE2_50M_SR_W/NE2_50M_SR_W.tif'))
 tex.image=bpy.data.images.load(str(file))
 tex.image.scale(4096,2048)
 tex.image.filepath_raw=str(P/'earth.png');tex.image.file_format='PNG';tex.image.save();tex.image.pack()

@@ -1,4 +1,5 @@
-/MVP/GeoLoom/
+/GeoLoom/
+/MVP/
 **/bin/
 **/obj/
 .vs/
@@ -12,13 +13,13 @@
 .env*
 *.key
 *.pfx
-/MVP/app/*.png
-/MVP/artifacts/
-/MVP/prototype/*.txt
-/MVP/prototype/*.jsonl
-/MVP/brand/earth.png
-/MVP/brand/previous.ico
-/MVP/brand/embedded.png
+/app/*.png
+/artifacts/
+/archive/mvp/prototype/*.txt
+/archive/mvp/prototype/*.jsonl
+/brand/earth.png
+/brand/previous.ico
+/brand/embedded.png
 
 __pycache__/
 *.pyc

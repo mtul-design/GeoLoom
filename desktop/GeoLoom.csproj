@@ -12,8 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3537.50" />
-    <Content Include="../app/**/*" Exclude="../app/tools/**/*;../app/*.cmd;../app/*.png" Link="app/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../LICENSES.md" Link="LICENSES.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../app/**/*" Exclude="../app/*.cmd;../app/*.png" Link="app/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../docs/LICENSES.md" Link="LICENSES.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="ExcludeUnusedWpfControl" BeforeTargets="ResolveAssemblyReferences">
     <ItemGroup>

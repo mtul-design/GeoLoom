@@ -1,6 +1,6 @@
 # Архитектура GeoLoom
 
-Упрощённая структура под настольный атлас Windows (WinForms + WebView2 + локальный MapLibre GL JS 5.15). Схема адаптирована под текущие ограничения проекта: без собственного CDN/бэкенда и сторонних JS-библиотек, с офлайн-данными в `MVP/app/data` и публичными онлайн-источниками только по явному выбору пользователя.
+Упрощённая структура под настольный атлас Windows (WinForms + WebView2 + локальный MapLibre GL JS 5.15). Схема адаптирована под текущие ограничения проекта: без собственного CDN/бэкенда и сторонних JS-библиотек, с офлайн-данными в `app/data` и публичными онлайн-источниками только по явному выбору пользователя.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -29,14 +29,14 @@
 │ EOX Sentinel-2 WMTS · Esri World Imagery · OSM Shortbread v1        │
 │ Nakarte (GGC/Topo) · Wikimapia · ESA WorldCover WMS                  │
 │ DEM: Mapzen → Mapterhorn → Copernicus GLO-30                         │
-│ локально: https://atlas.geoloom.local → MVP/app (DenyCors),          │
+│ локально: https://atlas.geoloom.local → app/ (DenyCors),          │
 │ геопоиск по places.json без удалённого API; online-восстановление    │
 │ OSM/растров/DEM/изолиний; повторы 4/12/30 с и 5/15/30 с для DEM      │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │
 ┌───────────────────────────────▼──────────────────────────────────────┐
 │ 4. ХРАНИЛИЩЕ ГЕОДАННЫХ И ПРОФИЛЯ                                     │
-│ MVP/app/data: EOX z0–6 (5461 JPEG), Natural Earth JSON, icy-bay.bin, │
+│ app/data: EOX z0–6 (5461 JPEG), Natural Earth JSON, icy-bay.bin, │
 │ sky/moon, шрифты; data/sentinel, data/sky                               │
 │ профиль WebView2: localStorage geo.library.v2, geo.layers,           │
 │ geoOptions, geoView; IndexedDB geoloom-tiles-xyz v2 (tiles/meta/index)│
@@ -51,18 +51,18 @@
 
 | Ответственность | Где в проекте |
 |---|---|
-| Карта, стиль, слои, первичная сцена | `MVP/app/atlas.js` |
-| Камера, глобус/полюса, орбита и Ctrl+ЛКМ | `MVP/app/navigation.js` |
-| Подложки, протоколы, кэш тайлов, online/retry | `MVP/app/imagery.js` |
-| Меню команд, каталог слоёв и легенды | `MVP/app/menus.js` |
-| OSM Shortbread и переключатели деталей | `MVP/app/osm.js` |
-| 3D-рельеф, DEM/bathy, hillshade, свет | `MVP/app/terrain.js` |
-| Изолинии (клиентская часть) | `MVP/app/contours.js` |
-| Небо за картой, атмосфера и облака над картой (WebGL2) | `MVP/app/sky.js`, `MVP/app/atmosphere.js` |
-| Метки, линии, пути, фигуры, редактор | `MVP/app/library.js` |
-| Настройки, тема и пресеты графики | `MVP/app/settings.js` |
-| Оболочка WinForms/WebView2 | `MVP/desktop/Program.cs` |
-| Локальные ассеты и шрифты | `MVP/app/data`, `MVP/app/fonts`, `vendor/` |
+| Карта, стиль, слои, первичная сцена | `app/atlas.js` |
+| Камера, глобус/полюса, орбита и Ctrl+ЛКМ | `app/navigation.js` |
+| Подложки, протоколы, кэш тайлов, online/retry | `app/imagery.js` |
+| Меню команд, каталог слоёв и легенды | `app/menus.js` |
+| OSM Shortbread и переключатели деталей | `app/osm.js` |
+| 3D-рельеф, DEM/bathy, hillshade, свет | `app/terrain.js` |
+| Изолинии (клиентская часть) | `app/contours.js` |
+| Небо за картой, атмосфера и облака над картой (WebGL2) | `app/sky.js`, `app/atmosphere.js` |
+| Метки, линии, пути, фигуры, редактор | `app/library.js` |
+| Настройки, тема и пресеты графики | `app/settings.js` |
+| Оболочка WinForms/WebView2 | `desktop//Program.cs` |
+| Локальные ассеты и шрифты | `app/data`, `app/fonts`, `vendor/` |
 
 GPU не отключается (`--disable-gpu` запрещён); WebGPU пока не используется — рендер идёт через WebGL2/ANGLE D3D11. MapLibre остаётся пропатченной локальной сборкой, изменения только через `tools/vendor.py`.
 
@@ -81,7 +81,7 @@ GPU не отключается (`--disable-gpu` запрещён); WebGPU по�
 
 ### 3. Сеть и API
 
-Собственного CDN, API и геопоиск-сервера нет. Клиент ходит напрямую в публичные HTTPS-источники, перечисленные в `MVP/LICENSES.md` и диалоге «Источники»:
+Собственного CDN, API и геопоиск-сервера нет. Клиент ходит напрямую в публичные HTTPS-источники, перечисленные в `docs/LICENSES.md` и диалоге «Источники»:
 
 | Данные | Источник | Реализация |
 |---|---|---|
@@ -97,7 +97,7 @@ GPU не отключается (`--disable-gpu` запрещён); WebGPU по�
 
 ### 4. Хранилище геоданных
 
-- **В поставке:** `MVP/app/data/sentinel/{z}/{x}/{y}.jpg` (z0–6, офлайн-обзор), `data/*.json` Natural Earth, `data/icy-bay.bin`, `data/sky/*`, шрифты, локальный MapLibre.
+- **В поставке:** `app/data/sentinel/{z}/{x}/{y}.jpg` (z0–6, офлайн-обзор), `data/*.json` Natural Earth, `data/icy-bay.bin`, `data/sky/*`, шрифты, локальный MapLibre.
 - **Профиль:** `%LOCALAPPDATA%/GeoLoom/Desktop` (QA — `DesktopTests`); ключи `geo.library.v2`, `geo.layers`, `geoOptions`, `geoView` не менять; IndexedDB `geoloom-tiles-xyz`.
 - **Расширение (не подключено):** COG — офлайн-растры высот/снимков; 3D Tiles — объёмные модели; PMTiles — локальные тайлы (Overture PMTiles официально только для инспекции, нужны свои тайлы и проверка лицензий); PostGIS — серверная часть, в текущем desktop-контуре отсутствует.
 
@@ -106,8 +106,8 @@ GPU не отключается (`--disable-gpu` запрещён); WebGPU по�
 - Офлайн: Blue Marble/Sentinel z0–6, Natural Earth, небо, Icy Bay, библиотека работают без сети; онлайн-слои не получают обязательных новых зависимостей.
 - Новые сторонние JS-библиотеки, CDN и удалённый код не подключать без явного согласования.
 - Сохранять `localStorage`-ключи и формат импорта/экспорта GeoJSON.
-- После изменений `MVP/app` синхронизировать `MVP/GeoLoom/app`, одновременно поднимать `?v=` в `index.html` и `qa.html`, обновлять `PROGRESS.md`/`README.md`/`LICENSES.md`.
-- Проверки: `GeoLoom.exe --qa` (Atlas QA Don), `python MVP/app/tools/test_startup.py`, `python MVP/app/tools/test_regressions.py`, замеры `python MVP/app/tools/perf.py`.
+- После изменений `app/` поднимать `?v=` в `index.html` и `qa.html`, пересобирать/обновлять `GeoLoom/app` для локального запуска, обновлять `docs/PROGRESS.md`/`docs/README.md`/`docs/LICENSES.md`.
+- Проверки: `GeoLoom.exe --qa` (Atlas QA Don), `python tools/test_startup.py`, `python tools/test_regressions.py`, замеры `python tools/perf.py`.
 
 ## Направление развития модулей
 

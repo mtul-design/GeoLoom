@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
-const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const read = file => fs.readFileSync(path.join(__dirname, '..', 'app', file), 'utf8');
 const source = read('atlas.js');
 const context = vm.compileFunction(source.slice(source.indexOf('const placeKey'), source.indexOf('function goDon'))
   + '\nindexPlaces(citiesData.features); return {findPlaces,names:placeNames,normalize:placeKey};', ['citiesData'])(JSON.parse(read('data/places.json')));

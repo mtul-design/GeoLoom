@@ -1,16 +1,19 @@
-"""Run from MVP/app. Convert Natural Earth to compact local GeoJSON.
+"""Run from repo root. Convert Natural Earth to compact local GeoJSON in app/data.
 
 Place labels (data/places.json) are built from GeoNames by prepare_places.py.
 """
 import shapefile,json
 from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+TOOLS=ROOT/'tools'
+DATA=ROOT/'app'/'data'
 def compact(a):
  if not a:return []
  if isinstance(a[0],(float,int)):return [round(n,5) for n in a]
  return [compact(b) for b in a]
 for key,name in [('land','land'),('lakes','lakes'),('rivers','rivers_lake_centerlines'),('borders','admin_0_boundary_lines_land')]:
  features=[]
- for row in shapefile.Reader('tools/'+name+'.zip').iterShapeRecords():
+ for row in shapefile.Reader(str(TOOLS/(name+'.zip'))).iterShapeRecords():
   s=row.shape
   if key=='land':
    # Natural Earth splits land into many islands; retain each ring's winding.
@@ -28,5 +31,5 @@ for key,name in [('land','land'),('lakes','lakes'),('rivers','rivers_lake_center
   prop={'title':rec.get('name_ru') or rec.get('name') or '', 'rank':rec.get('scalerank') or 0}
   if key=='rivers':prop['don']=rec.get('name') in ['Don','Donets'] and s.bbox[0]>35
   features.append(dict(type='Feature',geometry=geom,properties=prop))
- Path('data/'+key+'.json').write_text(json.dumps(dict(type='FeatureCollection',features=features),ensure_ascii=False,separators=(',',':')),encoding='utf8')
+ (DATA/(key+'.json')).write_text(json.dumps(dict(type='FeatureCollection',features=features),ensure_ascii=False,separators=(',',':')),encoding='utf8')
  print(key,len(features))

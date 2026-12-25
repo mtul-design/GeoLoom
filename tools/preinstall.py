@@ -41,7 +41,7 @@ def fetch(job):
 
 
 def main():
-    root = Path(__file__).resolve().parents[1] / "data" / "sentinel"
+    root = Path(__file__).resolve().parents[1] / "app" / "data" / "sentinel"
     parser = argparse.ArgumentParser()
     parser.add_argument("--max-zoom", type=int, default=6)
     parser.add_argument("--workers", type=int, default=24)

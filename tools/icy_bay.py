@@ -20,4 +20,4 @@ south = band(59)[:241]
 lon = np.arange(800) * 600 / 800
 grid = np.vstack(([np.interp(lon, np.arange(600), row) for row in north], south))
 assert np.isfinite(grid).all() and grid.min() >= -100 and grid.max() < 5000
-np.rint(grid).astype('<i2').tofile(Path(__file__).parents[1] / 'data' / 'icy-bay.bin')
+np.rint(grid).astype('<i2').tofile(Path(__file__).resolve().parents[1] / 'app' / 'data' / 'icy-bay.bin')
