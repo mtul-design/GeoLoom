@@ -370,6 +370,83 @@ def logging_flow(pw, url):
     browser.close()
 
 
+def update_flow(pw, url):
+    perf.mock_assets()
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    ctx = browser.new_context(viewport={'width': 960, 'height': 540}, device_scale_factor=1)
+    ctx.add_init_script(perf.seed_script(layers={'space': False, 'base': 'satellite', 'terrain': False, 'contours': False}))
+    ctx.add_init_script("window.__geoLoomAppInfo={version:'1.0.3',fullVersion:'1.0.3+test',revision:'test',repo:'mtul-design/GeoLoom',host:true,canInstall:true};")
+    rec = perf.Recorder()
+    api = {'tag': 'v9.9.9', 'status': 200, 'calls': 0}
+
+    def handler(route, request):
+        if 'api.github.com/repos/mtul-design/GeoLoom/releases/latest' in request.url:
+            api['calls'] += 1
+            if api['status'] != 200:
+                route.fulfill(status=api['status'], content_type='application/json', headers={'Access-Control-Allow-Origin': '*'},
+                              body=json.dumps({'message': 'API rate limit exceeded'}))
+                return
+            tag = api['tag']
+            version = tag.lstrip('v')
+            base = f'https://github.com/mtul-design/GeoLoom/releases/download/{tag}/'
+            body = json.dumps({
+                'tag_name': tag, 'name': 'GeoLoom ' + version, 'html_url': f'https://github.com/mtul-design/GeoLoom/releases/tag/{tag}',
+                'published_at': '2026-12-25T12:00:00Z', 'body': 'Новая версия: исправления и журнал событий.',
+                'assets': [
+                    {'name': f'GeoLoom-Setup-{version}.exe', 'size': 1000, 'browser_download_url': base + f'GeoLoom-Setup-{version}.exe'},
+                    {'name': f'GeoLoom-Setup-{version}.sha256', 'size': 80, 'browser_download_url': base + f'GeoLoom-Setup-{version}.sha256'}
+                ]
+            })
+            route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=body)
+        else:
+            rec.handle(route, request)
+
+    ctx.route('**/*', handler)
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(url, wait_until='commit')
+    page.wait_for_function("typeof updateState !== 'undefined' && updateState.status === 'available'", timeout=30000)
+    page.evaluate("() => openSettings()")
+    state = page.evaluate("""() => ({
+      status: updateState.status, latest: updateState.latest && updateState.latest.version, calls: 0,
+      version: $('appVersion').textContent, info: $('appVersionMeta').textContent,
+      updateText: $('updateStatus').textContent, panelHidden: $('updatePanel').hidden,
+      notes: $('updateNotes').textContent, href: $('updateReleaseLink').href,
+      installDisabled: $('updateInstall').disabled, label: updateAboutLabel()
+    })""")
+    assert api['calls'] == 1 and state['status'] == 'available' and state['latest'] == '9.9.9', (api, state)
+    assert state['version'] == '1.0.3' and '1.0.3+test' in state['info'] and '9.9.9' in state['updateText'], state
+    assert not state['panelHidden'] and 'исправления' in state['notes'] and state['href'].endswith('/releases/tag/v9.9.9'), state
+    assert not state['installDisabled'] and '1.0.3' in state['label'] and '9.9.9' in state['label'], state
+    page.evaluate("""() => {
+      window.chrome = {webview: {postMessage: m => { window.__posted = m; }}};
+      $('updateInstall').click();
+    }""")
+    posted = page.evaluate("({posted: window.__posted, status: updateState.status, text: $('updateStatus').textContent})")
+    assert posted['posted']['type'] == 'updateInstall' and posted['posted']['version'] == '9.9.9', posted
+    assert posted['posted']['installerUrl'].startswith('https://github.com/mtul-design/GeoLoom/releases/download/v9.9.9/'), posted
+    assert posted['status'] == 'downloading' and 'Скачивание' in posted['text'], posted
+    page.evaluate("window.__geoLoomUpdateState({state:'error',message:'SHA-256 не совпадает'})")
+    err_state = page.evaluate("({status: updateState.status, text: $('logsText').textContent})")
+    assert err_state['status'] == 'error' and 'SHA-256' in page.evaluate("$('updateStatus').textContent"), err_state
+    page.evaluate("() => checkForUpdates(true)")
+    page.wait_for_function("updateState.status === 'available'", timeout=15000)
+    assert api['calls'] == 2
+    api['tag'] = 'v1.0.3'
+    page.evaluate("() => checkForUpdates(true)")
+    page.wait_for_function("updateState.status === 'current'", timeout=15000)
+    cur = page.evaluate("({status: updateState.status, text: $('updateStatus').textContent, panelHidden: $('updatePanel').hidden, logs: logEntries.filter(e => e.category === 'update').length})")
+    assert cur['status'] == 'current' and 'последняя версия' in cur['text'] and cur['panelHidden'] and cur['logs'] >= 3, cur
+    api['status'] = 403
+    page.evaluate("() => checkForUpdates(true)")
+    page.wait_for_function("updateState.status === 'error'", timeout=15000)
+    err2 = page.evaluate("({status: updateState.status, text: $('updateStatus').textContent, disabled: $('updateCheck').disabled})")
+    assert err2['status'] == 'error' and 'лимит' in err2['text'] and not err2['disabled'], err2
+    assert not errors, errors
+    browser.close()
+
+
 def places_catalog():
     data = json.loads((perf.APP / 'data/places.json').read_text(encoding='utf-8'))
     features = data['features']
@@ -393,6 +470,7 @@ def main():
             cache_and_library(pw, url)
             contours_flow(pw, url)
             logging_flow(pw, url)
+            update_flow(pw, url)
     finally:
         srv.shutdown()
     print('Robustness regressions OK')

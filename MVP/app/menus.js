@@ -151,7 +151,7 @@ const commandGroups=[
  [['Импорт GeoJSON…','import'],['Экспорт GeoJSON…','save'],['Мои объекты',()=>{toggleLibrary(true);if(bin)resetList()}],['Корзина',()=>{toggleLibrary(true);resetList(true)}]],
  [['Карта и слои',()=>layersOpen(true)],['Источники карт','sourcesBtn'],['Добавить метку','pin'],['Измерить путь','path']],
  [['Весь мир','world'],['Север сверху','north']],
- [['Настройки приложения…',()=>openSettings()],['Управление камерой…',()=>openSettings('sensitivity')],['Сеть и хранилище…',()=>openSettings('clearCache')],['Журнал событий…',()=>typeof openLogs==='function'&&openLogs()],['Справка по управлению',()=>$('guide').showModal()]]
+ [['Настройки приложения…',()=>openSettings()],['Управление камерой…',()=>openSettings('sensitivity')],['Сеть и хранилище…',()=>openSettings('clearCache')],['Журнал событий…',()=>typeof openLogs==='function'&&openLogs()],['Справка по управлению',()=>$('guide').showModal()],[()=>typeof updateAboutLabel==='function'?updateAboutLabel():'О GeoLoom',()=>{openSettings();setTimeout(()=>$('updateCheck')?.focus(),80)}]]
 ];
 const commandBar=$('menubar'),commands=$('commands');
 let currentMenu;
@@ -169,7 +169,7 @@ commandBar.querySelectorAll(':scope > button').forEach((button,index)=>{
   commands.replaceChildren();
   for(const [name,action] of commandGroups[index]){
    const item=document.createElement('button');
-   item.textContent=name;
+   item.textContent=typeof name==='function'?name():name;
    item.onclick=()=>{closeCommands();if(typeof action==='string')$(action).click();else action()};
    commands.append(item)
   }
