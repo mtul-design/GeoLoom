@@ -540,9 +540,9 @@ def ring_lod_flow(pw, url):
         topEdge: Math.round(viewLod(17, .3, 1, 1))
       };
     }""")
-    assert lods == {'centre': 13, 'mid': 12, 'horizon': 10, 'nadir': 10, 'flatCentre': 11, 'flatEdge': 11, 'topNear': 16, 'topEdge': 16}, lods
+    assert lods == {'centre': 14, 'mid': 12, 'horizon': 10, 'nadir': 10, 'flatCentre': 11, 'flatEdge': 11, 'topNear': 16, 'topEdge': 16}, lods
     page.evaluate("map.fire('movestart')")
-    assert page.evaluate('ringMoving && Math.round(viewLod(14.05,.906,.423,1))') == 12
+    assert page.evaluate('ringMoving && Math.round(viewLod(14.05,.906,.423,1))') == 14
     page.evaluate("map.fire('moveend')")
     page.wait_for_function('!ringMoving')
     page.wait_for_function('reserve.size > 0', timeout=10000)

@@ -256,20 +256,24 @@ let ringMoving=false,ringZoom=false;
 function viewLod(zoom,distance,height,centerDistance,fov){
  const preset=graphicsPreset();
  const tilt=centerDistance>0?Math.max(-1,Math.min(1,height/centerDistance)):1;
+ const rho=centerDistance>0?distance/centerDistance:0;
  const scale=centerDistance>0?Math.hypot(distance,height)/centerDistance:1;
- const pitch=Math.acos(tilt),half=(fov||.6435)/2;
+ const pitch=Math.acos(tilt),sinP=Math.sin(pitch),half=(fov||.6435)/2;
  const minScale=tilt/Math.max(.2,Math.cos(Math.max(0,pitch-half)));
  let off=0;
  // Tiles under/behind the camera (pitch) are kept coarse so the quadtree
  // does not fetch hundreds of off-screen tiles near the nadir.
  if(scale<minScale*.95)off=-3;
  else{
+  if(tilt<.9&&zoom>=12&&Math.abs(rho-sinP)<(preset.ringNearRho??.16)&&scale<1.06)off=1;
   const drops=preset.ringDrops||[1.35,2,3.2,5.5,10];
   for(let i=0;i<drops.length;i++)if(scale>=drops[i])off=-(i+1);
  }
- if(ringMoving&&!ringZoom)off-=preset.ringMotion??1;
- // At high tilt the visible ground area grows sharply; keep the centre
- // crisp at one level below the flat-view level and the rest one coarser.
+ // Keep the centre ring sharp during a gesture so its detail starts loading
+ // before the camera stops; only outer rings drop one extra level.
+ if(ringMoving&&!ringZoom&&off<=0)off-=preset.ringMotion??1;
+ // At high tilt the visible ground area grows sharply; keep the centre crisp
+ // in the near ring and the rest one level coarser (two on far zoom-out).
  const tiltDrop=tilt<.62?(zoom<12?2:1):0;
  const base=Math.min(Math.round(zoom+(preset.lodBias||0)),preset.maxLevel??Infinity)-tiltDrop;
  const level=base+off;
