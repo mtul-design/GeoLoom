@@ -218,7 +218,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=3"></script><script src="settings.js?v=26"></script><script src="atlas.js?v=33"></script><script src="menus.js?v=11"></script><script src="osm.js?v=30"></script><script src="library.js?v=40"></script><script src="navigation.js?v=27"></script><script src="ui.js?v=32"></script><script src="terrain.js?v=36"></script><script src="contours.js?v=32"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=27"></script><script src="water.js?v=6"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=9"></script><script src="imagery.js?v=39"></script><script>
+<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=3"></script><script src="settings.js?v=27"></script><script src="atlas.js?v=33"></script><script src="menus.js?v=11"></script><script src="osm.js?v=30"></script><script src="library.js?v=40"></script><script src="navigation.js?v=27"></script><script src="ui.js?v=32"></script><script src="terrain.js?v=36"></script><script src="contours.js?v=32"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=27"></script><script src="water.js?v=6"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=9"></script><script src="imagery.js?v=40"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -357,7 +357,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
   const ids=map.getStyle().layers.map(layer=>layer.id);
   if(ids.indexOf('worldcover')<=ids.indexOf(base))throw Error('WorldCover below '+base)
  };
- const waitIdle=async ()=>{const settled=new Promise(resolve=>map.once('idle',resolve));map.triggerRepaint();await Promise.race([settled,new Promise(resolve=>setTimeout(resolve,6000))])};
+ const waitIdle=async ()=>{const start=performance.now();while(performance.now()-start<6000){if(!retireOldSource&&!map.isMoving()&&map.loaded())return;await new Promise(r=>setTimeout(r,50))}};
  let lo=6,hi=15;
  for(let k=0;k<18;k++){
   const mid=(lo+hi)/2;map.jumpTo({center:[37.6,55.75],zoom:mid,pitch:0,bearing:0});

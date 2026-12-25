@@ -221,9 +221,9 @@ async function doCachePut(key,buf){
   scheduleCacheStatus()
  }catch{}
 }
-let cacheEpoch=0;
+let cacheEpoch=0,esriWarmAbort=null;
 function clearTileCache(){
- cacheEpoch++;stopWarmup();reserve.clear();hdReserve.clear();
+ cacheEpoch++;stopWarmup();esriWarmAbort?.abort();esriWarmAbort=null;reserve.clear();hdReserve.clear();
  cacheQueue=cacheQueue.then(clearStoredTiles);
  return cacheQueue
 }
@@ -251,8 +251,8 @@ function sentinelUrl(z,x,y){
  return providers.satellite.url.replace('{z}',z).replace('{y}',y).replace('{x}',x)
 }
 // Quantized quadtree rings around the camera: finest tiles near the nadir,
-// discrete coarser rings toward the horizon, one level coarser while moving.
-let ringMoving=false;
+// discrete coarser rings toward the horizon, one level coarser while panning.
+let ringMoving=false,ringZoom=false;
 function viewLod(zoom,distance,height,centerDistance){
  const preset=graphicsPreset();
  const scale=centerDistance>0?Math.hypot(distance,height)/centerDistance:1;
@@ -260,14 +260,17 @@ function viewLod(zoom,distance,height,centerDistance){
  let off=scale<(preset.ringNear??.55)||rho<(preset.ringNearRho??.16)?1:0;
  const drops=preset.ringDrops||[0.9,1.8,3.5,7,14];
  for(let i=0;i<drops.length;i++)if(rho>=drops[i])off=-(i+1);
- if(ringMoving)off-=preset.ringMotion??1;
- // -0.5 turns MapLibre's Math.round into floor-based levels.
- return zoom+off+(preset.lodBias||0)-.5
+ if(ringMoving&&!ringZoom)off-=preset.ringMotion??1;
+ const base=Math.min(Math.round(zoom+(preset.lodBias||0)),preset.maxLevel??Infinity);
+ const level=base+off;
+ // Preserve strict preset ordering for diagnostics; MapLibre still rounds to level.
+ return level+(preset.lodBias||0)*.01
 }
 map.on('movestart',()=>{ringMoving=true});
+map.on('zoomstart',()=>{ringZoom=true});
 map.on('moveend',()=>{
- if(!ringMoving)return;
- ringMoving=false;
+ if(!ringMoving&&!ringZoom)return;
+ ringMoving=false;ringZoom=false;
  requestAnimationFrame(()=>{map._update(true);map.triggerRepaint()})
 });
 // Smooth distance-based level for terrain DEM tiles.
@@ -299,15 +302,16 @@ map.on('zoomend',()=>{
  if(sentinel)sentinel.maxzoom=providers.satellite.maxzoom;
  map.triggerRepaint()
 });
-const reserve=new Map(),hdReserve=new Map(),sentinelPending=new Set();
-let warmTimer,warmController;
+const reserve=new Map(),hdReserve=new Map(),sentinelPending=new Set(),HD_RESERVE_LIMIT=40;
+let warmTimer,warmController,esriWarmBusy=false,esriWarmAgain=false;
 function stopWarmup(){
  clearTimeout(warmTimer);warmController?.abort()
 }
 map.on('movestart',stopWarmup);
 map.on('idle',()=>{
  stopWarmup();
- if(desiredSatellite())warmTimer=setTimeout(warmNearby,150)
+ if(desiredSatellite())warmTimer=setTimeout(warmNearby,150);
+ maybePrewarmEsri()
 });
 async function warmNearby(){
  const id=desiredSatellite();
@@ -319,7 +323,7 @@ async function warmNearby(){
  // Coarser parents first: they cover the whole viewport during motion and zoom-out.
  for(const t of tiles){
   const {z,x,y}=t.tileID.canonical;
-  for(let level=1;level<=2;level++){
+  for(let level=1;level<=4;level++){
    const pz=z-level;
    if(pz<minzoom)break;
    const shift=1<<level,px=Math.floor(x/shift),py=Math.floor(y/shift),key=[pz,px,py].join('/');
@@ -368,7 +372,7 @@ async function warmNearby(){
     }
    }else if(buf.byteLength>0&&buf.byteLength<=256*1024){
     hdReserve.set(key,buf);warmed++;
-    if(hdReserve.size>24)hdReserve.delete(hdReserve.keys().next().value)
+    if(hdReserve.size>HD_RESERVE_LIMIT)hdReserve.delete(hdReserve.keys().next().value)
    }
   }catch{continue}
  }
@@ -383,6 +387,52 @@ maplibregl.addProtocol('hd',async({url},controller)=>{
  if(!res.ok)throw Error('Esri HTTP '+res.status);
  return {data:await res.arrayBuffer()}
 });
+// When zooming through 50-35 km in "both" mode, warm Esri tiles for the
+// visible view so the automatic switch below 35 km has them ready.
+function maybePrewarmEsri(){
+ if(esriWarmBusy){esriWarmAgain=true;return}
+ if(document.hidden||preferences.base!=='satellite'||satelliteMode()!=='both'||map.getSource('hd'))return;
+ const alt=flatAltitude();
+ if(!(Number.isFinite(alt)&&alt<=ESRI_PREWARM_ALTITUDE&&alt>ESRI_ALTITUDE))return;
+ prewarmEsri().catch(()=>{})
+}
+async function prewarmEsri(){
+ const manager=map.style.tileManagers.satellite;
+ if(!manager)return;
+ const seen=new Set(),todo=[];
+ for(const id of manager.getRenderableIds()){
+  const t=manager._inViewTiles.getTileById(id);
+  if(!t?.hasData?.())continue;
+  const {z,x,y}=t.tileID.canonical,key=[z,x,y].join('/');
+  if(seen.has(key))continue;
+  seen.add(key);
+  if(!hdReserve.has(key))todo.push({key,z,x,y})
+ }
+ if(!todo.length)return;
+ esriWarmBusy=true;esriWarmAgain=false;
+ const controller=esriWarmAbort=new AbortController(),signal=controller.signal;
+ let added=0;
+ try{
+  for(const {key,z,x,y} of todo.slice(0,32)){
+   if(signal.aborted)break;
+   try{
+    const res=await fetch(providers.hd.url.replace('{z}',z).replace('{y}',y).replace('{x}',x),{signal,priority:'low'});
+    if(!res.ok)continue;
+    const buf=await res.arrayBuffer();
+    if(signal.aborted||!buf.byteLength||buf.byteLength>256*1024||hdReserve.has(key))continue;
+    hdReserve.set(key,buf);added++;
+    if(hdReserve.size>HD_RESERVE_LIMIT)hdReserve.delete(hdReserve.keys().next().value)
+   }catch{continue}
+  }
+ }finally{
+  esriWarmBusy=false;
+  if(esriWarmAgain&&!signal.aborted){esriWarmAgain=false;maybePrewarmEsri()}
+ }
+ if(added&&typeof logEvent==='function')logEvent('debug','cache','Предзагрузка Esri перед переключением',{stored:added,reserve:hdReserve.size,altitude:Math.round(flatAltitude())})
+}
+map.on('zoom',maybePrewarmEsri);
+map.on('move',maybePrewarmEsri);
+map.on('moveend',maybePrewarmEsri);
 const SENTINEL_BLANK=500,SENTINEL_OCEAN_BYTES=5000;
 async function esriTileBuffer(z,x,y,signal){
  try{
@@ -450,7 +500,7 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
  }finally{sentinelPending.delete(key)}
 });
 cacheInit();
-const ESRI_ALTITUDE=35000;
+const ESRI_ALTITUDE=35000,ESRI_PREWARM_ALTITUDE=50000;
 function flatAltitude(){
  const t=map.transform,alt=cameraAltitude();
  if(!Number.isFinite(alt))return alt;
@@ -472,17 +522,24 @@ let retireOldSource=null;
 function cancelRetire(remove){
  if(!retireOldSource)return;
  const old=retireOldSource;retireOldSource=null;
- clearTimeout(old.timer);map.off('idle',old.onIdle);
+ clearInterval(old.timer);map.off('idle',old.onIdle);
  if(remove&&map.getSource(old.id)&&desiredSatellite()!==old.id)raster(old.id,false)
 }
 function finishRetire(){
  const old=retireOldSource;
  if(!old||desiredSatellite()===old.id){cancelRetire(false);return}
- cancelRetire(true)
+ cancelRetire(true);maybePrewarmEsri()
 }
 function scheduleRetire(id){
- retireOldSource={id,onIdle:finishRetire,timer:setTimeout(finishRetire,8000)};
- map.once('idle',finishRetire)
+ const started=performance.now();
+ const check=()=>{
+  if(!retireOldSource||retireOldSource.id!==id)return;
+  const active=desiredSatellite();
+  if(active===id){cancelRetire(false);return}
+  if(!active||!map.getSource(active)||map.isSourceLoaded(active)||performance.now()-started>8000)finishRetire()
+ };
+ retireOldSource={id,onIdle:check,timer:setInterval(check,120)};
+ map.once('idle',check)
 }
 function satelliteDetail(){
  const want=desiredSatellite();
