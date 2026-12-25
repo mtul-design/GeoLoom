@@ -354,8 +354,11 @@ async function sentinelTileBuffer(z,x,y,signal){
  if(!response.ok)throw Error('EOX HTTP '+response.status);
  const buf=await response.arrayBuffer();
  if(buf.byteLength>=SENTINEL_OCEAN_BYTES)return buf;
- const esri=await esriTileBuffer(z,x,y,signal);
- if(esri)return esri;
+ // Strict Sentinel-only mode must not contact Esri; crop EOX parent instead.
+ if(satelliteMode()!=='sentinel'){
+  const esri=await esriTileBuffer(z,x,y,signal);
+  if(esri)return esri
+ }
  if(buf.byteLength>=SENTINEL_BLANK||z<=0)return buf;
  for(let level=1;z-level>=0;level++){
   const scale=2**level,pz=z-level,px=Math.floor(x/scale),py=Math.floor(y/scale);

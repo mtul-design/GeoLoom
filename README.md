@@ -28,7 +28,7 @@ powershell -ExecutionPolicy Bypass -File MVP/desktop/build-installer.ps1 -Versio
 gh release create v1.0.0 MVP/artifacts/GeoLoom-Setup-1.0.0.exe --title "GeoLoom 1.0.0" --notes "Установщик GeoLoom 1.0.0"
 ```
 
-Запуск `.\MVP\GeoLoom\GeoLoom.exe --qa` проверяет мышь, темы, поиск, библиотеку, слои и переход к Дону. Успешный сценарий заканчивается заголовком «Atlas QA World». Тестовый профиль отдельный, его данные перезаписываются при проверке.
+Запуск `.\MVP\GeoLoom\GeoLoom.exe --qa` проверяет мышь, темы, поиск, библиотеку, слои и переход к Дону. Успешный сценарий заканчивается заголовком «Atlas QA Don». Тестовый профиль отдельный, его данные перезаписываются при проверке.
 
 - [Обновление и ошибки запуска](MVP/README.md#после-обновления)
 - [Работа с приложением](MVP/README.md)

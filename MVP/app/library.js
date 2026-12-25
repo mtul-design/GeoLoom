@@ -60,7 +60,7 @@ function pushUndo(){
  undoStack.push({rows,route:route.slice(),mode,selected,editId,draftColor});
  if(undoStack.length>80)undoStack.shift();
 }
-function commit(next,keepUndo=false){
+function commit(next,keepUndo=false,paint=true){
  if(locked){
   const message='Хранилище недоступно. Изменения не сохранены.';
   if(typeof logIssue==='function')logIssue('storage',message,null,{stage:'write',key:libKey});
@@ -83,11 +83,11 @@ function commit(next,keepUndo=false){
   if(typeof logIssue==='function')logIssue('storage','Ошибка записи в хранилище: '+error.message,error,{stage:'write',key:libKey});
   notify('Ошибка записи в хранилище. Доступен экспорт в GeoJSON.');return false
  }
- renderLibrary();draw();syncEditUI();return true
+ if(paint){renderLibrary();draw();syncEditUI()}return true
 }
 function undoLast(){
  const s=undoStack.at(-1);if(!s||shapeDrag||rangeUndo)return false;
- if(!commit(s.rows,true))return true;
+ if(!commit(s.rows,true,false))return true;
  undoStack.pop();
  route=s.route;selected=s.selected;editId=s.editId;draftColor=s.draftColor;
  applyMode(s.mode||'');renderLibrary();draw();syncEditUI();notify('Действие отменено');return true
@@ -391,7 +391,7 @@ $('form').onsubmit=e=>{
   if(r.threeD)r.height=clampNum($('shapeHeight').value,10,100000,Number(editing.height)||100);
  }
  const existing=rows.some(x=>x.id===r.id);
- if(!commit(existing?rows.map(x=>x.id===r.id?r:x):[r,...rows]))return;
+ if(!commit(existing?rows.map(x=>x.id===r.id?r:x):[r,...rows],false,false))return;
  $('edit').close();selected=r.id;
  if(!existing){route=[];choose('');resetList();$('objects').scrollTop=0;if(!$('mine').checked){$('mine').checked=true;applyLayers()}}
  renderLibrary();draw();syncEditUI();notify('Сохранено: '+name)
@@ -684,7 +684,6 @@ if(typeof map!=='undefined'){
   try{shapeCanvas.releasePointerCapture(d.id)}catch{}
   shapeCanvas.style.cursor=editId?'grab':'';
   if(d.moved){rangeUndo=false;commitPreview()}else if(undoStack.length)undoStack.pop();
-  renderLibrary();syncEditUI();
  };
  for(const ev of ['pointerup','pointercancel','lostpointercapture'])shapeCanvas.addEventListener(ev,e=>{
   if(shapeDrag?.id!==e.pointerId)return;

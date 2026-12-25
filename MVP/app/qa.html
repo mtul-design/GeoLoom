@@ -195,7 +195,7 @@
   courtesy of the U.S. Geological Survey.</pre></details><p><strong>Natural Earth</strong> · береговая линия, границы, реки и озёра. Границы и русла показаны с обобщением.</p>
 <p><strong>GeoNames</strong> · <a href="https://www.geonames.org/">geonames.org</a>, лицензия <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Подписи городов, сёл, рек, озёр, гор, островов и других природных объектов.</p>
 <p><strong>Спутник · EOX Sentinel-2 2016</strong><br>EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0. Обзорные тайлы z0–6 предустановлены в приложении; детали до z14 загружаются автоматически.</p>
-<p><strong>Спутник · Esri World Imagery</strong><br>Esri, Maxar, Earthstar Geographics, and the GIS User Community. Снимки Sentinel-2 используются выше 35 км (обзор), ниже 35 км (30–40 км) загружается Esri World Imagery.</p>
+<p><strong>Спутник · Esri World Imagery</strong><br>Esri, Maxar, Earthstar Geographics, and the GIS User Community. Снимки Sentinel-2 используются выше 35 км (обзор), ниже 35 км (30–40 км) загружается Esri World Imagery. В режимах «Sentinel-2 и Esri» и «Только Esri» водные тайлы Sentinel заменяются Esri; в строгом режиме «Только Sentinel-2» используется кадрированный родительский тайл EOX.</p>
 <p><strong>GGC 250m, Topo 1km</strong><br>Тайлы предоставлены сервисом <a href="https://nakarte.me/">Nakarte.me</a>: карты ГосГИСЦентра (ГГЦ) и топографические карты Генштаба. Покрытие неполное, права на исходные карты не проверены; экспорт растров отключён.</p>
 <p><strong>ESA WorldCover · 2021</strong><br>ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Данные земного покрова 10 м, CC BY 4.0. Тайлы WMS предоставлены Terrascope (VITO Remote Sensing), загружаются только видимые тайлы, экспорт растров отключён.</p>
 <p><strong>Погода · ECMWF Open Data</strong><br>Прогнозы IFS и AIFS: Европейский центр среднесрочных прогнозов погоды (ECMWF), <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">Open Data</a>, лицензия <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Данные загружаются по HTTP Range при включении слоя и не распространяются вместе с приложением.</p>
@@ -218,7 +218,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=2"></script><script src="settings.js?v=23"></script><script src="atlas.js?v=32"></script><script src="menus.js?v=9"></script><script src="osm.js?v=30"></script><script src="library.js?v=38"></script><script src="navigation.js?v=24"></script><script src="ui.js?v=31"></script><script src="terrain.js?v=34"></script><script src="contours.js?v=31"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=26"></script><script src="water.js?v=5"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=8"></script><script src="imagery.js?v=35"></script><script>
+<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=2"></script><script src="settings.js?v=23"></script><script src="atlas.js?v=32"></script><script src="menus.js?v=9"></script><script src="osm.js?v=30"></script><script src="library.js?v=39"></script><script src="navigation.js?v=24"></script><script src="ui.js?v=31"></script><script src="terrain.js?v=34"></script><script src="contours.js?v=31"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=26"></script><script src="water.js?v=5"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=8"></script><script src="imagery.js?v=36"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -334,6 +334,10 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
    return origFetch.call(window,url,...args);
   };
   try{
+   setSatelliteMode('sentinel');urls.length=0;esriMode='ok';
+   const p0=await pixelOf(await sentinelTileBuffer(2,3,3,new AbortController().signal));
+   if(urls.length!==2||urls.includes('esri')||!urls[1].endsWith('/g/1/1/1.jpg')||p0[0]<180||p0[1]<180||p0[2]>100)throw Error('sentinel ocean strict');
+   setSatelliteMode('both');
    urls.length=0;esriMode='fail';
    const p1=await pixelOf(await sentinelTileBuffer(2,3,3,new AbortController().signal));
    if(urls.length!==3||!urls[0].endsWith('/g/2/3/3.jpg')||urls[1]!=='esri'||!urls[2].endsWith('/g/1/1/1.jpg')||p1[0]<180||p1[1]<180||p1[2]>100)throw Error('sentinel ocean parent');

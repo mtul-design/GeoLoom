@@ -4,6 +4,7 @@ param(
     [string]$DotnetPath = '',
     [string]$MakensisPath = '',
     [string]$BootstrapperPath = '',
+    [string]$SourceRevision = '',
     [string]$Configuration = 'Release'
 )
 
@@ -75,29 +76,46 @@ if ($sig.Status -ne 'Valid' -or -not $sig.SignerCertificate -or $sig.SignerCerti
     throw "Проверка подписи WebView2 bootstrapper не пройдена: $($sig.Status) $($sig.SignerCertificate.Subject)"
 }
 
+$sourceRevision = $SourceRevision.Trim()
+if (-not $sourceRevision) {
+    $git = Resolve-CommandPath '' 'git'
+    if ($git) {
+        $sourceRevision = (& $git -C $repoRoot rev-parse HEAD 2>$null | Select-Object -First 1).Trim()
+        $dirty = (& $git -C $repoRoot status --porcelain 2>$null | Select-Object -First 1)
+        if ($dirty) { Write-Warning 'Рабочее дерево изменено: сборка не соответствует чистому коммиту.' }
+    }
+}
+if ($sourceRevision -notmatch '^[0-9a-fA-F]{40}$') {
+    throw 'Не удалось определить полный SHA коммита. Передайте -SourceRevision <40 hex символов>.'
+}
+$sourceRevision = $sourceRevision.ToLowerInvariant()
+
 if (Test-Path -LiteralPath $publishDir) { Remove-Item -LiteralPath $publishDir -Recurse -Force }
-Write-Host 'Публикация self-contained win-x64 (.NET 10)...'
+Write-Host "Публикация self-contained win-x64 (.NET 10), ревизия $sourceRevision..."
 & $dotnet publish (Join-Path $scriptDir 'GeoLoom.csproj') -c $Configuration -r win-x64 --self-contained true `
-    "-p:Version=$Version" "-p:DebugType=None" "-p:DebugSymbols=false" -o $publishDir
+    "-p:Version=$Version" "-p:SourceRevisionId=$sourceRevision" "-p:DebugType=None" "-p:DebugSymbols=false" -o $publishDir
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish завершился с кодом $LASTEXITCODE" }
+$publishedVersion = (Get-Item -LiteralPath (Join-Path $publishDir 'GeoLoom.exe')).VersionInfo.ProductVersion
+if ($publishedVersion -notlike "*+$sourceRevision*") {
+    throw "Версия опубликованного GeoLoom.exe не содержит SHA ревизии: $publishedVersion"
+}
 
 Copy-Item -LiteralPath (Join-Path $repoRoot 'MVP\LICENSES.md') -Destination (Join-Path $publishDir 'LICENSES.md') -Force
 $wv2Package = Join-Path $env:USERPROFILE '.nuget\packages\microsoft.web.webview2'
-if (Test-Path -LiteralPath $wv2Package) {
-    $assets = Get-Content -Raw (Join-Path $scriptDir 'obj/project.assets.json') | ConvertFrom-Json
-    $resolved = $assets.libraries.PSObject.Properties.Name | Where-Object { $_ -like 'Microsoft.Web.WebView2/*' } | Select-Object -First 1
-    $wv2Version = Get-Item -LiteralPath (Join-Path $wv2Package ($resolved.Split('/')[1]))
-    if ($wv2Version) {
-        foreach ($item in @(
-            @{ Source = 'LICENSE.txt'; Target = 'WebView2-LICENSE.txt' },
-            @{ Source = 'NOTICE.txt'; Target = 'WebView2-NOTICE.txt' }
-        )) {
-            $licenseSource = Join-Path $wv2Version.FullName $item.Source
-            if (Test-Path -LiteralPath $licenseSource) {
-                Copy-Item -LiteralPath $licenseSource -Destination (Join-Path $publishDir $item.Target) -Force
-            }
-        }
-    }
+if (-not (Test-Path -LiteralPath $wv2Package)) { throw "Не найден пакет WebView2: $wv2Package" }
+$assetsPath = Join-Path $scriptDir 'obj/project.assets.json'
+if (-not (Test-Path -LiteralPath $assetsPath)) { throw "Не найден project.assets.json: $assetsPath" }
+$assets = Get-Content -Raw -LiteralPath $assetsPath | ConvertFrom-Json
+$resolved = $assets.libraries.PSObject.Properties.Name | Where-Object { $_ -like 'Microsoft.Web.WebView2/*' } | Select-Object -First 1
+if (-not $resolved) { throw 'В project.assets.json нет пакета Microsoft.Web.WebView2.' }
+$wv2Version = Get-Item -LiteralPath (Join-Path $wv2Package ($resolved.Split('/')[1]))
+foreach ($item in @(
+    @{ Source = 'LICENSE.txt'; Target = 'WebView2-LICENSE.txt' },
+    @{ Source = 'NOTICE.txt'; Target = 'WebView2-NOTICE.txt' }
+)) {
+    $licenseSource = Join-Path $wv2Version.FullName $item.Source
+    if (-not (Test-Path -LiteralPath $licenseSource)) { throw "Не найден файл лицензии WebView2: $licenseSource" }
+    Copy-Item -LiteralPath $licenseSource -Destination (Join-Path $publishDir $item.Target) -Force
 }
 
 $outFile = Join-Path $artifactsDir "GeoLoom-Setup-$Version.exe"
