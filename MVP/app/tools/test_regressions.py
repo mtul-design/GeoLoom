@@ -245,6 +245,13 @@ def logging_flow(pw, url):
     page.goto(url, wait_until='commit')
     page.wait_for_function("document.readyState === 'complete' && typeof openLogs === 'function' && typeof logFlushNow === 'function'", timeout=30000)
     perf.wait_ready_idle(page)
+    page.evaluate("void map.easeTo({bearing:45,duration:2400,essential:true})")
+    page.wait_for_function("""logEntries.some(e=>e.category==='performance' &&
+        e.data.movingFrames>1 && e.data.fps>0 && e.data.p95Ms!==null)""", timeout=10000)
+    page.wait_for_function("""logEntries.some(e=>e.category==='performance' &&
+        e.data.phase==='покой' && e.data.fps===0)""", timeout=15000)
+    samples = page.evaluate("logEntries.filter(e=>e.category==='performance').map(e=>e.data)")
+    assert len(samples) >= 2 and all('network' in s and 'sources' in s for s in samples), samples
     page.evaluate("() => clearLogs()")
     page.evaluate("""() => {
       document.querySelectorAll('#menubar>button')[3].click();
@@ -273,9 +280,9 @@ def logging_flow(pw, url):
     page.evaluate("setTimeout(() => { throw new Error('QA log capture'); }, 0)")
     page.wait_for_function("$('status').textContent.includes('QA log capture')", timeout=5000)
     page.wait_for_timeout(200)
-    page.evaluate("map.fire('error', {error: new SyntaxError('QA map JSON'), sourceId: 'contours'})")
+    page.evaluate("void map.fire('error', {error: new SyntaxError('QA map JSON'), sourceId: 'contours'})")
     page.wait_for_function("$('status').textContent.includes('QA map JSON')", timeout=5000)
-    page.evaluate("map.fire('error', {error: new Error('QA osm tile'), sourceId: 'osm'})")
+    page.evaluate("void map.fire('error', {error: new Error('QA osm tile'), sourceId: 'osm'})")
     page.evaluate("fetch('/missing-qa-network.json').catch(() => {})")
     page.wait_for_timeout(300)
     page.evaluate("__geoLoomNetFlush()")

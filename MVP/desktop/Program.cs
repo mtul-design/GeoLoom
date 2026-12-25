@@ -142,6 +142,32 @@ internal static class Program
                 var env = await CoreWebView2Environment.CreateAsync(null,folder);
                 await view.EnsureCoreWebView2Async(env);
                 core = view.CoreWebView2;
+                var samples = new System.Windows.Forms.Timer { Interval = 5000 };
+                form.FormClosed += (_, _) => samples.Dispose();
+                samples.Tick += (_, _) => {
+                    if (!pageLoaded || form.WindowState == FormWindowState.Minimized) return;
+                    try {
+                        var processes = new List<object>();
+                        foreach (var info in env.GetProcessInfos()) {
+                            try {
+                                using var proc = Process.GetProcessById(info.ProcessId);
+                                processes.Add(new {
+                                    kind = info.Kind.ToString(), pid = proc.Id,
+                                    privateMiB = proc.PrivateMemorySize64 / 1048576,
+                                    workingSetMiB = proc.WorkingSet64 / 1048576,
+                                    cpuMs = (long)proc.TotalProcessorTime.TotalMilliseconds
+                                });
+                            } catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) {
+                                // A WebView process may exit between enumeration and sampling.
+                            }
+                        }
+                        HostLog("debug", "Процессы WebView2", new { processes, lowMemory });
+                    } catch (Exception ex) {
+                        samples.Stop();
+                        HostLog("warn", "Статистика WebView2 недоступна", new { ex.Message });
+                    }
+                };
+                samples.Start();
                 string hostInfoScript = "window.__geoLoomAppInfo=" + JsonSerializer.Serialize(new {
                     version = appVersion, fullVersion = appFullVersion, revision = appFullVersion.Contains('+') ? appFullVersion.Split('+')[1] : "",
                     repo = "mtul-design/GeoLoom", host = true, canInstall = true

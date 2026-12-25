@@ -263,18 +263,23 @@ function renderLogs(){
   }
   const list=logsFiltered(),text=document.getElementById('logsText'),c=logsCounts(),w=logsCounts(list);
   if(text){
-   const nearBottom=text.scrollHeight-text.scrollTop-text.clientHeight<60;
-   text.value=logsText(list);
-   if(nearBottom)text.scrollTop=text.scrollHeight
+   const scroll=text.scrollTop;
+   text.value=logsText(list.slice(-250));
+   text.scrollTop=scroll
   }
   const info=document.getElementById('logsInfo');
-  if(info)info.textContent='Показано '+list.length+' из '+logEntries.length+' · предупреждений '+w.warn+' · ошибок '+w.errors+' · всего в журнале: '+c.total;
+  if(info)info.textContent='Последние '+Math.min(250,list.length)+' из '+list.length+' · экспорт по фильтру'+' · предупреждений '+w.warn+' · ошибок '+w.errors+' · всего в журнале: '+c.total;
   refreshLogsCounts()
  }catch{}finally{logInLog=false}
 }
-function logNotify(entry){
- refreshLogsCounts();
- if(document.getElementById('logsDialog')?.open&&logAuto&&!logInLog)renderLogs()
+let logRefreshTimer;
+function logNotify(){
+ if(logRefreshTimer)return;
+ logRefreshTimer=setTimeout(()=>{
+  logRefreshTimer=0;
+  refreshLogsCounts();
+  if(document.getElementById('logsDialog')?.open&&logAuto&&!logInLog)renderLogs()
+ },200)
 }
 function refreshLogsButton(){refreshLogsCounts()}
 function openLogs(){
@@ -337,6 +342,7 @@ try{
  wrapConsole('warn','warn');wrapConsole('error','error')
 }catch{}
 
+let perfNetwork={started:0,ok:0,failed:0,aborted:0},perfPending=0;
 function logBindFetch(){
  if(logFetchBound||typeof window.fetch!=='function')return;
  logFetchBound=true;
@@ -355,6 +361,7 @@ function logBindFetch(){
  };
  window.__geoLoomNetFlush=netFlush;
  const netAdd=(url,field,bytes,ms)=>{
+  perfPending--;perfNetwork[field]++;
   let key='other';
   try{
    const u=new URL(url,location.href);
@@ -378,6 +385,7 @@ function logBindFetch(){
   const url=typeof input==='string'?input:String(input?.url||'');
   const method=(init&&init.method)||(input&&input.method)||'GET';
   const started=performance.now();
+  perfPending++;perfNetwork.started++;
   let promise;
   try{promise=origFetch.apply(this,arguments)}catch(err){
    netAdd(url,'failed',0,0);
@@ -387,14 +395,14 @@ function logBindFetch(){
   return promise.then(res=>{
    const ms=Math.round(performance.now()-started);let bytes=0;
    try{bytes=Number(res.headers.get('content-length'))||0}catch{}
-   netAdd(url,'ok',bytes,ms);
+   netAdd(url,res.ok?'ok':'failed',bytes,ms);
    if(!res.ok)logEvent(res.status>=500?'error':'warn','network','HTTP '+res.status+' '+method+' '+logClamp(url,300),{url:logClamp(url,300),method,status:res.status,ms});
    return res
   },err=>{
    const ms=Math.round(performance.now()-started),aborted=err?.name==='AbortError';
    netAdd(url,aborted?'aborted':'failed',0,ms);
-   if(aborted)logEvent('debug','network','Запрос отменён: '+method+' '+logClamp(url,300),{url:logClamp(url,300),method,ms});
-   else logEvent('error','network','Сетевая ошибка: '+method+' '+logClamp(url,300),{url:logClamp(url,300),method,errorName:err?.name||'',message:logClamp(err?.message||err,300),ms});
+   // Expected cancellations are already counted per provider by netAdd.
+   if(!aborted)logEvent('error','network','Сетевая ошибка: '+method+' '+logClamp(url,300),{url:logClamp(url,300),method,errorName:err?.name||'',message:logClamp(err?.message||err,300),ms});
    throw err
   })
  };
@@ -498,9 +506,78 @@ function logView(){
  try{if(typeof cameraAltitude==='function'){const a=cameraAltitude();if(Number.isFinite(a))v.altitude=Math.round(a)}}catch{}
  return v
 }
+function logMapPerformance(){
+ let started=performance.now(),last=null,stopped=null,frames=0,moving=0,gaps=[];
+ let settled=[],interrupted=0,tasks=0,longestTask=0,observer;
+ const inMotion=()=>map.isMoving()||!!(typeof look!=='undefined'&&look);
+ try{
+  if(PerformanceObserver.supportedEntryTypes.includes('longtask')){
+   observer=new PerformanceObserver(list=>{
+    for(const entry of list.getEntries()){
+     tasks++;longestTask=Math.max(longestTask,entry.duration)
+    }
+   });
+   observer.observe({type:'longtask'})
+  }
+ }catch{}
+ map.on('movestart',()=>{
+  if(stopped!==null)interrupted++;
+  stopped=null
+ });
+ map.on('moveend',()=>{stopped=performance.now()});
+ map.on('render',()=>{
+  if(document.hidden)return;
+  frames++;
+  const now=performance.now();
+  if(inMotion()){
+   moving++;
+   if(last!==null)gaps.push(now-last);
+   last=now
+  }else last=null;
+  if(stopped!==null&&map.areTilesLoaded()){
+   settled.push(Math.round(now-stopped));stopped=null
+  }
+ });
+ function reset(now){
+  started=now;frames=moving=interrupted=tasks=longestTask=0;gaps=[];settled=[];
+  perfNetwork={started:0,ok:0,failed:0,aborted:0}
+ }
+ document.addEventListener('visibilitychange',()=>{
+  reset(performance.now());last=stopped=null
+ });
+ const timer=setInterval(()=>{
+  if(document.hidden)return;
+  const now=performance.now(),ms=now-started;
+  if(ms<500)return;
+  gaps.sort((a,b)=>a-b);
+  const loaded=map.areTilesLoaded(),sources={};
+  for(const id of ['satellite','hd','heightmap','overview','draw']){
+   const manager=map.style?.tileManagers?.[id];
+   if(!manager)continue;
+   sources[id]={visible:manager.getRenderableIds().length,loaded:map.isSourceLoaded(id)}
+  }
+  const fps=+(frames*1000/ms).toFixed(1),lag=Math.max(0,Math.round(ms-1000));
+  const phase=moving||inMotion()?'движение':!loaded?'загрузка':frames?'отрисовка':'покой';
+  const p95=gaps.length?Math.round(gaps[Math.ceil(gaps.length*.95)-1]):null;
+  const canvas=map.getCanvas();
+  const data={fps,phase,intervalMs:Math.round(ms),timerDelayMs:lag,frames,movingFrames:moving,
+   p95Ms:p95,maxMs:gaps.length?Math.round(gaps.at(-1)):null,over100ms:gaps.filter(v=>v>100).length,
+   longTasks:observer?tasks:null,longestTaskMs:observer?Math.round(longestTask):null,
+   loaded,sources,settledCount:settled.length,slowestSettleMs:settled.length?Math.max(...settled):null,
+   waitingMs:stopped===null?null:Math.round(now-stopped),interrupted,
+   network:{...perfNetwork,pending:perfPending},jsHeapMiB:performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576):null,
+   canvas:canvas.width+'x'+canvas.height,view:logView(),
+   quality:typeof options==='undefined'?null:options.graphicsQuality};
+  reset(now);
+  logEvent('debug','performance',fps+' FPS · '+phase+' · тайлы '+(loaded?'готовы':'загружаются')+
+   (p95===null?'':' · p95 '+p95+' мс')+(lag>100?' · задержка '+lag+' мс':''),data)
+ },1000);
+ map.on('remove',()=>{clearInterval(timer);observer?.disconnect()})
+}
 function logBindMap(){
  if(logMapBound||typeof map==='undefined'||!map)return;
  logMapBound=true;
+ logMapPerformance();
  map.on('load',()=>logEvent('info','map','Карта загружена',{view:logView()}));
  map.on('idle',()=>logEvent('debug','map','Карта простаивает',{view:logView()}));
  map.on('movestart',e=>logEvent('debug','map','Движение карты начато',{input:e?.originalEvent?.type||e?.type||''}));
