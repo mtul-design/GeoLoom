@@ -20,6 +20,13 @@ def library_safety(pw, url):
     ctx = browser.new_context(viewport={'width': 960, 'height': 540})
     ctx.add_init_script(perf.seed_script(layers={'space': False, 'base': 'satellite', 'contours': False}, library=[]))
     ctx.route('**/*', perf.Recorder().handle)
+    # Exercise a render between atmosphere.js and sky.js, independent of network timing.
+    def early_render(route):
+        source = (perf.APP / 'atmosphere.js').read_text(encoding='utf-8')
+        probe = "window.earlyCamera = typeof skyCamera; syncAtmosphere();"
+        route.fulfill(content_type='application/javascript', body=source + '\n' + probe)
+
+    ctx.route('**/atmosphere.js*', early_render)
     a, b = ctx.new_page(), ctx.new_page()
     errors = []
     for p in (a, b):
@@ -27,6 +34,8 @@ def library_safety(pw, url):
         p.goto(url, wait_until='commit')
         p.wait_for_function('typeof atlasReady !== "undefined"', timeout=30000)
         p.evaluate('atlasReady')
+        p.wait_for_function("window.earlyCamera !== undefined")
+        assert p.evaluate("window.earlyCamera") == 'function'
     a.evaluate("commit([{...item('pin',[[40.2,50.7]],'A')}])")
     b.wait_for_function("rows.length === 1 && rows[0].name === 'A'")
     b.evaluate("commit([item('pin',[[41,51]],'B'), ...rows])")
@@ -159,17 +168,30 @@ def dry_water_and_worker(pw, url):
     page.evaluate("map.jumpTo({center:[40,50],zoom:10,pitch:0,bearing:0})")
     page.wait_for_function("terrainActive && demReady", timeout=15000)
     perf.wait_ready_idle(page)
-    page.wait_for_timeout(1200)
+    # Late DEM and imagery uploads can render after the first idle event.
+    # Continuous water animation must fail this bounded quiet-period check.
+    page.evaluate("""() => {
+      window.lastMapRender = performance.now();
+      map.on('render', () => { window.lastMapRender = performance.now(); });
+    }""")
+    page.wait_for_function('map.loaded() && performance.now() - window.lastMapRender > 1200',
+                           timeout=15000)
     info = page.evaluate("""async () => {
       let renders = 0;
       const onRender = () => renders++;
       map.on('render', onRender);
       await new Promise(r => setTimeout(r, 2000));
       map.off('render', onRender);
-      return {renders, layer: !!map.getLayer('water-surface'), worker: typeof weatherCompute};
+      activeWeather.set('temp2m', {
+        grid:{ni:4,nj:3,lat1:90,rowStep:-90,lon1:0,lonStep:90},
+        values:new Float32Array(12).fill(280), token:2
+      });
+      const tile = await weatherCompute({id:'temp2m',tile:[1,0,0]}, () => null);
+      activeWeather.delete('temp2m');
+      return {renders, layer: !!map.getLayer('water-surface'), bytes: tile?.size || 0};
     }""")
     assert info['layer'] and info['renders'] <= 2, info
-    assert info['worker'] == 'function', info
+    assert info['bytes'] > 0, info
     assert not errors, errors
     browser.close()
 

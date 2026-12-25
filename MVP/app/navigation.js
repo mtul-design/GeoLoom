@@ -489,3 +489,18 @@ $('places').onclick=async e=>{
   catch{prompt('Скопируйте координаты',value)}
  }
 };
+
+// Shared by atmosphere, stars and water, including early map renders.
+function skyCamera(){
+ const virtual=typeof lookSkyBasis==='function'?lookSkyBasis():null;
+ if(virtual)return virtual;
+ const w=innerWidth,h=innerHeight,t=map.transform;
+ if(!t||typeof t.getRayDirectionFromPixel!=='function'||map.getProjection?.()?.type==='mercator')return null;
+ const F=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,h/2));
+ const Rr=t.getRayDirectionFromPixel(new maplibregl.Point(w,h/2));
+ const Ut=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,0));
+ if(!F||!Rr||!Ut)return null;
+ const df=Rr[0]*F[0]+Rr[1]*F[1]+Rr[2]*F[2],du=Ut[0]*F[0]+Ut[1]*F[1]+Ut[2]*F[2];
+ if(!df||!du)return null;
+ return {F,R:[Rr[0]/df-F[0],Rr[1]/df-F[1],Rr[2]/df-F[2]],U:[Ut[0]/du-F[0],Ut[1]/du-F[1],Ut[2]/du-F[2]]}
+}
