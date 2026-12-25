@@ -17,13 +17,13 @@ MEASURE = """async zoom => {
     clientX:960+x, clientY:540+y, bubbles:true, cancelable:true
   }));
   send('pointerdown',0,0);
-  send('pointermove',0,-13);
+  send('pointermove',0,13);
   flushCameraInput();
   await wait(500);
   const ts=[], frame=()=>ts.push(performance.now()), start=performance.now();
   map.on('render',frame);
   while(performance.now()-start<3000){
-    send('pointermove',80*(performance.now()-start)/3000,-13);
+    send('pointermove',80*(performance.now()-start)/3000,13);
     await new Promise(requestAnimationFrame);
   }
   const dt=performance.now()-start;
@@ -33,8 +33,8 @@ MEASURE = """async zoom => {
     p95:Math.round(intervals[Math.floor(intervals.length*.95)]),
     angle:look?.angle,virtual:!!skyLook,bearing:map.getBearing(),
     altitude:Math.round(cameraAltitude()),terrain:!!map.terrain,width,preview:cv.width};
-  send('pointermove',80,-13);
-  send('pointerup',80,-13);
+  send('pointermove',80,13);
+  send('pointerup',80,13);
   info.driftMeters=Math.hypot(...eye.map((v,i)=>v-map.transform.cameraPosition[i]))*6371008;
   info.after=cv.width;
   return info;

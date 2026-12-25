@@ -380,7 +380,7 @@ mapContainer.addEventListener('pointermove',e=>{
  const dx=locked?e.movementX:e.clientX-look.x,dy=locked?e.movementY:e.clientY-look.y;
  look.x=e.clientX;look.y=e.clientY;
  look.yaw-=dx*.38*options.sensitivity;
- look.angle=Math.max(0,Math.min(360,look.angle-dy*.38*options.sensitivity*(options.invert?-1:1)));
+ look.angle=Math.max(0,Math.min(360,look.angle+dy*.38*options.sensitivity*(options.invert?-1:1)));
  const target=look.angle>=180?180:0;
  if(target!==look.toTurn){
   look.fromTurn=look.turn;look.toTurn=target;look.turnStart=performance.now()

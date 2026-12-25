@@ -79,16 +79,16 @@ def horizon_look(pw, url):
           send('pointerdown',0,0);
           const turns=[];
           for(const x of [40,80,-80]){
-            send('pointermove',x,-13);
+            send('pointermove',x,13);
             await new Promise(requestAnimationFrame);
             turns.push({bearing:map.getBearing(), yaw:look.yaw, drift:drift(), sky:!!skyLook});
           }
-          send('pointerup',-80,-13);
+          send('pointerup',-80,13);
           await new Promise(requestAnimationFrame);
           const released = !look && !!skyLook && drift()<.1;
-          send('pointerdown',-80,-13);
-          send('pointermove',-80,20);
-          send('pointerup',-80,20);
+          send('pointerdown',-80,13);
+          send('pointermove',-80,-10);
+          send('pointerup',-80,-10);
           return {turns,released,back:!look && !skyLook && map.getPitch()<85 && !canvas.style.transform};
         }""")
         for turn, yaw in zip(result['turns'], (-15.2, -30.4, 30.4)):
@@ -117,8 +117,19 @@ def sky_look_seam(pw, url):
         pointerId:9,button:0,buttons:type==='pointerup'?0:1,ctrlKey:true,
         clientX:cx,clientY:cy+dy,bubbles:true,cancelable:true}));
       send('pointerdown',0);
+      send('pointermove',8);flushCameraInput();
+      await new Promise(r=>requestAnimationFrame(r));
+      const mouseDown=look.angle;
+      send('pointermove',-8);flushCameraInput();
+      await new Promise(r=>requestAnimationFrame(r));
+      const mouseUp=look.angle;
+      send('pointerup',-8);clearSkyLook();
+      map.jumpTo({center:[40.65626,46.5447],zoom:6.4,pitch:84,bearing:0});
+      await new Promise(r=>requestAnimationFrame(r));
+      const reverse={mouseDown,mouseUp};
+      send('pointerdown',0);
       const step=async angle=>{
-        send('pointermove',-(angle-84)/.38);
+        send('pointermove',(angle-84)/.38);
         flushCameraInput();
         await new Promise(r=>requestAnimationFrame(r));
       };
@@ -132,8 +143,9 @@ def sky_look_seam(pw, url):
       await new Promise(r=>setTimeout(r,360));flushCameraInput();
       const mirror=frameDiff(skyCamera(),nativeSkyCamera());
       send('pointerup',0);clearSkyLook();
-      return {seam,zenith,mirror,sky:!!skyLook};
+      return {seam,zenith,mirror,sky:!!skyLook,reverse};
     }""")
+    assert result['reverse']['mouseDown'] > 84 and result['reverse']['mouseUp'] < 84, result
     assert result['seam'] < 1e-4 and result['zenith'] < 1e-9 and result['mirror'] < 1e-4, result
     assert not result['sky']
     assert not errors, errors

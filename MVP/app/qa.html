@@ -218,7 +218,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=3"></script><script src="settings.js?v=24"></script><script src="atlas.js?v=33"></script><script src="menus.js?v=11"></script><script src="osm.js?v=30"></script><script src="library.js?v=40"></script><script src="navigation.js?v=26"></script><script src="ui.js?v=32"></script><script src="terrain.js?v=35"></script><script src="contours.js?v=32"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=27"></script><script src="water.js?v=6"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=9"></script><script src="imagery.js?v=37"></script><script>
+<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=3"></script><script src="settings.js?v=24"></script><script src="atlas.js?v=33"></script><script src="menus.js?v=11"></script><script src="osm.js?v=30"></script><script src="library.js?v=40"></script><script src="navigation.js?v=27"></script><script src="ui.js?v=32"></script><script src="terrain.js?v=35"></script><script src="contours.js?v=32"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=27"></script><script src="water.js?v=6"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=9"></script><script src="imagery.js?v=37"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -581,26 +581,27 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  const startEye=eyePosition();
  const lookEv=(type,dx,dy,b)=>canvas.dispatchEvent(new PointerEvent(type,{pointerId:9,button:0,buttons:b,ctrlKey:true,clientX:mx+dx+rect.left,clientY:my+dy+rect.top,bubbles:true,cancelable:true}));
  lookEv('pointerdown',0,0,1);
- for(let i=1;i<=70;i++)lookEv('pointermove',i,-45,1);
+ for(let i=1;i<=70;i++)lookEv('pointermove',i,45,1);
  if(Math.abs(map.getBearing()-20)>.001)throw Error('look updated before frame');
  await new Promise(requestAnimationFrame);
  const expectedYaw=70*.38*options.sensitivity;
  if(!look||Math.abs(look.yaw+expectedYaw)>.0001||map.getBearing()>0||Math.abs(map.getPitch()-35)<10)throw Error('look rotate');
  if(eyeDrift(startEye)>.01)throw Error('look anchor');
- lookEv('pointermove',-70,-45,1);
+ lookEv('pointermove',-70,45,1);
  if(Math.abs(look.yaw-expectedYaw)>.0001)throw Error('look speed');
- lookEv('pointerup',-70,-45,0);
+ lookEv('pointerup',-70,45,0);
  if(map.getBearing()<40||eyeDrift(startEye)>.01)throw Error('look drag left');
  if(look)throw Error('look stop');
  map.jumpTo({center:[37.6,55.75],zoom:12,pitch:80,bearing:20});
  const skyEye=eyePosition();
  lookEv('pointerdown',0,0,1);
- lookEv('pointermove',0,-280,1);flushCameraInput();
+ lookEv('pointermove',0,280,1);flushCameraInput();
  if(look.toTurn!==180||look.turn>1||!skyLook)throw Error('abrupt look turn');
  await new Promise(resolve=>setTimeout(resolve,360));
  flushCameraInput();
  if(look.turn<179||eyeDrift(skyEye)>.01||!canvas.style.transform)throw Error('look zenith');
- lookEv('pointerup',0,-280,0);
+ lookEv('pointermove',0,280,1);
+ lookEv('pointerup',0,280,0);
  if(look||!skyLook)throw Error('sky persist');
  clearSkyLook();
  if(skyLook||canvas.style.transform||canvas.style.opacity)throw Error('sky clear');
@@ -608,7 +609,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
   map.jumpTo({center:[lng,lat],zoom,pitch:35,bearing:20});
   const eye=eyePosition();
   lookEv('pointerdown',0,0,1);
-  for(const [dx,dy] of [[180,-130],[220,-122],[-120,60],[0,0]]){
+  for(const [dx,dy] of [[180,130],[220,122],[-120,-60],[0,0]]){
    lookEv('pointermove',dx,dy,1);flushCameraInput();
    if(!(eyeDrift(eye)<.01))throw Error('look drift '+lat+' '+zoom);
    if(dx===180&&map.getPitch()<84)throw Error('look stalled');

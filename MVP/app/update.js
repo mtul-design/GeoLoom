@@ -1,7 +1,7 @@
 'use strict';
 // Update check against GitHub Releases and installer handoff to the desktop host.
 const UPDATE_REPO='mtul-design/GeoLoom';
-const UPDATE_FALLBACK_VERSION='1.0.5';
+const UPDATE_FALLBACK_VERSION='1.0.6';
 let updateInfo=window.__geoLoomAppInfo||null;
 let updateState={status:'idle',current:updateInfo?.version||UPDATE_FALLBACK_VERSION,latest:null,release:null,error:'',message:'',install:null};
 let updateChecking=false;
