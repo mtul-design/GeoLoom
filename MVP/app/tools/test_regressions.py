@@ -518,6 +518,37 @@ def places_catalog():
     assert ranks and min(ranks) == 0 and max(ranks) <= 9, ranks
 
 
+def ring_lod_flow(pw, url):
+    """Quantized raster LOD rings, motion coarsening and bordered tile prefetch."""
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(),
+        layers={'base': 'satellite', 'terrain': False, 'space': False, 'contours': False, 'satelliteMode': 'sentinel'},
+        options={'graphicsQuality': 'high', 'startup': 'don'}, viewport=(960, 540))
+    page.evaluate('atlasReady')
+    page.evaluate("map.jumpTo({center:[37.6,55.75],zoom:12.3,pitch:70,bearing:0})")
+    lods = page.evaluate("""() => {
+      const z = 13.4;
+      return {
+        near: Math.round(viewLod(z, 0, .342, 1)),
+        mid: Math.round(viewLod(z, 1.9, .342, 1)),
+        far: Math.round(viewLod(z, 20, .342, 1)),
+        flat: Math.round(viewLod(13.2, .3, 1, 1))
+      };
+    }""")
+    assert lods == {'near': 14, 'mid': 11, 'far': 8, 'flat': 13}, lods
+    page.evaluate("map.fire('movestart')")
+    assert page.evaluate('ringMoving && Math.round(viewLod(13.4,0,.342,1))') == 13
+    page.evaluate("map.fire('moveend')")
+    page.wait_for_function('!ringMoving')
+    page.wait_for_function('reserve.size > 0', timeout=10000)
+    page.evaluate("setSatelliteMode('esri')")
+    page.wait_for_function("map.getSource('hd') && hdReserve.size > 0", timeout=10000)
+    hd = page.evaluate("({tiles: map.getSource('hd').tiles, hd: hdReserve.size, sat: !!map.getSource('satellite')})")
+    assert hd['tiles'] == ['hd://{z}/{x}/{y}'] and hd['hd'] > 0 and not hd['sat'], hd
+    assert not errors, errors
+    browser.close()
+
+
 def main():
     perf.mock_assets()
     places_catalog()
@@ -532,6 +563,7 @@ def main():
             contours_flow(pw, url)
             logging_flow(pw, url)
             update_flow(pw, url)
+            ring_lod_flow(pw, url)
     finally:
         srv.shutdown()
     print('Robustness regressions OK')

@@ -164,7 +164,7 @@ function addTerrainSource(){
  map.getSource('heightmap').geoLoomRttSize=options.graphicsQuality==='high'?1024:256;
  map.getSource('heightmap').calculateTileZoom=(zoom,distance,height,centerDistance)=>{
   const tilt=Math.max(0,1-height/centerDistance/.55);
-  return viewLod(zoom,distance,height,centerDistance)-tilt*(options.graphicsQuality==='high'?.35:1.65)
+  return detailLod(zoom,distance,height,centerDistance)-tilt*(options.graphicsQuality==='high'?.35:1.65)
  };
  map.setTerrain({source:'heightmap',exaggeration:1});
  // Limit the terrain grid subdivisions per edge according to graphics quality.

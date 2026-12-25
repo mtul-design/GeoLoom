@@ -1,9 +1,9 @@
 const defaultOptions={airQuality:'2',visibilityKm:'50',graphicsQuality:'medium',startup:'last',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true};
 // Graphics presets control LOD detail, terrain mesh subdivisions, sky resolution and raster tile LOD.
 const graphicsPresets={
- low:{lodDrop:1.45,lodBias:-.35,terrainMesh:24,skyDpr:1,zoomTileSize:512,restTileSize:512},
- medium:{lodDrop:1,lodBias:0,terrainMesh:36,skyDpr:1.5,zoomTileSize:512,restTileSize:256},
- high:{lodDrop:.55,lodBias:.3,terrainMesh:80,skyDpr:2,zoomTileSize:256,restTileSize:256}
+ low:{lodBias:-.45,lodDrop:1.45,ringNear:.55,ringDrops:[0.9,1.8,3.5,7,14],ringMotion:1,terrainMesh:24,skyDpr:1,zoomTileSize:512,restTileSize:512},
+ medium:{lodBias:-.25,lodDrop:1,ringNear:.55,ringDrops:[0.9,1.8,3.5,7,14],ringMotion:1,terrainMesh:36,skyDpr:1.5,zoomTileSize:512,restTileSize:256},
+ high:{lodBias:-.1,lodDrop:.55,ringNear:.55,ringDrops:[0.9,1.8,3.5,7,14],ringMotion:1,terrainMesh:80,skyDpr:2,zoomTileSize:256,restTileSize:256}
 };
 let options={...defaultOptions};
 try{const saved=JSON.parse(localStorage.geoOptions||'{}');

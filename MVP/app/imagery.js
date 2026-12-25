@@ -223,7 +223,7 @@ async function doCachePut(key,buf){
 }
 let cacheEpoch=0;
 function clearTileCache(){
- cacheEpoch++;stopWarmup();reserve.clear();
+ cacheEpoch++;stopWarmup();reserve.clear();hdReserve.clear();
  cacheQueue=cacheQueue.then(clearStoredTiles);
  return cacheQueue
 }
@@ -239,6 +239,7 @@ async function clearStoredTiles(){
  }catch{notify('Не удалось очистить кэш снимков');if(typeof logIssue==='function')logIssue('storage','Не удалось очистить кэш снимков',null,{stage:'cache-clear'});return}
  cacheIndex.clear();dirtyIndex.clear();
  if(typeof reserve!=='undefined')reserve.clear();
+ if(typeof hdReserve!=='undefined')hdReserve.clear();
  cacheBytes=0;updateCacheStatus();
  if(typeof logEvent==='function')logEvent('info','cache','Кэш снимков очищен');
  if(typeof notify==='function')notify('Кэш снимков очищен')
@@ -249,12 +250,29 @@ if(typeof $==='function')$('clearCache').onclick=()=>clearTileCache();
 function sentinelUrl(z,x,y){
  return providers.satellite.url.replace('{z}',z).replace('{y}',y).replace('{x}',x)
 }
-// Reduce distant detail at grazing angles. Keep full resolution nearby
-// without subdividing a single foreground strip many levels past the view.
+// Quantized quadtree rings around the camera: finest tiles near the nadir,
+// discrete coarser rings toward the horizon, one level coarser while moving.
+let ringMoving=false;
 function viewLod(zoom,distance,height,centerDistance){
+ const preset=graphicsPreset();
+ const scale=centerDistance>0?Math.hypot(distance,height)/centerDistance:1;
+ const rho=centerDistance>0?distance/centerDistance:0;
+ let off=scale<(preset.ringNear??.55)?1:0;
+ const drops=preset.ringDrops||[0.9,1.8,3.5,7,14];
+ for(let i=0;i<drops.length;i++)if(rho>=drops[i])off=-(i+1);
+ if(ringMoving)off-=preset.ringMotion??1;
+ return zoom+off+(preset.lodBias||0)
+}
+map.on('movestart',()=>{ringMoving=true});
+map.on('moveend',()=>{
+ if(!ringMoving)return;
+ ringMoving=false;
+ requestAnimationFrame(()=>{map._update(true);map.triggerRepaint()})
+});
+// Smooth distance-based level for terrain DEM tiles.
+function detailLod(zoom,distance,height,centerDistance){
  const scale=Math.hypot(distance,height)/centerDistance;
  const tilt=height/centerDistance;
- // At the horizon the ground recedes much faster than it does overhead.
  const grazing=Math.max(0,1-tilt/.65),preset=graphicsPreset();
  return zoom+Math.min(1,-Math.log2(scale))-grazing*Math.min(2.5,scale*2.7)*preset.lodDrop+preset.lodBias
 }
@@ -280,7 +298,7 @@ map.on('zoomend',()=>{
  if(sentinel)sentinel.maxzoom=providers.satellite.maxzoom;
  map.triggerRepaint()
 });
-const reserve=new Map(),sentinelPending=new Set();
+const reserve=new Map(),hdReserve=new Map(),sentinelPending=new Set();
 let warmTimer,warmController;
 function stopWarmup(){
  clearTimeout(warmTimer);warmController?.abort()
@@ -288,48 +306,70 @@ function stopWarmup(){
 map.on('movestart',stopWarmup);
 map.on('idle',()=>{
  stopWarmup();
- if(map.getSource('satellite'))warmTimer=setTimeout(warmNearby,150)
+ if(desiredSatellite())warmTimer=setTimeout(warmNearby,150)
 });
 async function warmNearby(){
- const manager=map.style.tileManagers.satellite;
- if(!manager||map.isMoving())return;
- const ids=manager.getRenderableIds().map(id=>manager._inViewTiles.getTileById(id).tileID.canonical);
- const seen=new Set(ids.map(({z,x,y})=>[z,x,y].join('/')));
+ const id=desiredSatellite();
+ const manager=id?map.style.tileManagers[id]:null;
+ if(!manager||map.isMoving()||document.hidden)return;
+ const tiles=manager.getRenderableIds().map(tileId=>manager._inViewTiles.getTileById(tileId));
+ const seen=new Set(),candidates=[];
+ for(const t of tiles){
+  const {z,x,y}=t.tileID.canonical,n=1<<z;
+  seen.add([z,x,y].join('/'))
+ }
  const pos=maplibregl.MercatorCoordinate.fromLngLat(map.transform.getCameraLngLat());
- const candidates=[];
- for(const {z,x,y} of ids){
-  const n=2**z;
-  for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]]){
+ for(const t of tiles){
+  const {z,x,y}=t.tileID.canonical,n=1<<z;
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+   if(!dx&&!dy)continue;
    const col=(x+dx+n)%n,row=y+dy,key=[z,col,row].join('/');
    if(row<0||row>=n||seen.has(key))continue;
    seen.add(key);
    const delta=Math.abs(col+.5-pos.x*n);
-   candidates.push({key,d:Math.hypot(Math.min(delta,n-delta),row+.5-pos.y*n)})
+   candidates.push({key,z,col,row,d:Math.hypot(Math.min(delta,n-delta),row+.5-pos.y*n)})
   }
  }
  warmController=new AbortController();
  const signal=warmController.signal;
  let warmed=0;
- // Speculative images stay in a small RAM cache until actually viewed.
- for(const {key} of candidates.sort((a,b)=>a.d-b.d).slice(0,10)){
+ // Speculative tiles stay in a small RAM reserve until actually viewed.
+ for(const {key,z,col,row} of candidates.sort((a,b)=>a.d-b.d).slice(0,16)){
   if(signal.aborted)break;
-  if(reserve.has(key)||sentinelPending.has(key))continue;
+  if(id==='satellite'&&(reserve.has(key)||sentinelPending.has(key)))continue;
+  if(id==='hd'&&hdReserve.has(key))continue;
   try{
-   let buf=await cacheGet(key);
+   let buf=id==='satellite'?await cacheGet(key):null;
    if(signal.aborted)break;
    if(!buf){
-    const res=await fetch(sentinelUrl(...key.split('/')),{signal,priority:'low'});
+    const url=id==='satellite'?sentinelUrl(z,col,row):providers.hd.url.replace('{z}',z).replace('{y}',row).replace('{x}',col);
+    const res=await fetch(url,{signal,priority:'low'});
     if(!res.ok)continue;
     buf=await res.arrayBuffer()
    }
-   if(!signal.aborted&&buf.byteLength>=SENTINEL_OCEAN_BYTES&&buf.byteLength<=256*1024){
-    reserve.set(key,buf);warmed++;
-    if(reserve.size>32)reserve.delete(reserve.keys().next().value)
+   if(signal.aborted)continue;
+   if(id==='satellite'){
+    if(buf.byteLength>=SENTINEL_OCEAN_BYTES&&buf.byteLength<=256*1024){
+     reserve.set(key,buf);warmed++;
+     if(reserve.size>32)reserve.delete(reserve.keys().next().value)
+    }
+   }else if(buf.byteLength>0&&buf.byteLength<=256*1024){
+    hdReserve.set(key,buf);warmed++;
+    if(hdReserve.size>24)hdReserve.delete(hdReserve.keys().next().value)
    }
   }catch{continue}
  }
- if(typeof logEvent==='function')logEvent('debug','cache','Фоновая предзагрузка Sentinel',{candidates:candidates.length,stored:warmed,reserve:reserve.size})
+ if(typeof logEvent==='function')logEvent('debug','cache','Фоновая предзагрузка '+(id==='hd'?'Esri':'Sentinel'),{source:id,candidates:candidates.length,stored:warmed,reserve:id==='hd'?hdReserve.size:reserve.size})
 }
+maplibregl.addProtocol('hd',async({url},controller)=>{
+ const m=url.match(/^hd:\/\/(\d+)\/(\d+)\/(\d+)$/);
+ if(!m)throw Error('Некорректный адрес Esri');
+ const [,zs,xs,ys]=m,key=zs+'/'+xs+'/'+ys,ready=hdReserve.get(key);
+ if(ready){hdReserve.delete(key);return {data:ready}}
+ const res=await fetch(providers.hd.url.replace('{z}',zs).replace('{y}',ys).replace('{x}',xs),{signal:controller.signal});
+ if(!res.ok)throw Error('Esri HTTP '+res.status);
+ return {data:await res.arrayBuffer()}
+});
 const SENTINEL_BLANK=500,SENTINEL_OCEAN_BYTES=5000;
 async function esriTileBuffer(z,x,y,signal){
  try{
@@ -489,7 +529,7 @@ function raster(id,active){
  if(!map.getSource(id)){
   const sat=id==='satellite'||id==='hd';
   const tileSize=['satellite','hd','ggc250'].includes(id)?(map.isMoving()?graphicsPreset().zoomTileSize:graphicsPreset().restTileSize):256;
-  map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:id==='satellite'?providers.hd.attribution:config.attribution});
+  map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':id==='hd'?'hd://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:id==='satellite'?providers.hd.attribution:config.attribution});
   if(sat||id==='ggc250')map.getSource(id).calculateTileZoom=viewLod;
   // Zoom changes recreate the base tiles while overlays stay mounted.
   const overlays=['night','worldcover',...rasterMaps,'lakes'];
