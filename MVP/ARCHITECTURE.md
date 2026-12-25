@@ -40,6 +40,7 @@
 │ sky/moon, шрифты; data/sentinel, data/sky                               │
 │ профиль WebView2: localStorage geo.library.v2, geo.layers,           │
 │ geoOptions, geoView; IndexedDB geoloom-tiles-xyz v2 (tiles/meta/index)│
+│ журнал событий: IndexedDB geoloom-logs (events, до 20 000 / 8 МБ)     │
 │ COG/3D Tiles/PMTiles/PostGIS — точки расширения, сейчас не подключены │
 └──────────────────────────────────────────────────────────────────────┘
 ```

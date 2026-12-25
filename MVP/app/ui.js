@@ -61,6 +61,7 @@ $('close').onclick=()=>$('guide').close();
 map.on('rotate',()=>{$('north').firstChild.style.transform='rotate('+(-map.getBearing())+'deg)'});
 function syncTheme(){
  const colors=getComputedStyle(document.documentElement);
+ if(typeof logEvent==='function'&&syncTheme.lastTheme!==document.documentElement.dataset.theme){syncTheme.lastTheme=document.documentElement.dataset.theme;logEvent('info','ui','Тема приложения: '+syncTheme.lastTheme,{theme:syncTheme.lastTheme})}
  for(const [id,key,token] of [['points','circle-color','accent'],['points','circle-stroke-color','surface']]){
   if(map.getLayer(id))map.setPaintProperty(id,key,colors.getPropertyValue('--'+token).trim());
  }

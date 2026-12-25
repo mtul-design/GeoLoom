@@ -21,6 +21,7 @@ function setSatelliteMode(mode){
  if(!satelliteModes.includes(mode))return;
  preferences.satelliteMode=mode;
  preferences.base='satellite';
+ if(typeof logEvent==='function')logEvent('info','imagery','Режим спутника: '+satelliteModeLabels[mode],{mode});
  applyLayers()
 }
 const rasterMaps=['ggc250','topo1000','wikimapia'];
@@ -235,10 +236,11 @@ async function clearStoredTiles(){
    tx.objectStore('tiles').clear();tx.objectStore('index').clear();tx.objectStore('meta').clear();
    tx.oncomplete=res;tx.onerror=()=>rej(tx.error)
   });
- }catch{notify('Не удалось очистить кэш снимков');return}
+ }catch{notify('Не удалось очистить кэш снимков');if(typeof logIssue==='function')logIssue('storage','Не удалось очистить кэш снимков',null,{stage:'cache-clear'});return}
  cacheIndex.clear();dirtyIndex.clear();
  if(typeof reserve!=='undefined')reserve.clear();
  cacheBytes=0;updateCacheStatus();
+ if(typeof logEvent==='function')logEvent('info','cache','Кэш снимков очищен');
  if(typeof notify==='function')notify('Кэш снимков очищен')
 }
 window.addEventListener('pagehide',()=>{if(dirtyIndex.size)flushCacheIndex()});
@@ -307,6 +309,7 @@ async function warmNearby(){
  }
  warmController=new AbortController();
  const signal=warmController.signal;
+ let warmed=0;
  // Speculative images stay in a small RAM cache until actually viewed.
  for(const {key} of candidates.sort((a,b)=>a.d-b.d).slice(0,10)){
   if(signal.aborted)break;
@@ -320,11 +323,12 @@ async function warmNearby(){
     buf=await res.arrayBuffer()
    }
    if(!signal.aborted&&buf.byteLength>=SENTINEL_OCEAN_BYTES&&buf.byteLength<=256*1024){
-    reserve.set(key,buf);
+    reserve.set(key,buf);warmed++;
     if(reserve.size>32)reserve.delete(reserve.keys().next().value)
    }
   }catch{continue}
  }
+ if(typeof logEvent==='function')logEvent('debug','cache','Фоновая предзагрузка Sentinel',{candidates:candidates.length,stored:warmed,reserve:reserve.size})
 }
 const SENTINEL_BLANK=500,SENTINEL_OCEAN_BYTES=5000;
 async function esriTileBuffer(z,x,y,signal){

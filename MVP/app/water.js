@@ -346,7 +346,9 @@
     gpu.activeTexture(gpu.TEXTURE0);gpu.bindTexture(gpu.TEXTURE_2D_ARRAY,program.texture);
     for(const {layer,data} of pendingUpload)
      gpu.texSubImage3D(gpu.TEXTURE_2D_ARRAY,0,0,0,layer,MASK_SIZE,MASK_SIZE,1,gpu.RG,gpu.UNSIGNED_BYTE,data);
+    const wasWet=wet;
     wet=pendingUpload.some(({data})=>data.some((v,i)=>!(i&1)&&v));
+    if(wasWet!==wet&&typeof logEvent==='function')logEvent('debug','water','Маска воды обновлена: '+(wet?'есть океан':'только суша'),{wet,layers:pendingUpload.length});
     maskSpec=pendingSpec;maskKey=pendingKey;maskReady=true;
     pendingUpload=null;pendingSpec=null;pendingKey=''
    }

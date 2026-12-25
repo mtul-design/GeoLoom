@@ -320,7 +320,8 @@ async function updateContours(){
   }
   if(complete){contourLastKey=planKey;contourLastCount=count}else{contourLastKey='';contourLastCount=0}
  }
- map.fire('contoursupdated',{serial,cached:false,features:count})
+ map.fire('contoursupdated',{serial,cached:false,features:count});
+ if(typeof logEvent==='function')logEvent('debug','contours','Изолинии обновлены',{features:count,complete,tiles:plan.tiles.length,interval:plan.interval,step:plan.step})
 }
 function scheduleContours(delay=140){
  if(!contourActive)return;

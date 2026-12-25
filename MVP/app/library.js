@@ -83,14 +83,18 @@ function commit(next,keepUndo=false,paint=true){
   if(typeof logIssue==='function')logIssue('storage','Ошибка записи в хранилище: '+error.message,error,{stage:'write',key:libKey});
   notify('Ошибка записи в хранилище. Доступен экспорт в GeoJSON.');return false
  }
- if(paint){renderLibrary();draw();syncEditUI()}return true
+ if(paint){renderLibrary();draw();syncEditUI()}
+ if(typeof logEvent==='function')logEvent('info','library','Изменения библиотеки сохранены',{objects:next.length,visible:next.filter(r=>!r.deleted&&!r.hidden).length});
+ return true
 }
 function undoLast(){
  const s=undoStack.at(-1);if(!s||shapeDrag||rangeUndo)return false;
  if(!commit(s.rows,true,false))return true;
  undoStack.pop();
  route=s.route;selected=s.selected;editId=s.editId;draftColor=s.draftColor;
- applyMode(s.mode||'');renderLibrary();draw();syncEditUI();notify('Действие отменено');return true
+ applyMode(s.mode||'');renderLibrary();draw();syncEditUI();
+ if(typeof logEvent==='function')logEvent('info','library','Действие отменено',{objects:rows.length});
+ notify('Действие отменено');return true
 }
 window.addEventListener('storage',e=>{
  if(e.key!==libKey&&e.key!==null)return;
@@ -98,9 +102,10 @@ window.addEventListener('storage',e=>{
  if(editing){
   $('edit').close();editing=null;
   notify('Библиотека изменена в другом окне. Откройте объект заново.')
+  if(typeof logEvent==='function')logEvent('warn','library','Библиотека изменена в другом окне во время редактирования')
  }
- if(!e.newValue){rows=[];snapshot=null;renderLibrary();draw();return}
- try{rows=decode(e.newValue);snapshot=e.newValue;renderLibrary();draw();syncEditUI()}catch(error){
+ if(!e.newValue){if(typeof logEvent==='function')logEvent('info','library','Библиотека очищена в другом окне');rows=[];snapshot=null;renderLibrary();draw();return}
+ try{rows=decode(e.newValue);snapshot=e.newValue;renderLibrary();draw();syncEditUI();if(typeof logEvent==='function')logEvent('info','library','Библиотека обновлена в другом окне',{objects:rows.length})}catch(error){
   if(typeof logIssue==='function')logIssue('storage','Некорректные данные из другого окна: '+error.message,error,{stage:'sync',key:libKey});
   notify('Некорректные данные из другого окна')
  }
@@ -266,6 +271,7 @@ function draw(){
  syncSelectionState();
 }
 function locate(r){
+ if(typeof logEvent==='function')logEvent('info','library','Переход к объекту',{id:r.id,kind:r.kind,name:r.name});
  if(r.hidden&&!patch(r,{hidden:false}))return;
  if(!$('mine').checked){$('mine').checked=true;applyLayers()}
  selected=r.id;draw();renderLibrary();toggleLibrary(false);
@@ -399,6 +405,7 @@ $('form').onsubmit=e=>{
 $('remove').onclick=()=>{if(patch(editing,{deleted:true})){$('edit').close();notify('Перемещено в корзину')}};
 $('locate').onclick=()=>{locate(editing);$('edit').close()};
 function exportRows(list){
+ try{if(typeof logEvent==='function')logEvent('info','export','Экспорт GeoJSON',{count:list.length,via:window.chrome?.webview?'host-dialog':'download'})}catch{}
  const data=collection(list);
  if(window.chrome?.webview){window.chrome.webview.postMessage(data);return}
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/geo+json'}));a.download='GeoLoom.geojson';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
@@ -438,7 +445,7 @@ $('file').onchange=async()=>{
  try{
   if(file.size>32000000)throw Error('Размер GeoJSON превышает 32 МБ.');
   const added=parseImport(JSON.parse(await file.text()));
-  if(confirm('Добавить объектов: '+added.length+'? Существующие останутся на месте.')&&commit([...added,...rows])){resetList();notify('Добавлено: '+added.length)}
+  if(confirm('Добавить объектов: '+added.length+'? Существующие останутся на месте.')&&commit([...added,...rows])){if(typeof logEvent==='function')logEvent('info','import','GeoJSON импортирован',{count:added.length,file:file.name,size:file.size});resetList();notify('Добавлено: '+added.length)}
  }catch(e){
   if(typeof logIssue==='function')logIssue('import',e?.message||String(e),e,{file:file.name,size:file.size});
   notify(e instanceof SyntaxError?'Не удалось прочитать GeoJSON':e.message)

@@ -223,11 +223,13 @@ function level(){
 map.on('idle',level);map.on('moveend',level);
 $('search').oninput=()=>{
  const q=$('search').value.toLowerCase().trim(),box=$('hits');box.replaceChildren();if(q.length<2)return;
- const add=(name,center)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{toggleLibrary(false);map.flyTo({center,zoom:7});box.replaceChildren();$('search').value=name};box.append(b)};
+ const add=(name,center)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{if(typeof logEvent==='function')logEvent('info','search','Выбран результат поиска',{name,center});toggleLibrary(false);map.flyTo({center,zoom:7});box.replaceChildren();$('search').value=name};box.append(b)};
  const pair=q.split(/[,; ]+/).map(Number);
  if(pair.length===2&&Math.abs(pair[0])<=90&&Math.abs(pair[1])<=180)add(format([...pair].reverse()),pair.reverse());
- if('дон'.startsWith(q)){add('Дон · река',[40.2,50.7]);box.lastChild.onclick=()=>{goDon();box.replaceChildren();$('search').value='Дон'}}
- for(const f of findPlaces(q))add(f.properties.title,f.geometry.coordinates);
+ if('дон'.startsWith(q)){add('Дон · река',[40.2,50.7]);box.lastChild.onclick=()=>{if(typeof logEvent==='function')logEvent('info','search','Выбран результат поиска',{name:'Дон · река',center:[40.2,50.7]});goDon();box.replaceChildren();$('search').value='Дон'}}
+ const found=findPlaces(q);
+ for(const f of found)add(f.properties.title,f.geometry.coordinates);
+ if(typeof logEvent==='function')logEvent('debug','search','Поиск',{query:q,results:found.length+((pair.length===2&&Math.abs(pair[0])<=90&&Math.abs(pair[1])<=180)?1:0)+(('дон'.startsWith(q))?1:0)});
  if(!box.children.length)box.textContent='Нет совпадений в обзорном атласе'
 };
 $('search').onkeydown=e=>{if(e.key==='Enter')$('find').click()};

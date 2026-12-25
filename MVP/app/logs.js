@@ -1,12 +1,46 @@
 'use strict';
-// Local error log for diagnosing failures reported by the map and scripts.
-const LOG_STORAGE='geo.logs.v1',LOG_MAX=200;
-let logEntries=[];
-try{
- const saved=JSON.parse(localStorage.getItem(LOG_STORAGE)||'[]');
- if(Array.isArray(saved))logEntries=saved.filter(e=>e&&typeof e==='object'&&typeof e.message==='string').slice(-LOG_MAX)
-}catch{}
-function logsContext(extra){
+// Structured application event log: IndexedDB ring buffer, UI/network/map/error hooks.
+const LOG_DB_NAME='geoloom-logs',LOG_DB_VERSION=1,LOG_STORE='events';
+const LOG_MAX=20000,LOG_FALLBACK_MAX=2000,LOG_MAX_BYTES=8*1024*1024;
+const LOG_STORAGE='geo.logs.v2',LOG_LEGACY_STORAGE='geo.logs.v1';
+const LOG_LEVELS=['debug','info','warn','error'];
+let logEntries=[],logPending=[],logBytes=0,logCutoffSeq=0;
+let logSeq=Date.now()*1000;
+const logSession=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
+let logDBPromise=null,logFlushTimer=0,logFlushChain=Promise.resolve(),logGeneration=0;
+let logFilters={level:'all',category:'all',query:''},logAuto=true;
+let logInLog=false,logHostFlushed=false,logUiBound=false,logMapBound=false,logFetchBound=false;
+
+function logClamp(s,n){s=String(s??'');return s.length>n?s.slice(0,n-1)+'…':s}
+function logEntrySize(e){try{return JSON.stringify(e).length}catch{return 256}}
+function logSafe(value,depth=0){
+ if(value===undefined)return undefined;
+ if(value===null||typeof value==='boolean')return value;
+ if(typeof value==='number')return Number.isFinite(value)?value:String(value);
+ if(typeof value==='string')return logClamp(value,500);
+ if(value instanceof Error)return {name:value.name,message:logClamp(value.message,300),stack:logClamp(value.stack||'',1200)};
+ if(depth>2)return '[глубина]';
+ if(Array.isArray(value))return value.slice(0,20).map(v=>logSafe(v,depth+1));
+ if(typeof value==='object'){
+  const out={};let count=0;
+  for(const k of Object.keys(value)){
+   if(count++>=25)break;
+   try{const v=logSafe(value[k],depth+1);if(v!==undefined)out[k]=v}catch{}
+  }
+  return out
+ }
+ return logClamp(String(value),200)
+}
+function logSafeData(data){
+ if(data===undefined||data===null)return undefined;
+ try{
+  const safe=logSafe(data),text=JSON.stringify(safe);
+  if(!text||text==='{}'||text==='[]'||text==='null')return undefined;
+  if(text.length>4000)return {_truncated:logClamp(text,3900)};
+  return safe
+ }catch{return {_unserializable:true}}
+}
+function logsContext(){
  const ctx={};
  try{ctx.page=String(location.pathname||'').slice(0,160)}catch{}
  try{
@@ -14,43 +48,58 @@ function logsContext(extra){
    const c=map.getCenter();
    ctx.view={center:[+c.lng.toFixed(5),+c.lat.toFixed(5)],zoom:+map.getZoom().toFixed(2),pitch:+map.getPitch().toFixed(1),bearing:+map.getBearing().toFixed(1)};
    ctx.terrain=!!map.terrain;
+   if(typeof cameraAltitude==='function'){const a=cameraAltitude();if(Number.isFinite(a))ctx.altitude=Math.round(a)}
   }
  }catch{}
- try{if(typeof preferences!=='undefined'&&preferences)ctx.prefs={base:preferences.base,terrain:!!preferences.terrain,contours:!!preferences.contours,space:preferences.space!==false,cloudMode:preferences.cloudMode,osmEnabled:!!preferences.osmEnabled,ggc250:!!preferences.ggc250,worldcover:!!preferences.worldcover};}catch{}
+ try{if(typeof preferences!=='undefined'&&preferences)ctx.prefs={base:preferences.base,terrain:!!preferences.terrain,contours:!!preferences.contours,space:preferences.space!==false,cloudMode:preferences.cloudMode,osmEnabled:!!preferences.osmEnabled,ggc250:!!preferences.ggc250,worldcover:!!preferences.worldcover,satelliteMode:preferences.satelliteMode};}catch{}
  try{if(typeof options!=='undefined'&&options)ctx.options={graphicsQuality:options.graphicsQuality,airQuality:options.airQuality,theme:document.documentElement.dataset.theme||'light'};}catch{}
- try{if(typeof contourActive!=='undefined')ctx.contours={active:!!contourActive,count:typeof contourLastCount==='number'?contourLastCount:undefined,key:typeof contourLastKey==='string'?contourLastKey.slice(0,180):undefined,blob:typeof contourBlobUrl==='string'?contourBlobUrl:undefined};}catch{}
- try{for(const k of Object.keys(extra||{}))if(extra[k]!==undefined)ctx[k]=extra[k]}catch{}
+ try{if(typeof contourActive!=='undefined')ctx.contours={active:!!contourActive,count:typeof contourLastCount==='number'?contourLastCount:undefined,key:typeof contourLastKey==='string'?contourLastKey.slice(0,180):undefined};}catch{}
  return ctx
 }
-function logsSave(){
- let keep=logEntries.slice(-LOG_MAX);
- for(;;){
-  try{localStorage.setItem(LOG_STORAGE,JSON.stringify(keep));logEntries=keep;return}catch{}
-  if(keep.length<=2){logEntries=[];return}
-  keep=keep.slice(Math.ceil(keep.length/2))
+function logTrim(){
+ while(logEntries.length>LOG_MAX||(logBytes>LOG_MAX_BYTES&&logEntries.length>1)){
+  const old=logEntries.shift();if(!old)break;
+  logBytes-=logEntrySize(old);logCutoffSeq=Math.max(logCutoffSeq,old.seq||0)
  }
+ if(logBytes<0)logBytes=0
 }
-const logRecent=new Map();
-function logIssue(kind,message,error,extra){
+function logAppend(entry){
+ logEntries.push(entry);logBytes+=logEntrySize(entry);logTrim();
+ logPending.push(entry);
+ if(logPending.length>=50)logFlushNow();
+ else if(!logFlushTimer)logFlushTimer=setTimeout(logFlushNow,200);
+}
+function logEvent(level,category,message,data,stack){
+ if(logInLog)return null;
+ let entry=null;
  try{
-  message=String(message??'Неизвестная ошибка').slice(0,800);
-  const key=kind+'|'+message+'|'+(extra?.source||extra?.url||extra?.sourceId||'');
-  const now=Date.now();
-  if(logRecent.get(key)>now-5000)return;
-  if(logRecent.size>40)logRecent.clear();
-  logRecent.set(key,now);
-  const entry={t:now,kind:String(kind||'error'),message};
-  if(error&&typeof error==='object'){
-   if(error.name)entry.name=String(error.name).slice(0,80);
-   if(error.stack)entry.stack=String(error.stack).slice(0,2400);
-  }
-  entry.context=logsContext(extra);
-  logEntries.push(entry);
-  if(logEntries.length>LOG_MAX)logEntries=logEntries.slice(-LOG_MAX);
-  logsSave();
-  refreshLogsButton();
-  if(document.getElementById('logsDialog')?.open)renderLogs()
- }catch{}
+  logInLog=true;
+  level=LOG_LEVELS.includes(level)?level:'info';
+  entry={seq:Math.max(logSeq+1,Date.now()*1000),t:Date.now(),session:logSession,level,category:logClamp(category||'app',40),message:logClamp(message??'',1000)};
+  logSeq=entry.seq;
+  const safe=logSafeData(data);if(safe!==undefined)entry.data=safe;
+  if(stack)entry.stack=logClamp(stack,2400);
+  if(level==='warn'||level==='error'){const ctx=logsContext();if(Object.keys(ctx).length)entry.ctx=ctx}
+  logAppend(entry)
+ }catch{}finally{logInLog=false}
+ if(entry)logNotify(entry);
+ return entry
+}
+function logIssue(kind,message,error,extra){
+ const kindMap={
+  js:['error','error'],promise:['error','error'],resource:['error','network'],map:['error','map'],
+  tile:['warn','network'],storage:['error','storage'],import:['error','import'],data:['error','data'],
+  terrain:['warn','terrain'],contour:['warn','contours'],app:['info','app'],console:['warn','console'],
+  warn:['warn','console'],webgl:['error','sky']
+ };
+ const [level,category]=kindMap[kind]||[kind==='warn'?'warn':'error',String(kind||'error')];
+ const data={...(extra&&typeof extra==='object'?extra:{})};
+ if(error&&typeof error==='object'){
+  if(error.name)data.errorName=String(error.name).slice(0,80);
+  if(error.message)data.errorMessage=logClamp(error.message,300);
+ }
+ const stack=error&&typeof error==='object'&&error.stack?String(error.stack):undefined;
+ return logEvent(level,category,String(message??'Неизвестная ошибка'),Object.keys(data).length?data:undefined,stack)
 }
 function logMapError(e){
  const err=e&&e.error||e,extra={};
@@ -70,40 +119,190 @@ function logMapError(e){
  }catch{}
  logIssue('map',err?.message||String(err),err,extra)
 }
-function logsText(){
- if(!logEntries.length)return 'Журнал пуст.';
- const out=['GeoLoom · журнал ошибок · записей: '+logEntries.length];
- for(const e of logEntries.slice().reverse()){
-  out.push('');
-  out.push('['+new Date(e.t).toISOString()+'] '+e.kind+': '+e.message);
-  if(e.name||e.stack){
-   if(e.name)out.push('  '+e.name);
-   if(e.stack)out.push('  '+e.stack.replace(/\n/g,'\n  '));
+
+// --- storage: IndexedDB ring buffer with localStorage fallback ------------------
+function logOpenDB(){
+ if(logDBPromise)return logDBPromise;
+ logDBPromise=new Promise(resolve=>{
+  try{
+   const req=indexedDB.open(LOG_DB_NAME,LOG_DB_VERSION);
+   req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(LOG_STORE))db.createObjectStore(LOG_STORE)};
+   req.onsuccess=()=>resolve(req.result);
+   req.onerror=()=>resolve(null);
+   req.onblocked=()=>resolve(null)
+  }catch{resolve(null)}
+ });
+ return logDBPromise
+}
+function logWriteFallback(){
+ try{localStorage.setItem(LOG_STORAGE,JSON.stringify(logEntries.slice(-LOG_FALLBACK_MAX)))}catch{}
+}
+function logFlushNow(){
+ if(logFlushTimer){clearTimeout(logFlushTimer);logFlushTimer=0}
+ if(!logPending.length)return logFlushChain;
+ const batch=logPending.splice(0,logPending.length),cutoff=logCutoffSeq,gen=logGeneration;
+ logFlushChain=logFlushChain.then(async()=>{
+  if(gen!==logGeneration)return;
+  const db=await logOpenDB();
+  if(!db){logWriteFallback();return}
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction(LOG_STORE,'readwrite'),store=tx.objectStore(LOG_STORE);
+   for(const e of batch)store.put(e,e.seq);
+   tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)
+  });
+  if(cutoff)await new Promise(resolve=>{
+   try{
+    const tx=db.transaction(LOG_STORE,'readwrite');
+    tx.objectStore(LOG_STORE).delete(IDBKeyRange.upperBound(cutoff));
+    tx.oncomplete=resolve;tx.onerror=resolve;tx.onabort=resolve
+   }catch{resolve()}
+  })
+ }).catch(()=>{logWriteFallback()});
+ return logFlushChain
+}
+function logMerge(rows){
+ if(!Array.isArray(rows)||!rows.length)return;
+ const seen=new Set(logEntries.map(e=>e.seq));
+ for(const e of rows){
+  if(!e||typeof e!=='object'||typeof e.message!=='string'||seen.has(e.seq))continue;
+  seen.add(e.seq);logEntries.push(e);logBytes+=logEntrySize(e);
+  if((e.seq||0)>logSeq)logSeq=e.seq
+ }
+ logEntries.sort((a,b)=>(a.seq||0)-(b.seq||0));logTrim()
+}
+(function logInit(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(LOG_STORAGE)||'[]');
+  if(Array.isArray(saved))logMerge(saved)
+ }catch{}
+ try{
+  const legacy=JSON.parse(localStorage.getItem(LOG_LEGACY_STORAGE)||'[]');
+  if(Array.isArray(legacy)&&legacy.length){
+   logMerge(legacy.filter(e=>e&&typeof e.message==='string').map((e,i)=>({
+    seq:(Number(e.t)||Date.now())*1000+i,t:Number(e.t)||Date.now(),session:'legacy',level:String(e.kind)==='warn'?'warn':'error',
+    category:'legacy·'+String(e.kind||'error').slice(0,30),message:logClamp(e.message,1000),
+    data:e.context?logSafeData(e.context):undefined,stack:e.stack?logClamp(e.stack,2400):undefined,legacy:true
+   })));
+   try{localStorage.removeItem(LOG_LEGACY_STORAGE)}catch{}
   }
-  if(e.context)out.push('  context: '+JSON.stringify(e.context));
+ }catch{}
+ logOpenDB().then(db=>{
+  if(!db)return null;
+  return new Promise(resolve=>{
+   try{
+    const tx=db.transaction(LOG_STORE,'readonly'),req=tx.objectStore(LOG_STORE).openCursor(null,'prev'),rows=[];
+    req.onsuccess=()=>{
+     const c=req.result;
+     if(!c||rows.length>=LOG_MAX){resolve(rows.reverse());return}
+     rows.push(c.value);c.continue()
+    };
+    req.onerror=()=>resolve(rows.reverse())
+   }catch{resolve([])}
+  })
+ }).then(rows=>{
+  if(rows)logMerge(rows);
+  if(logEntries.length){logCutoffSeq=Math.max(logCutoffSeq,logEntries[0].seq||0);logTrim()}
+  refreshLogsButton();if(document.getElementById('logsDialog')?.open)renderLogs()
+  if(logPending.length)logFlushNow()
+ }).catch(()=>{})
+})();
+
+// --- formatting and UI ---------------------------------------------------------
+function logsFiltered(){
+ const q=logFilters.query.trim().toLowerCase();
+ return logEntries.filter(e=>{
+  if(logFilters.level!=='all'&&e.level!==logFilters.level)return false;
+  if(logFilters.category!=='all'&&e.category!==logFilters.category)return false;
+  if(q){
+   let hay='';
+   try{hay=(e.message+' '+e.category+' '+(e.data?JSON.stringify(e.data):'')).toLowerCase()}catch{hay=String(e.message).toLowerCase()}
+   if(!hay.includes(q))return false
+  }
+  return true
+ })
+}
+function logsCounts(list=logEntries){
+ let warn=0,errors=0;
+ for(const e of list){if(e.level==='warn')warn++;else if(e.level==='error')errors++}
+ return {total:list.length,warn,errors}
+}
+function logsText(list){
+ list=list||logsFiltered();
+ if(!list.length)return 'Журнал пуст.';
+ const out=['GeoLoom · журнал событий · показано '+list.length+' из '+logEntries.length];
+ for(const e of list.slice().reverse()){
+  out.push('');
+  out.push('['+new Date(e.t).toISOString()+'] '+String(e.level).toUpperCase()+' '+e.category+': '+e.message);
+  if(e.data!==undefined)try{out.push('  data: '+JSON.stringify(e.data))}catch{}
+  if(e.stack)out.push('  '+String(e.stack).replace(/\n/g,'\n  '));
+  if(e.ctx)try{out.push('  context: '+JSON.stringify(e.ctx))}catch{}
  }
  return out.join('\n')
 }
-function refreshLogsButton(){
+function logsJsonl(list){
+ list=list||logsFiltered();
+ return list.map(e=>{try{return JSON.stringify(e)}catch{return JSON.stringify({t:e.t,level:e.level,category:e.category,message:e.message})}}).join('\n')+'\n'
+}
+function refreshLogsCounts(){
  const el=document.getElementById('logsCount');
- if(el)el.textContent=logEntries.length?String(logEntries.length):'—'
+ if(!el)return;
+ const c=logsCounts();
+ el.textContent=c.total?String(c.total):'—';
+ el.title=c.total?('всего '+c.total+', предупреждений '+c.warn+', ошибок '+c.errors):'журнал пуст'
 }
 function renderLogs(){
- const text=document.getElementById('logsText');
- if(text)text.value=logsText();
- const info=document.getElementById('logsInfo');
- if(info)info.textContent='Записей: '+logEntries.length+' · сохраняются на устройстве.';
- refreshLogsButton()
+ if(logInLog)return;
+ try{
+  logInLog=true;
+  const catSel=document.getElementById('logsCategory');
+  if(catSel){
+   const current=logFilters.category,cats=[...new Set(logEntries.map(e=>e.category))].sort();
+   const opts=['<option value="all">Все категории</option>',...cats.map(c=>'<option value="'+c.replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))+'">'+c.replace(/</g,'&lt;')+'</option>')].join('');
+   if(catSel.dataset.cats!==opts){catSel.innerHTML=opts;catSel.dataset.cats=opts}
+   catSel.value=cats.includes(current)?current:'all';if(!cats.includes(current))logFilters.category='all'
+  }
+  const list=logsFiltered(),text=document.getElementById('logsText'),c=logsCounts(),w=logsCounts(list);
+  if(text){
+   const nearBottom=text.scrollHeight-text.scrollTop-text.clientHeight<60;
+   text.value=logsText(list);
+   if(nearBottom)text.scrollTop=text.scrollHeight
+  }
+  const info=document.getElementById('logsInfo');
+  if(info)info.textContent='Показано '+list.length+' из '+logEntries.length+' · предупреждений '+w.warn+' · ошибок '+w.errors+' · всего в журнале: '+c.total;
+  refreshLogsCounts()
+ }catch{}finally{logInLog=false}
 }
+function logNotify(entry){
+ refreshLogsCounts();
+ if(document.getElementById('logsDialog')?.open&&logAuto&&!logInLog)renderLogs()
+}
+function refreshLogsButton(){refreshLogsCounts()}
 function openLogs(){
  const dlg=document.getElementById('logsDialog');
  if(!dlg)return;
  renderLogs();
- if(!dlg.open)dlg.showModal();
+ if(!dlg.open)dlg.showModal()
 }
 function clearLogs(){
- logEntries=[];logRecent.clear();logsSave();renderLogs()
+ logGeneration++;
+ logEntries=[];logPending=[];logBytes=0;logCutoffSeq=logSeq;
+ if(logFlushTimer){clearTimeout(logFlushTimer);logFlushTimer=0}
+ try{localStorage.removeItem(LOG_STORAGE);localStorage.removeItem(LOG_LEGACY_STORAGE)}catch{}
+ renderLogs();refreshLogsCounts();
+ const clearDb=logFlushChain.catch(()=>{}).then(()=>logOpenDB()).then(db=>{
+  if(!db)return;
+  return new Promise(resolve=>{
+   try{
+    const tx=db.transaction(LOG_STORE,'readwrite');tx.objectStore(LOG_STORE).clear();
+    tx.oncomplete=resolve;tx.onerror=resolve;tx.onabort=resolve
+   }catch{resolve()}
+  })
+ }).catch(()=>{});
+ logFlushChain=clearDb;
+ return clearDb
 }
+
+// --- global capture: errors, console, network, UI, map --------------------------
 window.addEventListener('error',e=>{
  const target=e.target;
  if(target&&target!==window){
@@ -121,52 +320,249 @@ window.addEventListener('webglcontextlost',e=>{
  const target=e.target;
  logIssue('webgl','Контекст WebGL потерян: '+(target?.id||'canvas'),null,{target:target?.id||''})
 },true);
+
 try{
- const wrapConsole=(method,kind)=>{
+ const wrapConsole=(method,level)=>{
   const original=console[method].bind(console);
   console[method]=(...args)=>{
    try{
-    const message=args.map(a=>a instanceof Error?a.message:typeof a==='string'?a:JSON.stringify(a)).join(' ').slice(0,800);
-    logIssue(kind,message,args.find(a=>a instanceof Error),null)
+    const err=args.find(a=>a instanceof Error);
+    const message=args.map(a=>a instanceof Error?a.message:typeof a==='string'?a:(()=>{try{return JSON.stringify(a)}catch{return String(a)}})()).join(' ');
+    logEvent(level,'console',message,{method},err?.stack)
    }catch{}
-   original(...args)
+   try{original(...args)}catch{}
   }
  };
- wrapConsole('error','console');
- wrapConsole('warn','warn')
+ for(const m of ['log','info','debug'])wrapConsole(m,'info');
+ wrapConsole('warn','warn');wrapConsole('error','error')
 }catch{}
-window.addEventListener('load',()=>{
- const extra={};
- try{extra.scripts=[...document.scripts].map(s=>s.getAttribute('src')).filter(Boolean)}catch{}
- logIssue('app','Запуск приложения',null,extra)
-},{once:true});
-(function bindLogsUi(){
- const dlg=document.getElementById('logsDialog');
- if(dlg){
-  document.getElementById('closeLogs')?.addEventListener('click',()=>dlg.close());
-  document.getElementById('logsCopy')?.addEventListener('click',async()=>{
-   const btn=document.getElementById('logsCopy'),old=btn.textContent;
-   let ok=false;
-   try{await navigator.clipboard.writeText(logsText());ok=true}catch{}
-   if(!ok){
-    const ta=document.getElementById('logsText');
-    if(ta){ta.focus();ta.select();try{ok=document.execCommand('copy')}catch{}}
-   }
-   btn.textContent=ok?'Скопировано':'Не удалось';
-   setTimeout(()=>{btn.textContent=old},1500)
-  });
-  document.getElementById('logsDownload')?.addEventListener('click',()=>{
-   const url=URL.createObjectURL(new Blob([logsText()],{type:'text/plain;charset=utf-8'}));
-   const a=document.createElement('a');
-   a.href=url;a.download='geoloom-errors-'+new Date().toISOString().replace(/[:.]/g,'-')+'.txt';a.click();
-   setTimeout(()=>URL.revokeObjectURL(url),2000)
-  });
-  document.getElementById('logsClear')?.addEventListener('click',()=>{if(confirm('Очистить журнал ошибок?'))clearLogs()});
- }
- document.getElementById('logsOpen')?.addEventListener('click',()=>{
-  const opts=document.getElementById('options');
-  if(opts?.open)opts.close();
-  openLogs()
+
+function logBindFetch(){
+ if(logFetchBound||typeof window.fetch!=='function')return;
+ logFetchBound=true;
+ const origFetch=window.fetch;
+ const net={buckets:new Map(),timer:0};
+ const netFlush=()=>{
+  net.timer=0;
+  if(!net.buckets.size)return;
+  const groups=[];let requests=0,ok=0,failed=0,aborted=0,bytes=0,ms=0;
+  for(const [key,v] of net.buckets){
+   groups.push({key,requests:v.requests,ok:v.ok,failed:v.failed,aborted:v.aborted,bytes:v.bytes,ms:v.ms});
+   requests+=v.requests;ok+=v.ok;failed+=v.failed;aborted+=v.aborted;bytes+=v.bytes;ms+=v.ms
+  }
+  net.buckets.clear();
+  logEvent('debug','network','Сеть: '+requests+' запросов, ошибок '+failed+', отмен '+aborted,{windowSec:10,requests,ok,failed,aborted,bytes,ms,groups})
+ };
+ window.__geoLoomNetFlush=netFlush;
+ const netAdd=(url,field,bytes,ms)=>{
+  let key='other';
+  try{
+   const u=new URL(url,location.href);
+   if(!/^https?:$/.test(u.protocol))return;
+   let kind='other';
+   if(u.hostname==='127.0.0.1'||u.hostname==='localhost')kind='local';
+   else if(/eox\.at$/.test(u.hostname))kind='sentinel';
+   else if(/arcgisonline\.com$/.test(u.hostname))kind='esri';
+   else if(/openstreetmap\.org$/.test(u.hostname))kind='osm';
+   else if(/ecmwf\.int$/.test(u.hostname))kind='weather';
+   else if(/mapterhorn|terrarium|hotosm|copernicus|cop-dem/.test(u.hostname+u.pathname))kind='dem';
+   else if(/earthdata|nasa\.gov|wikimedia|wikimapia/.test(u.hostname))kind='imagery';
+   key=u.hostname+'|'+kind
+  }catch{return}
+  let b=net.buckets.get(key);
+  if(!b){b={requests:0,ok:0,failed:0,aborted:0,bytes:0,ms:0};net.buckets.set(key,b)}
+  b.requests++;b[field]++;b.bytes+=Number(bytes)||0;b.ms+=Number(ms)||0;
+  if(!net.timer)net.timer=setTimeout(netFlush,10000)
+ };
+ window.fetch=function(input,init){
+  const url=typeof input==='string'?input:String(input?.url||'');
+  const method=(init&&init.method)||(input&&input.method)||'GET';
+  const started=performance.now();
+  let promise;
+  try{promise=origFetch.apply(this,arguments)}catch(err){
+   netAdd(url,'failed',0,0);
+   logEvent('error','network','Сетевой запрос не запущен: '+method+' '+logClamp(url,300),{url:logClamp(url,300),method,errorName:err?.name||'',message:logClamp(err?.message||err,300)});
+   throw err
+  }
+  return promise.then(res=>{
+   const ms=Math.round(performance.now()-started);let bytes=0;
+   try{bytes=Number(res.headers.get('content-length'))||0}catch{}
+   netAdd(url,'ok',bytes,ms);
+   if(!res.ok)logEvent(res.status>=500?'error':'warn','network','HTTP '+res.status+' '+method+' '+logClamp(url,300),{url:logClamp(url,300),method,status:res.status,ms});
+   return res
+  },err=>{
+   const ms=Math.round(performance.now()-started),aborted=err?.name==='AbortError';
+   netAdd(url,aborted?'aborted':'failed',0,ms);
+   if(aborted)logEvent('debug','network','Запрос отменён: '+method+' '+logClamp(url,300),{url:logClamp(url,300),method,ms});
+   else logEvent('error','network','Сетевая ошибка: '+method+' '+logClamp(url,300),{url:logClamp(url,300),method,errorName:err?.name||'',message:logClamp(err?.message||err,300),ms});
+   throw err
+  })
+ };
+ window.addEventListener('pagehide',netFlush)
+}
+logBindFetch();
+
+function logElMeta(el){
+ try{
+  if(!(el instanceof Element))return null;
+  const ctrl=el.closest('button,a,input,select,textarea,label,[role="button"],[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"],[data-action],.layer-option,.object,.maplibregl-ctrl-attrib a');
+  if(!ctrl)return null;
+  const info={tag:ctrl.tagName.toLowerCase()};
+  if(ctrl.id)info.id=ctrl.id;
+  for(const a of ['type','role','data-action','data-satellite-mode','data-scene'])if(ctrl.hasAttribute(a))info[a]=logClamp(ctrl.getAttribute(a),60);
+  const label=ctrl.getAttribute('aria-label')||ctrl.getAttribute('title')||ctrl.textContent||ctrl.value||'';
+  if(label)info.label=logClamp(label.replace(/\s+/g,' ').trim(),80);
+  return info
+ }catch{return null}
+}
+function logElValue(el){
+ try{
+  const type=(el.getAttribute('type')||'').toLowerCase();
+  if(type==='checkbox'||type==='radio')return el.checked;
+  if(type==='password')return '[скрыто]';
+  if(type==='file')return {name:el.files?.[0]?.name||'',size:el.files?.[0]?.size||0};
+  if(el.tagName==='SELECT'){const o=el.selectedOptions?.[0];return {value:logClamp(el.value,80),label:o?logClamp(o.textContent.trim(),80):''}}
+  return logClamp(el.value,120)
+ }catch{return ''}
+}
+function logBindUi(){
+ if(logUiBound||typeof document==='undefined')return;
+ logUiBound=true;
+ let inputTimer=0,inputPending=null;
+ const insideLogs=e=>e.target instanceof Element&&!!e.target.closest('#logsDialog');
+ document.addEventListener('click',e=>{
+  if(insideLogs(e))return;
+  const info=logElMeta(e.target);if(!info)return;
+  logEvent('info','ui','Клик: '+(info.label||info.id||info.tag),{target:info,button:e.button,ctrl:e.ctrlKey,shift:e.shiftKey,alt:e.altKey});
+ },true);
+ document.addEventListener('contextmenu',e=>{
+  if(insideLogs(e))return;
+  const info=logElMeta(e.target);
+  logEvent('info','ui','Контекстное меню'+(info?': '+(info.label||info.id||info.tag):''),{target:info||undefined,x:e.clientX,y:e.clientY});
+ },true);
+ document.addEventListener('change',e=>{
+  if(insideLogs(e))return;
+  const el=e.target;if(!(el instanceof Element)||!el.matches('input,select,textarea'))return;
+  if(inputTimer){clearTimeout(inputTimer);inputTimer=0;inputPending=null}
+  const info=logElMeta(el),value=logElValue(el);
+  const changed=typeof value==='object'&&value!==null?JSON.stringify(value):String(value);
+  logEvent('info','ui','Изменение '+(info?.label||info?.id||info?.tag||'поля')+': '+logClamp(changed,120),{target:info,value});
+ },true);
+ document.addEventListener('input',e=>{
+  if(insideLogs(e))return;
+  const el=e.target;if(!(el instanceof Element)||!el.matches('input,select,textarea'))return;
+  const type=(el.getAttribute('type')||'').toLowerCase();
+  if(['checkbox','radio','file','button','submit'].includes(type))return;
+  inputPending={info:logElMeta(el),value:logElValue(el)};
+  if(inputTimer)clearTimeout(inputTimer);
+  inputTimer=setTimeout(()=>{
+   inputTimer=0;if(!inputPending)return;
+   const {info,value}=inputPending;inputPending=null;
+   logEvent('debug','ui','Ввод '+(info?.label||info?.id||info?.tag||'поля')+': '+logClamp(typeof value==='string'?value:JSON.stringify(value),120),{target:info,value})
+  },450)
+ },true);
+ document.addEventListener('keydown',e=>{
+  if(insideLogs(e))return;
+  const special=e.ctrlKey||e.metaKey||e.altKey||['Enter','Escape','Tab','Delete','Backspace','Home','End'].includes(e.key)||/^F\d+$/.test(e.key);
+  if(!special)return;
+  if(e.key==='Shift'||e.key==='Control'||e.key==='Alt'||e.key==='Meta')return;
+  const combo=[e.ctrlKey&&'Ctrl',e.metaKey&&'Meta',e.altKey&&'Alt',e.shiftKey&&'Shift',e.key].filter(Boolean).join('+');
+  const info=logElMeta(e.target);
+  logEvent('debug','ui','Клавиша: '+combo,{key:e.key,code:e.code,target:info||undefined});
+ },true);
+ document.addEventListener('submit',e=>{
+  if(insideLogs(e))return;
+  const id=e.target?.id||'';
+  logEvent('info','ui','Отправка формы'+(id?': '+id:''),{form:id||undefined});
+ },true);
+ document.addEventListener('toggle',e=>{
+  const el=e.target;
+  if(el instanceof HTMLDialogElement)logEvent('info','ui','Диалог '+(el.id||'без id')+' '+(el.open?'открыт':'закрыт'),{dialog:el.id||undefined,open:el.open});
+ },true);
+ window.addEventListener('online',()=>logEvent('info','app','Сеть доступна'));
+ window.addEventListener('offline',()=>logEvent('warn','app','Сеть недоступна'));
+ document.addEventListener('visibilitychange',()=>logEvent('info','app','Видимость окна: '+(document.hidden?'скрыто':'видно')));
+ window.addEventListener('pagehide',()=>{
+  try{logEvent('info','app','Закрытие страницы')}catch{}
+  try{logFlushNow()}catch{}
  });
- refreshLogsButton()
+ window.addEventListener('load',()=>{
+  const extra={};try{extra.scripts=[...document.scripts].map(s=>s.getAttribute('src')).filter(Boolean).map(s=>s.split('?')[0])}catch{}
+  try{extra.version=window.chrome?.webview?'webview2':'browser';extra.title=document.title;extra.ua=navigator.userAgent.slice(0,160)}catch{}
+  logEvent('info','app','Запуск приложения',extra)
+ },{once:true});
+}
+function logView(){
+ const v={};
+ try{v.center=[+map.getCenter().lng.toFixed(5),+map.getCenter().lat.toFixed(5)];v.zoom=+map.getZoom().toFixed(2);v.pitch=+map.getPitch().toFixed(1);v.bearing=+map.getBearing().toFixed(1);v.terrain=!!map.terrain}catch{}
+ try{if(typeof cameraAltitude==='function'){const a=cameraAltitude();if(Number.isFinite(a))v.altitude=Math.round(a)}}catch{}
+ return v
+}
+function logBindMap(){
+ if(logMapBound||typeof map==='undefined'||!map)return;
+ logMapBound=true;
+ map.on('load',()=>logEvent('info','map','Карта загружена',{view:logView()}));
+ map.on('idle',()=>logEvent('debug','map','Карта простаивает',{view:logView()}));
+ map.on('movestart',e=>logEvent('debug','map','Движение карты начато',{input:e?.originalEvent?.type||e?.type||''}));
+ map.on('moveend',()=>logEvent('info','map','Движение карты завершено',{view:logView()}));
+ map.on('zoomend',()=>logEvent('debug','map','Масштаб изменён',{zoom:+(map.getZoom?.()||0).toFixed(3)}));
+ map.on('rotateend',()=>logEvent('debug','map','Поворот завершён',{bearing:+(map.getBearing?.()||0).toFixed(2)}));
+ map.on('pitchend',()=>logEvent('debug','map','Наклон завершён',{pitch:+(map.getPitch?.()||0).toFixed(2)}));
+ map.on('click',e=>{try{logEvent('info','map','Клик по карте',{lng:+e.lngLat.lng.toFixed(6),lat:+e.lngLat.lat.toFixed(6),point:[Math.round(e.point.x),Math.round(e.point.y)]})}catch{}});
+}
+function logBindMapWhenReady(){
+ if(typeof mapReady!=='undefined'&&mapReady&&typeof mapReady.then==='function')mapReady.then(logBindMap).catch(()=>{});
+ else logBindMap()
+}
+function logBindHost(){
+ if(logHostFlushed)return;logHostFlushed=true;
+ try{
+  const q=window.__geoLoomHostQueue;
+  if(Array.isArray(q)&&q.length){
+   const items=q.splice(0);
+   for(const it of items){
+    if(Array.isArray(it))logEvent(it[0]||'info','host',it[1]||'',it[2]);
+    else if(it&&typeof it==='object')logEvent(it.level||'info','host',it.message||'',it.data)
+   }
+  }
+  window.__geoLoomHostLog=function(level,message,data){try{logEvent(level||'info','host',String(message||''),data||undefined)}catch{}};
+  if(typeof window.__geoLoomHostLogReady==='function')try{window.__geoLoomHostLogReady()}catch{}
+ }catch{}
+}
+logBindHost();
+logBindUi();
+if(typeof document!=='undefined'){
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',logBindMapWhenReady,{once:true});
+ else logBindMapWhenReady()
+}
+(function bindLogsUi(){
+ const bind=()=>{
+  const dlg=document.getElementById('logsDialog');if(!dlg)return;
+  document.getElementById('closeLogs')?.addEventListener('click',()=>dlg.close());
+  document.getElementById('logsLevel')?.addEventListener('change',e=>{logFilters.level=e.target.value;renderLogs()});
+  document.getElementById('logsCategory')?.addEventListener('change',e=>{logFilters.category=e.target.value;renderLogs()});
+  let searchTimer=0;
+  document.getElementById('logsSearch')?.addEventListener('input',e=>{
+   clearTimeout(searchTimer);searchTimer=setTimeout(()=>{logFilters.query=e.target.value||'';renderLogs()},180)
+  });
+  document.getElementById('logsAuto')?.addEventListener('change',e=>{logAuto=!!e.target.checked;if(logAuto)renderLogs()});
+  document.getElementById('logsCopy')?.addEventListener('click',async()=>{
+   const btn=document.getElementById('logsCopy'),old=btn.textContent;let ok=false;
+   try{await navigator.clipboard.writeText(logsText());ok=true}catch{}
+   if(!ok){const ta=document.getElementById('logsText');if(ta){ta.focus();ta.select();try{ok=document.execCommand('copy')}catch{}}}
+   btn.textContent=ok?'Скопировано':'Не удалось';setTimeout(()=>{btn.textContent=old},1500)
+  });
+  const download=(name,text,type)=>{
+   const url=URL.createObjectURL(new Blob([text],{type:type||'text/plain;charset=utf-8'}));
+   const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+   const a=document.createElement('a');a.href=url;a.download=name+'-'+stamp+(name.endsWith('jsonl')?'.jsonl':'.txt');a.click();
+   setTimeout(()=>URL.revokeObjectURL(url),2000)
+  };
+  document.getElementById('logsDownload')?.addEventListener('click',()=>download('geoloom-events',logsText()));
+  document.getElementById('logsDownloadJson')?.addEventListener('click',()=>download('geoloom-events-jsonl',logsJsonl(),'application/x-ndjson;charset=utf-8'));
+  document.getElementById('logsClear')?.addEventListener('click',()=>{if(confirm('Очистить журнал событий?'))clearLogs()});
+  document.getElementById('logsOpen')?.addEventListener('click',()=>{const opts=document.getElementById('options');if(opts?.open)opts.close();openLogs()});
+  refreshLogsCounts()
+ };
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind()
 })();

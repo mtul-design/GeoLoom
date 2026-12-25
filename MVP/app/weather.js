@@ -4,8 +4,8 @@ const weatherJobs=new Map(),sentFields=new Map();
 function weatherCompute(job,fallback){
  if(workerDisabled||location.protocol==='file:'||!window.OffscreenCanvas)return fallback();
  if(!weatherWorker){
-  try{weatherWorker=new Worker('weather-worker.js?v=1')}
-  catch{workerDisabled=true;return fallback()}
+  try{weatherWorker=new Worker('weather-worker.js?v=1');if(typeof logEvent==='function')logEvent('debug','weather','Worker погоды запущен')}
+  catch(error){workerDisabled=true;if(typeof logIssue==='function')logIssue('weather','Worker погоды недоступен: '+(error?.message||error),error||null,{});return fallback()}
   weatherWorker.onmessage=({data:{seq,value,error}})=>{
    const task=weatherJobs.get(seq);if(!task)return;
    weatherJobs.delete(seq);
@@ -13,6 +13,7 @@ function weatherCompute(job,fallback){
   };
   weatherWorker.onerror=()=>{
    workerDisabled=true;weatherWorker.terminate();weatherWorker=null;
+   if(typeof logIssue==='function')logIssue('weather','Worker погоды завершился с ошибкой; расчёт в основном потоке',null,{pending:weatherJobs.size});
    for(const task of weatherJobs.values())task.resolve(Promise.resolve().then(task.fallback));
    weatherJobs.clear();sentFields.clear()
   }
@@ -293,7 +294,8 @@ function ensureWeatherLayer(id,data,key){
   map.addSource(source,{type:'raster',tiles:['ecmwf://'+id+'/'+token+'/{z}/{x}/{y}'],tileSize:WEATHER_TILE_SIZE,minzoom:0,maxzoom:model.maxTileZoom,attribution:ECMWF_ATTRIBUTION});
   map.addLayer({id:layers,type:'raster',source,paint:{'raster-opacity':cfg.kind==='temp'?.76:.72,'raster-fade-duration':0,'raster-resampling':'linear'}});
   map.moveLayer(layers);
-  weatherAdded.set(id,{key})
+  weatherAdded.set(id,{key});
+  if(typeof logEvent==='function')logEvent('info','weather','Слой погоды добавлен',{id,key})
  }catch(error){
   if(map.getLayer(layers))map.removeLayer(layers);
   if(map.getSource(source))map.removeSource(source);
@@ -481,6 +483,7 @@ function stopTimelinePlay(){
 function selectTimelineFrame(frame){
  const w=ensureWeatherPrefs();if(!frame)return;
  if(w.run===frame.run&&w.step===frame.step)return;
+ if(typeof logEvent==='function')logEvent('info','weather','Выбран кадр прогноза',{run:frame.run,step:frame.step,stamp:frame.stamp});
  weatherKeepLoads=true;w.run=frame.run;w.step=frame.step;weatherError='';applyLayers()
 }
 function stepTimelinePlay(){
@@ -509,6 +512,7 @@ function syncWeather(){
  if($('ecmwfStep'))$('ecmwfStep').value=w.step;
  for(const id of weatherLayerIds){const input=$(id);if(input)input.checked=!!w.layers[id]}
  if(key!==weatherPrefKey){
+  if(typeof logEvent==='function')logEvent('info','weather','Параметры погоды изменены',{from:weatherPrefKey,to:key});
   weatherPrefKey=key;weatherEpoch++;
   if(!weatherKeepLoads){weatherController?.abort();weatherController=new AbortController();weatherRunCache.clear()}
   weatherKeepLoads=false;weatherPending.clear();weatherError=''
@@ -527,17 +531,19 @@ function syncWeather(){
   if(added&&(desiredKey?added.key===desiredKey:added.key.startsWith(key+'|'))){map.moveLayer('ecmwf-'+id);continue}
   if(desiredStamp){
    const cacheKey=desiredKey+'|'+id,cached=weatherLayerCache.get(cacheKey);
-   if(cached){ensureWeatherLayer(id,cached,desiredKey);syncWindOverlay();continue}
+   if(cached){if(typeof logEvent==='function')logEvent('debug','weather','Слой погоды из кэша',{id,key:desiredKey});ensureWeatherLayer(id,cached,desiredKey);syncWindOverlay();continue}
   }
   const pendingKey=epoch+'|'+(w.run||'latest');
   if(weatherPending.get(id)===pendingKey)continue;
   weatherPending.set(id,pendingKey);weatherError='';showWeatherLoading();
+  if(typeof logEvent==='function')logEvent('info','weather','Загрузка слоя погоды',{id,model:w.model,step:w.step,run:w.run||'latest'});
   const model=WEATHER_MODELS[w.model],step=w.step,runStamp=w.run||null;
   (async()=>{
    try{
     const data=await loadWeatherData(w.model,model,step,id,signal,runStamp);
     const stamp=data.run.stamp,dataKey=key+'|'+stamp,cacheKey=dataKey+'|'+id;
     weatherLayerCache.set(cacheKey,data);pruneCache(weatherLayerCache,6);
+    if(typeof logEvent==='function')logEvent('info','weather','Данные погоды загружены',{id,model:w.model,step,run:stamp});
     if(epoch!==weatherEpoch||weatherPrefKey!==key||weatherPending.get(id)!==pendingKey||!ensureWeatherPrefs().layers[id])return;
     const ww=ensureWeatherPrefs(),want=ww.run||latestHistoryStamp(ww.model);
     if(want&&stamp!==want){
@@ -548,12 +554,13 @@ function syncWeather(){
    }catch(error){
     if(error.name==='AbortError')return;
     console.warn('ECMWF',error);
+    if(typeof logIssue==='function')logIssue('weather','Ошибка загрузки погоды ('+id+'): '+(error.message||error),error,{id,model:w.model,step:w.step});
     if(epoch===weatherEpoch){weatherError=error.message||String(error);notify('ECMWF Open Data · '+weatherError,'weather-load')}
    }finally{
     if(weatherPending.get(id)===pendingKey)weatherPending.delete(id);
     if(epoch===weatherEpoch){
      if(weatherPending.size)showWeatherLoading();
-     else if(!ensureWeatherPrefs().layers[id])notify('Загрузка отменена','weather-load');
+     else if(!ensureWeatherPrefs().layers[id]){if(typeof logEvent==='function')logEvent('info','weather','Загрузка погоды отменена',{id});notify('Загрузка отменена','weather-load')}
      else if(!weatherError&&weatherAdded.has(id)&&ensureWeatherPrefs().layers[id])notify('ECMWF Open Data · слой загружен','weather-load');
      refreshWeatherStatus();updateTimeline();updateWeatherTip()
     }

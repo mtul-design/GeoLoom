@@ -108,10 +108,16 @@ dialog{max-width:396px;line-height:1.55;padding:16px}dialog::backdrop{background
 #nightOpacity{width:52%;accent-color:var(--water)}
 #sourcesBtn{color:var(--water);font-size:12px;padding:4px 0}
 #sourcesDialog{overflow-wrap:anywhere}
-#logsDialog{width:min(760px,94vw);max-width:94vw}
+#logsDialog{width:min(920px,96vw);max-width:96vw}
 #logsDialog .libtitle{margin-bottom:6px}
 #logsInfo{padding:0 0 6px}
-#logsText{height:min(52vh,420px);min-height:200px;font:11px/1.45 var(--mono);white-space:pre;resize:vertical}
+#logsText{height:min(56vh,460px);min-height:220px;font:11px/1.45 var(--mono);white-space:pre;resize:vertical}
+.logs-filters{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:end;margin:0 0 8px}
+.logs-filters label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted);min-width:120px}
+.logs-filters .logs-search{flex:1 1 200px}
+.logs-filters input[type=search],.logs-filters select{min-height:30px;padding:0 8px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--text);font-size:12px}
+.logs-filters .logs-auto{flex-direction:row;align-items:center;gap:5px;min-width:0;padding-bottom:5px;color:var(--text)}
+.logs-filters .logs-auto input{margin:0}
 .maplibregl-ctrl-attrib{max-width:44vw;text-align:right}
 #dock{bottom:calc(34px + var(--creditGap,0px))}
 @media(max-width:1050px){#drawing,#intro{top:auto;bottom:46px}}

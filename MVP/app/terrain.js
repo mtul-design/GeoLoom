@@ -172,7 +172,9 @@ function addTerrainSource(){
 }
 function switchDem(){
  if(demIndex+1>=demProviders.length||!terrainActive)return;
+ const from=activeDem().name;
  demIndex++;demReady=false;demFailed=false;
+ if(typeof logEvent==='function')logEvent('warn','terrain','Переключение DEM: '+from+' → '+activeDem().name,{from,to:activeDem().name,demIndex});
  if(typeof clearContourCache==='function')clearContourCache();
  removeSunlight();
  map.setTerrain(null);
@@ -241,6 +243,7 @@ function syncTerrain(){
  updateTerrain()
 }
 function toggleTerrain(enabled){
+ if(typeof logEvent==='function')logEvent('info','terrain','3D-рельеф '+(enabled?'включён':'выключен'),{enabled});
  preferences.terrain=enabled;applyLayers();
  if(enabled){
   const z=map.getZoom();
@@ -252,7 +255,8 @@ map.on('sourcedata',e=>{
  if(e.sourceId==='heightmap'&&e.tile&&terrainActive){
   demFailed=false;terrainRetryStep=0;
   if(!demReady){
-   demReady=true;setSceneStatus('terrain','Рельеф · '+activeDem().name)
+   demReady=true;setSceneStatus('terrain','Рельеф · '+activeDem().name);
+   if(typeof logEvent==='function')logEvent('info','terrain','DEM готов: '+activeDem().name,{provider:activeDem().name,demIndex})
   }
  }
 });

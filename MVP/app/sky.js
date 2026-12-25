@@ -187,7 +187,9 @@ function queueSky(){
 map.on('moveend',()=>{skyLast=0;queueSky()});
 function syncSpace(){
  syncAtmosphere();
+ const wasSpace=spaceOn;
  spaceOn=preferences.space!==false;
+ if(wasSpace!==spaceOn&&typeof logEvent==='function')logEvent('info','sky','Ночное небо '+(spaceOn?'включено':'выключено'),{enabled:spaceOn});
  for(const el of document.querySelectorAll('[data-scene="space"]'))el.checked=spaceOn;
  document.body.classList.toggle('space',spaceOn);
  skyCanvas.hidden=!spaceOn;

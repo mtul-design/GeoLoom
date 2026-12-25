@@ -238,50 +238,135 @@ def logging_flow(pw, url):
     browser = pw.chromium.launch(channel='msedge', headless=True)
     ctx = browser.new_context(viewport={'width': 960, 'height': 540}, device_scale_factor=1)
     ctx.add_init_script(perf.seed_script(layers={'space': False, 'base': 'satellite', 'terrain': False, 'contours': False}))
+    ctx.add_init_script("window.__geoLoomHostQueue=[{level:'info',message:'QA early host',data:{early:true}}];")
     rec = perf.Recorder()
     ctx.route('**/*', rec.handle)
     page = ctx.new_page()
     page.goto(url, wait_until='commit')
-    page.wait_for_function("document.readyState === 'complete' && typeof openLogs === 'function'", timeout=30000)
+    page.wait_for_function("document.readyState === 'complete' && typeof openLogs === 'function' && typeof logFlushNow === 'function'", timeout=30000)
     perf.wait_ready_idle(page)
+    page.evaluate("() => clearLogs()")
     page.evaluate("""() => {
       document.querySelectorAll('#menubar>button')[3].click();
-      [...$('commands').children].find(b => b.textContent === 'Журнал ошибок…').click();
+      [...$('commands').children].find(b => b.textContent === 'Журнал событий…').click();
     }""")
     assert page.evaluate("$('logsDialog').open")
+    page.evaluate("""() => {
+      console.log('QA console log');
+      console.debug('QA console debug');
+      console.info('QA console info');
+      console.warn('QA console warn', new Error('QA warning detail'));
+      console.error('QA console error');
+      setTimeout(() => { throw new Error('QA uncaught error'); }, 0);
+      setTimeout(() => { Promise.reject(new Error('QA rejection')); }, 0);
+      logEvent('info', 'test', 'QA big data', {big: 'x'.repeat(10000)});
+      window.__geoLoomHostLog('warn', 'QA host warn', {n: 2});
+      const img = new Image(); img.src = '/missing-qa-log.png'; document.body.append(img);
+      $('north').click();
+      const fs = $('fontSize'); fs.value = '15'; fs.dispatchEvent(new Event('change', {bubbles: true}));
+      commit([...rows, item('pin', [[40.2, 50.7]], 'QA log object')]);
+      undoLast();
+      map.fire('moveend');
+      map.fire('idle');
+      logEvent('info', 'live', 'QA live event');
+    }""")
     page.evaluate("setTimeout(() => { throw new Error('QA log capture'); }, 0)")
     page.wait_for_function("$('status').textContent.includes('QA log capture')", timeout=5000)
-    page.wait_for_timeout(100)
-    assert page.evaluate("$('logsText').value.includes('QA log capture')")
+    page.wait_for_timeout(200)
     page.evaluate("map.fire('error', {error: new SyntaxError('QA map JSON'), sourceId: 'contours'})")
     page.wait_for_function("$('status').textContent.includes('QA map JSON')", timeout=5000)
     page.evaluate("map.fire('error', {error: new Error('QA osm tile'), sourceId: 'osm'})")
-    page.evaluate("console.warn('QA warning', new Error('QA warning detail'))")
-    page.wait_for_timeout(200)
-    state = page.evaluate("""() => {
-      const logs = JSON.parse(localStorage.getItem('geo.logs.v1') || '[]');
-      const js = logs.find(e => e.kind === 'js' && e.message.includes('QA log capture'));
-      const mapErr = logs.find(e => e.kind === 'map' && e.message.includes('QA map JSON'));
-      const tile = logs.find(e => e.kind === 'tile' && e.message.includes('OpenStreetMap'));
-      const warn = logs.find(e => e.kind === 'warn' && e.message.includes('QA warning'));
-      const open = $('logsDialog').open;
-      const text = $('logsText').value;
-      $('logsDialog').close();
-      return {open, js: js && {stack: !!js.stack, view: !!js.context?.view},
-              map: mapErr && {source: mapErr.context?.sourceId, name: mapErr.name, stack: !!mapErr.stack},
-              tile: tile && {source: tile.context?.sourceId, stack: !!tile.stack},
-              warn: warn && {message: warn.message, stack: !!warn.stack},
-              text: text.includes('QA log capture') && text.includes('QA map JSON') && text.includes('OpenStreetMap') && text.includes('QA warning'),
-              count: $('logsCount').textContent};
+    page.evaluate("fetch('/missing-qa-network.json').catch(() => {})")
+    page.wait_for_timeout(300)
+    page.evaluate("__geoLoomNetFlush()")
+    assert 'QA log capture' in page.evaluate("$('logsText').value")
+    assert 'QA live event' in page.evaluate("$('logsText').value")
+    page.evaluate("""() => {
+      $('logsLevel').value = 'error'; $('logsLevel').dispatchEvent(new Event('change', {bubbles: true}));
     }""")
-    assert state['open'] and state['text'], state
-    assert state['js'] and state['js']['stack'] and state['js']['view'], state
-    assert state['map'] and state['map']['source'] == 'contours' and state['map']['name'] == 'SyntaxError' and state['map']['stack'], state
-    assert state['tile'] and state['tile']['source'] == 'osm' and state['tile']['stack'], state
-    assert state['warn'] and state['warn']['stack'] and 'QA warning detail' in state['warn']['message'], state
-    assert int(state['count']) >= 4, state
-    page.evaluate("clearLogs()")
-    assert page.evaluate("JSON.parse(localStorage.getItem('geo.logs.v1') || '[]').length") == 0
+    errors_only = page.evaluate("$('logsText').value")
+    assert 'QA uncaught error' in errors_only and 'QA console log' not in errors_only, errors_only[:500]
+    page.evaluate("""() => {
+      $('logsLevel').value = 'all'; $('logsLevel').dispatchEvent(new Event('change', {bubbles: true}));
+      $('logsCategory').value = 'host'; $('logsCategory').dispatchEvent(new Event('change', {bubbles: true}));
+    }""")
+    host_only = page.evaluate("$('logsText').value")
+    assert 'QA host warn' in host_only and 'QA live event' not in host_only, host_only[:500]
+    page.evaluate("""() => {
+      $('logsCategory').value = 'all'; $('logsCategory').dispatchEvent(new Event('change', {bubbles: true}));
+      $('logsSearch').value = 'QA live'; $('logsSearch').dispatchEvent(new Event('input', {bubbles: true}));
+    }""")
+    page.wait_for_timeout(300)
+    searched = page.evaluate("$('logsText').value")
+    assert 'QA live event' in searched and 'QA console log' not in searched, searched[:500]
+    page.evaluate("""() => {
+      $('logsSearch').value = ''; $('logsSearch').dispatchEvent(new Event('input', {bubbles: true}));
+    }""")
+    page.wait_for_timeout(300)
+    state = page.evaluate("""async () => {
+      await logFlushNow();
+      const db = await logOpenDB();
+      const rows = await new Promise((resolve, reject) => {
+        const rq = db.transaction(LOG_STORE).objectStore(LOG_STORE).openCursor(null, 'prev');
+        const out = []; rq.onsuccess = () => { const c = rq.result; if (!c || out.length >= 300) { resolve(out); return; } out.push(c.value); c.continue(); };
+        rq.onerror = () => reject(rq.error);
+      });
+      const find = part => logEntries.find(e => e.message.includes(part));
+      const js = find('QA log capture') || find('QA uncaught error');
+      const mapErr = find('QA map JSON');
+      const tile = logEntries.find(e => e.category === 'network' && e.message.includes('OpenStreetMap')) || logEntries.find(e => e.message.includes('QA osm tile'));
+      const warn = logEntries.find(e => e.category === 'console' && e.message.includes('QA console warn'));
+      const consoleLog = logEntries.find(e => e.category === 'console' && e.message.includes('QA console log'));
+      const click = logEntries.find(e => e.category === 'ui' && e.data?.target?.id === 'north');
+      const change = logEntries.find(e => e.category === 'ui' && e.data?.target?.id === 'fontSize');
+      const lib = logEntries.find(e => e.category === 'library' && e.message.includes('сохранены'));
+      const undo = logEntries.find(e => e.category === 'library' && e.message.includes('отменено'));
+      const move = logEntries.find(e => e.category === 'map' && e.message.includes('завершено'));
+      const big = find('QA big data');
+      const host = logEntries.find(e => e.category === 'host' && e.message.includes('QA host warn'));
+      const net = logEntries.find(e => e.category === 'network' && e.message.includes('HTTP 404'));
+      const agg = logEntries.find(e => e.category === 'network' && e.message.startsWith('Сеть:'));
+      const resource = logEntries.find(e => e.category === 'network' && e.message.includes('missing-qa-log.png'));
+      const jsonl = logsJsonl(logEntries).trim().split('\\n').map(l => JSON.parse(l));
+      return {
+        open: $('logsDialog').open, text: $('logsText').value, info: $('logsInfo').textContent, count: $('logsCount').textContent,
+        js: js && {level: js.level, cat: js.category, stack: !!js.stack, view: !!js.ctx?.view},
+        map: mapErr && {level: mapErr.level, source: mapErr.data?.sourceId, name: mapErr.data?.errorName, stack: !!mapErr.stack},
+        tile: tile && {level: tile.level, cat: tile.category, source: tile.data?.sourceId || 'network', stack: !!tile.stack},
+        warn: warn && {level: warn.level, stack: !!warn.stack}, consoleLog: consoleLog && consoleLog.level,
+        click: click && click.data?.target?.id, change: change && (change.data?.value?.value ?? change.data?.value), lib: !!lib, undo: !!undo, move: !!move,
+        big: !!(big && typeof big.data?.big === 'string' && big.data.big.length <= 500), host: !!host, net: !!net, agg: agg && agg.data?.requests > 0,
+        resource: !!resource, dbRows: rows.length, dbHasLive: rows.some(e => e.message.includes('QA live event')),
+        jsonlOk: jsonl.length === logEntries.length && jsonl.every(e => e.seq && e.level && e.category && e.message),
+        legacy: localStorage.getItem('geo.logs.v1'), iconv: true
+      };
+    }""")
+    assert state['open'] and 'QA log capture' in state['text'], state
+    assert state['js'] and state['js']['level'] == 'error' and state['js']['stack'] and state['js']['view'], state
+    assert state['map'] and state['map']['level'] == 'error' and state['map']['source'] == 'contours' and state['map']['name'] == 'SyntaxError' and state['map']['stack'], state
+    assert state['tile'] and state['tile']['stack'], state
+    assert state['warn'] and state['warn']['level'] == 'warn' and state['warn']['stack'], state
+    assert state['consoleLog'] == 'info' and state['click'] == 'north' and state['change'] == '15', state
+    assert state['lib'] and state['undo'] and state['move'], state
+    assert state['big'] and state['host'] and state['net'] and state['agg'] and state['resource'], state
+    assert state['dbRows'] >= 10 and state['dbHasLive'] and state['jsonlOk'] and state['legacy'] is None, state
+    assert page.evaluate("logEntries.filter(e => e.message.includes('QA console log')).length") == 1
+    page.evaluate("$('logsDialog').close()")
+    page.evaluate("() => logFlushNow()")
+    page.reload(wait_until='commit')
+    page.wait_for_function("document.readyState === 'complete' && typeof logEvent === 'function'", timeout=30000)
+    page.wait_for_function("logEntries.some(e => e.message.includes('QA live event'))", timeout=5000)
+    persisted = page.evaluate("({live: logEntries.some(e => e.message.includes('QA live event')), early: logEntries.some(e => e.message === 'QA early host' && e.category === 'host'), sessions: new Set(logEntries.map(e => e.session)).size})")
+    assert persisted['live'] and persisted['early'] and persisted['sessions'] >= 2, persisted
+    page.evaluate("() => openLogs()")
+    assert not page.evaluate("$('logsText').value.startsWith('Журнал пуст.')")
+    page.evaluate("() => clearLogs()")
+    cleared = page.evaluate("""async () => {
+      const db = await logOpenDB();
+      const count = await new Promise((resolve, reject) => { const rq = db.transaction(LOG_STORE).objectStore(LOG_STORE).count(); rq.onsuccess = () => resolve(rq.result); rq.onerror = () => reject(rq.error); });
+      return {len: logEntries.length, count, text: logsText(), fallback: localStorage.getItem('geo.logs.v2'), legacy: localStorage.getItem('geo.logs.v1'), countUi: $('logsCount').textContent};
+    }""")
+    assert cleared['len'] == 0 and cleared['count'] == 0 and cleared['text'] == 'Журнал пуст.' and cleared['fallback'] is None and cleared['legacy'] is None, cleared
     browser.close()
 
 

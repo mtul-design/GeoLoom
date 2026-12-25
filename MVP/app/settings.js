@@ -73,14 +73,14 @@ function openSettings(focusId){
 }
 function setupSettings(){
  $('closeOptions').onclick=()=>$('options').close();
- $('defaults').onclick=()=>fillSettings(defaultOptions,'dark');
+ $('defaults').onclick=()=>{fillSettings(defaultOptions,'dark');if(typeof logEvent==='function')logEvent('info','settings','Сброшены значения настроек по умолчанию')};
  $('settingsForm').onsubmit=e=>{
   e.preventDefault();
   for(const key of Object.keys(defaultOptions)){
    const el=$(key);options[key]=el.type==='checkbox'?el.checked:el.value
   }
   document.documentElement.dataset.theme=$('appearance').value;
-  try{localStorage.geoOptions=JSON.stringify(options);localStorage.geoTheme=$('appearance').value}catch(error){
+  try{localStorage.geoOptions=JSON.stringify(options);localStorage.geoTheme=$('appearance').value;if(typeof logEvent==='function')logEvent('info','settings','Настройки сохранены',{theme:options.appearance||$('appearance').value,units:options.units,notation:options.notation,graphicsQuality:options.graphicsQuality,airQuality:options.airQuality,visibilityKm:options.visibilityKm});}catch(error){
    if(typeof logIssue==='function')logIssue('storage','Не удалось сохранить настройки: '+error.message,error,{key:'geoOptions'});
    notify('Не удалось сохранить настройки на диске')
   }
