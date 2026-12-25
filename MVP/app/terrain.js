@@ -271,10 +271,12 @@ function cameraFloor(tr){
  return {elevation:Math.max(0,clearance,target-height*.5),clearance}
 }
 function globeElevation(tr){return cameraFloor(tr).elevation}
-map.transformCameraUpdate=tr=>({elevation:globeElevation(tr)});
+// A Ctrl+drag rotates about an existing eye. Its reference sphere is
+// determined by the look solver, not by the terrain at the new target.
+map.transformCameraUpdate=tr=>({elevation:look?tr.elevation:globeElevation(tr)});
 // DEM tiles can arrive after the camera stops moving.
 map.on('render',()=>{
- if(!terrainActive||!map.terrain)return;
+ if(!terrainActive||!map.terrain||look||skyLook)return;
  const t=map.transform,h=globeElevation(t);
  if(Number.isFinite(h)&&Math.abs(h-t.elevation)>.5){
   t.setElevation(h);map.triggerRepaint()

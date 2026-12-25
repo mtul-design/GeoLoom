@@ -207,7 +207,7 @@ function applyLook(state){
  const yaw=state.yaw+state.turn;
  const c=Math.cos(yaw*rad),s=Math.sin(yaw*rad);
  const dir=forward.map((v,i)=>v*c+right[i]*s);
- const t=map.transform.clone(),scale=2*Math.PI*orbitEarthRadius*t.cameraToCenterDistance/t.tileSize;
+ const t=map.transform,scale=2*Math.PI*orbitEarthRadius*t.cameraToCenterDistance/t.tileSize;
  let elevation=state.elevation,pitch=pose.pitch;
  for(let i=0;i<12;i++){
   // The target lies on the reference sphere. Solve the eye-to-target
@@ -221,21 +221,25 @@ function applyLook(state){
   const h=Math.hypot(x,z),lat=Math.atan2(y,h)/rad,lng=Math.atan2(x,z)/rad;
   const pixels=scale*Math.max(h,Math.cos(poleLimit*rad));
   const zoom=Math.log2(pixels/length);
-  // Respect the available range by limiting tilt, never by moving the eye.
+  // Keep the eye fixed at the zoom limits.
   const bounded=Math.max(pixels/2**map.getMaxZoom(),Math.min(scale/2**map.getMinZoom(),length));
   if(Math.abs(bounded-length)>.00001){
    const angle=Math.acos(Math.max(-1,Math.min(1,(gap/bounded-bounded)/(2*base))))/rad;
-   if(angle>map.getMaxPitch()+1e-6)return;
+   if((terrainActive&&length<bounded)||angle>map.getMaxPitch()+1e-6){
+    // At max zoom a small latitude change can require more than 85°.
+    // Over terrain also allow pitching back down by adjusting the
+    // reference sphere to the available range along the requested ray.
+    const side=bounded*Math.sin(pitch*rad);
+    elevation=Math.sqrt(radius*radius-side*side)-bounded*Math.cos(pitch*rad)-orbitEarthRadius;
+    continue
+   }
    pitch=Math.min(map.getMaxPitch(),angle);continue
   }
   const [dx,dy,dz]=dir.map((v,j)=>v*cos-up[j]*sin);
   const bearing=Math.atan2(dx*z-dz*x,dy*h*h-y*(dx*x+dz*z))/rad;
   const center=new maplibregl.LngLat(lng,lat);
-  if(terrainActive&&map.terrain){
-   t.setCenter(center);t.setZoom(zoom);t.setBearing(bearing);t.setPitch(pitch);
-   const next=cameraFloor(t).elevation;
-   if(Math.abs(next-elevation)>.01){elevation=next;continue}
-  }
+  // The target may be a mountainside. Re-solving the eye height from that
+  // moving target can oscillate until the whole input frame is discarded.
   map.jumpTo({center,zoom,bearing,pitch:pose.native?pitch:map.getMaxPitch(),elevation});
   if(pose.native){
    resetLookSky();return

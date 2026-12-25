@@ -57,6 +57,48 @@ def terrain_flow(pw, url):
     browser.close()
 
 
+def horizon_look(pw, url):
+    """Rotating the eye on steep terrain must update the globe as well as the sky."""
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(),
+        layers={'base': 'satellite', 'terrain': True, 'space': False})
+    page.evaluate('atlasReady')
+    for z in (15, 15.5, 16):
+        page.evaluate("""z => {
+          clearSkyLook();
+          map.jumpTo({center:[42.45,43.35], zoom:z, pitch:85, bearing:0});
+        }""", z)
+        page.wait_for_function("terrainActive && demReady && map.isSourceLoaded('heightmap')")
+        result = page.evaluate("""async () => {
+          const eye = Array.from(map.transform.cameraPosition);
+          const drift = () => Math.hypot(...eye.map((v,i)=>v-map.transform.cameraPosition[i]))*6371008.8;
+          const send = (type,x,y) => canvas.dispatchEvent(new PointerEvent(type,{
+            pointerId:9, button:0, buttons:type==='pointerup'?0:1, ctrlKey:true,
+            clientX:640+x, clientY:360+y, bubbles:true, cancelable:true
+          }));
+          send('pointerdown',0,0);
+          const turns=[];
+          for(const x of [40,80,-80]){
+            send('pointermove',x,-13);
+            await new Promise(requestAnimationFrame);
+            turns.push({bearing:map.getBearing(), yaw:look.yaw, drift:drift(), sky:!!skyLook});
+          }
+          send('pointerup',-80,-13);
+          await new Promise(requestAnimationFrame);
+          const released = !look && !!skyLook && drift()<.1;
+          send('pointerdown',-80,-13);
+          send('pointermove',-80,20);
+          send('pointerup',-80,20);
+          return {turns,released,back:!look && !skyLook && map.getPitch()<85 && !canvas.style.transform};
+        }""")
+        for turn, yaw in zip(result['turns'], (-15.2, -30.4, 30.4)):
+            assert abs(turn['yaw'] - yaw) < .01 and abs(turn['bearing'] - yaw) < .2, (z, result)
+            assert turn['sky'] and turn['drift'] < .1, (z, result)
+        assert result['released'] and result['back'], (z, result)
+    assert not errors, errors
+    browser.close()
+
+
 def cache_and_library(pw, url):
     perf.mock_assets()
     browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -262,6 +304,7 @@ def main():
     try:
         with sync_playwright() as pw:
             terrain_flow(pw, url)
+            horizon_look(pw, url)
             cache_and_library(pw, url)
             contours_flow(pw, url)
             logging_flow(pw, url)
