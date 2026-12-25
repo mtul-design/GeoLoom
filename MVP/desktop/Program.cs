@@ -28,6 +28,7 @@ internal static class Program
         CoreWebView2 core = null;
         bool lowMemory = false;
         bool pageLoaded = false;
+        var archiveFlushed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var hostLogQueue = new List<string>();
         const string hostLoggerScript = """
             window.__geoLoomHostQueue = window.__geoLoomHostQueue || [];
@@ -41,6 +42,12 @@ internal static class Program
             if (core == null || !pageLoaded) { lock (hostLogQueue) hostLogQueue.Add(script); return; }
             try { _ = core.ExecuteScriptAsync(script); } catch { }
         }
+        var archiveDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "GeoLoom", qa ? "DesktopTests" : "Desktop", "Logs");
+        using var archive = new SessionArchive(archiveDir, message => {
+            if (form.IsHandleCreated && !form.IsDisposed)
+                form.BeginInvoke(new Action(() => HostLog("warn", "Ошибка архива журнала", new { message })));
+        });
         void FlushHostLogs() {
             List<string> pending;
             lock (hostLogQueue) { pending = new List<string>(hostLogQueue); hostLogQueue.Clear(); }
@@ -170,7 +177,7 @@ internal static class Program
                 samples.Start();
                 string hostInfoScript = "window.__geoLoomAppInfo=" + JsonSerializer.Serialize(new {
                     version = appVersion, fullVersion = appFullVersion, revision = appFullVersion.Contains('+') ? appFullVersion.Split('+')[1] : "",
-                    repo = "mtul-design/GeoLoom", host = true, canInstall = true
+                    repo = "mtul-design/GeoLoom", host = true, canInstall = true, sessionArchive = true
                 }) + ";";
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(hostLoggerScript + "\n" + hostInfoScript);
                 HostLog("info", "WebView2 готов", new { browser = env.BrowserVersionString, version = appFullVersion });
@@ -217,6 +224,22 @@ internal static class Program
                         using var data=JsonDocument.Parse(json);
                         if(!data.RootElement.TryGetProperty("type",out var type)||type.ValueKind!=JsonValueKind.String)return;
                         string messageType=type.GetString();
+                        if(messageType=="logBatch"){
+                            var lines = new StringBuilder();
+                            foreach(var entry in data.RootElement.GetProperty("entries").EnumerateArray()){
+                                if(entry.ValueKind==JsonValueKind.Object)
+                                    lines.Append(entry.GetRawText()).Append('\n');
+                            }
+                            if(lines.Length>0) archive.Append(lines.ToString());
+                            return;
+                        }
+                        if(messageType=="archiveFlushed"){ archiveFlushed.TrySetResult(true); return; }
+                        if(messageType=="clearLogArchive"){ archive.Append(""); return; }
+                        if(messageType=="openLogArchive"){
+                            Directory.CreateDirectory(archive.Folder);
+                            Process.Start(new ProcessStartInfo(archive.Folder){UseShellExecute=true});
+                            return;
+                        }
                         if(messageType=="updateInstall"){
                             string version=data.RootElement.TryGetProperty("version",out var v)&&v.ValueKind==JsonValueKind.String?v.GetString():"";
                             string installerUrl=data.RootElement.TryGetProperty("installerUrl",out var iu)&&iu.ValueKind==JsonValueKind.String?iu.GetString():"";
@@ -245,6 +268,19 @@ internal static class Program
                     else MessageBox.Show(form,ex.Message,"Ошибка запуска GeoLoom");
                 }
             }
+        };
+        bool closing = false, flushed = false;
+        form.FormClosing += async (_, e) => {
+            if (flushed || core == null || e.CloseReason == CloseReason.WindowsShutDown) return;
+            e.Cancel = true;
+            if (closing) return;
+            closing = true;
+            try {
+                _ = core.ExecuteScriptAsync("window.__geoLoomFlushArchive?.()");
+                await archiveFlushed.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            } catch (Exception ex) { Debug.WriteLine(ex.Message); }
+            flushed = true;
+            if (!form.IsDisposed) form.BeginInvoke(new Action(form.Close));
         };
         Application.Run(form);
     }

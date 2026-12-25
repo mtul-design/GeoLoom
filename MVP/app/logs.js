@@ -137,10 +137,21 @@ function logOpenDB(){
 function logWriteFallback(){
  try{localStorage.setItem(LOG_STORAGE,JSON.stringify(logEntries.slice(-LOG_FALLBACK_MAX)))}catch{}
 }
+const archiveEnabled=!!(window.__geoLoomAppInfo?.sessionArchive&&window.chrome?.webview);
+function archiveMessage(type,entries){
+ if(archiveEnabled)window.chrome.webview.postMessage({type,entries})
+}
+window.__geoLoomFlushArchive=()=>{
+ window.__geoLoomNetFlush?.();
+ logEvent('info','app','Завершение сеанса');
+ logFlushNow();
+ archiveMessage('archiveFlushed')
+};
 function logFlushNow(){
  if(logFlushTimer){clearTimeout(logFlushTimer);logFlushTimer=0}
  if(!logPending.length)return logFlushChain;
  const batch=logPending.splice(0,logPending.length),cutoff=logCutoffSeq,gen=logGeneration;
+ try{archiveMessage('logBatch',batch)}catch{/* IndexedDB remains available */}
  logFlushChain=logFlushChain.then(async()=>{
   if(gen!==logGeneration)return;
   const db=await logOpenDB();
@@ -289,6 +300,7 @@ function openLogs(){
  if(!dlg.open)dlg.showModal()
 }
 function clearLogs(){
+ if(archiveEnabled)archiveMessage('clearLogArchive');
  logGeneration++;
  logEntries=[];logPending=[];logBytes=0;logCutoffSeq=logSeq;
  if(logFlushTimer){clearTimeout(logFlushTimer);logFlushTimer=0}
@@ -637,7 +649,14 @@ if(typeof document!=='undefined'){
   };
   document.getElementById('logsDownload')?.addEventListener('click',()=>download('geoloom-events',logsText()));
   document.getElementById('logsDownloadJson')?.addEventListener('click',()=>download('geoloom-events-jsonl',logsJsonl(),'application/x-ndjson;charset=utf-8'));
-  document.getElementById('logsClear')?.addEventListener('click',()=>{if(confirm('Очистить журнал событий?'))clearLogs()});
+  const folder=document.getElementById('logsFolder');
+  if(folder&&archiveEnabled){
+   folder.hidden=false;
+   folder.addEventListener('click',()=>archiveMessage('openLogArchive'))
+  }
+  document.getElementById('logsClear')?.addEventListener('click',()=>{
+   if(confirm(archiveEnabled?'Очистить журнал событий и удалить файлы пяти последних сеансов?':'Очистить журнал событий?'))clearLogs()
+  });
   document.getElementById('logsOpen')?.addEventListener('click',()=>{const opts=document.getElementById('options');if(opts?.open)opts.close();openLogs()});
   refreshLogsCounts()
  };
