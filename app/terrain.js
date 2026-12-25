@@ -163,8 +163,9 @@ function addTerrainSource(){
  // The pinned MapLibre patch reads this before constructing the RTT pool.
  map.getSource('heightmap').geoLoomRttSize=options.graphicsQuality==='high'?1024:256;
  map.getSource('heightmap').calculateTileZoom=(zoom,distance,height,centerDistance)=>{
-  const tilt=Math.max(0,1-height/centerDistance/.55);
-  return detailLod(zoom,distance,height,centerDistance)-tilt*(options.graphicsQuality==='high'?.35:1.65)
+  const tilt=Math.max(0,1-height/centerDistance/.55),cosP=Math.max(0,Math.min(1,height/centerDistance));
+  const steep=cosP<.62?1:0;
+  return detailLod(zoom,distance,height,centerDistance)-tilt*(options.graphicsQuality==='high'?.35:1.65)-steep-(steep&&zoom<12?1:0)
  };
  map.setTerrain({source:'heightmap',exaggeration:1});
  // Limit the terrain grid subdivisions per edge according to graphics quality.

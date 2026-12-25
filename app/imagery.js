@@ -253,25 +253,37 @@ function sentinelUrl(z,x,y){
 // Quantized quadtree rings around the camera: finest tiles near the nadir,
 // discrete coarser rings toward the horizon, one level coarser while panning.
 let ringMoving=false,ringZoom=false;
-function viewLod(zoom,distance,height,centerDistance){
+function viewLod(zoom,distance,height,centerDistance,fov){
  const preset=graphicsPreset();
+ const tilt=centerDistance>0?Math.max(-1,Math.min(1,height/centerDistance)):1;
  const scale=centerDistance>0?Math.hypot(distance,height)/centerDistance:1;
- const rho=centerDistance>0?distance/centerDistance:0;
- let off=scale<(preset.ringNear??.55)||rho<(preset.ringNearRho??.16)?1:0;
- const drops=preset.ringDrops||[0.9,1.8,3.5,7,14];
- for(let i=0;i<drops.length;i++)if(rho>=drops[i])off=-(i+1);
+ const pitch=Math.acos(tilt),half=(fov||.6435)/2;
+ const minScale=tilt/Math.max(.2,Math.cos(Math.max(0,pitch-half)));
+ let off=0;
+ // Tiles under/behind the camera (pitch) are kept coarse so the quadtree
+ // does not fetch hundreds of off-screen tiles near the nadir.
+ if(scale<minScale*.95)off=-3;
+ else{
+  const drops=preset.ringDrops||[1.35,2,3.2,5.5,10];
+  for(let i=0;i<drops.length;i++)if(scale>=drops[i])off=-(i+1);
+ }
  if(ringMoving&&!ringZoom)off-=preset.ringMotion??1;
- const base=Math.min(Math.round(zoom+(preset.lodBias||0)),preset.maxLevel??Infinity);
+ // At high tilt the visible ground area grows sharply; keep the centre
+ // crisp at one level below the flat-view level and the rest one coarser.
+ const tiltDrop=tilt<.62?(zoom<12?2:1):0;
+ const base=Math.min(Math.round(zoom+(preset.lodBias||0)),preset.maxLevel??Infinity)-tiltDrop;
  const level=base+off;
  // Preserve strict preset ordering for diagnostics; MapLibre still rounds to level.
  return level+(preset.lodBias||0)*.01
 }
 map.on('movestart',()=>{ringMoving=true});
 map.on('zoomstart',()=>{ringZoom=true});
+let ringUpdateFrame=0;
 map.on('moveend',()=>{
  if(!ringMoving&&!ringZoom)return;
  ringMoving=false;ringZoom=false;
- requestAnimationFrame(()=>{map._update(true);map.triggerRepaint()})
+ if(ringUpdateFrame)return;
+ ringUpdateFrame=requestAnimationFrame(()=>{ringUpdateFrame=0;map._update(true);map.triggerRepaint()})
 });
 // Smooth distance-based level for terrain DEM tiles.
 function detailLod(zoom,distance,height,centerDistance){
@@ -303,14 +315,13 @@ map.on('zoomend',()=>{
  map.triggerRepaint()
 });
 const reserve=new Map(),hdReserve=new Map(),sentinelPending=new Set(),HD_RESERVE_LIMIT=40;
-let warmTimer,warmController,esriWarmBusy=false,esriWarmAgain=false;
+let warmTimer=0,warmController=null,esriWarmBusy=false,esriWarmAgain=false;
 function stopWarmup(){
- clearTimeout(warmTimer);warmController?.abort()
+ clearTimeout(warmTimer);warmTimer=0;warmController?.abort()
 }
 map.on('movestart',stopWarmup);
 map.on('idle',()=>{
- stopWarmup();
- if(desiredSatellite())warmTimer=setTimeout(warmNearby,150);
+ if(!warmTimer&&!warmController&&desiredSatellite())warmTimer=setTimeout(()=>{warmTimer=0;warmNearby()},150);
  maybePrewarmEsri()
 });
 async function warmNearby(){
@@ -345,38 +356,44 @@ async function warmNearby(){
   }
  }
  const limit=id==='satellite'?28:22;
- const parents=ancestors.sort((a,b)=>a.z-b.z).slice(0,limit);
- const candidates=parents.concat(border.sort((a,b)=>a.d-b.d).slice(0,Math.max(0,limit-parents.length)));
- warmController=new AbortController();
- const signal=warmController.signal;
+ const has=key=>id==='satellite'?reserve.has(key)||sentinelPending.has(key):hdReserve.has(key);
+ const candidates=[];
+ for(const c of ancestors.sort((a,b)=>a.z-b.z)){if(candidates.length>=limit)break;if(!has(c.key))candidates.push(c)}
+ for(const c of border.sort((a,b)=>a.d-b.d)){if(candidates.length>=limit)break;if(!has(c.key))candidates.push(c)}
+ if(!candidates.length)return;
+ const controller=warmController=new AbortController();
+ const signal=controller.signal;
  let warmed=0;
  // Speculative tiles stay in a small RAM reserve until actually viewed.
- for(const {key,z,col,row} of candidates){
-  if(signal.aborted)break;
-  if(id==='satellite'&&(reserve.has(key)||sentinelPending.has(key)))continue;
-  if(id==='hd'&&hdReserve.has(key))continue;
-  try{
-   let buf=id==='satellite'?await cacheGet(key):null;
+ try{
+  for(const {key,z,col,row} of candidates){
    if(signal.aborted)break;
-   if(!buf){
-    const url=id==='satellite'?sentinelUrl(z,col,row):providers.hd.url.replace('{z}',z).replace('{y}',row).replace('{x}',col);
-    const res=await fetch(url,{signal,priority:'low'});
-    if(!res.ok)continue;
-    buf=await res.arrayBuffer()
-   }
-   if(signal.aborted)continue;
-   if(id==='satellite'){
-    if(buf.byteLength>=SENTINEL_OCEAN_BYTES&&buf.byteLength<=256*1024){
-     reserve.set(key,buf);warmed++;
-     if(reserve.size>32)reserve.delete(reserve.keys().next().value)
+   if(has(key))continue;
+   try{
+    let buf=id==='satellite'?await cacheGet(key):null;
+    if(signal.aborted)break;
+    if(!buf){
+     const url=id==='satellite'?sentinelUrl(z,col,row):providers.hd.url.replace('{z}',z).replace('{y}',row).replace('{x}',col);
+     const res=await fetch(url,{signal,priority:'low'});
+     if(!res.ok)continue;
+     buf=await res.arrayBuffer()
     }
-   }else if(buf.byteLength>0&&buf.byteLength<=256*1024){
-    hdReserve.set(key,buf);warmed++;
-    if(hdReserve.size>HD_RESERVE_LIMIT)hdReserve.delete(hdReserve.keys().next().value)
-   }
-  }catch{continue}
+    if(signal.aborted)continue;
+    if(id==='satellite'){
+     if(buf.byteLength>=SENTINEL_OCEAN_BYTES&&buf.byteLength<=256*1024){
+      reserve.set(key,buf);warmed++;
+      if(reserve.size>32)reserve.delete(reserve.keys().next().value)
+     }
+    }else if(buf.byteLength>0&&buf.byteLength<=256*1024){
+     hdReserve.set(key,buf);warmed++;
+     if(hdReserve.size>HD_RESERVE_LIMIT)hdReserve.delete(hdReserve.keys().next().value)
+    }
+   }catch{continue}
+  }
+ }finally{
+  if(warmController===controller)warmController=null
  }
- if(typeof logEvent==='function')logEvent('debug','cache','Фоновая предзагрузка '+(id==='hd'?'Esri':'Sentinel'),{source:id,candidates:candidates.length,ancestors:parents.length,stored:warmed,reserve:id==='hd'?hdReserve.size:reserve.size})
+ if(warmed&&typeof logEvent==='function')logEvent('debug','cache','Фоновая предзагрузка '+(id==='hd'?'Esri':'Sentinel'),{source:id,candidates:candidates.length,ancestors:ancestors.length,stored:warmed,reserve:id==='hd'?hdReserve.size:reserve.size})
 }
 maplibregl.addProtocol('hd',async({url},controller)=>{
  const m=url.match(/^hd:\/\/(\d+)\/(\d+)\/(\d+)$/);

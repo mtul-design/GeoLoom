@@ -527,19 +527,22 @@ def ring_lod_flow(pw, url):
     page.evaluate('atlasReady')
     page.evaluate("map.jumpTo({center:[37.6,55.75],zoom:12.3,pitch:70,bearing:0})")
     lods = page.evaluate("""() => {
-      const z = 13.4;
+      const p = (rho, h = .423, c = 1) => Math.round(viewLod(14.05, rho * c, h * c, c));
+      const f = (rho, h = 1, c = 1) => Math.round(viewLod(11, rho * c, h * c, c));
       return {
-        near: Math.round(viewLod(z, 0, .342, 1)),
-        mid: Math.round(viewLod(z, 1.9, .342, 1)),
-        far: Math.round(viewLod(z, 20, .342, 1)),
-        flat: Math.round(viewLod(13.2, .3, 1, 1)),
-        topNear: Math.round(viewLod(17, .1, 1, 1)),
+        centre: p(.906),
+        mid: p(1.5),
+        horizon: p(4),
+        nadir: p(0),
+        flatCentre: f(.05),
+        flatEdge: f(.5),
+        topNear: Math.round(viewLod(17, .03, 1, 1)),
         topEdge: Math.round(viewLod(17, .3, 1, 1))
       };
     }""")
-    assert lods == {'near': 14, 'mid': 11, 'far': 8, 'flat': 13, 'topNear': 17, 'topEdge': 16}, lods
+    assert lods == {'centre': 13, 'mid': 12, 'horizon': 10, 'nadir': 10, 'flatCentre': 11, 'flatEdge': 11, 'topNear': 16, 'topEdge': 16}, lods
     page.evaluate("map.fire('movestart')")
-    assert page.evaluate('ringMoving && Math.round(viewLod(13.4,0,.342,1))') == 13
+    assert page.evaluate('ringMoving && Math.round(viewLod(14.05,.906,.423,1))') == 12
     page.evaluate("map.fire('moveend')")
     page.wait_for_function('!ringMoving')
     page.wait_for_function('reserve.size > 0', timeout=10000)
