@@ -173,24 +173,55 @@ function lookPose(angle){
  if(a<=360-max)return {native:false,pitch:max,elevation:270-a};
  return {native:true,pitch:360-a,elevation:270-a};
 }
-function lookSkyBasis(){
- if(!skyLook)return null;
- const {up,right,forward,yaw,turn,viewEl}=skyLook,rad=Math.PI/180;
- const y=(yaw+turn)*rad,c=Math.cos(y),s=Math.sin(y),el=viewEl*rad,ce=Math.cos(el),se=Math.sin(el);
- const dir=forward.map((v,i)=>v*c+right[i]*s);
- const rh=right.map((v,i)=>v*c-forward[i]*s);
- const F=dir.map((v,i)=>v*ce+up[i]*se);
- const U=[rh[1]*F[2]-rh[2]*F[1],rh[2]*F[0]-rh[0]*F[2],rh[0]*F[1]-rh[1]*F[0]];
- const t=map.transform,tan=Math.tan(t.fovInRadians/2),aspect=t.width/t.height||innerWidth/innerHeight;
- return {F,R:rh.map(v=>v*tan*aspect),U:U.map(v=>v*tan)}
+function lookVecDot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]}
+function lookVecCross(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
+// MapLibre's globe pitch is relative to the horizon, not a fixed elevation
+// from the eye. Capture its actual rays so the virtual sky starts exactly at
+// the native pitch limit at every altitude.
+function nativeSkyCamera(t=map.transform){
+ const w=t?.width||innerWidth,h=t?.height||innerHeight;
+ if(!t||typeof t.getRayDirectionFromPixel!=='function'||map.getProjection?.()?.type==='mercator')return null;
+ const F=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,h/2));
+ const Rr=t.getRayDirectionFromPixel(new maplibregl.Point(w,h/2));
+ const Ut=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,0));
+ if(!F||!Rr||!Ut)return null;
+ const df=lookVecDot(Rr,F),du=lookVecDot(Ut,F);
+ if(!df||!du)return null;
+ return {F,R:[Rr[0]/df-F[0],Rr[1]/df-F[1],Rr[2]/df-F[2]],U:[Ut[0]/du-F[0],Ut[1]/du-F[1],Ut[2]/du-F[2]]}
 }
-function styleLookCanvas(elevation){
- const h=map.transform.height||innerHeight||1,half=map.transform.fovInRadians/2,base=map.getMaxPitch()-90;
- if(elevation>=half*180/Math.PI){
+function lookSkyOrientation(){
+ if(!skyLook)return null;
+ const t=map.transform,max=map.getMaxPitch(),base=max-90;
+ const f=Math.max(0,Math.min(1,(skyLook.viewEl-base)/(90-base)));
+ const cam=nativeSkyCamera(t);
+ if(!cam)return null;
+ const eye=Array.from(t.cameraPosition),len=Math.hypot(...eye);
+ if(!(len>0))return null;
+ const up=eye.map(v=>v/len);
+ const fl=Math.hypot(...cam.F),rl=Math.hypot(...cam.R),ul=Math.hypot(...cam.U);
+ if(!(fl>0&&rl>0&&ul>0))return null;
+ const F0=cam.F.map(v=>v/fl),R0=cam.R.map(v=>v/rl),U0=cam.U.map(v=>v/ul);
+ const theta=Math.acos(Math.max(-1,Math.min(1,lookVecDot(F0,up))));
+ let axis=lookVecCross(F0,up);
+ const al=Math.hypot(...axis);
+ axis=al>1e-7?axis.map(v=>v/al):R0;
+ return {F0,R0,U0,axis,theta:al>1e-7?theta:0,f,rl,ul}
+}
+function lookSkyBasis(){
+ const o=lookSkyOrientation();
+ if(!o)return null;
+ const angle=o.theta*o.f,c=Math.cos(angle),s=Math.sin(angle);
+ const rotate=v=>v.map((x,i)=>x*c+lookVecCross(o.axis,v)[i]*s+o.axis[i]*lookVecDot(o.axis,v)*(1-c));
+ return {F:rotate(o.F0),R:rotate(o.R0).map(v=>v*o.rl),U:rotate(o.U0).map(v=>v*o.ul)}
+}
+function styleLookCanvas(){
+ const h=map.transform.height||innerHeight||1,half=map.transform.fovInRadians/2,o=lookSkyOrientation();
+ const tilt=o?o.theta*o.f:0;
+ if(tilt>=half){
   canvas.style.transform='translateY(100%)';canvas.style.opacity='0';return
  }
- const rad=Math.PI/180,d=Math.max(0,h*(Math.tan(elevation*rad)-Math.tan(base*rad))/(2*Math.tan(half)));
- canvas.style.transform='translateY('+d+'px)';canvas.style.opacity=''
+ const d=h*Math.tan(tilt)/(2*Math.tan(half));
+ canvas.style.transform=d?'translateY('+d+'px)':'';canvas.style.opacity=''
 }
 function resetLookCanvas(){
  canvas.style.transform='';canvas.style.opacity=''
@@ -198,7 +229,7 @@ function resetLookCanvas(){
 function publishSkyLook(state,pose){
  skyLook={up:state.up,right:state.right,forward:state.forward,radius:state.radius,
   elevation:state.elevation,viewEl:pose.elevation,yaw:state.yaw,turn:state.turn,angle:state.angle};
- styleLookCanvas(pose.elevation);
+ styleLookCanvas();
  if(typeof queueSky==='function')queueSky();
  window.dispatchEvent(new Event('atmosphere-refresh'))
 }
@@ -458,7 +489,7 @@ document.addEventListener('mouseup',e=>{if(e.button===1)finish();if(e.button===0
 for(const event of ['pointerdown','wheel','keydown','blur','resize'])window.addEventListener(event,stopTurn,true);
 window.addEventListener('wheel',()=>{if(skyLook&&!look)clearSkyLook()},true);
 window.addEventListener('blur',()=>{finish();finishLook();dismiss()});
-window.addEventListener('resize',()=>{finish();finishLook();dismiss();if(skyLook)styleLookCanvas(skyLook.viewEl)});
+window.addEventListener('resize',()=>{finish();finishLook();dismiss();if(skyLook)styleLookCanvas()});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'){finish();finishLook();clearSkyLook();dismiss()}});
 canvas.addEventListener('auxclick',e=>e.preventDefault());
 canvas.addEventListener('wheel',e=>{if(orbit||look){e.preventDefault();e.stopPropagation()}else dismiss()},{passive:false});
@@ -493,14 +524,5 @@ $('places').onclick=async e=>{
 // Shared by atmosphere, stars and water, including early map renders.
 function skyCamera(){
  const virtual=typeof lookSkyBasis==='function'?lookSkyBasis():null;
- if(virtual)return virtual;
- const w=innerWidth,h=innerHeight,t=map.transform;
- if(!t||typeof t.getRayDirectionFromPixel!=='function'||map.getProjection?.()?.type==='mercator')return null;
- const F=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,h/2));
- const Rr=t.getRayDirectionFromPixel(new maplibregl.Point(w,h/2));
- const Ut=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,0));
- if(!F||!Rr||!Ut)return null;
- const df=Rr[0]*F[0]+Rr[1]*F[1]+Rr[2]*F[2],du=Ut[0]*F[0]+Ut[1]*F[1]+Ut[2]*F[2];
- if(!df||!du)return null;
- return {F,R:[Rr[0]/df-F[0],Rr[1]/df-F[1],Rr[2]/df-F[2]],U:[Ut[0]/du-F[0],Ut[1]/du-F[1],Ut[2]/du-F[2]]}
+ return virtual||nativeSkyCamera();
 }

@@ -99,6 +99,47 @@ def horizon_look(pw, url):
     browser.close()
 
 
+def sky_look_seam(pw, url):
+    """Virtual sky must continue the native pitch limit and reach the zenith exactly."""
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(),
+        layers={'base': 'satellite', 'terrain': False, 'space': False, 'contours': False},
+        options={'graphicsQuality': 'medium', 'startup': 'last'}, viewport=(1280, 720))
+    page.evaluate('atlasReady')
+    result = page.evaluate("""async () => {
+      const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
+      const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+      const frameDiff=(a,b)=>Math.max(dist(a.F,b.F),dist(a.R,b.R),dist(a.U,b.U));
+      map.jumpTo({center:[40.65626,46.5447],zoom:6.4,pitch:84,bearing:0});
+      await new Promise(r=>requestAnimationFrame(r));
+      const cx=innerWidth/2,cy=innerHeight/2;
+      const send=(type,dy)=>canvas.dispatchEvent(new PointerEvent(type,{
+        pointerId:9,button:0,buttons:type==='pointerup'?0:1,ctrlKey:true,
+        clientX:cx,clientY:cy+dy,bubbles:true,cancelable:true}));
+      send('pointerdown',0);
+      const step=async angle=>{
+        send('pointermove',-(angle-84)/.38);
+        flushCameraInput();
+        await new Promise(r=>requestAnimationFrame(r));
+      };
+      await step(85.0001);
+      const seam=frameDiff(skyCamera(),nativeSkyCamera());
+      await step(180);
+      await new Promise(r=>setTimeout(r,360));flushCameraInput();
+      const eye=Array.from(map.transform.cameraPosition),len=Math.hypot(...eye);
+      const zenith=1-dot(skyCamera().F,eye.map(v=>v/len));
+      await step(274.9999);
+      await new Promise(r=>setTimeout(r,360));flushCameraInput();
+      const mirror=frameDiff(skyCamera(),nativeSkyCamera());
+      send('pointerup',0);clearSkyLook();
+      return {seam,zenith,mirror,sky:!!skyLook};
+    }""")
+    assert result['seam'] < 1e-4 and result['zenith'] < 1e-9 and result['mirror'] < 1e-4, result
+    assert not result['sky']
+    assert not errors, errors
+    browser.close()
+
+
 def cache_and_library(pw, url):
     perf.mock_assets()
     browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -474,6 +515,7 @@ def main():
         with sync_playwright() as pw:
             terrain_flow(pw, url)
             horizon_look(pw, url)
+            sky_look_seam(pw, url)
             cache_and_library(pw, url)
             contours_flow(pw, url)
             logging_flow(pw, url)
