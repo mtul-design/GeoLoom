@@ -257,11 +257,12 @@ function viewLod(zoom,distance,height,centerDistance){
  const preset=graphicsPreset();
  const scale=centerDistance>0?Math.hypot(distance,height)/centerDistance:1;
  const rho=centerDistance>0?distance/centerDistance:0;
- let off=scale<(preset.ringNear??.55)?1:0;
+ let off=scale<(preset.ringNear??.55)||rho<(preset.ringNearRho??.16)?1:0;
  const drops=preset.ringDrops||[0.9,1.8,3.5,7,14];
  for(let i=0;i<drops.length;i++)if(rho>=drops[i])off=-(i+1);
  if(ringMoving)off-=preset.ringMotion??1;
- return zoom+off+(preset.lodBias||0)
+ // -0.5 turns MapLibre's Math.round into floor-based levels.
+ return zoom+off+(preset.lodBias||0)-.5
 }
 map.on('movestart',()=>{ringMoving=true});
 map.on('moveend',()=>{
@@ -313,10 +314,19 @@ async function warmNearby(){
  const manager=id?map.style.tileManagers[id]:null;
  if(!manager||map.isMoving()||document.hidden)return;
  const tiles=manager.getRenderableIds().map(tileId=>manager._inViewTiles.getTileById(tileId));
- const seen=new Set(),candidates=[];
+ const seen=new Set(),ancestors=[],border=[],minzoom=map.getSource(id)?.minzoom??0;
+ for(const t of tiles)seen.add(t.tileID.canonical.z+'/'+t.tileID.canonical.x+'/'+t.tileID.canonical.y);
+ // Coarser parents first: they cover the whole viewport during motion and zoom-out.
  for(const t of tiles){
-  const {z,x,y}=t.tileID.canonical,n=1<<z;
-  seen.add([z,x,y].join('/'))
+  const {z,x,y}=t.tileID.canonical;
+  for(let level=1;level<=2;level++){
+   const pz=z-level;
+   if(pz<minzoom)break;
+   const shift=1<<level,px=Math.floor(x/shift),py=Math.floor(y/shift),key=[pz,px,py].join('/');
+   if(seen.has(key))continue;
+   seen.add(key);
+   ancestors.push({key,z:pz,col:px,row:py})
+  }
  }
  const pos=maplibregl.MercatorCoordinate.fromLngLat(map.transform.getCameraLngLat());
  for(const t of tiles){
@@ -327,14 +337,17 @@ async function warmNearby(){
    if(row<0||row>=n||seen.has(key))continue;
    seen.add(key);
    const delta=Math.abs(col+.5-pos.x*n);
-   candidates.push({key,z,col,row,d:Math.hypot(Math.min(delta,n-delta),row+.5-pos.y*n)})
+   border.push({key,z,col,row,d:Math.hypot(Math.min(delta,n-delta),row+.5-pos.y*n)})
   }
  }
+ const limit=id==='satellite'?28:22;
+ const parents=ancestors.sort((a,b)=>a.z-b.z).slice(0,limit);
+ const candidates=parents.concat(border.sort((a,b)=>a.d-b.d).slice(0,Math.max(0,limit-parents.length)));
  warmController=new AbortController();
  const signal=warmController.signal;
  let warmed=0;
  // Speculative tiles stay in a small RAM reserve until actually viewed.
- for(const {key,z,col,row} of candidates.sort((a,b)=>a.d-b.d).slice(0,16)){
+ for(const {key,z,col,row} of candidates){
   if(signal.aborted)break;
   if(id==='satellite'&&(reserve.has(key)||sentinelPending.has(key)))continue;
   if(id==='hd'&&hdReserve.has(key))continue;
@@ -359,7 +372,7 @@ async function warmNearby(){
    }
   }catch{continue}
  }
- if(typeof logEvent==='function')logEvent('debug','cache','Фоновая предзагрузка '+(id==='hd'?'Esri':'Sentinel'),{source:id,candidates:candidates.length,stored:warmed,reserve:id==='hd'?hdReserve.size:reserve.size})
+ if(typeof logEvent==='function')logEvent('debug','cache','Фоновая предзагрузка '+(id==='hd'?'Esri':'Sentinel'),{source:id,candidates:candidates.length,ancestors:parents.length,stored:warmed,reserve:id==='hd'?hdReserve.size:reserve.size})
 }
 maplibregl.addProtocol('hd',async({url},controller)=>{
  const m=url.match(/^hd:\/\/(\d+)\/(\d+)\/(\d+)$/);
@@ -455,14 +468,36 @@ function desiredSatellite(){
  const alt=flatAltitude();
  return (Number.isFinite(alt)?alt<ESRI_ALTITUDE:zoom>=10.4)?'hd':'satellite'
 }
+let retireOldSource=null;
+function cancelRetire(remove){
+ if(!retireOldSource)return;
+ const old=retireOldSource;retireOldSource=null;
+ clearTimeout(old.timer);map.off('idle',old.onIdle);
+ if(remove&&map.getSource(old.id)&&desiredSatellite()!==old.id)raster(old.id,false)
+}
+function finishRetire(){
+ const old=retireOldSource;
+ if(!old||desiredSatellite()===old.id){cancelRetire(false);return}
+ cancelRetire(true)
+}
+function scheduleRetire(id){
+ retireOldSource={id,onIdle:finishRetire,timer:setTimeout(finishRetire,8000)};
+ map.once('idle',finishRetire)
+}
 function satelliteDetail(){
  const want=desiredSatellite();
  if(want!=='satellite')stopWarmup();
- for(const id of ['satellite','hd']){
-  const active=id===want,has=!!map.getSource(id);
-  if(has&&!active)raster(id,false);
-  else if(!has&&active)raster(id,true)
+ if(!want){
+  cancelRetire(true);
+  for(const id of ['satellite','hd'])if(map.getSource(id))raster(id,false);
+  return
  }
+ if(!map.getSource(want))raster(want,true);
+ if(retireOldSource&&retireOldSource.id===want)cancelRetire(false);
+ const other=want==='satellite'?'hd':'satellite';
+ if(map.getSource(other)){
+  if(!retireOldSource||retireOldSource.id!==other)scheduleRetire(other)
+ }else if(retireOldSource&&retireOldSource.id!==other)cancelRetire(true)
 }
 map.on('zoomend',()=>{if(map.getLayer('land'))satelliteDetail()});
 function refreshSatellite(){

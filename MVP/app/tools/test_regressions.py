@@ -532,10 +532,12 @@ def ring_lod_flow(pw, url):
         near: Math.round(viewLod(z, 0, .342, 1)),
         mid: Math.round(viewLod(z, 1.9, .342, 1)),
         far: Math.round(viewLod(z, 20, .342, 1)),
-        flat: Math.round(viewLod(13.2, .3, 1, 1))
+        flat: Math.round(viewLod(13.2, .3, 1, 1)),
+        topNear: Math.round(viewLod(17, .1, 1, 1)),
+        topEdge: Math.round(viewLod(17, .3, 1, 1))
       };
     }""")
-    assert lods == {'near': 14, 'mid': 11, 'far': 8, 'flat': 13}, lods
+    assert lods == {'near': 14, 'mid': 11, 'far': 8, 'flat': 13, 'topNear': 17, 'topEdge': 16}, lods
     page.evaluate("map.fire('movestart')")
     assert page.evaluate('ringMoving && Math.round(viewLod(13.4,0,.342,1))') == 13
     page.evaluate("map.fire('moveend')")
@@ -545,6 +547,11 @@ def ring_lod_flow(pw, url):
     page.wait_for_function("map.getSource('hd') && hdReserve.size > 0", timeout=10000)
     hd = page.evaluate("({tiles: map.getSource('hd').tiles, hd: hdReserve.size, sat: !!map.getSource('satellite')})")
     assert hd['tiles'] == ['hd://{z}/{x}/{y}'] and hd['hd'] > 0 and not hd['sat'], hd
+    page.evaluate("setSatelliteMode('sentinel')")
+    page.wait_for_function("map.getSource('satellite') && !map.getSource('hd')")
+    during = page.evaluate("() => { setSatelliteMode('esri'); return {sat: !!map.getSource('satellite'), hd: !!map.getSource('hd')}; }")
+    assert during == {'sat': True, 'hd': True}, during
+    page.wait_for_function("!map.getSource('satellite') && map.getSource('hd')", timeout=10000)
     assert not errors, errors
     browser.close()
 

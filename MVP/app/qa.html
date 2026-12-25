@@ -218,7 +218,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=3"></script><script src="settings.js?v=25"></script><script src="atlas.js?v=33"></script><script src="menus.js?v=11"></script><script src="osm.js?v=30"></script><script src="library.js?v=40"></script><script src="navigation.js?v=27"></script><script src="ui.js?v=32"></script><script src="terrain.js?v=36"></script><script src="contours.js?v=32"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=27"></script><script src="water.js?v=6"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=9"></script><script src="imagery.js?v=38"></script><script>
+<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=3"></script><script src="settings.js?v=26"></script><script src="atlas.js?v=33"></script><script src="menus.js?v=11"></script><script src="osm.js?v=30"></script><script src="library.js?v=40"></script><script src="navigation.js?v=27"></script><script src="ui.js?v=32"></script><script src="terrain.js?v=36"></script><script src="contours.js?v=32"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=27"></script><script src="water.js?v=6"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=9"></script><script src="imagery.js?v=39"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -357,26 +357,30 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
   const ids=map.getStyle().layers.map(layer=>layer.id);
   if(ids.indexOf('worldcover')<=ids.indexOf(base))throw Error('WorldCover below '+base)
  };
+ const waitIdle=async ()=>{const settled=new Promise(resolve=>map.once('idle',resolve));map.triggerRepaint();await Promise.race([settled,new Promise(resolve=>setTimeout(resolve,6000))])};
  let lo=6,hi=15;
  for(let k=0;k<18;k++){
   const mid=(lo+hi)/2;map.jumpTo({center:[37.6,55.75],zoom:mid,pitch:0,bearing:0});
   if(flatAltitude()>35000)lo=mid;else hi=mid
  }
  map.jumpTo({center:[37.6,55.75],zoom:hi-.15,pitch:0,bearing:0});
+ await waitIdle();
  if(!map.getSource('satellite')||map.getSource('hd')||flatAltitude()<=35000||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('sentinel overview');
  checkCoverOrder('satellite');
  map.jumpTo({center:[37.6,55.75],zoom:hi+.15,pitch:0,bearing:0});
+ await waitIdle();
  if(map.getSource('satellite')||!map.getSource('hd')||flatAltitude()>=35000||$('satellite').getAttribute('aria-pressed')!=='true')throw Error('esri detail');
  checkCoverOrder('hd');$('worldcover').click();
  $('osmOverlay').click();
  if(map.getSource('satellite')||!map.getSource('hd')||!map.getSource('osm'))throw Error('satellite + OSM detail');
  map.jumpTo({center:[37.6,55.75],zoom:hi-.15,pitch:0,bearing:0});
+ await waitIdle();
  if(!map.getSource('satellite')||map.getSource('hd')||!map.getSource('osm'))throw Error('satellite + OSM overview');
  map.jumpTo({center:[37.6,55.75],zoom:hi-.15,pitch:65,bearing:0});
+ await waitIdle();
  if(map.getSource('hd')||!map.getSource('satellite')||flatAltitude()<=35000)throw Error('altitude pitch');
  map.jumpTo({center:[37.6,55.75],zoom:6.5,pitch:0});
  if(map.getSource('hd')||map.getSource('satellite')||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('local overview zoom');
- const waitIdle=async ()=>{const settled=new Promise(resolve=>map.once('idle',resolve));map.triggerRepaint();await Promise.race([settled,new Promise(resolve=>setTimeout(resolve,2000))])};
  map.jumpTo({center:[0,88.5],zoom:3.2,pitch:0,bearing:0});
  await waitIdle();
  if(!map.style.tileManagers.overview.getRenderableIds().length||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('north overview');
@@ -405,16 +409,16 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  pickSat('esri');
  if(preferences.satelliteMode!=='esri'||satCard.querySelector('small').textContent!=='Только Esri'||!map.getSource('hd')||map.getSource('satellite')||map.getLayoutProperty('overview','visibility')!=='none')throw Error('satellite esri overview');
  map.jumpTo({center:[37.6,55.75],zoom:hi-.15,pitch:0,bearing:0});
- pickSat('sentinel');
+ pickSat('sentinel');await waitIdle();
  if(!map.getSource('satellite')||map.getSource('hd')||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('satellite sentinel high');
- pickSat('esri');
+ pickSat('esri');await waitIdle();
  if(!map.getSource('hd')||map.getSource('satellite')||map.getLayoutProperty('overview','visibility')!=='none')throw Error('satellite esri high');
  map.jumpTo({center:[37.6,55.75],zoom:hi+.15,pitch:0,bearing:0});
- pickSat('sentinel');
+ pickSat('sentinel');await waitIdle();
  if(!map.getSource('satellite')||map.getSource('hd')||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('satellite sentinel detail');
- pickSat('esri');
+ pickSat('esri');await waitIdle();
  if(!map.getSource('hd')||map.getSource('satellite')||map.getLayoutProperty('overview','visibility')!=='none')throw Error('satellite esri detail mode');
- pickSat('both');
+ pickSat('both');await waitIdle();
  if(!map.getSource('hd')||map.getSource('satellite')||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('satellite both detail');
  map.jumpTo(home);
  pickSat('both');
