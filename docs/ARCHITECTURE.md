@@ -19,7 +19,7 @@
 │            dem:// bathy://                                           │
 │ декодирование: createImageBitmap + OffscreenCanvas, блоб-Worker      │
 │ изолиний (пул до 4), ленивый загрузчик Natural Earth (idle-гейт)      │
-│ кэши: reserve 32 снимка · demSamples LRU 16 МиБ · contours LRU 24 МиБ│
+│ кэши: reserve/hdReserve LRU 8/16/24 и 12/24/32 МиБ · demSamples 16 МиБ│
 │ IndexedDB geoloom-tiles-xyz v2 (LRU снимков и погоды, index store, clear)      │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │ HTTPS через сетевой стек Chromium
@@ -72,7 +72,8 @@ GPU не отключается (`--disable-gpu` запрещён); WebGPU по�
 - **Приоритеты и отмена:** `AbortController` в `fetchDemTile` и `updateContours`, `sentinelPending` против дублей, `warmNearby` после `idle` с низким приоритетом кладёт в RAM-резерв (`reserve` до 32 Sentinel, `hdReserve` до 40 Esri) сначала до 4 уровней родителей видимых тайлов, затем соседей, пропуская уже зарезервированные; `idle` не перезапускает таймер предзагрузки, пока предыдущая не завершена; в режиме «both» при высоте 100–130 км `maybePrewarmEsri` заранее загружает видимые тайлы Esri в `hdReserve` (до 12 за проход); при смене Sentinel↔Esri старый слой остаётся под новым до загрузки нового источника (опрос каждые 120 мс, максимум 8 с); `hd://` обслуживает Esri из резерва или сети; отмена устаревших задач изолиний при новом `moveend`.
 - **Декодирование:** `createImageBitmap` + `OffscreenCanvas` для DEM; Terrarium-высоты; bathy-палитра; пул blob-Worker'ов изолиний (до 4) с передачей `ArrayBuffer` и возвратом JSON-строк; Blob URL для `setData` в MapLibre.
 - **Кэши (все ограничены):**
-  - `reserve` — до 32 спекулятивных JPEG Sentinel в RAM;
+  - `reserve` — LRU спекулятивных JPEG Sentinel в RAM: лимит байт по пресету `8/16/24 МиБ` (low/medium/high) и до 32 записей; touch-on-read, вытеснение по LRU, наружу отдаётся копия `slice(0)`;
+  - `hdReserve` — LRU Esri World Imagery в RAM: лимит `12/24/32 МиБ` и до 40 записей; те же правила touch-on-read и копирования буфера; вытеснения и байты видны в `__perfSnapshot().cache`;
   - `demSamples` — LRU 16 МиБ (touch-on-read);
   - `contourCache` — LRU 24 МиБ по ключу `demIndex/z/x/y/step/interval`, повторный тот же план — no-op;
   - IndexedDB `geoloom-tiles-xyz` v2 — четверть общего лимита в Windows, store `index` для LRU-метаданных, touch-on-read, пакетный сброс индекса, ленивое вытеснение старых v1-записей (без блокирующей перестройки при старте), кнопка очистки в настройках;

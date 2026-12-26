@@ -482,3 +482,23 @@ b86111c. В открытом видимом окне каждую секунду
 
 Предзагрузка в baseline не реализована: `prefetchStored=0`, `prefetchHitRate` не определён. Проверка воспроизводимости: `python tools/perf.py --label opt-baseline --runs 3 --out perf/opt-baseline.json`.
 Профильные проверки после этапа 0: test_startup, test_regressions, test_streaming, test_esri_zoom, test_zoom_out, test_review — пройдены; новый test_optimization.py (snapshot_shape) — пройден.
+
+#### Этап 1 · бюджеты RAM-резервов и LRU
+
+`reserve`/`hdReserve` переведены на LRU с touch-on-read и ограничением по фактическим байтам `ArrayBuffer`: low `8/12 МиБ`, medium `16/24 МиБ`, high `24/32 МиБ` (`reserveBytes`/`hdReserveBytes` в `graphicsPresets`), количество 32/40 сохранено как страховка. Переполнение вытесняет самые старые записи, слишком большой буфер не принимается, при чтении возвращается `slice(0)` без отсоединения исходного буфера; `trimReserves()` применяет новый бюджет при смене пресета; `warmNearby`/`prewarmEsri` не запускаются при скрытом окне. Байты, лимиты и вытеснения отражены в `__perfSnapshot().cache`. Тест `tools/test_cache_budget.py` проверяет бюджет, порядок LRU, отказ от слишком большого буфера, отсутствие сетевого запроса при попадании в резерв и скрытое окно.
+
+| Метрика (медиана, 3 прогона) | Baseline | Этап 1 |
+|---|---:|---:|
+| Esri + рельеф: центр / полное покрытие, мс | 1625 / 2368 | 1453 / 2031 |
+| Esri + рельеф: FPS / p95 кадра | 15,6 / 86,4 | 18,2 / 62,6 |
+| Esri + рельеф: растры / DEM, запросов | 52 / 11 | 51 / 13 |
+| Sentinel: центр / полное покрытие, мс | 720 / 968 | 721 / 946 |
+| Sentinel: FPS / p95 кадра | 60,8 / 19,3 | 60,9 / 18,4 |
+| Sentinel: растры, запросов / байт | 21 / 233 604 | 21 / 233 604 |
+| `steady`: terrain idle sum / max long task, мс | 9371,6 / 1310 | 8972,8 / 1096 |
+| `steady`: contours z14 / z15 / z16, мс | 365,3 / 477,7 / 154,1 | 265,8 / 403,2 / 147,8 |
+| `steady`: terrain sample MB / cursor ms | 7,75 / 0,67 | 7,75 / 0,41 |
+| Новые лимиты резервов в сети (medium), МиБ | 0 / 0 | 16 / 24 |
+
+Файлы: `perf/opt-step1-network.json`, `perf/opt-step1-steady.json`. Запросы/трафик Sentinel не выросли; изменения Esri-метрик частично шумовые (резервы и LRU не меняют очередь видимых тайлов), DEM-запросы +2 в пределах вариативности.
+Проверки этапа 1: test_cache_budget.py, test_regressions.py, test_streaming.py, test_esri_zoom.py, test_zoom_out.py, test_startup.py, test_review.py — пройдены (test_zoom_out повторён отдельно после транзиентной ошибки stderr Playwright callback, exit 0).

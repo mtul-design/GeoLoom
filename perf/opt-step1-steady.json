@@ -1,0 +1,700 @@
+{
+ "label": "opt-step1",
+ "runs": 3,
+ "cold_runs": 3,
+ "delay_ms": 240,
+ "steady": [
+  {
+   "anim_zoom": {
+    "frames": 55,
+    "avg": 45,
+    "p50": 16.7,
+    "p95": 49.9
+   },
+   "anim_rotate": {
+    "frames": 45,
+    "avg": 50.8,
+    "p50": 16.7,
+    "p95": 16.8
+   },
+   "anim_lt_max": 145,
+   "anim_lt_count": 3,
+   "terrain": {
+    "zooms": [
+     {
+      "z": 10,
+      "idle_ms": 4517.1,
+      "lt_max": 1040,
+      "lt_count": 10,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 12,
+      "idle_ms": 1185,
+      "lt_max": 195,
+      "lt_count": 1,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 14,
+      "idle_ms": 1312.4,
+      "lt_max": 116,
+      "lt_count": 2,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 16,
+      "idle_ms": 1958.3,
+      "lt_max": 157,
+      "lt_count": 1,
+      "terrain": true,
+      "tiles": null
+     }
+    ],
+    "cursor_ms": 0.473,
+    "dem_samples": 31,
+    "dem_sample_mb": 7.75,
+    "lt_all": 1
+   },
+   "errors_terrain": [],
+   "terrain_dem_requests": 31,
+   "terrain_heap_mb": 101.1,
+   "contours": {
+    "updates": [
+     {
+      "label": "z10",
+      "z": 10,
+      "features": 63,
+      "cached": false,
+      "total_ms": 227.5,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z12",
+      "z": 12,
+      "features": 258,
+      "cached": false,
+      "total_ms": 409.3,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z14",
+      "z": 14,
+      "features": 172,
+      "cached": false,
+      "total_ms": 265.8,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z15",
+      "z": 15,
+      "features": 430,
+      "cached": false,
+      "total_ms": 380.6,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z16",
+      "z": 16,
+      "features": 430,
+      "cached": true,
+      "total_ms": 159.9,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z14repeat",
+      "z": 14,
+      "features": 172,
+      "cached": false,
+      "total_ms": 148.7,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     }
+    ],
+    "dem_requests": 11,
+    "dem_repeat": 0,
+    "dem_total": 11
+   },
+   "errors_contours": [],
+   "contours_dem_requests": 11,
+   "library": {
+    "initial_render_ms": 12.7,
+    "search_all_ms": 4,
+    "search_none_ms": 0.9,
+    "matched": "1500",
+    "draw_ms": 0.2,
+    "save_ms": 31.5,
+    "objects": 41,
+    "nodes": 1229,
+    "after_nodes": 1229
+   },
+   "errors_library": []
+  },
+  {
+   "anim_zoom": {
+    "frames": 53,
+    "avg": 43.3,
+    "p50": 16.7,
+    "p95": 33.4
+   },
+   "anim_rotate": {
+    "frames": 46,
+    "avg": 55.1,
+    "p50": 16.7,
+    "p95": 16.9
+   },
+   "anim_lt_max": 90,
+   "anim_lt_count": 4,
+   "terrain": {
+    "zooms": [
+     {
+      "z": 10,
+      "idle_ms": 4525.9,
+      "lt_max": 1229,
+      "lt_count": 7,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 12,
+      "idle_ms": 1092.3,
+      "lt_max": 157,
+      "lt_count": 1,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 14,
+      "idle_ms": 1723.3,
+      "lt_max": 114,
+      "lt_count": 1,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 16,
+      "idle_ms": 1890.7,
+      "lt_max": 113,
+      "lt_count": 1,
+      "terrain": true,
+      "tiles": null
+     }
+    ],
+    "cursor_ms": 0.277,
+    "dem_samples": 31,
+    "dem_sample_mb": 7.75,
+    "lt_all": 3
+   },
+   "errors_terrain": [],
+   "terrain_dem_requests": 31,
+   "terrain_heap_mb": 101.0,
+   "contours": {
+    "updates": [
+     {
+      "label": "z10",
+      "z": 10,
+      "features": 63,
+      "cached": false,
+      "total_ms": 214.6,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z12",
+      "z": 12,
+      "features": 258,
+      "cached": false,
+      "total_ms": 394.3,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z14",
+      "z": 14,
+      "features": 172,
+      "cached": false,
+      "total_ms": 316.9,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z15",
+      "z": 15,
+      "features": 430,
+      "cached": false,
+      "total_ms": 461.7,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z16",
+      "z": 16,
+      "features": 430,
+      "cached": true,
+      "total_ms": 144.7,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z14repeat",
+      "z": 14,
+      "features": 172,
+      "cached": false,
+      "total_ms": 154.9,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     }
+    ],
+    "dem_requests": 11,
+    "dem_repeat": 0,
+    "dem_total": 11
+   },
+   "errors_contours": [],
+   "contours_dem_requests": 11,
+   "library": {
+    "initial_render_ms": 14.1,
+    "search_all_ms": 5.2,
+    "search_none_ms": 1.3,
+    "matched": "1500",
+    "draw_ms": 0.2,
+    "save_ms": 36.9,
+    "objects": 41,
+    "nodes": 1229,
+    "after_nodes": 1229
+   },
+   "errors_library": []
+  },
+  {
+   "anim_zoom": {
+    "frames": 54,
+    "avg": 44.2,
+    "p50": 16.7,
+    "p95": 33.4
+   },
+   "anim_rotate": {
+    "frames": 43,
+    "avg": 54.8,
+    "p50": 16.7,
+    "p95": 16.8
+   },
+   "anim_lt_max": 96,
+   "anim_lt_count": 4,
+   "terrain": {
+    "zooms": [
+     {
+      "z": 10,
+      "idle_ms": 4511.2,
+      "lt_max": 1096,
+      "lt_count": 8,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 12,
+      "idle_ms": 976,
+      "lt_max": 179,
+      "lt_count": 2,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 14,
+      "idle_ms": 1415.5,
+      "lt_max": 65,
+      "lt_count": 1,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 16,
+      "idle_ms": 1885,
+      "lt_max": 104,
+      "lt_count": 1,
+      "terrain": true,
+      "tiles": null
+     }
+    ],
+    "cursor_ms": 0.411,
+    "dem_samples": 31,
+    "dem_sample_mb": 7.75,
+    "lt_all": 3
+   },
+   "errors_terrain": [],
+   "terrain_dem_requests": 31,
+   "terrain_heap_mb": 100.6,
+   "contours": {
+    "updates": [
+     {
+      "label": "z10",
+      "z": 10,
+      "features": 63,
+      "cached": false,
+      "total_ms": 227.3,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z12",
+      "z": 12,
+      "features": 258,
+      "cached": false,
+      "total_ms": 412.9,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z14",
+      "z": 14,
+      "features": 172,
+      "cached": false,
+      "total_ms": 260.5,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z15",
+      "z": 15,
+      "features": 430,
+      "cached": false,
+      "total_ms": 403.2,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z16",
+      "z": 16,
+      "features": 430,
+      "cached": true,
+      "total_ms": 147.8,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z14repeat",
+      "z": 14,
+      "features": 172,
+      "cached": false,
+      "total_ms": 156,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     }
+    ],
+    "dem_requests": 11,
+    "dem_repeat": 0,
+    "dem_total": 11
+   },
+   "errors_contours": [],
+   "contours_dem_requests": 11,
+   "library": {
+    "initial_render_ms": 15.6,
+    "search_all_ms": 5.5,
+    "search_none_ms": 1.8,
+    "matched": "1500",
+    "draw_ms": 0.3,
+    "save_ms": 36,
+    "objects": 41,
+    "nodes": 1229,
+    "after_nodes": 1229
+   },
+   "errors_library": []
+  }
+ ],
+ "summary": {
+  "cold.ready_ms": null,
+  "cold.idle_ms": null,
+  "cold.first_raf_ms": null,
+  "cold.fcp_ms": null,
+  "cold.dcl_ms": null,
+  "cold.heap_mb": null,
+  "cold.dom_nodes": null,
+  "cold.stars_requests": null,
+  "cold.stars_bytes": null,
+  "cold.lt_count": null,
+  "cold.lt_max": null,
+  "cold.lt_sum": null,
+  "cold.requests_total": null,
+  "sky_off.ready_ms": null,
+  "sky_off.idle_ms": null,
+  "sky_off.heap_mb": null,
+  "sky_off.stars_requests": null,
+  "sky_off.stars_bytes": null,
+  "anim.zoom.p50": {
+   "median": 16.7,
+   "min": 16.7,
+   "max": 16.7,
+   "p95": 16.7
+  },
+  "anim.zoom.avg_fps": {
+   "median": 44.2,
+   "min": 43.3,
+   "max": 45,
+   "p95": 45
+  },
+  "anim.rotate.p95": {
+   "median": 16.8,
+   "min": 16.8,
+   "max": 16.9,
+   "p95": 16.9
+  },
+  "anim.lt_max": {
+   "median": 96,
+   "min": 90,
+   "max": 145,
+   "p95": 145
+  },
+  "anim.lt_count": {
+   "median": 4,
+   "min": 3,
+   "max": 4,
+   "p95": 4
+  },
+  "terrain.idle_ms_sum": {
+   "median": 8972.8,
+   "min": 8787.7,
+   "max": 9232.2,
+   "p95": 9232.2
+  },
+  "terrain.lt_max": {
+   "median": 1096,
+   "min": 1040,
+   "max": 1229,
+   "p95": 1229
+  },
+  "terrain.dem_requests": {
+   "median": 31,
+   "min": 31,
+   "max": 31,
+   "p95": 31
+  },
+  "terrain.sample_mb": {
+   "median": 7.75,
+   "min": 7.75,
+   "max": 7.75,
+   "p95": 7.75
+  },
+  "terrain.cursor_ms": {
+   "median": 0.41,
+   "min": 0.28,
+   "max": 0.47,
+   "p95": 0.47
+  },
+  "terrain.heap_mb": {
+   "median": 101.0,
+   "min": 100.6,
+   "max": 101.1,
+   "p95": 101.1
+  },
+  "contours.z10.total_ms": {
+   "median": 227.3,
+   "min": 214.6,
+   "max": 227.5,
+   "p95": 227.5
+  },
+  "contours.z10.lt_max": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "contours.z10.features": {
+   "median": 63,
+   "min": 63,
+   "max": 63,
+   "p95": 63
+  },
+  "contours.z12.total_ms": {
+   "median": 409.3,
+   "min": 394.3,
+   "max": 412.9,
+   "p95": 412.9
+  },
+  "contours.z12.lt_max": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "contours.z12.features": {
+   "median": 258,
+   "min": 258,
+   "max": 258,
+   "p95": 258
+  },
+  "contours.z14.total_ms": {
+   "median": 265.8,
+   "min": 260.5,
+   "max": 316.9,
+   "p95": 316.9
+  },
+  "contours.z14.lt_max": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "contours.z14.features": {
+   "median": 172,
+   "min": 172,
+   "max": 172,
+   "p95": 172
+  },
+  "contours.z15.total_ms": {
+   "median": 403.2,
+   "min": 380.6,
+   "max": 461.7,
+   "p95": 461.7
+  },
+  "contours.z15.lt_max": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "contours.z15.features": {
+   "median": 430,
+   "min": 430,
+   "max": 430,
+   "p95": 430
+  },
+  "contours.z16.total_ms": {
+   "median": 147.8,
+   "min": 144.7,
+   "max": 159.9,
+   "p95": 159.9
+  },
+  "contours.z16.lt_max": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "contours.z16.features": {
+   "median": 430,
+   "min": 430,
+   "max": 430,
+   "p95": 430
+  },
+  "contours.z14repeat.total_ms": {
+   "median": 154.9,
+   "min": 148.7,
+   "max": 156,
+   "p95": 156
+  },
+  "contours.z14repeat.lt_max": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "contours.z14repeat.features": {
+   "median": 172,
+   "min": 172,
+   "max": 172,
+   "p95": 172
+  },
+  "contours.z14repeat.cached": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "contours.dem_requests": {
+   "median": 11,
+   "min": 11,
+   "max": 11,
+   "p95": 11
+  },
+  "contours.dem_repeat": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "library.initial_render_ms": {
+   "median": 14.1,
+   "min": 12.7,
+   "max": 15.6,
+   "p95": 15.6
+  },
+  "library.search_all_ms": {
+   "median": 5.2,
+   "min": 4,
+   "max": 5.5,
+   "p95": 5.5
+  },
+  "library.search_none_ms": {
+   "median": 1.3,
+   "min": 0.9,
+   "max": 1.8,
+   "p95": 1.8
+  },
+  "library.draw_ms": {
+   "median": 0.2,
+   "min": 0.2,
+   "max": 0.3,
+   "p95": 0.3
+  },
+  "library.save_ms": {
+   "median": 36,
+   "min": 31.5,
+   "max": 36.9,
+   "p95": 36.9
+  },
+  "library.nodes": {
+   "median": 1229,
+   "min": 1229,
+   "max": 1229,
+   "p95": 1229
+  },
+  "library.after_nodes": {
+   "median": 1229,
+   "min": 1229,
+   "max": 1229,
+   "p95": 1229
+  }
+ }
+}

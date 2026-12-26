@@ -248,7 +248,7 @@ async function doCachePut(key,buf){
 }
 let cacheEpoch=0,esriWarmAbort=null;
 function clearTileCache(){
- cacheEpoch++;stopForecast();stopWarmup();esriWarmAbort?.abort();esriWarmAbort=null;reserve.clear();hdReserve.clear();
+ cacheEpoch++;stopForecast();stopWarmup();esriWarmAbort?.abort();esriWarmAbort=null;reserveClear('satellite');reserveClear('hd');
  cacheQueue=cacheQueue.then(clearStoredTiles);
  return cacheQueue
 }
@@ -263,8 +263,7 @@ async function clearStoredTiles(){
   });
  }catch{notify('Не удалось очистить кэш снимков');if(typeof logIssue==='function')logIssue('storage','Не удалось очистить кэш снимков',null,{stage:'cache-clear'});return}
  cacheIndex.clear();dirtyIndex.clear();
- if(typeof reserve!=='undefined')reserve.clear();
- if(typeof hdReserve!=='undefined')hdReserve.clear();
+ if(typeof reserveClear==='function'){reserveClear('satellite');reserveClear('hd')}
  cacheBytes=0;updateCacheStatus();
  if(typeof logEvent==='function')logEvent('info','cache','Кэш снимков очищен');
  weatherFieldCache.clear();weatherLayerCache.clear();
@@ -354,13 +353,59 @@ map.on('zoomend',()=>{
  map.triggerRepaint()
 });
 const reserve=new Map(),hdReserve=new Map(),sentinelPending=new Set(),HD_RESERVE_LIMIT=40;
+let reserveBytes=0,hdReserveBytes=0;
+function reserveLimits(kind){
+ const p=graphicsPreset();
+ return kind==='hd'
+  ? {bytes:p.hdReserveBytes??24*1024*1024,count:HD_RESERVE_LIMIT}
+  : {bytes:p.reserveBytes??16*1024*1024,count:32}
+}
+function reserveUsedBytes(kind){return kind==='hd'?hdReserveBytes:reserveBytes}
+function setReserveUsedBytes(kind,value){if(kind==='hd')hdReserveBytes=value;else reserveBytes=value}
+function reserveMapFor(kind){return kind==='hd'?hdReserve:reserve}
+function reserveGet(kind,key){
+ const map=reserveMapFor(kind),buf=map.get(key);
+ if(!buf)return null;
+ map.delete(key);map.set(key,buf);
+ return buf
+}
+function reserveEvict(kind,key,count=true){
+ const map=reserveMapFor(kind),buf=map.get(key);
+ if(!buf)return 0;
+ map.delete(key);setReserveUsedBytes(kind,Math.max(0,reserveUsedBytes(kind)-buf.byteLength));
+ if(count)perfInc('cache',kind==='hd'?'hdReserveEvictions':'reserveEvictions');
+ return buf.byteLength
+}
+function reservePut(kind,key,buf){
+ if(!buf||!buf.byteLength)return false;
+ const limits=reserveLimits(kind),map=reserveMapFor(kind);
+ if(buf.byteLength>limits.bytes)return false;
+ let used=reserveUsedBytes(kind);
+ if(map.has(key))used-=reserveEvict(kind,key,false);
+ while(map.size&&(used+buf.byteLength>limits.bytes||map.size>=limits.count)){
+  used-=reserveEvict(kind,map.keys().next().value,true)
+ }
+ map.set(key,buf);used+=buf.byteLength;setReserveUsedBytes(kind,used);
+ return true
+}
+function reserveClear(kind){
+ reserveMapFor(kind).clear();setReserveUsedBytes(kind,0)
+}
+function trimReserves(){
+ for(const kind of ['satellite','hd']){
+  const limits=reserveLimits(kind),map=reserveMapFor(kind);
+  while(map.size&&(reserveUsedBytes(kind)>limits.bytes||map.size>limits.count)){
+   reserveEvict(kind,map.keys().next().value,true)
+  }
+ }
+}
 let warmTimer=0,warmController=null,esriWarmBusy=false,esriWarmAgain=false;
 function stopWarmup(){
  clearTimeout(warmTimer);warmTimer=0;warmController?.abort()
 }
 map.on('movestart',stopWarmup);
 map.on('idle',()=>{
- if(!warmTimer&&!warmController&&desiredSatellite())warmTimer=setTimeout(()=>{warmTimer=0;warmNearby()},150);
+ if(!warmTimer&&!warmController&&!document.hidden&&desiredSatellite())warmTimer=setTimeout(()=>{warmTimer=0;if(!document.hidden)warmNearby()},150);
  maybePrewarmEsri()
 });
 async function warmNearby(){
@@ -421,8 +466,7 @@ async function warmNearby(){
     }
     if(signal.aborted)continue;
     if(buf.byteLength>=SENTINEL_OCEAN_BYTES&&buf.byteLength<=256*1024){
-     reserve.set(key,buf);warmed++;
-     if(reserve.size>32)reserve.delete(reserve.keys().next().value)
+     if(reservePut('satellite',key,buf))warmed++
     }
    }catch{continue}
   }
@@ -503,7 +547,7 @@ function readHD(key,signal,priority){return readTile(key,signal,priority,false)}
 async function readTile(key,signal,priority,eox){
  const pending=eox?eoxPending:hdPending;
  signal.throwIfAborted();
- const ready=!eox&&hdReserve.get(key);
+ const ready=!eox?reserveGet('hd',key):null;
  if(!eox)perfInc('cache',ready?'hdReserveHits':'hdReserveMisses');
  if(ready)return ready.slice(0);
  let job=pending.get(key);
@@ -514,10 +558,7 @@ async function readTile(key,signal,priority,eox){
   job={controller,users:0};
   pending.set(key,job);
   job.promise=queueTile(url,key,controller.signal,priority).then(buf=>{
-   if(!eox&&epoch===cacheEpoch&&!controller.signal.aborted&&buf.byteLength&&buf.byteLength<=256*1024){
-    hdReserve.set(key,buf);
-    if(hdReserve.size>HD_RESERVE_LIMIT)hdReserve.delete(hdReserve.keys().next().value)
-   }
+   if(!eox&&epoch===cacheEpoch&&!controller.signal.aborted&&buf.byteLength&&buf.byteLength<=256*1024)reservePut('hd',key,buf);
    return buf
   }).finally(()=>{if(pending.get(key)===job)pending.delete(key)})
  }
@@ -584,8 +625,7 @@ async function predictSentinel(key,signal){
  if(reserve.has(key)||sentinelPending.has(key)||cacheIndex.has(key))return;
  const buf=await readTile(key,signal,'high',true);
  if(signal.aborted||buf.byteLength<SENTINEL_OCEAN_BYTES||buf.byteLength>256*1024)return;
- reserve.set(key,buf);
- if(reserve.size>32)reserve.delete(reserve.keys().next().value)
+ reservePut('satellite',key,buf)
 }
 // When zooming through 130–100 km in "both" mode, warm Esri tiles for the
 // visible view so the automatic switch at 100 km has them ready.
@@ -598,7 +638,7 @@ function maybePrewarmEsri(){
 }
 async function prewarmEsri(){
  const manager=map.style.tileManagers.satellite;
- if(!manager)return;
+ if(!manager||document.hidden||map.isMoving())return;
  const seen=new Set(),todo=[];
  for(const id of manager.getRenderableIds()){
   const t=manager._inViewTiles.getTileById(id);
@@ -675,10 +715,10 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
  const m=url.match(/^sentinel:\/\/(\d+)\/(\d+)\/(\d+)$/);
  if(!m)throw Error('Некорректный адрес снимка');
  const key=m[1]+'/'+m[2]+'/'+m[3];
- const epoch=cacheEpoch,ready=reserve.get(key);
+ const epoch=cacheEpoch,ready=reserveGet('satellite',key);
  perfInc('cache',ready?'reserveHits':'reserveMisses');
  if(ready){
-  reserve.delete(key);cachePut(key,ready.slice(0));return {data:ready}
+  cachePut(key,ready.slice(0));return {data:ready.slice(0)}
  }
  const cached=await cacheGet(key);
  controller.signal.throwIfAborted();
