@@ -201,11 +201,11 @@ function syncEditUI(){
   if(['move','rotate'].includes(editTool))editTransform(r,fields);
   if(areaRow(r))editHeight(r,fields)
  }
- if(r.kind==='path')more.append(control(r.divisions===false?'Показать деления':'Скрыть деления',()=>applyObject({...r,divisions:r.divisions===false})));
+ if(r.kind==='path'||r.kind==='line')more.append(control(r.divisions===false?'Показать деления':'Скрыть деления',()=>applyObject({...r,divisions:r.divisions===false})));
  if(editId){
   more.append(control('Свойства',()=>editor(activeObject())),control('Экспорт',()=>exportRows([r])),
    control('В корзину',()=>patch(r,{deleted:true})));
-  if(r.kind==='line')more.append(control('Преобразовать в путь',()=>applyObject({...r,kind:'path',divisions:false})))
+  if(r.kind==='line')more.append(control('Преобразовать в путь',()=>applyObject({...r,kind:'path'})))
  }else more.append(control('Сменить назначение',()=>layersOpen(true)));
  const hints=[];
  if(mode){

@@ -216,7 +216,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=7"></script><script src="settings.js?v=32"></script><script src="atlas.js?v=34"></script><script src="menus.js?v=13"></script><script src="osm.js?v=30"></script><script src="project.js?v=2"></script><script src="geometry.js?v=1"></script><script src="catalog.js?v=1"></script><script src="library.js?v=41"></script><script src="features.js?v=1"></script><script src="exchange.js?v=1"></script><script src="navigation.js?v=28"></script><script src="ui.js?v=33"></script><script src="analysis-core.js?v=1"></script><script src="analysis.js?v=1"></script><script src="scene.js?v=2"></script><script src="drawing.js?v=2"></script><script src="palette.js?v=4"></script><script src="properties.js?v=2"></script><script src="editor.js?v=4"></script><script src="vertices.js?v=1"></script><script src="terrain.js?v=40"></script><script src="contours.js?v=32"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=28"></script><script src="water.js?v=6"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=10"></script><script src="imagery.js?v=46"></script><script>
+<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=7"></script><script src="settings.js?v=32"></script><script src="atlas.js?v=34"></script><script src="menus.js?v=13"></script><script src="osm.js?v=30"></script><script src="project.js?v=2"></script><script src="geometry.js?v=1"></script><script src="catalog.js?v=1"></script><script src="library.js?v=42"></script><script src="features.js?v=1"></script><script src="exchange.js?v=1"></script><script src="navigation.js?v=28"></script><script src="ui.js?v=33"></script><script src="analysis-core.js?v=1"></script><script src="analysis.js?v=1"></script><script src="scene.js?v=2"></script><script src="drawing.js?v=3"></script><script src="palette.js?v=4"></script><script src="properties.js?v=2"></script><script src="editor.js?v=5"></script><script src="vertices.js?v=1"></script><script src="terrain.js?v=40"></script><script src="contours.js?v=32"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=28"></script><script src="water.js?v=6"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=10"></script><script src="imagery.js?v=46"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -696,7 +696,16 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  clickLL([40,50]);clickLL([41,50]);await savedQA();clickLL([41,51]);
  if(rows[0].kind!=='line'||rows[0].pts.length!==2)throw Error('line save');
  await undoLast();if(route.length!==1)throw Error('line undo');await redoLast();
- if(!map.getSource('draw').serialize().data.features.some(f=>f.properties.role==='divider')||!map.getLayer('path-labels'))throw Error('path divisions');
+ const lineId=rows[0].id,pathId=rows.find(r=>r.kind==='path')?.id;
+ const drawn=id=>map.getSource('draw').serialize().data.features.filter(f=>f.properties.id===id);
+ const raf2=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+ const countRole=(id,role)=>drawn(id).filter(f=>f.properties.role===role);
+ map.jumpTo({center:[40.5,50],zoom:9,pitch:0,bearing:0});await raf2();
+ const d9=countRole(lineId,'divider').length,l9=countRole(lineId,'label').map(f=>f.properties.label),p9=pathId?countRole(pathId,'divider').length:0;
+ map.jumpTo({center:[40.5,50],zoom:7,pitch:0,bearing:0});await raf2();
+ const d7=countRole(lineId,'divider').length,l7=countRole(lineId,'label').map(f=>f.properties.label),p7=pathId?countRole(pathId,'divider').length:0;
+ if(!d7||!d9||d9<=d7||!p7||!p9||p9<=p7||!l9.includes('10 км')||!l7.includes('50 км')||!map.getLayer('path-labels'))throw Error('adaptive divisions '+[d7,d9,p7,p9].join('/'));
+ map.jumpTo(home);await raf2();
  choose('circle');clickLL([40.5,50.8]);
  await completeDraft({...currentDraft(),size:1500,base:120,baseMode:'sea',color:'#059669'});
  if(rows[0].kind!=='circle'||rows[0].size!==1500||rows[0].base!==120||rows[0].color!=='#059669')throw Error('shape 2d');

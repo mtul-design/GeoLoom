@@ -36,10 +36,24 @@ function arcPoint(a,b,t){
  const [x,y,z]=u.map((n,i)=>n*Math.sin((1-t)*angle)+v[i]*Math.sin(t*angle));
  return [Math.atan2(y,x)/rad,Math.atan2(z,Math.hypot(x,y))/rad]
 }
-function divisionsFromSegments(pts,seg,total){
+// Decimal ladder keeps labels readable at any zoom while spaces stay round numbers.
+const divisionSteps=[1,2,2.5,5,10,20,25,50,100,200,250,500,1000,2000,2500,5000,10000,20000,25000,50000,100000,200000,250000,500000,1000000,2000000,2500000,5000000];
+const divisionGapPx=96,divisionLimit=2000;
+function lineMetrics(pts){
+ const seg=[];let total=0,lo=90,hi=-90;
+ for(const p of pts){if(p[1]<lo)lo=p[1];if(p[1]>hi)hi=p[1]}
+ for(let i=1;i<pts.length;i++){const d=meters(pts[i-1],pts[i]);seg.push(d);total+=d}
+ return {seg,total,lat:(lo+hi)/2}
+}
+function divisionsFromSegments(pts,seg,total,zoom=null,lat=0){
  if(!(total>0))return [];
- const steps=[1,2,5,10,25,50,100,250,500,1000,2000,5000,10000,25000,50000,100000,250000,500000,1000000,2000000,5000000];
- const step=steps.find(s=>total/s<=8)||steps[steps.length-1],out=[];
+ let step;
+ if(zoom==null)step=divisionSteps.find(s=>total/s<=8)||divisionSteps.at(-1);
+ else{
+  const mpp=40075016.686*Math.cos(Math.max(-85,Math.min(85,lat))*Math.PI/180)/(512*Math.pow(2,zoom));
+  step=divisionSteps.find(s=>s>=mpp*divisionGapPx&&s>=total/divisionLimit)||divisionSteps.at(-1);
+ }
+ const out=[];
  let idx=0,segAcc=0;
  for(let k=1;k*step<total-1e-6;k++){
   const target=k*step;
@@ -50,24 +64,30 @@ function divisionsFromSegments(pts,seg,total){
  }
  return out
 }
-function pathDivisions(pts){
- const seg=[];let total=0;
- for(let i=1;i<pts.length;i++){const d=meters(pts[i-1],pts[i]);seg.push(d);total+=d}
- return divisionsFromSegments(pts,seg,total)
+function pathDivisions(pts,zoom=map.getZoom()){
+ const {seg,total,lat}=lineMetrics(pts);
+ return divisionsFromSegments(pts,seg,total,zoom,lat)
+}
+const divisionCache=new WeakMap();
+function rowDivisions(r,zoom=map.getZoom()){
+ const cached=divisionCache.get(r.pts);
+ if(cached&&cached.zoom===zoom)return cached.divisions;
+ const {seg,total,lat}=lineMetrics(r.pts);
+ const divisions=divisionsFromSegments(r.pts,seg,total,zoom,lat);
+ divisionCache.set(r.pts,{zoom,divisions});
+ return divisions
 }
 const rowCache=new WeakMap();
 function rowMetrics(r){
  const key=(typeOf(r.typeId)?.name||'')+'|'+(options.units||'metric')+'|'+(options.notation||'decimal');
  const cached=rowCache.get(r);
  if(cached&&cached.key===key)return cached;
- const kind=kindLabel(r),m={key,kind,sub:'',search:'',divisions:null};
+ const kind=kindLabel(r),m={key,kind,sub:'',search:''};
  if(r.kind==='pin')m.sub=(r.typeId?r.value+' · '+typeOf(r.typeId)?.name+' · ':'')+format(r.pts[0]);
  else if(isShape(r))m.sub=shapeSummary(r);
  else{
-  const seg=[];let total=0;
-  for(let i=1;i<r.pts.length;i++){const d=meters(r.pts[i-1],r.pts[i]);seg.push(d);total+=d}
+  const {total}=lineMetrics(r.pts);
   m.sub=kind+' · '+formatDistance(total)+' · '+r.pts.length+' т.';
-  if(r.kind==='path')m.divisions=divisionsFromSegments(r.pts,seg,total)
  }
  m.sub=(r.folder?r.folder+' · ':'')+m.sub;
  m.search=[r.name,r.folder,r.note,kind,m.sub,format(r.pts[0])].join(' ').toLowerCase();

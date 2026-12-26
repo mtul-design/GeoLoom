@@ -66,7 +66,7 @@ function drawingFeatures(r,out){
  if(!alpha)return;
  if(pts.length>1)put('path','LineString',pts);
  pts.forEach((p,index)=>put('vertex','Point',p,{index}));
- if(kind==='path'&&r.divisions!==false)for(const d of rowMetrics(r).divisions||[]){
+ if((kind==='path'||kind==='line')&&r.divisions!==false&&pts.length>1)for(const d of rowDivisions(r,map.getZoom())){
   put('divider','Point',d.pos);put('label','Point',d.pos,{label:d.label})
  }
 }
@@ -75,7 +75,8 @@ function draw(){
  syncDrawingLayers();
  const show=$('mine').checked, draft=currentDraft();
  const active=show?(preview||draft||rows.find(r=>r.id===editId&&editable(r))):null;
- const key=[source,book,rows,mode&&route,mode,draftShape,mode&&draftStyle,mode&&draftColor,preview,show];
+ const zoom=map.getZoom();
+ const key=[source,book,rows,mode&&route,mode,draftShape,mode&&draftStyle,mode&&draftColor,preview,show,zoom];
  if(!lastDrawing||key.some((v,i)=>v!==lastDrawing.key[i])){
   const visible=show?rows.filter(isVisible).map(r=>preview?.id===r.id?preview:r):[];
   if(show&&draft?.pts.length)visible.push(preview?.id===draft.id?preview:draft);
@@ -95,5 +96,6 @@ function draw(){
 function setupDrawing(){
  map.addSource('draw',{type:'geojson',data:collection([]),promoteId:'id',tolerance:0});
  GeoScene.setup();syncDrawingLayers();
+ map.on('zoomend',draw);
  map.on('render',paintNodes)
 }

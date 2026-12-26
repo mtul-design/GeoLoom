@@ -104,6 +104,44 @@ def library_safety(pw, url):
     browser.close()
 
 
+def line_divisions(pw, url):
+    perf.mock_assets()
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    base = {'folder': '', 'note': '', 'favorite': False, 'hidden': False, 'deleted': False, 'time': 1}
+    rows = [
+        {**base, 'id': 'line1', 'kind': 'line', 'pts': [[40, 50], [41, 50]], 'name': 'Линейка'},
+        {**base, 'id': 'path1', 'kind': 'path', 'pts': [[41, 51], [42, 52]], 'name': 'Путь', 'time': 2},
+        {**base, 'id': 'off', 'kind': 'line', 'pts': [[40, 50], [41, 50]], 'name': 'Без делений',
+         'time': 3, 'divisions': False},
+    ]
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(),
+        layers={'space': False, 'base': 'satellite', 'contours': False, 'terrain': False}, library=rows)
+    perf.wait_ready_idle(page)
+    res = page.evaluate("""async () => {
+      const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const sample = async zoom => {
+        map.jumpTo({center: [40.5, 50.5], zoom, pitch: 0, bearing: 0});
+        await frame();
+        const fs = map.getSource('draw').serialize().data.features;
+        const pick = id => ({
+          dividers: fs.filter(f => f.properties.id === id && f.properties.role === 'divider').length,
+          labels: fs.filter(f => f.properties.id === id && f.properties.role === 'label').map(f => f.properties.label)
+        });
+        return {line: pick('line1'), path: pick('path1'), off: pick('off')};
+      };
+      return {z7: await sample(7), z9: await sample(9), z12: await sample(12)};
+    }""")
+    for zoom in ('z7', 'z9', 'z12'):
+        assert res[zoom]['off']['dividers'] == 0 and res[zoom]['off']['labels'] == [], (zoom, res)
+    assert res['z7']['line']['labels'] == ['50 км'], res
+    assert res['z7']['path']['labels'] == ['50 км', '100 км'], res
+    assert res['z9']['line']['labels'][0] == '10 км' and res['z9']['line']['dividers'] == 7, res
+    assert res['z12']['line']['dividers'] > res['z9']['line']['dividers'], res
+    assert res['z12']['path']['dividers'] > res['z9']['path']['dividers'], res
+    assert not errors, errors
+    browser.close()
+
+
 def theme_sky_cache_weather(pw, url):
     perf.mock_assets()
     browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -203,6 +241,7 @@ def main():
     try:
         with sync_playwright() as pw:
             library_safety(pw, url)
+            line_divisions(pw, url)
             theme_sky_cache_weather(pw, url)
             dry_water_and_worker(pw, url)
     finally:
