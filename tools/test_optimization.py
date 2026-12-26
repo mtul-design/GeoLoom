@@ -172,9 +172,174 @@ def predictive_prefetch_flow(pw, url):
     browser.close()
 
 
+def dem_priority_flow(pw, url):
+    perf.mock_assets()
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    rec = perf.Recorder()
+    ctx, page, errors = perf.open_page(
+        browser, url, rec,
+        layers={'space': False, 'base': 'satellite', 'satelliteMode': 'sentinel',
+                'terrain': False, 'contours': False},
+        options={'graphicsQuality': 'medium', 'startup': 'don'}, viewport=(960, 540))
+    perf.wait_ready_idle(page)
+    result = page.evaluate("""async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const realFetch = window.fetch;
+      window.__demSeen = [];
+      window.__demGates = [];
+      window.fetch = function(input, init) {
+        const u = String(input && input.url ? input.url : input);
+        if (!/terrarium|mapterhorn|cop-dem/.test(u)) return realFetch.apply(this, arguments);
+        window.__demSeen.push(u);
+        return new Promise((resolve, reject) => {
+          const signal = init?.signal;
+          const abort = () => reject(signal.reason || new DOMException('Aborted', 'AbortError'));
+          if (signal?.aborted) return abort();
+          signal?.addEventListener('abort', abort, {once: true});
+          window.__demGates.push(() => {
+            signal?.removeEventListener('abort', abort);
+            resolve(realFetch(input, init));
+          });
+        });
+      };
+      async function releaseUntilIdle() {
+        for (let i = 0; i < 40; i++) {
+          while (window.__demGates.length) window.__demGates.shift()();
+          await wait(30);
+          if (!activeDemTiles && !demPending.size && !demQueue.length) break;
+        }
+      }
+      demSamples.clear(); sampleBytes = 0; window.__perfReset();
+      const ac1 = new AbortController(), ac2 = new AbortController();
+      const ac3 = new AbortController(), ac3b = new AbortController();
+      const p1 = fetchDemTile(10, 101, 101, ac1.signal, 'low');
+      const p2 = fetchDemTile(10, 102, 102, ac2.signal, 'low');
+      await wait(25);
+      const lowActive = activeDemTiles, lowQueuedAfterTwo = demQueue.length;
+      const p3low = fetchDemTile(10, 103, 103, ac3.signal, 'low');
+      await wait(25);
+      const queuedBeforePromote = demQueue.length;
+      const p3high = fetchDemTile(10, 103, 103, ac3b.signal, 'high');
+      await wait(25);
+      const promoted = demPending.get(demKey(10, 103, 103))?.priority;
+      const sharedSeen = window.__demSeen.filter(u => u.includes('/10/103/103')).length;
+      const sig = new AbortController().signal;
+      const p4 = fetchDemTile(10, 104, 104, sig, 'high');
+      const p5 = fetchDemTile(10, 105, 105, sig, 'high');
+      const p6 = fetchDemTile(10, 106, 106, sig, 'high');
+      await wait(25);
+      const maxActiveDuring = activeDemTiles;
+      const gatesAtFull = window.__demGates.length;
+      ac3.abort();
+      const lowAborted = await p3low.then(() => false, e => e.name === 'AbortError');
+      await releaseUntilIdle();
+      const settled = await Promise.allSettled([p1, p2, p3high, p4, p5, p6]);
+      const imagesOk = settled.every(r => r.status === 'fulfilled' && r.value && r.value.width > 0);
+      const snap = window.__perfSnapshot();
+      const seenBefore = window.__demSeen.length;
+      window.__perfReset();
+      const qa = new AbortController(), qb = new AbortController(), qc = new AbortController();
+      const q1 = fetchDemTile(10, 111, 111, qa.signal, 'low');
+      const q2 = fetchDemTile(10, 112, 112, qb.signal, 'low');
+      await wait(25);
+      const q3 = fetchDemTile(10, 113, 113, qc.signal, 'low');
+      await wait(25);
+      qc.abort();
+      const queuedAborted = await q3.then(() => false, e => e.name === 'AbortError');
+      const seenAfterQueuedAbort = window.__demSeen.slice(seenBefore).filter(u => u.includes('/10/113/113')).length;
+      await releaseUntilIdle();
+      await Promise.all([q1, q2]);
+      return {
+        lowActive, lowQueuedAfterTwo, queuedBeforePromote, promoted, sharedSeen,
+        maxActiveDuring, gatesAtFull, lowAborted, imagesOk, seenBefore,
+        maxActive: snap.dem.maxActive, requests: snap.dem.requests,
+        high: snap.dem.high, auto: snap.dem.auto, low: snap.dem.low,
+        pending: demPending.size, queueLen: demQueue.length,
+        queuedAborted, seenAfterQueuedAbort
+      };
+    }""")
+    assert not errors, errors
+    assert result['lowActive'] == 2 and result['lowQueuedAfterTwo'] == 0, result
+    assert result['queuedBeforePromote'] == 1 and result['promoted'] == 'high' and result['sharedSeen'] == 1, result
+    assert 1 <= result['maxActiveDuring'] <= 4 and result['gatesAtFull'] <= 4, result
+    assert result['lowAborted'] and result['imagesOk'] and result['maxActive'] <= 4, result
+    assert result['pending'] == 0 and result['queueLen'] == 0, result
+    assert result['queuedAborted'] and result['seenAfterQueuedAbort'] == 0, result
+    browser.close()
+
+
+def contours_atomic_flow(pw, url):
+    perf.mock_assets()
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    ctx = browser.new_context(viewport={'width': 960, 'height': 540})
+    ctx.add_init_script(perf.seed_script(layers={'space': False, 'base': 'osm', 'contours': True,
+                                                 'terrain': False, 'satelliteMode': 'sentinel'}))
+    state = {'fail': False}
+
+    def handler(route, request):
+        u = request.url
+        if any(k in u for k in ['terrarium', 'mapterhorn', 'hotosm', 'cop-dem']):
+            if state['fail']:
+                route.fulfill(status=500, body=b'no', headers={'Access-Control-Allow-Origin': '*'})
+            else:
+                route.fulfill(status=200, body=perf.MOCK_DEM['p256'], content_type='image/png',
+                              headers={'Access-Control-Allow-Origin': '*'})
+        elif '127.0.0.1' in u:
+            route.continue_()
+        elif 'eox.at' in u or 'arcgisonline' in u:
+            route.fulfill(status=200, body=perf.MOCK_DEM['jpg'], content_type='image/jpeg',
+                          headers={'Access-Control-Allow-Origin': '*'})
+        elif 'openstreetmap.org' in u:
+            route.fulfill(status=204, body=b'')
+        else:
+            route.abort()
+
+    ctx.route('**/*', handler)
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(url, wait_until='commit')
+    page.wait_for_function("typeof atlasReady !== 'undefined'", timeout=30000)
+    page.evaluate('atlasReady')
+    page.evaluate("map.jumpTo({center:[42.45,43.35],zoom:10,pitch:0,bearing:0})")
+    page.wait_for_function("contourActive && contourLastCount > 0 && !!contourBlobUrl", timeout=20000)
+    before = page.evaluate("""async () => {
+      const text = await fetch(contourBlobUrl).then(r => r.text());
+      const s = window.__perfSnapshot().contours;
+      return {blob: contourBlobUrl, key: contourLastKey, count: contourLastCount, text, failed: s.failed, applied: s.applied};
+    }""")
+    state['fail'] = True
+    page.evaluate("map.jumpTo({center:[80,45],zoom:10,pitch:0,bearing:0})")
+    page.wait_for_function("window.__perfSnapshot().contours.failed > " + str(before['failed']), timeout=20000)
+    failed = page.evaluate("""async before => {
+      const s = window.__perfSnapshot().contours;
+      const text = contourBlobUrl ? await fetch(contourBlobUrl).then(r => r.text()).catch(() => '') : '';
+      return {blob: contourBlobUrl, key: contourLastKey, count: contourLastCount, failed: s.failed,
+              applied: s.applied, sameBlob: contourBlobUrl === before.blob, textSame: text === before.text};
+    }""", before)
+    assert failed['sameBlob'] and failed['textSame'], failed
+    assert failed['key'] == before['key'] and failed['count'] == before['count'], failed
+    assert failed['applied'] == before['applied'], failed
+    state['fail'] = False
+    page.evaluate("void updateContours()")
+    page.wait_for_function("window.__perfSnapshot().contours.applied > " + str(before['applied']), timeout=20000)
+    after = page.evaluate("""async before => {
+      const s = window.__perfSnapshot().contours;
+      const parsed = await fetch(contourBlobUrl).then(r => r.json());
+      return {blob: contourBlobUrl, count: contourLastCount, features: parsed.features.length,
+              applied: s.applied, failed: s.failed, changed: contourBlobUrl !== before.blob};
+    }""", before)
+    assert after['changed'] and after['count'] > 0, after
+    assert after['features'] == after['count'] and after['failed'] == before['failed'] + 1, after
+    assert not errors, errors
+    browser.close()
+
+
 FLOWS = {
     'snapshot_shape': snapshot_shape,
     'predictive_prefetch_flow': predictive_prefetch_flow,
+    'dem_priority_flow': dem_priority_flow,
+    'contours_atomic_flow': contours_atomic_flow,
 }
 
 

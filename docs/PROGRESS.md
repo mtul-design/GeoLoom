@@ -525,3 +525,23 @@ b86111c. В открытом видимом окне каждую секунду
 Попутно устранена гонка lushCacheIndex/clearTileCache: очистка отменяет отложенную запись индекса и сбрасывает dirtyIndex, а flush сверяет cacheEpoch и дожидается завершения транзакции; 	est_regressions.py (cache_and_library) снова проходит стабильно.
 
 Проверки этапа 2: test_cache_budget, test_startup, test_regressions, test_streaming, test_esri_zoom, test_zoom_out, test_review и test_optimization (snapshot_shape, predictive_prefetch_flow) — пройдены последовательно.
+
+#### Этап 3 · приоритет DEM и атомарные изолинии
+
+`fetchDemTile(z,x,y,signal,priority='auto')` получил очередь `demQueue` с приоритетами `high` (курсор) / `auto` (рельеф, вода, изолинии) / `low` (прогнозные DEM-родители, не более 2 за проход): одновременно не более 4 загрузок, `low` занимают не более 2 слотов и не стартуют, пока есть high/auto; при присоединении потребителя с более высоким приоритетом job повышается и переупорядочивается, отмена одного пользователя не прерывает общий запрос (refcount), отмена последнего снимает job с очереди/прерывает fetch и сразу отклоняет ожидание отменённого потребителя. `__perfSnapshot().dem` показывает запросы, попадания/промахи, отмены, декодирование, активные/ожидающие и maxActive. Прогнозные DEM-родители ставятся в `low` только при включённом рельефе/изолиниях.
+
+`updateContours()` теперь применяет GeoJSON атомарно только если все тайлы плана успешно готовы и запрос не отменён; при ошибке/частичном наборе старый слой, `contourLastKey` и `contourLastCount` сохраняются, событие `contoursupdated` уходит с `applied:false`, а старый Blob URL не освобождается. При отмене/устаревшем serial слой также остаётся прежним. Кэши DEM/контуров (16/24 МиБ) и декодирование DEM в worker не менялись: замеры памяти 7,75 МБ и long tasks не показали необходимости (лимиты остаются ограниченными).
+
+| Метрика (медиана, 3 прогона) | Baseline | Этап 1 | Этап 3 |
+|---|---:|---:|---:|
+| `steady`: terrain idle sum, мс | 9371,6 | 8972,8 | 8890,4 |
+| `steady`: terrain max long task, мс | 1310 | 1096 | 1271 |
+| `steady`: DEM-запросов / sample MB / cursor ms | 31 / 7,75 / 0,67 | 31 / 7,75 / 0,41 | 31 / 7,75 / 0,38 |
+| `steady`: contours z14 / z15 / z16, мс | 365,3 / 477,7 / 154,1 | 265,8 / 403,2 / 147,8 | 278,5 / 478,3 / 146,7 |
+| `steady`: contours long task max (z14–z16) | 0 | 0 | 0 |
+| Сеть Esri+рельеф: DEM-запросов (медиана) | 11 | 13 | 11 |
+| Сеть Esri+рельеф: центр / полное покрытие, мс | 1625 / 2368 | 1453 / 2031 | 1156 / 2206 |
+| Сеть Sentinel: центр / полное покрытие, мс | 720 / 968 | 721 / 946 | 770 / 972 |
+
+Файлы: `perf/opt-step3-steady.json`, `perf/opt-step3-network.json`. Terrain idle sum и курсор не хуже baseline, число DEM-запросов в сети вернулось к 11; колебания contour z15/z14 между этапами в пределах шума, long tasks изолиний остаются 0, визуальных миганий при ошибке нет (тест атомарности). Sentinel-центр остаётся чуть выше baseline из-за этапа 2, не этапа 3.
+Проверки этапа 3: test_optimization (snapshot_shape, predictive_prefetch_flow, dem_priority_flow, contours_atomic_flow), test_cache_budget, test_startup, test_regressions, test_streaming, test_esri_zoom, test_zoom_out, test_review — пройдены последовательно.

@@ -513,6 +513,23 @@ function scheduleMotionForecast(){
  lastMotionForecast=now;
  warmNearby(target,true).catch(()=>{})
 }
+function schedulePredictedDem(target,signal){
+ if(!target||signal.aborted)return;
+ if(typeof fetchDemTile!=='function'||typeof activeDem!=='function'||typeof minTerrainZoom!=='number')return;
+ if(!preferences.terrain&&!(typeof contourActive!=='undefined'&&contourActive))return;
+ const maxZ=Math.min(activeDem().maxzoom??12,12);
+ if(maxZ<minTerrainZoom)return;
+ const z=Math.max(minTerrainZoom,Math.min(maxZ,Math.floor(map.getZoom())-1));
+ const n=2**z,x=((Math.floor(target.x*n)%n)+n)%n,y=Math.max(0,Math.min(n-1,Math.floor(target.y*n)));
+ const keys=new Set();
+ const add=(zz,xx,yy)=>{
+  const key=zz+'/'+xx+'/'+yy;
+  if(keys.has(key)||keys.size>=2)return;
+  keys.add(key);fetchDemTile(zz,xx,yy,signal,'low').catch(()=>{})
+ };
+ add(z,x,y);
+ if(z>minTerrainZoom)add(z-1,Math.floor(x/2),Math.max(0,Math.min(2**(z-1)-1,Math.floor(y/2))))
+}
 map.on('movestart',()=>{resetCameraMotion();sampleCameraMotion(0);stopWarmup()});
 map.on('move',()=>{sampleCameraMotion(100);scheduleMotionForecast()});
 map.on('zoom',()=>sampleCameraMotion(80));
