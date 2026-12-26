@@ -1,0 +1,658 @@
+{
+ "label": "opt-step4",
+ "runs": 3,
+ "cold_runs": 3,
+ "delay_ms": 240,
+ "network": [
+  {
+   "esri_terrain": {
+    "centerMs": 1152,
+    "fullMs": 2318,
+    "holes": 0,
+    "targetZ": 11,
+    "minFullZ": 11,
+    "fps": 24.1,
+    "frameP95": 54.2,
+    "ltCount": 4,
+    "ltMax": 57,
+    "elapsedMs": 747,
+    "centerCovered": true,
+    "fullUncovered": 0,
+    "rasterRequests": 56,
+    "rasterBytes": 622944,
+    "demRequests": 11,
+    "demBytes": 2086084,
+    "reserveBytes": 0,
+    "hdReserveBytes": 444960,
+    "reserveLimitBytes": 16777216,
+    "hdReserveLimitBytes": 25165824,
+    "prefetchStored": 2,
+    "prefetchConsumed": 1,
+    "prefetchHitRate": 0.5,
+    "queue": {
+     "enqueued": 60,
+     "started": 60,
+     "completed": 51,
+     "failed": 0,
+     "aborted": 7,
+     "waitTotalMs": 0.19999999925494194,
+     "waitSamples": 60,
+     "networkTotalMs": 20239.09999999404,
+     "networkSamples": 51,
+     "active": 2,
+     "queued": 0,
+     "maxActive": 15,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "demStats": {
+     "requests": 13,
+     "hits": 1,
+     "misses": 16,
+     "aborted": 7,
+     "decodeMs": 1094.800000000745,
+     "decodeCount": 9,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 4,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "networkState": {
+     "rasterMs": 368.3,
+     "demMs": 410.7,
+     "samples": 60,
+     "slow": true,
+     "speculativeAllowed": false,
+     "effectiveType": "4g",
+     "saveData": false
+    },
+    "errors": []
+   },
+   "sentinel_flat": {
+    "centerMs": 771,
+    "fullMs": 971,
+    "holes": 0,
+    "targetZ": 11,
+    "minFullZ": 11,
+    "fps": 61,
+    "frameP95": 18,
+    "ltCount": 0,
+    "ltMax": 0,
+    "elapsedMs": 705,
+    "centerCovered": true,
+    "fullUncovered": 0,
+    "rasterRequests": 23,
+    "rasterBytes": 255852,
+    "demRequests": 0,
+    "demBytes": 0,
+    "reserveBytes": 55620,
+    "hdReserveBytes": 0,
+    "reserveLimitBytes": 16777216,
+    "hdReserveLimitBytes": 25165824,
+    "prefetchStored": 2,
+    "prefetchConsumed": 0,
+    "prefetchHitRate": 0.0,
+    "queue": {
+     "enqueued": 37,
+     "started": 37,
+     "completed": 23,
+     "failed": 0,
+     "aborted": 19,
+     "waitTotalMs": 0.3999999985098839,
+     "waitSamples": 37,
+     "networkTotalMs": 5841.7999999932945,
+     "networkSamples": 23,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 16,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "demStats": {
+     "requests": 0,
+     "hits": 0,
+     "misses": 0,
+     "aborted": 0,
+     "decodeMs": 0,
+     "decodeCount": 0,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 0,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "networkState": {
+     "rasterMs": 255.3,
+     "demMs": 0,
+     "samples": 23,
+     "slow": true,
+     "speculativeAllowed": false,
+     "effectiveType": "4g",
+     "saveData": false
+    },
+    "errors": []
+   }
+  },
+  {
+   "esri_terrain": {
+    "centerMs": 1104,
+    "fullMs": 2049,
+    "holes": 0,
+    "targetZ": 11,
+    "minFullZ": 11,
+    "fps": 23.9,
+    "frameP95": 54.4,
+    "ltCount": 0,
+    "ltMax": 0,
+    "elapsedMs": 754,
+    "centerCovered": true,
+    "fullUncovered": 0,
+    "rasterRequests": 53,
+    "rasterBytes": 589572,
+    "demRequests": 10,
+    "demBytes": 1896440,
+    "reserveBytes": 0,
+    "hdReserveBytes": 444960,
+    "reserveLimitBytes": 16777216,
+    "hdReserveLimitBytes": 25165824,
+    "prefetchStored": 2,
+    "prefetchConsumed": 1,
+    "prefetchHitRate": 0.5,
+    "queue": {
+     "enqueued": 65,
+     "started": 65,
+     "completed": 50,
+     "failed": 0,
+     "aborted": 13,
+     "waitTotalMs": 0.19999999925494194,
+     "waitSamples": 65,
+     "networkTotalMs": 18589.600000005215,
+     "networkSamples": 50,
+     "active": 3,
+     "queued": 0,
+     "maxActive": 16,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "demStats": {
+     "requests": 12,
+     "hits": 1,
+     "misses": 15,
+     "aborted": 6,
+     "decodeMs": 868.7000000067055,
+     "decodeCount": 9,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 4,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "networkState": {
+     "rasterMs": 299,
+     "demMs": 362.2,
+     "samples": 59,
+     "slow": true,
+     "speculativeAllowed": false,
+     "effectiveType": "4g",
+     "saveData": false
+    },
+    "errors": []
+   },
+   "sentinel_flat": {
+    "centerMs": 770,
+    "fullMs": 970,
+    "holes": 0,
+    "targetZ": 11,
+    "minFullZ": 11,
+    "fps": 60.9,
+    "frameP95": 18.7,
+    "ltCount": 0,
+    "ltMax": 0,
+    "elapsedMs": 706,
+    "centerCovered": true,
+    "fullUncovered": 0,
+    "rasterRequests": 23,
+    "rasterBytes": 255852,
+    "demRequests": 0,
+    "demBytes": 0,
+    "reserveBytes": 55620,
+    "hdReserveBytes": 0,
+    "reserveLimitBytes": 16777216,
+    "hdReserveLimitBytes": 25165824,
+    "prefetchStored": 2,
+    "prefetchConsumed": 0,
+    "prefetchHitRate": 0.0,
+    "queue": {
+     "enqueued": 37,
+     "started": 37,
+     "completed": 22,
+     "failed": 0,
+     "aborted": 20,
+     "waitTotalMs": 0.10000000149011612,
+     "waitSamples": 37,
+     "networkTotalMs": 5613.100000008941,
+     "networkSamples": 22,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 16,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "demStats": {
+     "requests": 0,
+     "hits": 0,
+     "misses": 0,
+     "aborted": 0,
+     "decodeMs": 0,
+     "decodeCount": 0,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 0,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "networkState": {
+     "rasterMs": 256.4,
+     "demMs": 0,
+     "samples": 22,
+     "slow": true,
+     "speculativeAllowed": false,
+     "effectiveType": "4g",
+     "saveData": false
+    },
+    "errors": []
+   }
+  },
+  {
+   "esri_terrain": {
+    "centerMs": 1158,
+    "fullMs": 2215,
+    "holes": 0,
+    "targetZ": 11,
+    "minFullZ": 11,
+    "fps": 35.1,
+    "frameP95": 41.6,
+    "ltCount": 2,
+    "ltMax": 60,
+    "elapsedMs": 740,
+    "centerCovered": true,
+    "fullUncovered": 0,
+    "rasterRequests": 54,
+    "rasterBytes": 600696,
+    "demRequests": 12,
+    "demBytes": 2275728,
+    "reserveBytes": 0,
+    "hdReserveBytes": 444960,
+    "reserveLimitBytes": 16777216,
+    "hdReserveLimitBytes": 25165824,
+    "prefetchStored": 2,
+    "prefetchConsumed": 1,
+    "prefetchHitRate": 0.5,
+    "queue": {
+     "enqueued": 66,
+     "started": 66,
+     "completed": 53,
+     "failed": 0,
+     "aborted": 13,
+     "waitTotalMs": 0.6999999955296516,
+     "waitSamples": 66,
+     "networkTotalMs": 19044.10000000894,
+     "networkSamples": 53,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 16,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "demStats": {
+     "requests": 14,
+     "hits": 1,
+     "misses": 16,
+     "aborted": 7,
+     "decodeMs": 858.9000000059605,
+     "decodeCount": 9,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 4,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "networkState": {
+     "rasterMs": 379,
+     "demMs": 374.9,
+     "samples": 62,
+     "slow": true,
+     "speculativeAllowed": false,
+     "effectiveType": "4g",
+     "saveData": false
+    },
+    "errors": []
+   },
+   "sentinel_flat": {
+    "centerMs": 771,
+    "fullMs": 971,
+    "holes": 0,
+    "targetZ": 11,
+    "minFullZ": 11,
+    "fps": 61,
+    "frameP95": 21.4,
+    "ltCount": 0,
+    "ltMax": 0,
+    "elapsedMs": 705,
+    "centerCovered": true,
+    "fullUncovered": 0,
+    "rasterRequests": 23,
+    "rasterBytes": 255852,
+    "demRequests": 0,
+    "demBytes": 0,
+    "reserveBytes": 55620,
+    "hdReserveBytes": 0,
+    "reserveLimitBytes": 16777216,
+    "hdReserveLimitBytes": 25165824,
+    "prefetchStored": 2,
+    "prefetchConsumed": 0,
+    "prefetchHitRate": 0.0,
+    "queue": {
+     "enqueued": 37,
+     "started": 37,
+     "completed": 23,
+     "failed": 0,
+     "aborted": 19,
+     "waitTotalMs": 0.09999999776482582,
+     "waitSamples": 37,
+     "networkTotalMs": 6004.499999992549,
+     "networkSamples": 23,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 16,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "demStats": {
+     "requests": 0,
+     "hits": 0,
+     "misses": 0,
+     "aborted": 0,
+     "decodeMs": 0,
+     "decodeCount": 0,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 0,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "networkState": {
+     "rasterMs": 268.1,
+     "demMs": 0,
+     "samples": 23,
+     "slow": true,
+     "speculativeAllowed": false,
+     "effectiveType": "4g",
+     "saveData": false
+    },
+    "errors": []
+   }
+  }
+ ],
+ "summary": {
+  "cold.ready_ms": null,
+  "cold.idle_ms": null,
+  "cold.first_raf_ms": null,
+  "cold.fcp_ms": null,
+  "cold.dcl_ms": null,
+  "cold.heap_mb": null,
+  "cold.dom_nodes": null,
+  "cold.stars_requests": null,
+  "cold.stars_bytes": null,
+  "cold.lt_count": null,
+  "cold.lt_max": null,
+  "cold.lt_sum": null,
+  "cold.requests_total": null,
+  "sky_off.ready_ms": null,
+  "sky_off.idle_ms": null,
+  "sky_off.heap_mb": null,
+  "sky_off.stars_requests": null,
+  "sky_off.stars_bytes": null,
+  "network.esri_terrain.centerMs": {
+   "median": 1152,
+   "min": 1104,
+   "max": 1158,
+   "p95": 1158
+  },
+  "network.esri_terrain.fullMs": {
+   "median": 2215,
+   "min": 2049,
+   "max": 2318,
+   "p95": 2318
+  },
+  "network.esri_terrain.holes": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.esri_terrain.fps": {
+   "median": 24.1,
+   "min": 23.9,
+   "max": 35.1,
+   "p95": 35.1
+  },
+  "network.esri_terrain.frameP95": {
+   "median": 54.2,
+   "min": 41.6,
+   "max": 54.4,
+   "p95": 54.4
+  },
+  "network.esri_terrain.ltCount": {
+   "median": 2,
+   "min": 0,
+   "max": 4,
+   "p95": 4
+  },
+  "network.esri_terrain.ltMax": {
+   "median": 57,
+   "min": 0,
+   "max": 60,
+   "p95": 60
+  },
+  "network.esri_terrain.elapsedMs": {
+   "median": 747,
+   "min": 740,
+   "max": 754,
+   "p95": 754
+  },
+  "network.esri_terrain.rasterRequests": {
+   "median": 54,
+   "min": 53,
+   "max": 56,
+   "p95": 56
+  },
+  "network.esri_terrain.rasterBytes": {
+   "median": 600696,
+   "min": 589572,
+   "max": 622944,
+   "p95": 622944
+  },
+  "network.esri_terrain.demRequests": {
+   "median": 11,
+   "min": 10,
+   "max": 12,
+   "p95": 12
+  },
+  "network.esri_terrain.demBytes": {
+   "median": 2086084,
+   "min": 1896440,
+   "max": 2275728,
+   "p95": 2275728
+  },
+  "network.esri_terrain.reserveBytes": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.esri_terrain.hdReserveBytes": {
+   "median": 444960,
+   "min": 444960,
+   "max": 444960,
+   "p95": 444960
+  },
+  "network.esri_terrain.reserveLimitBytes": {
+   "median": 16777216,
+   "min": 16777216,
+   "max": 16777216,
+   "p95": 16777216
+  },
+  "network.esri_terrain.hdReserveLimitBytes": {
+   "median": 25165824,
+   "min": 25165824,
+   "max": 25165824,
+   "p95": 25165824
+  },
+  "network.esri_terrain.prefetchStored": {
+   "median": 2,
+   "min": 2,
+   "max": 2,
+   "p95": 2
+  },
+  "network.esri_terrain.prefetchConsumed": {
+   "median": 1,
+   "min": 1,
+   "max": 1,
+   "p95": 1
+  },
+  "network.esri_terrain.prefetchHitRate": {
+   "median": 0.5,
+   "min": 0.5,
+   "max": 0.5,
+   "p95": 0.5
+  },
+  "network.sentinel_flat.centerMs": {
+   "median": 771,
+   "min": 770,
+   "max": 771,
+   "p95": 771
+  },
+  "network.sentinel_flat.fullMs": {
+   "median": 971,
+   "min": 970,
+   "max": 971,
+   "p95": 971
+  },
+  "network.sentinel_flat.holes": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.fps": {
+   "median": 61,
+   "min": 60.9,
+   "max": 61,
+   "p95": 61
+  },
+  "network.sentinel_flat.frameP95": {
+   "median": 18.7,
+   "min": 18,
+   "max": 21.4,
+   "p95": 21.4
+  },
+  "network.sentinel_flat.ltCount": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.ltMax": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.elapsedMs": {
+   "median": 705,
+   "min": 705,
+   "max": 706,
+   "p95": 706
+  },
+  "network.sentinel_flat.rasterRequests": {
+   "median": 23,
+   "min": 23,
+   "max": 23,
+   "p95": 23
+  },
+  "network.sentinel_flat.rasterBytes": {
+   "median": 255852,
+   "min": 255852,
+   "max": 255852,
+   "p95": 255852
+  },
+  "network.sentinel_flat.demRequests": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.demBytes": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.reserveBytes": {
+   "median": 55620,
+   "min": 55620,
+   "max": 55620,
+   "p95": 55620
+  },
+  "network.sentinel_flat.hdReserveBytes": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.reserveLimitBytes": {
+   "median": 16777216,
+   "min": 16777216,
+   "max": 16777216,
+   "p95": 16777216
+  },
+  "network.sentinel_flat.hdReserveLimitBytes": {
+   "median": 25165824,
+   "min": 25165824,
+   "max": 25165824,
+   "p95": 25165824
+  },
+  "network.sentinel_flat.prefetchStored": {
+   "median": 2,
+   "min": 2,
+   "max": 2,
+   "p95": 2
+  },
+  "network.sentinel_flat.prefetchConsumed": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.prefetchHitRate": {
+   "median": 0.0,
+   "min": 0.0,
+   "max": 0.0,
+   "p95": 0.0
+  }
+ }
+}

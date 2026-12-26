@@ -210,7 +210,8 @@ function clearContourCache(){
 }
 function contourCacheGet(key){
  const entry=contourCache.get(key);
- if(!entry)return null;
+ if(!entry){perfInc('contours','cacheMisses');return null}
+ perfInc('contours','cacheHits');
  contourCache.delete(key);contourCache.set(key,entry);
  return entry
 }
@@ -274,6 +275,7 @@ async function computeContourTile(img,z,x,y,step,interval,signal){
 }
 async function updateContours(){
  if(!contourActive)return;
+ perfInc('contours','updates');
  const serial=++contourSerial;
  contourController?.abort();const ctrl=new AbortController();contourController=ctrl;
  const source=map.getSource('contours');if(!source)return;
@@ -281,13 +283,14 @@ async function updateContours(){
  if(!plan){
   if(serial===contourSerial){
    source.setData({type:'FeatureCollection',features:[]});
-   contourLastKey='';contourLastCount=0;
+   contourLastKey='';contourLastCount=0;perfInc('contours','applied');
    map.fire('contoursupdated',{serial,cached:false,features:0})
   }
   return
  }
  const planKey=demIndex+'|'+plan.interval+'|'+plan.step+'|'+plan.tiles.map(t=>t.join('/')).join(',');
  if(planKey===contourLastKey){
+  perfInc('contours','cached');
   map.fire('contoursupdated',{serial,cached:true,features:contourLastCount});
   return
  }
@@ -301,12 +304,19 @@ async function updateContours(){
   contourCacheSet(key,entry);
   return entry
  }));
- if(ctrl.signal.aborted||serial!==contourSerial)return;
- const bodies=[];let count=0,complete=true;
- for(const r of results){
-  if(r.status==='fulfilled'&&r.value){if(r.value.body){bodies.push(r.value.body);count+=r.value.count}}
-  else complete=false
+ if(ctrl.signal.aborted||serial!==contourSerial){
+  perfInc('contours','aborted');
+  if(serial===contourSerial)map.fire('contoursupdated',{serial,cached:false,features:contourLastCount,complete:false,applied:false});
+  return
  }
+ if(results.some(r=>r.status!=='fulfilled'||!r.value)){
+  perfInc('contours','failed');
+  map.fire('contoursupdated',{serial,cached:false,features:contourLastCount,complete:false,applied:false});
+  if(typeof logEvent==='function')logEvent('debug','contours','Изолинии не обновлены: не все DEM-тайлы готовы',{tiles:plan.tiles.length,features:contourLastCount});
+  return
+ }
+ const bodies=[];let count=0;
+ for(const r of results)if(r.value.body){bodies.push(r.value.body);count+=r.value.count}
  const live=map.getSource('contours');
  if(live){
   if(count){
@@ -318,10 +328,10 @@ async function updateContours(){
    if(contourBlobUrl){retireContourBlob(contourBlobUrl);contourBlobUrl=''}
    live.setData({type:'FeatureCollection',features:[]})
   }
-  if(complete){contourLastKey=planKey;contourLastCount=count}else{contourLastKey='';contourLastCount=0}
+  contourLastKey=planKey;contourLastCount=count;perfInc('contours','applied');
  }
- map.fire('contoursupdated',{serial,cached:false,features:count});
- if(typeof logEvent==='function')logEvent('debug','contours','Изолинии обновлены',{features:count,complete,tiles:plan.tiles.length,interval:plan.interval,step:plan.step})
+ map.fire('contoursupdated',{serial,cached:false,features:count,complete:true,applied:true});
+ if(typeof logEvent==='function')logEvent('debug','contours','Изолинии обновлены',{features:count,complete:true,tiles:plan.tiles.length,interval:plan.interval,step:plan.step})
 }
 function scheduleContours(delay=140){
  if(!contourActive)return;

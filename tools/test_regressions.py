@@ -558,7 +558,7 @@ def ring_lod_flow(pw, url):
     during = page.evaluate("() => { setSatelliteMode('esri'); return {sat: !!map.getSource('satellite'), hd: !!map.getSource('hd')}; }")
     assert during == {'sat': True, 'hd': True}, during
     page.wait_for_function("!map.getSource('satellite') && map.getSource('hd')", timeout=10000)
-    page.evaluate("() => { setSatelliteMode('both'); hdReserve.clear(); map.jumpTo({center:[37.6,55.75],zoom:8.25,pitch:0,bearing:0}); }")
+    page.evaluate("() => { setSatelliteMode('both'); reserveClear('hd'); map.jumpTo({center:[37.6,55.75],zoom:8.25,pitch:0,bearing:0}); }")
     page.wait_for_function("cameraAltitude() > 100000 && cameraAltitude() <= 130000 && map.getSource('satellite') && !map.getSource('hd')", timeout=10000)
     page.wait_for_function('hdReserve.size > 0', timeout=10000)
     pre = page.evaluate("({hd: !!map.getSource('hd'), n: hdReserve.size, alt: Math.round(cameraAltitude())})")

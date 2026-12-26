@@ -11,6 +11,65 @@ let logDBPromise=null,logFlushTimer=0,logFlushChain=Promise.resolve(),logGenerat
 let logFilters={level:'all',category:'all',query:''},logAuto=true;
 let logInLog=false,logHostFlushed=false,logUiBound=false,logMapBound=false,logFetchBound=false;
 
+// --- lightweight optimization counters (aggregate only, no per-tile logging) ----
+function perfZero(){
+ return {
+  frames:{total:0,over50:0,p95:0,frameMs:16},
+  queue:{enqueued:0,started:0,completed:0,failed:0,aborted:0,waitTotalMs:0,waitSamples:0,networkTotalMs:0,networkSamples:0,active:0,queued:0,maxActive:0,high:0,auto:0,low:0},
+  cache:{reserveHits:0,reserveMisses:0,hdReserveHits:0,hdReserveMisses:0,demHits:0,demMisses:0,idbHits:0,idbMisses:0,reserveBytes:0,hdReserveBytes:0,reserveLimitBytes:0,hdReserveLimitBytes:0,reserveEvictions:0,hdReserveEvictions:0,demSampleBytes:0,demSampleLimitBytes:16*1024*1024},
+  prefetch:{stored:0,consumed:0,forecastStored:0,forecastConsumed:0,aborted:0,passes:0,active:0},
+  dem:{requests:0,hits:0,misses:0,aborted:0,decodeMs:0,decodeCount:0,active:0,queued:0,maxActive:0,high:0,auto:0,low:0},
+  contours:{updates:0,applied:0,failed:0,aborted:0,cached:0,cacheHits:0,cacheMisses:0,cacheBytes:0,cacheLimitBytes:0},
+  network:{rasterMs:0,demMs:0,samples:0,slow:false,speculativeAllowed:true,effectiveType:'',saveData:false}
+ }
+}
+let perfStats=perfZero();
+const perfFrameRing=new Float32Array(120);
+let perfFrameCount=0,perfFrameHead=0;
+function perfInc(group,key,n=1){const g=perfStats[group];if(g)g[key]=(Number(g[key])||0)+n}
+function perfMax(group,key,value){const g=perfStats[group];if(g&&value>g[key])g[key]=value}
+function perfFrame(dt){
+ const f=perfStats.frames;f.total++;if(dt>50)f.over50++;
+ perfFrameRing[perfFrameHead]=dt;perfFrameHead=(perfFrameHead+1)%perfFrameRing.length;
+ if(perfFrameCount<perfFrameRing.length)perfFrameCount++
+}
+function perfP95(){
+ if(!perfFrameCount)return 0;
+ const a=Array.from(perfFrameRing.subarray(0,perfFrameCount)).sort((x,y)=>x-y);
+ return Math.round(a[Math.min(a.length-1,Math.ceil(a.length*.95)-1)]*10)/10
+}
+function perfSnapshot(){
+ perfStats.frames.p95=perfP95();
+ perfStats.frames.frameMs=typeof frameMs==='number'?+frameMs.toFixed(1):16;
+ perfStats.queue.active=typeof activeTiles==='number'?activeTiles:0;
+ perfStats.queue.queued=typeof tileQueue!=='undefined'?tileQueue.length:0;
+ const reserveMap=typeof reserve!=='undefined'?reserve:null,hdMap=typeof hdReserve!=='undefined'?hdReserve:null;
+ let reserveUsed=0,hdUsed=0;
+ if(reserveMap)for(const b of reserveMap.values())reserveUsed+=b?.byteLength||0;
+ if(hdMap)for(const b of hdMap.values())hdUsed+=b?.byteLength||0;
+ perfStats.cache.reserveBytes=typeof reserveBytes==='number'?reserveBytes:reserveUsed;
+ perfStats.cache.hdReserveBytes=typeof hdReserveBytes==='number'?hdReserveBytes:hdUsed;
+ const preset=typeof graphicsPreset==='function'?graphicsPreset():null;
+ perfStats.cache.reserveLimitBytes=preset?.reserveBytes||0;
+ perfStats.cache.hdReserveLimitBytes=preset?.hdReserveBytes||0;
+ perfStats.cache.demSampleBytes=typeof sampleBytes==='number'?sampleBytes:0;
+ perfStats.prefetch.active=typeof warmController!=='undefined'&&warmController?1:0;
+ perfStats.dem.active=typeof activeDemTiles==='number'?activeDemTiles:0;
+ perfStats.dem.queued=typeof demQueue!=='undefined'?demQueue.length:0;
+ perfStats.contours.cacheBytes=typeof contourCacheBytes==='number'?contourCacheBytes:0;
+ perfStats.contours.cacheLimitBytes=typeof CONTOUR_CACHE_LIMIT==='number'?CONTOUR_CACHE_LIMIT:0;
+ if(typeof networkSnapshot==='function')Object.assign(perfStats.network,networkSnapshot());
+ return JSON.parse(JSON.stringify(perfStats))
+}
+function perfReset(){
+ perfStats=perfZero();
+ perfFrameCount=0;perfFrameHead=0;perfFrameRing.fill(0);
+ if(typeof resetPrefetchState==='function')resetPrefetchState();
+ return perfSnapshot()
+}
+window.__perfSnapshot=perfSnapshot;
+window.__perfReset=perfReset;
+
 function logClamp(s,n){s=String(s??'');return s.length>n?s.slice(0,n-1)+'…':s}
 function logEntrySize(e){try{return JSON.stringify(e).length}catch{return 256}}
 function logSafe(value,depth=0){

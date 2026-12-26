@@ -8,9 +8,60 @@ const minTerrainZoom=6;
 function activeDem(){return demProviders[demIndex]}
 // Keep unmodified Terrarium samples for the cursor. Only the terrain mesh
 // clamps negative heights to sea level. Share downloads and image decoding.
-const demSamples=new Map(),demPending=new Map();
-let sampleBytes=0,cursorRequest;
+const demSamples=new Map(),demPending=new Map(),demQueue=[];
+const DEM_MAX_ACTIVE=4,DEM_PRIORITY_RANK={high:0,auto:1,low:2};
+let sampleBytes=0,cursorRequest,activeDemTiles=0,demJobSeq=0;
 function demKey(z,x,y){return [demIndex,z,x,y].join('/')}
+function demPriority(p){return p==='high'||p==='low'?p:'auto'}
+function demRank(p){return DEM_PRIORITY_RANK[demPriority(p)]}
+function bestDemQueueIndex(){
+ let best=0,bestRank=demRank(demQueue[0].priority);
+ for(let i=1;i<demQueue.length;i++){
+  const r=demRank(demQueue[i].priority);
+  if(r<bestRank||(r===bestRank&&demQueue[i].seq<demQueue[best].seq)){best=i;bestRank=r}
+ }
+ return best
+}
+function cancelDemJob(job){
+ if(!job.queued)return;
+ job.queued=false;
+ const i=demQueue.indexOf(job);
+ if(i>=0){demQueue.splice(i,1);perfInc('dem',job.priority,-1)}
+ job.cancelQueued?.()
+}
+function drainDem(){
+ while(activeDemTiles<DEM_MAX_ACTIVE&&demQueue.length){
+  const i=bestDemQueueIndex(),job=demQueue[i];
+  if(demRank(job.priority)>1&&activeDemTiles>=2)return;
+  demQueue.splice(i,1);perfInc('dem',job.priority,-1);job.queued=false;
+  job.start()
+ }
+}
+function cancelAllDemPending(){
+ for(const job of [...demPending.values()]){
+  if(job.queued)cancelDemJob(job);
+  if(!job.controller.signal.aborted)job.controller.abort()
+ }
+}
+function queueDemFetch(job,url){
+ return new Promise((resolve,reject)=>{
+  const signal=job.controller.signal;
+  if(signal.aborted){reject(signal.reason||new DOMException('Aborted','AbortError'));return}
+  job.cancelQueued=()=>reject(signal.reason||new DOMException('Aborted','AbortError'));
+  job.start=()=>{
+   job.started=true;activeDemTiles++;perfInc('dem','requests');perfMax('dem','maxActive',activeDemTiles);
+   const started=performance.now();
+   fetch(url,{signal}).then(res=>{
+    if(!res.ok)throw Error('DEM HTTP '+res.status);
+    return res.blob()
+   }).then(blob=>{
+    if(typeof recordNetworkSample==='function')recordNetworkSample('dem',performance.now()-started);
+    resolve(blob)
+   },reject).finally(()=>{activeDemTiles--;drainDem()})
+  };
+  job.queued=true;demQueue.push(job);perfInc('dem',job.priority);drainDem()
+ })
+}
 // Mapzen has false peaks in Icy Bay. Blend the local Copernicus GLO-90
 // grid at its perimeter, preserving measured depths below the waterline.
 let icyBayGrid;
@@ -44,25 +95,28 @@ async function correctIcyBay(img,z,x,y){
   }
  }
 }
-async function fetchDemTile(z,x,y,signal){
+async function fetchDemTile(z,x,y,signal,priority='auto'){
  const key=demKey(z,x,y);
  const cached=demSamples.get(key);
- if(cached){demSamples.delete(key);demSamples.set(key,cached);return cached}
+ if(cached){demSamples.delete(key);demSamples.set(key,cached);perfInc('dem','hits');perfInc('cache','demHits');return cached}
+ if(signal.aborted)throw signal.reason||new DOMException('Aborted','AbortError');
+ perfInc('dem','misses');perfInc('cache','demMisses');
+ const p=demPriority(priority);
  let job=demPending.get(key);
  if(!job){
   const url=activeDem().url.replace('{z}',z).replace('{x}',x).replace('{y}',y);
-  job={controller:new AbortController(),users:0};
+  job={controller:new AbortController(),users:0,priority:p,seq:++demJobSeq,queued:false,started:false};
   job.data=(async()=>{
-   const res=await fetch(url,{signal:job.controller.signal});
-   if(!res.ok)throw Error('DEM HTTP '+res.status);
-   const blob=await res.blob();
+   const blob=await queueDemFetch(job,url);
    job.controller.signal.throwIfAborted();
+   const decodeStart=performance.now();
    const bmp=await createImageBitmap(blob);
    if(job.controller.signal.aborted){bmp.close();job.controller.signal.throwIfAborted()}
    const cv=new OffscreenCanvas(bmp.width,bmp.height),ctx=cv.getContext('2d',{willReadFrequently:true});
    ctx.drawImage(bmp,0,0);bmp.close();
    const img=ctx.getImageData(0,0,cv.width,cv.height);
    await correctIcyBay(img,z,x,y);
+   perfStats.dem.decodeMs+=performance.now()-decodeStart;perfInc('dem','decodeCount');
    job.controller.signal.throwIfAborted();
    demSamples.set(key,img);sampleBytes+=img.data.byteLength;
    while(sampleBytes>16*1024*1024){
@@ -70,18 +124,48 @@ async function fetchDemTile(z,x,y,signal){
     sampleBytes-=demSamples.get(first).data.byteLength;demSamples.delete(first)
    }
    return img
-  })().finally(()=>{if(demPending.get(key)===job)demPending.delete(key)});
+  })().finally(()=>{
+   if(job.queued)cancelDemJob(job);
+   if(demPending.get(key)===job)demPending.delete(key)
+  });
   demPending.set(key,job)
  }
  job.users++;
+ if(demRank(p)<demRank(job.priority)){
+  const old=job.priority;job.priority=p;
+  if(job.queued){perfInc('dem',old,-1);perfInc('dem',p);drainDem()}
+ }
+ let released=false;
  const release=()=>{
-  if(!--job.users&&demPending.get(key)===job){demPending.delete(key);job.controller.abort()}
+  if(released)return;released=true;
+  if(!--job.users&&demPending.get(key)===job){
+   demPending.delete(key);perfInc('dem','aborted');cancelDemJob(job);job.controller.abort()
+  }
  };
  signal.addEventListener('abort',release,{once:true});
- try{return await job.data}finally{
+ const abortReason=()=>signal.reason||new DOMException('Aborted','AbortError');
+ try{
+  return await new Promise((resolve,reject)=>{
+   let settled=false;
+   const onAbort=()=>{
+    if(settled)return;settled=true;
+    reject(abortReason())
+   };
+   signal.addEventListener('abort',onAbort,{once:true});
+   job.data.then(value=>{
+    if(settled)return;settled=true;
+    signal.removeEventListener('abort',onAbort);resolve(value)
+   },err=>{
+    if(settled)return;settled=true;
+    signal.removeEventListener('abort',onAbort);reject(err)
+   });
+   if(signal.aborted)onAbort()
+  })
+ }finally{
   signal.removeEventListener('abort',release);
   if(!signal.aborted)release()
  }
+
 }
 function sampleCursorHeight(p,serial){
  const pos=maplibregl.MercatorCoordinate.fromLngLat(p);
@@ -101,7 +185,7 @@ function sampleCursorHeight(p,serial){
  cursorTimer=setTimeout(async()=>{
   if(serial!==cursorSerial)return;
   cursorRequest?.abort();cursorRequest=new AbortController();
-  try{sample(await fetchDemTile(z,x(z),y(z),cursorRequest.signal),z)}catch{}
+  try{sample(await fetchDemTile(z,x(z),y(z),cursorRequest.signal,'high'),z)}catch{}
  },180);
  return false
 }
@@ -180,6 +264,7 @@ function addTerrainSource(){
 }
 function switchDem(){
  if(demIndex+1>=demProviders.length||!terrainActive)return;
+ cancelAllDemPending();
  const from=activeDem().name;
  demIndex++;demReady=false;demFailed=false;
  if(typeof logEvent==='function')logEvent('warn','terrain','Переключение DEM: '+from+' → '+activeDem().name,{from,to:activeDem().name,demIndex});
