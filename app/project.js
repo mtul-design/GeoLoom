@@ -123,6 +123,11 @@ function isVisible(r){
  return !!l&&!l.hidden&&!l.deleted&&!r.hidden&&!r.deleted&&(!r.folderId||!!f&&!f.hidden&&!f.deleted)
 }
 function editable(r){return r&&isVisible(r)&&!layerOf(r.layerId).locked}
+function editTarget(r){
+ if(!r||r.deleted)return false;
+ const l=layerOf(r.layerId),f=r.folderId?folderOf(r.folderId):null;
+ return !!l&&!l.deleted&&!l.hidden&&!l.locked&&(!r.folderId||!!f&&!f.deleted&&!f.hidden)
+}
 function state(){return {rows,book,route,mode,selected,editId,editTool,draftColor,draftStyle,draftShape,sizeStage,nodeIndex,draftName,draftNote,draftFavorite}}
 function remember(stack,s){
  // Immutable row/vertex arrays are shared. Cap the conservative retained-size estimate as well as depth.
@@ -136,7 +141,7 @@ function remember(stack,s){
 }
 function pushUndo(){remember(undoStack,state());redoStack.length=0}
 function refresh(){
- if(editId&&!editable(rows.find(r=>r.id===editId)))editId=null;
+ if(editId&&!editTarget(rows.find(r=>r.id===editId)))editId=null;
  for(const id of checkedRows)if(!rows.some(r=>r.id===id&&!r.deleted))checkedRows.delete(id);
  renderLibrary();renderUserLayers();syncEditUI();draw()
 }

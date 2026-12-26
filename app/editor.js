@@ -10,6 +10,9 @@ const EDIT_TOOL_PATHS={
  size:'M4 20 20 4M4 14v6h6M20 10V4h-6'
 };
 const PICK_CHECK_PATH='m2.5 6.5 2.3 2.3L9.5 3.5';
+const AREA_UNITS=['m2','ha','km2','sotki','acre'];
+let areaUnit='m2';
+try{const saved=localStorage.getItem('geo.areaUnit');if(AREA_UNITS.includes(saved))areaUnit=saved}catch{}
 let pickerKind='', moreOpen=false, confirmEl=null;
 
 function currentDraft(){
@@ -74,7 +77,7 @@ async function applyObject(r){
   }
   validateObject(r);
   const old=rows.find(x=>x.id===r.id);
-  if(!editable(old)||editId!==r.id)return false;
+  if(!editTarget(old)||editId!==r.id)return false;
   if(areaRow(r)&&!GeoScene.ready(r))throw Error('Нет высот рельефа. Предварительный вид');
   return await patch(old,r)
  }catch(err){notify(err.message);return false}
@@ -132,8 +135,8 @@ function measureText(r){
 }
 function metricSummary(r){
  if(vertexMode(r.kind)){
-  const polygon=r.kind==='polygon'&&r.pts.length>2;
-  return r.pts.length+' т. · '+distance(polygon?[...r.pts,r.pts[0]]:r.pts)+(polygon?' · '+Math.round(Geo.area(r.pts)).toLocaleString('ru')+' м²':'')
+  const closed=r.kind==='polygon'&&r.pts.length>2;
+  return r.pts.length+' т. · '+distance(closed?[...r.pts,r.pts[0]]:r.pts)
  }
  if(isShape(r)){
   const size=r.kind==='rectangle'||r.kind==='ellipse'?fmtMeters(r.width)+' × '+fmtMeters(r.depth):
@@ -145,6 +148,44 @@ function metricSummary(r){
   return t&&r.value!=null?r.value+' · '+t.name:''
  }
  return ''
+}
+function areaSquareMeters(r){
+ if(!r||!r.pts?.length)return 0;
+ try{
+  if(r.kind==='polygon')return r.pts.length>=3?Math.max(0,Geo.area(r.pts)):0;
+  if(isShape(r)&&!r.threeD)return Math.max(0,Geo.area(Geo.ring(r)));
+ }catch{}
+ return 0
+}
+function areaPlural(n,one,few,many){
+ const a=Math.abs(n);
+ if(!Number.isInteger(a))return few;
+ const n10=Math.floor(a)%10,n100=Math.floor(a)%100;
+ if(n10===1&&n100!==11)return one;
+ if(n10>=2&&n10<=4&&(n100<10||n100>=20))return few;
+ return many
+}
+function formatArea(m2,unit=areaUnit){
+ const fmt=(n,d)=>n.toLocaleString('ru-RU',{maximumFractionDigits:d});
+ const digits=n=>n>=100?1:n>=1?2:n>=.01?4:6;
+ if(unit==='ha'){const n=m2/10000;return fmt(n,digits(n))+' га'}
+ if(unit==='km2'){const n=m2/1000000;return fmt(n,digits(n))+' км²'}
+ if(unit==='sotki'){const n=m2/100;return fmt(n,digits(n))+' '+areaPlural(n,'сотка','сотки','соток')}
+ if(unit==='acre'){const n=m2/4046.8564224;return fmt(n,digits(n))+' '+areaPlural(n,'акр','акра','акров')}
+ return (m2>=100?Math.round(m2).toLocaleString('ru-RU'):fmt(m2,2))+' м²'
+}
+function renderArea(r){
+ const btn=$('areaBtn'),m2=areaSquareMeters(r);
+ if(!(m2>0)){btn.hidden=true;btn.textContent='';return}
+ const text=formatArea(m2);
+ btn.hidden=false;btn.textContent=text;
+ btn.title='Площадь: '+text+'. Нажмите, чтобы сменить единицу';
+ btn.setAttribute('aria-label',btn.title)
+}
+function cycleAreaUnit(){
+ areaUnit=AREA_UNITS[(AREA_UNITS.indexOf(areaUnit)+1)%AREA_UNITS.length];
+ try{localStorage.setItem('geo.areaUnit',areaUnit)}catch{}
+ syncEditUI()
 }
 
 // ---------- Compact fields ----------
@@ -479,6 +520,7 @@ function setMeta(r){
 }
 function renderTools(r,canEdit){
  const box=$('editModes');box.replaceChildren();
+ if(editId&&r.hidden){box.hidden=true;return}
  const tools=[];
  if(vertexMode(r.kind))tools.push(['vertices','Вершины']);
  if(canEdit)tools.push(['move','Переместить']);
@@ -517,9 +559,13 @@ function syncEditUI(){
  if(!r){closeEditorPopups();return}
  $('editKind').textContent=kindLabel(r);
  $('metric').textContent=metricSummary(r);
+ renderArea(r);
  const canEdit=!!editId||!!draftShape,pin=mode==='pin',hasExisting=!!editId;
- $('editVisibility').hidden=!hasExisting;$('editDelete').hidden=!hasExisting;
- $('editVisibility').title='Скрыть объект с карты';$('editVisibility').setAttribute('aria-label',$('editVisibility').title);
+ const visBtn=$('editVisibility'),hiddenObject=!!r.hidden&&hasExisting;
+ visBtn.hidden=!hasExisting;$('editDelete').hidden=!hasExisting;
+ if(visBtn.dataset.hidden!==String(hiddenObject)){visBtn.dataset.hidden=String(hiddenObject);visBtn.replaceChildren(icon(hiddenObject?'hidden':'eye'))}
+ visBtn.title=hiddenObject?'Показать объект на карте':'Скрыть объект с карты';visBtn.setAttribute('aria-label',visBtn.title);
+ bar.classList.toggle('is-object-hidden',hiddenObject);
  setMeta(r);
  const fields=$('editFields');fields.replaceChildren();
  const more=$('editMore');
@@ -550,13 +596,16 @@ $('undo').onclick=undoLast;$('redo').onclick=redoLast;
 $('shapeEdit').onclick=()=>editId?stopShapeEdit():startShapeEdit(rows.find(r=>r.id===selected));
 $('cancel').onclick=()=>{closeEditorPopups();choose('')};
 $('more').onclick=()=>moreOpen?closeMore(true):openMore();
+$('areaBtn').onclick=cycleAreaUnit;
 $('barColor').onclick=()=>{closeEditorPopups();Palette.color($('barColor'),activeObject())};
 $('editFolderBtn').onclick=()=>togglePicker('folder');
 $('editLayerBtn').onclick=()=>togglePicker('layer');
 $('editVisibility').onclick=async()=>{
  const r=activeObject();if(!r||!editId)return;
  if(!await waitWritable())return;
- if(await patch(r,{hidden:true}))notify('Объект скрыт')
+ const current=rows.find(x=>x.id===r.id);if(!current)return;
+ const next=!current.hidden;
+ if(await patch(current,{hidden:next}))notify(next?'Объект скрыт':'Объект показан на карте')
 };
 $('editDelete').onclick=()=>{if(confirmEl&&!confirmEl.hidden)closeConfirm(true);else openConfirm()};
 $('editFavorite').onclick=async()=>{
@@ -564,7 +613,8 @@ $('editFavorite').onclick=async()=>{
  if(r.id==='draft'){draftFavorite=!draftFavorite;syncEditUI();return}
  if(!await waitWritable())return;
  const current=activeObject();if(!current||current.id==='draft')return;
- if(await patch(current,{favorite:!current.favorite}))notify(current.favorite?'Добавлено в избранное':'Убрано из избранного')
+ const next=!current.favorite;
+ if(await patch(current,{favorite:next}))notify(next?'Добавлено в избранное':'Убрано из избранного')
 };
 $('editName').oninput=()=>{
  $('editName').removeAttribute('aria-invalid');
@@ -665,8 +715,9 @@ window.addEventListener('keydown',e=>{
 // Icons and static actions
 (()=>{
  const addIcon=(id,key)=>$(id).append(icon(key));
- addIcon('editVisibility','eye');addIcon('editDelete','trash');addIcon('editFavorite','star');
+ addIcon('editVisibility','eye');$('editVisibility').dataset.hidden='false';addIcon('editDelete','trash');addIcon('editFavorite','star');
  addIcon('editFolderBtn','folder');addIcon('editLayerBtn','layers');
+ document.body.append($('editFolderMenu'),$('editLayerMenu'));
  $('more').replaceChildren(document.createTextNode('Ещё'),svgPath('m6 9 6 6 6-6'))
 })();
 

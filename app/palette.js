@@ -179,9 +179,21 @@ const Palette=(()=>{
   const draft={...row},touched=new Set();
   let key='color',ak='opacity',s,v,saving=false;
   function place(){
-   const rect=button.getBoundingClientRect(),width=panel.offsetWidth,height=panel.offsetHeight;
-   panel.style.left=(rect.left<innerWidth/2?Math.max(8,innerWidth-width-12):12)+'px';
-   panel.style.top=Math.max(8,Math.min(innerHeight-height-8,rect.bottom+8))+'px';
+   const width=panel.offsetWidth,height=panel.offsetHeight,gap=8,vw=innerWidth,vh=innerHeight;
+   const card=button.closest('#editorBar'),anchor=(card||button).getBoundingClientRect();
+   const clampX=x=>Math.max(gap,Math.min(x,vw-width-gap)),clampY=y=>Math.max(gap,Math.min(y,vh-height-gap));
+   const top=clampY(anchor.top),leftX=anchor.left-width-gap,rightX=anchor.right+gap;
+   let left,topPos;
+   if(leftX>=gap){left=leftX;topPos=top}
+   else if(rightX+width<=vw-gap){left=rightX;topPos=top}
+   else if(anchor.bottom+gap+height<=vh-gap){left=clampX(anchor.left);topPos=anchor.bottom+gap}
+   else if(anchor.top-gap-height>=gap){left=clampX(anchor.left);topPos=anchor.top-gap-height}
+   else{
+    const spaceLeft=anchor.left-gap,spaceRight=vw-anchor.right-gap;
+    left=spaceRight>spaceLeft?clampX(rightX):clampX(leftX);
+    topPos=top
+   }
+   panel.style.left=left+'px';panel.style.top=topPos+'px';
   }
   function finish(){
    if(saving||!panel.isConnected)return;

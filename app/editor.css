@@ -1,14 +1,15 @@
 #editorBar{
  position:fixed;z-index:5;top:94px;left:12px;width:min(380px,calc(100vw - 16px));
  max-height:calc(100dvh - 16px);display:flex;flex-direction:column;overflow:hidden;
- color:var(--text);background:var(--surface);font-size:12px;
+ color:var(--text);background:var(--glass,color-mix(in srgb,var(--surface) 92%,transparent));font-size:12px;
+ backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);
  border:1px solid var(--panel-border);border-radius:16px;box-shadow:var(--panel-shadow);
  box-sizing:border-box
 }
 #editorBar[hidden]{display:none!important}
 .editHead{
  flex:none;display:flex;align-items:center;gap:7px;padding:8px 8px 8px 4px;
- border-bottom:1px solid var(--rule);background:var(--bg)
+ border-bottom:1px solid var(--rule);background:color-mix(in srgb,var(--bg) 58%,transparent)
 }
 #editGrip{
  flex:none;width:22px;height:30px;min-width:0;min-height:0;padding:0;display:grid;place-items:center;
@@ -17,9 +18,20 @@
 #editGrip:hover{background:var(--surface);color:var(--text)}
 #editGrip:active{cursor:grabbing}
 #editGrip svg{width:11px;height:17px;color:currentColor}
-.editIdentity{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.editIdentity{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 #editKind{font-size:14px;line-height:1.15;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#metric{font:10px/1.35 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0;letter-spacing:-.015em}
+.editMetricLine{display:flex;align-items:center;gap:6px;min-width:0;min-height:19px}
+#metric{flex:0 1 auto;font:10px/1.35 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0;letter-spacing:-.015em}
+#areaBtn{
+ flex:none;height:19px;min-height:0;min-width:0;padding:0 6px;border-radius:5px;
+ border:1px solid var(--rule);background:var(--bg);color:var(--text);
+ font:500 9.5px/1 var(--mono);white-space:nowrap;letter-spacing:-.01em
+}
+#areaBtn:hover,#areaBtn:focus-visible{
+ border-color:color-mix(in srgb,var(--water) 55%,var(--rule));color:var(--water);
+ background:color-mix(in srgb,var(--water) 10%,var(--surface))
+}
+#areaBtn[hidden]{display:none!important}
 .editHeadActions{display:flex;gap:2px;flex:none}
 .editIcon{
  width:29px;height:29px;min-width:29px;min-height:29px;padding:0;display:grid;place-items:center;
@@ -28,7 +40,9 @@
 .editIcon:hover,.editIcon[aria-expanded=true]{background:var(--surface);color:var(--text)}
 .editIcon.danger{color:color-mix(in srgb,var(--danger) 62%,var(--muted))}
 .editIcon.danger:hover,.editIcon.danger[aria-expanded=true]{background:color-mix(in srgb,var(--danger) 12%,var(--surface));color:var(--danger)}
+#editVisibility[data-hidden=true]{color:var(--water);background:color-mix(in srgb,var(--water) 12%,var(--surface))}
 .editIcon svg{width:16px;height:16px}
+#editorBar.is-object-hidden .editIdentity{opacity:.55}
 .editBody{
  flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
  padding:10px 12px 11px;transition:opacity .16s,filter .16s
@@ -138,7 +152,7 @@
 .editReset:disabled{opacity:.38;cursor:default}
 .editMain{
  flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid var(--rule);
- background:color-mix(in srgb,var(--bg) 45%,var(--surface))
+ background:color-mix(in srgb,var(--bg) 40%,transparent)
 }
 .editMain button{font-size:11.5px;min-height:32px;padding:0 9px;border-radius:9px}
 #barColor{
@@ -221,9 +235,13 @@
 .editConfirm p{margin:0;font-size:11px;line-height:1.45;color:var(--muted)}
 .editConfirmActions{display:flex;justify-content:flex-end;gap:6px;margin-top:10px}
 .editConfirmActions button{height:30px;min-height:30px;padding:0 11px;border-radius:8px;font-size:11px;font-weight:600}
-.editConfirmCancel{border:1px solid var(--rule);color:var(--text);background:var(--surface)}
-.editConfirmCancel:hover{background:var(--bg)}
-.editConfirmDelete{background:var(--danger);color:var(--on)}
+.editConfirmActions .editConfirmCancel{border:1px solid var(--rule);color:var(--text);background:var(--surface)}
+.editConfirmActions .editConfirmCancel:hover{background:var(--bg);color:var(--text)}
+.editConfirmActions .editConfirmDelete{background:var(--danger);color:var(--on)}
+.editConfirmActions .editConfirmDelete:hover,.editConfirmActions .editConfirmDelete:focus-visible{
+ background:color-mix(in srgb,var(--danger) 86%,var(--surface));color:var(--on)
+}
+.editPickCreate button:hover{background:color-mix(in srgb,var(--water) 86%,var(--surface))}
 @media(max-width:420px){
  #editorBar{width:calc(100vw - 16px)}
  .editRow{grid-template-columns:68px minmax(0,1fr);gap:6px}

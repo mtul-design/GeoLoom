@@ -155,7 +155,9 @@ def editor_colors(browser, port, artifacts):
     original = button.locator('span').evaluate('el=>el.style.backgroundColor')
     button.click()
     panel = page.locator('#objectColor')
-    assert panel.bounding_box()['x'] > 520, 'Preview should leave map center clear'
+    card_box, panel_box = page.locator('#editorBar').bounding_box(), panel.bounding_box()
+    assert abs(panel_box['x'] - (card_box['x'] + card_box['width'] + 8)) <= 2, 'Color panel should sit beside the card'
+    assert panel_box['x'] + panel_box['width'] <= 1040 - 8
     panel.locator('[name=hex]').fill('#ff9933')
     page.keyboard.press('Escape')
     assert button.locator('span').evaluate('el=>el.style.backgroundColor') == original

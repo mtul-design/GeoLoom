@@ -4,7 +4,7 @@ nodes.className='geo-nodes';
 map.getContainer().append(nodes);
 function paintNodes(){
  const r=preview||activeObject();
- if(!r||editTool!=='vertices'||!vertexMode(r.kind)||!$('mine').checked){
+ if(!r||(editId&&!isVisible(r))||editTool!=='vertices'||!vertexMode(r.kind)||!$('mine').checked){
   nodes.replaceChildren();return
  }
  let count=0;

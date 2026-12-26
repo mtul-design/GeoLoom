@@ -22,6 +22,34 @@ def make_rows():
         {'id': 'pin1', 'kind': 'pin', 'pts': [[40.2, 50.2]], 'name': 'Метка 1',
          'layerId': 'home', 'folderId': '', 'folder': '', 'note': '', 'favorite': False,
          'hidden': False, 'deleted': False, 'time': 4, 'color': '#a8390b', 'opacity': 100},
+        {'id': 'poly1', 'kind': 'polygon', 'pts': [[40.1, 50.1], [40.3, 50.1], [40.3, 50.3], [40.1, 50.3]],
+         'name': 'Полигон', 'layerId': 'home', 'folderId': '', 'folder': '', 'note': '', 'favorite': False,
+         'hidden': False, 'deleted': False, 'time': 5, 'color': '#65a30d', 'opacity': 100},
+        {'id': 'circle2d', 'kind': 'circle', 'shape': 'circle', 'threeD': False, 'pts': [[40.4, 50.4]],
+         'name': 'Круг', 'layerId': 'home', 'folderId': '', 'folder': '', 'note': '', 'favorite': False,
+         'hidden': False, 'deleted': False, 'time': 6, 'color': '#2563eb', 'opacity': 100,
+         'width': 800, 'depth': 800, 'size': 200, 'height': 0, 'base': 0, 'baseMode': 'sea',
+         'angle': 0, 'q': [0, 0, 0, 1]},
+        {'id': 'ellipse2d', 'kind': 'ellipse', 'shape': 'ellipse', 'threeD': False, 'pts': [[40.5, 50.5]],
+         'name': 'Эллипс', 'layerId': 'home', 'folderId': '', 'folder': '', 'note': '', 'favorite': False,
+         'hidden': False, 'deleted': False, 'time': 7, 'color': '#0891b2', 'opacity': 100,
+         'width': 600, 'depth': 300, 'size': 200, 'height': 0, 'base': 0, 'baseMode': 'sea',
+         'angle': 0, 'q': [0, 0, 0, 1]},
+        {'id': 'square2d', 'kind': 'square', 'shape': 'square', 'threeD': False, 'pts': [[40.6, 50.6]],
+         'name': 'Квадрат', 'layerId': 'home', 'folderId': '', 'folder': '', 'note': '', 'favorite': False,
+         'hidden': False, 'deleted': False, 'time': 8, 'color': '#7c3aed', 'opacity': 100,
+         'width': 300, 'depth': 300, 'size': 150, 'height': 0, 'base': 0, 'baseMode': 'sea',
+         'angle': 0, 'q': [0, 0, 0, 1]},
+        {'id': 'pent2d', 'kind': 'pentagon', 'shape': 'pentagon', 'threeD': False, 'pts': [[40.7, 50.7]],
+         'name': 'Пятиугольник', 'layerId': 'home', 'folderId': '', 'folder': '', 'note': '', 'favorite': False,
+         'hidden': False, 'deleted': False, 'time': 9, 'color': '#db2777', 'opacity': 100,
+         'width': 240, 'depth': 240, 'size': 120, 'height': 0, 'base': 0, 'baseMode': 'sea',
+         'angle': 0, 'q': [0, 0, 0, 1]},
+        {'id': 'ngon2d', 'kind': 'ngon', 'shape': 'ngon', 'threeD': False, 'pts': [[40.8, 50.8]],
+         'name': 'N-угольник', 'layerId': 'home', 'folderId': '', 'folder': '', 'note': '', 'favorite': False,
+         'hidden': False, 'deleted': False, 'time': 10, 'color': '#059669', 'opacity': 100,
+         'width': 200, 'depth': 200, 'size': 100, 'height': 0, 'base': 0, 'baseMode': 'sea',
+         'angle': 0, 'q': [0, 0, 0, 1], 'sides': 6},
     ]
 
 
@@ -61,6 +89,12 @@ def main_flow(p, ev):
     p.click('#editFavorite')
     wait(p, 'rows[0].favorite===true')
     assert p.locator('#editFavorite').get_attribute('aria-pressed') == 'true'
+    assert 'Добавлено в избранное' in p.locator('#toast').inner_text()
+    p.click('#editFavorite')
+    wait(p, 'rows[0].favorite===false')
+    assert 'Убрано из избранного' in p.locator('#toast').inner_text()
+    p.click('#editFavorite')
+    wait(p, 'rows[0].favorite===true')
 
     # Folder picker: select, create, then layer picker with creation and filtering.
     p.click('#editFolderBtn')
@@ -119,14 +153,26 @@ def main_flow(p, ev):
     p.locator('#moveX').press('Enter')
     wait(p, f'rows[0].pts[0][0]>{before}+0.001')
 
-    # Palette stays the existing GeoLoom color picker.
+    # Palette stays the existing GeoLoom color picker and docks beside the card:
+    # right when there is no room on the left, left when the card is moved right.
     p.click('#barColor')
     color = p.locator('#objectColor')
     color.wait_for(state='visible')
-    assert color.bounding_box()['x'] > 520
+    card_box = p.locator('#editorBar').bounding_box()
+    panel_box = color.bounding_box()
+    assert 0 < panel_box['x'] - (card_box['x'] + card_box['width']) <= 10, (card_box, panel_box)
     p.keyboard.press('Escape')
     color.wait_for(state='detached')
     assert ev('preview===null')
+    ev("editorBar.style.left='820px'")
+    p.click('#barColor')
+    color.wait_for(state='visible')
+    card_box = p.locator('#editorBar').bounding_box()
+    panel_box = color.bounding_box()
+    assert 0 < card_box['x'] - (panel_box['x'] + panel_box['width']) <= 10, (card_box, panel_box)
+    p.keyboard.press('Escape')
+    color.wait_for(state='detached')
+    ev("editorBar.style.left='12px'")
 
     # Secondary actions: divisions toggle, convert, advanced properties link.
     p.click('#more')
@@ -144,20 +190,45 @@ def main_flow(p, ev):
     assert more.get_by_text('Все свойства…').count() == 1
     p.keyboard.press('Escape')
 
-    # Eye hides the object; delete uses inline confirmation.
+    # Eye hides only the object: the card stays open, edits work, and the eye brings it back.
     p.click('#editVisibility')
-    wait(p, 'rows[0].hidden===true && document.querySelector("#editorBar").hidden')
-    ev("patch(rows[0],{hidden:false})")
-    wait(p, 'rows[0].hidden===false')
+    wait(p, 'rows[0].hidden===true && !document.querySelector("#editorBar").hidden')
+    assert p.locator('#editorBar').is_visible()
+    assert 'Показать объект' in p.locator('#editVisibility').get_attribute('title')
+    assert ev('editId') == 'line1'
+    assert p.locator('#editModes').is_hidden()
+    p.fill('#editName', 'Скрытая линия')
+    p.locator('#editName').press('Enter')
+    wait(p, "rows[0].name==='Скрытая линия'")
+    before_hidden_x = ev('rows[0].pts[0][0]')
+    p.fill('#moveX', '50')
+    p.locator('#moveX').press('Enter')
+    wait(p, f'rows[0].hidden===true && rows[0].pts[0][0]>{before_hidden_x}+0.0001')
+    p.click('#editVisibility')
+    wait(p, 'rows[0].hidden===false && !document.querySelector("#editorBar").hidden')
+    assert 'Скрыть объект' in p.locator('#editVisibility').get_attribute('title')
+    p.click('#cancel')
+    wait(p, 'document.querySelector("#editorBar").hidden && !rows[0].deleted')
     ev('startShapeEdit(rows[0])')
     p.locator('#editorBar').wait_for(state='visible')
+    p.click('#editVisibility')
+    wait(p, 'rows[0].hidden===true && !document.querySelector("#editorBar").hidden')
+
+    # Delete works while hidden and uses inline confirmation; hover keeps the danger button readable.
     p.click('#editDelete')
     confirm = p.locator('#editConfirm')
     confirm.wait_for(state='visible')
+    confirm_delete = confirm.get_by_role('button', name='Удалить')
+    confirm_delete.hover()
+    colors = confirm_delete.evaluate("el=>{const s=getComputedStyle(el);return [s.color,s.backgroundColor]}")
+    assert colors[0] != colors[1], colors
     confirm.get_by_role('button', name='Отмена').click()
     assert confirm.is_hidden() and p.locator('#editorBar').is_visible()
     p.click('#editDelete')
-    confirm.get_by_role('button', name='Удалить').click()
+    confirm_delete.hover()
+    colors = confirm_delete.evaluate("el=>{const s=getComputedStyle(el);return [s.color,s.backgroundColor]}")
+    assert colors[0] != colors[1], colors
+    confirm_delete.click()
     wait(p, 'rows[0].deleted===true && document.querySelector("#editorBar").hidden')
 
     # Rectangle: all fields (size, height, move, rotate) visible together and tool modes preserved.
@@ -265,6 +336,59 @@ def batch_flow(browser, url):
     ctx.close()
 
 
+def area_flow(browser, url):
+    perf.mock_assets()
+    art = perf.ROOT / 'artifacts' / 'card'
+    art.mkdir(parents=True, exist_ok=True)
+    ctx, p, errors = perf.open_page(
+        browser, url, perf.Recorder(), library=make_rows(), viewport=(1280, 760),
+        layers={'space': False, 'terrain': False, 'contours': False})
+    p.evaluate('atlasReady')
+    ev = p.evaluate
+    btn = p.locator('#areaBtn')
+    for object_id in ('rect1', 'poly1', 'circle2d', 'ellipse2d', 'square2d', 'pent2d', 'ngon2d'):
+        ev(f"startShapeEdit(rows.find(r=>r.id==='{object_id}'))")
+        btn.wait_for(state='visible')
+        text = btn.inner_text().strip()
+        assert 'м²' in text, (object_id, text)
+        if object_id == 'poly1':
+            assert 'м²' not in p.locator('#metric').inner_text()
+        btn.click()
+        assert 'га' in btn.inner_text(), (object_id, btn.inner_text())
+        for _ in range(4):
+            btn.click()
+        assert 'м²' in btn.inner_text()
+        ev('stopShapeEdit()')
+
+    for object_id in ('cyl1', 'pin1'):
+        ev(f"startShapeEdit(rows.find(r=>r.id==='{object_id}'))")
+        assert btn.is_hidden(), object_id
+        ev('stopShapeEdit()')
+
+    ev("startShapeEdit(rows.find(r=>r.id==='rect1'))")
+    seen = []
+    for suffix in ('га', 'км²', 'сотк', 'акр', 'м²'):
+        btn.click()
+        text = btn.inner_text().strip()
+        seen.append(text)
+        assert suffix in text, (suffix, text)
+    for _ in range(4):
+        btn.click()
+    assert 'акр' in btn.inner_text()
+    assert ev("localStorage.getItem('geo.areaUnit')") == 'acre'
+    p.screenshot(path=str(art / 'area-acres.png'))
+
+    p.reload(wait_until='domcontentloaded')
+    p.wait_for_function("typeof atlasReady !== 'undefined'")
+    p.evaluate('atlasReady')
+    p.evaluate("startShapeEdit(rows.find(r=>r.id==='rect1'))")
+    btn.wait_for(state='visible')
+    assert 'акр' in btn.inner_text()
+    assert not errors, errors
+    ctx.close()
+    assert len(seen) == 5
+
+
 def run(pw, url):
     perf.mock_assets()
     browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -278,6 +402,7 @@ def run(pw, url):
     ctx.close()
     theme_flow(browser, url)
     batch_flow(browser, url)
+    area_flow(browser, url)
     browser.close()
     print('unified object card OK')
 
