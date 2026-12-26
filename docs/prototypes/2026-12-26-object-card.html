@@ -314,6 +314,7 @@ svg{display:block}
   transition:background .15s,color .15s;
 }
 .cancel-btn:hover{background:rgba(255,255,255,.06);color:var(--text)}
+.card-foot .cancel-btn{flex:none;padding:0 9px;font-size:11.5px}
 .color-foot .primary-btn{height:34px;padding:0 15px}
 
 /* Delete confirmation */
@@ -326,7 +327,7 @@ svg{display:block}
   animation:pop .16s ease-out both;
 }
 .delete-confirm::before{
-  content:'';position:absolute;top:-5px;right:40px;width:9px;height:9px;
+  content:'';position:absolute;top:-5px;right:6px;width:9px;height:9px;
   background:#1c2a24;border-left:1px solid rgba(255,148,140,.27);border-top:1px solid rgba(255,148,140,.27);
   transform:rotate(45deg);
 }
@@ -420,9 +421,6 @@ svg{display:block}
         </button>
         <button class="icon-btn danger" id="deleteBtn" type="button" title="Удалить объект" aria-label="Удалить объект" aria-haspopup="dialog" aria-expanded="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6.5h17M9 6.5V3.5h6v3M6.5 6.5l.9 14h9.2l.9-14M10 10.5v6.5M14 10.5v6.5"/></svg>
-        </button>
-        <button class="icon-btn" id="closeBtn" type="button" title="Закрыть" aria-label="Закрыть карточку">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5.5 5.5l13 13M18.5 5.5l-13 13"/></svg>
         </button>
       </div>
     </header>
@@ -533,6 +531,7 @@ svg{display:block}
         </div>
       </div>
       <span class="spacer"></span>
+      <button type="button" class="cancel-btn" id="closeBtn" title="Отменить изменения" aria-label="Отменить изменения">Отмена</button>
       <button type="button" class="primary-btn" id="doneBtn">Готово</button>
     </footer>
 
@@ -965,7 +964,7 @@ svg{display:block}
         { duration: 260, easing: 'ease-out' }
       );
     }
-    showToast('Редактирование закрыто');
+    showToast('Изменения отменены');
   });
 
   // Drag and keyboard nudging, matching the in-app inspector behavior
