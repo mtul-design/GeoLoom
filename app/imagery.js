@@ -197,12 +197,12 @@ async function flushCacheIndex(){
 }
 async function cacheGet(key){
  key=String(key);
- const db=await tileDB();if(!db)return null;
+ const db=await tileDB();if(!db){perfInc('cache','idbMisses');return null}
  try{
   const buf=await idbReq(db.transaction('tiles').objectStore('tiles').get(key))||null;
-  if(buf)touchCacheIndex(key,buf.byteLength);
+  if(buf){touchCacheIndex(key,buf.byteLength);perfInc('cache','idbHits')}else perfInc('cache','idbMisses');
   return buf
- }catch{return null}
+ }catch{perfInc('cache','idbMisses');return null}
 }
 let cacheQueue=Promise.resolve();
 function cachePut(key,buf){
@@ -437,7 +437,7 @@ const tileQueue=[];
 let activeTiles=0,frameMs=16,lastFrame=0;
 map.on('render',()=>{
  const now=performance.now(),dt=now-lastFrame;lastFrame=now;
- if(map.isMoving()&&dt>0&&dt<200)frameMs=.8*frameMs+.2*dt
+ if(dt>0&&dt<500){perfFrame(dt);if(map.isMoving()&&dt<200)frameMs=.8*frameMs+.2*dt}
 });
 function tileDistance(z,x,y){
  const p=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),n=2**z;
@@ -452,27 +452,45 @@ function drainTiles(){
   if(activeTiles>=limit&&tileQueue[best].rank>=0)return;
   const job=tileQueue.splice(best,1)[0];
   job.signal.removeEventListener('abort',job.cancel);
-  activeTiles++;
+  const started=performance.now();
+  job.started=true;activeTiles++;
+  perfInc('queue',job.priority,-1);perfInc('queue','started');
+  perfMax('queue','maxActive',activeTiles);
+  perfStats.queue.waitTotalMs+=started-job.enqueuedAt;perfInc('queue','waitSamples');
   fetch(job.url,{signal:job.signal,priority:job.priority}).then(res=>{
    if(!res.ok)throw Error('Imagery HTTP '+res.status);
    return res.arrayBuffer()
-  }).then(job.resolve,job.reject).finally(()=>{activeTiles--;drainTiles()})
+  }).then(buf=>{
+   perfStats.queue.networkTotalMs+=performance.now()-started;perfInc('queue','networkSamples');perfInc('queue','completed');
+   job.resolve(buf)
+  },err=>{
+   if(err?.name==='AbortError'||job.signal.aborted)job.countAbort();else perfInc('queue','failed');
+   job.reject(err)
+  }).finally(()=>{activeTiles--;drainTiles()})
  }
 }
 function queueTile(url,key,signal,priority){
+ const p=priority==='high'||priority==='low'?priority:'auto';
  const distance=tileDistance(...key.split('/').map(Number));
- const rank=priority==='low'?1000:priority==='high'?-1:distance;
+ const rank=p==='low'?1000:p==='high'?-1:distance;
  return new Promise((resolve,reject)=>{
-  const job={url,signal,priority,rank,resolve,reject};
+  const job={url,key,signal,priority:p,rank,resolve,reject,started:false,abortCounted:false};
+  job.countAbort=()=>{if(!job.abortCounted){job.abortCounted=true;perfInc('queue','aborted')}};
   job.cancel=()=>{
    const i=tileQueue.indexOf(job);
-   if(i>=0)tileQueue.splice(i,1);
+   if(i>=0){tileQueue.splice(i,1);perfInc('queue',job.priority,-1)}
+   if(!job.started)job.countAbort();
    reject(signal.reason)
   };
   signal.addEventListener('abort',job.cancel,{once:true});
-  function enqueue(){if(!signal.aborted){tileQueue.push(job);drainTiles()}}
+  function enqueue(){
+   if(!signal.aborted){
+    job.enqueuedAt=performance.now();tileQueue.push(job);
+    perfInc('queue','enqueued');perfInc('queue',job.priority);drainTiles()
+   }
+  }
   // Let fast fly-through tiles expire before they consume a connection.
-  if(ringZoom&&Math.abs(zoomSpeed)>2&&rank>1.5&&priority==='auto'){
+  if(ringZoom&&Math.abs(zoomSpeed)>2&&rank>1.5&&p==='auto'){
    const timer=setTimeout(enqueue,Math.min(220,Math.round(45*Math.abs(zoomSpeed))));
    signal.addEventListener('abort',()=>clearTimeout(timer),{once:true})
   }
@@ -486,6 +504,7 @@ async function readTile(key,signal,priority,eox){
  const pending=eox?eoxPending:hdPending;
  signal.throwIfAborted();
  const ready=!eox&&hdReserve.get(key);
+ if(!eox)perfInc('cache',ready?'hdReserveHits':'hdReserveMisses');
  if(ready)return ready.slice(0);
  let job=pending.get(key);
  if(!job){
@@ -657,6 +676,7 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
  if(!m)throw Error('Некорректный адрес снимка');
  const key=m[1]+'/'+m[2]+'/'+m[3];
  const epoch=cacheEpoch,ready=reserve.get(key);
+ perfInc('cache',ready?'reserveHits':'reserveMisses');
  if(ready){
   reserve.delete(key);cachePut(key,ready.slice(0));return {data:ready}
  }

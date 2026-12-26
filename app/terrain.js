@@ -47,22 +47,26 @@ async function correctIcyBay(img,z,x,y){
 async function fetchDemTile(z,x,y,signal){
  const key=demKey(z,x,y);
  const cached=demSamples.get(key);
- if(cached){demSamples.delete(key);demSamples.set(key,cached);return cached}
+ if(cached){demSamples.delete(key);demSamples.set(key,cached);perfInc('dem','hits');perfInc('cache','demHits');return cached}
+ perfInc('dem','misses');perfInc('cache','demMisses');
  let job=demPending.get(key);
  if(!job){
   const url=activeDem().url.replace('{z}',z).replace('{x}',x).replace('{y}',y);
   job={controller:new AbortController(),users:0};
+  perfInc('dem','requests');
   job.data=(async()=>{
    const res=await fetch(url,{signal:job.controller.signal});
    if(!res.ok)throw Error('DEM HTTP '+res.status);
    const blob=await res.blob();
    job.controller.signal.throwIfAborted();
+   const decodeStart=performance.now();
    const bmp=await createImageBitmap(blob);
    if(job.controller.signal.aborted){bmp.close();job.controller.signal.throwIfAborted()}
    const cv=new OffscreenCanvas(bmp.width,bmp.height),ctx=cv.getContext('2d',{willReadFrequently:true});
    ctx.drawImage(bmp,0,0);bmp.close();
    const img=ctx.getImageData(0,0,cv.width,cv.height);
    await correctIcyBay(img,z,x,y);
+   perfStats.dem.decodeMs+=performance.now()-decodeStart;perfInc('dem','decodeCount');
    job.controller.signal.throwIfAborted();
    demSamples.set(key,img);sampleBytes+=img.data.byteLength;
    while(sampleBytes>16*1024*1024){
@@ -75,7 +79,7 @@ async function fetchDemTile(z,x,y,signal){
  }
  job.users++;
  const release=()=>{
-  if(!--job.users&&demPending.get(key)===job){demPending.delete(key);job.controller.abort()}
+  if(!--job.users&&demPending.get(key)===job){demPending.delete(key);perfInc('dem','aborted');job.controller.abort()}
  };
  signal.addEventListener('abort',release,{once:true});
  try{return await job.data}finally{

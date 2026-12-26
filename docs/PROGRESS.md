@@ -462,3 +462,23 @@ b86111c. В открытом видимом окне каждую секунду
 ### Оптимизация по гайду · feature/optimization (в работе)
 
 План утверждён: этапы 0–4 целиком, лимит трафика — рост не более чем на 20% байт в сетевом сценарии при hit-rate предзагрузки ≥50% и не более 8 спекулятивных тайлов за проход; после baseline продолжаем без паузы, если цифры укладываются в цели гайда. Работа идёт в отдельном worktree `..\GeoLoom-optimization`, ветка `feature/optimization` создана от `fd673f9` (`origin/dev` + гайд и обезличенный отчёт) и запушена в `origin`. Исходное рабочее дерево с пользовательскими изменениями `docs/google-earth-pro` → `docs/не смотреть сюда/` не тронуто; `main`/`dev` не меняются. План и критерии приёмки — `docs/superpowers/plans/2026-12-26-optimization.md`. На чистой базе `test_startup.py` прошёл; остальные профильные проверки и этап 0 выполняются.
+#### Этап 0 · инструментация и baseline
+
+Добавлены лёгкие счётчики и `window.__perfSnapshot()`/`window.__perfReset()` (очередь растров, кадры, кэши/резервы, предзагрузка, DEM, изолинии, сеть), сетевой сценарий `tools/perf.py --only network --delay 240` (две ноги: Esri + рельеф, pitch 40°, и Sentinel без рельефа; панорамирование `panBy` + резкий `easeTo`; центр — тайл целевого z11, полное покрытие — 9 точек экрана на z11; пустые тайлы — точки без данных активного слоя/резервной базы). Baseline снят 2026-12-26 на ветке `feature/optimization` от `fd673f9`, Edge 159.0.4402.78, viewport 1280×720, `graphicsQuality=medium`, задержка сети 240 мс, 3 прогона; файл `perf/opt-baseline.json`.
+
+| Метрика baseline (медиана) | Значение |
+|---|---:|
+| Esri + рельеф: центр / полное покрытие, мс после `moveend` | 1625 / 2368 |
+| Esri + рельеф: FPS / p95 кадра / long task max | 15,6 / 86,4 / 88 мс |
+| Esri + рельеф: растры / DEM, запросов; байт | 52 / 11; 578 448 / 2 086 084 |
+| Sentinel без рельефа: центр / полное покрытие, мс | 720 / 968 |
+| Sentinel без рельефа: FPS / p95 кадра / long task max | 60,8 / 19,3 / 0 мс |
+| Sentinel без рельефа: растры, запросов; байт | 21; 233 604 |
+| Пустые тайлы после остановки (обе ноги) | 0 |
+| `steady`: cold ready / idle, мс | 1513,2 / 2152,5 |
+| `steady`: terrain idle sum / max long task / DEM-запросов | 9371,6 / 1310 / 31 |
+| `steady`: contours z14 / z15 / z16, мс | 365,3 / 477,7 / 154,1 |
+| `steady`: terrain sample MB / cursor ms | 7,75 / 0,67 |
+
+Предзагрузка в baseline не реализована: `prefetchStored=0`, `prefetchHitRate` не определён. Проверка воспроизводимости: `python tools/perf.py --label opt-baseline --runs 3 --out perf/opt-baseline.json`.
+Профильные проверки после этапа 0: test_startup, test_regressions, test_streaming, test_esri_zoom, test_zoom_out, test_review — пройдены; новый test_optimization.py (snapshot_shape) — пройден.

@@ -2,6 +2,7 @@
 
 Run from repo root:
   python tools/perf.py --label baseline --runs 3 --out perf/baseline.json
+  python tools/perf.py --label net --only network --delay 240 --runs 3 --out perf/net.json
 """
 import argparse
 import io
@@ -429,6 +430,174 @@ def scenario_steady(pw, url, runs):
     return out
 
 
+NETWORK_LEGS = [
+    dict(name='esri_terrain', source='hd', mode='esri', terrain=True, pitch=40,
+         center=[37.6, 54.5], startZoom=7.8, endZoom=9.8, target=[38.8, 54.5]),
+    dict(name='sentinel_flat', source='satellite', mode='sentinel', terrain=False, pitch=0,
+         center=[37.6, 54.5], startZoom=8.2, endZoom=10.2, target=[38.8, 54.5]),
+]
+
+
+def delay_init(delay):
+    return r"""
+(() => {
+  const delay = %d;
+  if (!delay) return;
+  const nativeFetch = window.fetch;
+  window.fetch = async function(input, init) {
+    const u = String(input && input.url ? input.url : input);
+    if (/tiles\.maps\.eox\.at|arcgisonline\.com|elevation-tiles-prod|mapterhorn\.com|hotosm\.org|cop-dem-glo-30|terrarium/.test(u)) {
+      await new Promise(r => setTimeout(r, delay));
+      init?.signal?.throwIfAborted();
+    }
+    return nativeFetch.apply(this, arguments);
+  };
+})();
+""" % int(delay)
+
+
+PREPARE_NETWORK = r"""
+async leg => {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  map.jumpTo({center: leg.center, zoom: leg.startZoom, pitch: leg.pitch, bearing: 0});
+  await wait(120);
+  await Promise.race([new Promise(r => map.once('idle', r)), wait(9000)]);
+  await wait(300);
+}
+"""
+
+
+RUN_NETWORK = r"""
+async leg => {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const source = leg.source, preset = graphicsPreset();
+  const targetZ = Math.min(preset.maxLevel ?? 16, providers[source].maxzoom,
+    Math.round(leg.endZoom + Math.log2(512 / preset.restTileSize) + (preset.lodBias || 0)));
+  const minFullZ = Math.max(0, targetZ);
+  const centerPoint = maplibregl.MercatorCoordinate.fromLngLat(leg.target);
+  function loadedAt(id, p, minZ) {
+    const m = map.style.tileManagers[id];
+    if (!m) return false;
+    for (const k of m.getRenderableIds()) {
+      const t = m._inViewTiles.getTileById(k);
+      if (!t || !t.hasData()) continue;
+      const c = t.tileID.canonical;
+      if (c.z < minZ) continue;
+      const n = 2 ** c.z;
+      const ix = ((Math.floor(p.x * n) % n) + n) % n;
+      const iy = Math.max(0, Math.min(n - 1, Math.floor(p.y * n)));
+      if (ix === c.x && iy === c.y) return true;
+    }
+    return false;
+  }
+  function uncovered(holesOnly) {
+    const cv = map.getCanvas(), r = cv.getBoundingClientRect(), out = [];
+    for (const fx of [.15, .5, .85]) for (const fy of [.15, .5, .85]) {
+      const ll = map.unproject([r.left + cv.clientWidth * fx, r.top + cv.clientHeight * fy]);
+      const p = maplibregl.MercatorCoordinate.fromLngLat(ll);
+      if (holesOnly) {
+        if (!loadedAt(source, p, 0) && !(source === 'hd' && loadedAt('hdBase', p, 0))) out.push(p);
+      } else if (!loadedAt(source, p, minFullZ)) out.push(p);
+    }
+    return out;
+  }
+  const state = {centerAt: null, fullAt: null};
+  let end = 0, moving = true;
+  function check() {
+    const now = performance.now();
+    if (state.centerAt === null && loadedAt(source, centerPoint, targetZ)) state.centerAt = now;
+    if (state.fullAt === null && uncovered(false).length === 0) state.fullAt = now;
+  }
+  check();
+  const poll = setInterval(check, 25);
+  const frames = [];
+  const onFrame = () => { if (moving) frames.push(performance.now()); };
+  map.on('render', onFrame);
+  window.__lt.length = 0;
+  const start = performance.now();
+  map.panBy([360, 0], {duration: 1600, easing: t => t});
+  await wait(700);
+  const finalMove = new Promise(r => map.once('moveend', r));
+  map.easeTo({center: leg.target, zoom: leg.endZoom, pitch: leg.pitch, bearing: 0, duration: 650, easing: t => t});
+  await Promise.race([finalMove, wait(4000)]);
+  end = performance.now();
+  moving = false;
+  while (performance.now() - end < 6500 && (state.centerAt === null || state.fullAt === null)) await wait(25);
+  check();
+  await wait(60);
+  clearInterval(poll);
+  map.off('render', onFrame);
+  const holes = uncovered(true).length;
+  const gaps = frames.slice(1).map((t, i) => t - frames[i]).sort((a, b) => a - b);
+  const duration = Math.max(1, end - start);
+  const lt = window.__lt.filter(x => x.start >= start && x.start <= performance.now());
+  return {
+    centerMs: state.centerAt === null ? null : Math.round(state.centerAt - end),
+    fullMs: state.fullAt === null ? null : Math.round(state.fullAt - end),
+    holes, targetZ, minFullZ,
+    fps: +(frames.length * 1000 / duration).toFixed(1),
+    frameP95: gaps.length ? +gaps[Math.min(gaps.length - 1, Math.ceil(gaps.length * .95) - 1)].toFixed(1) : 0,
+    ltCount: lt.length, ltMax: +(Math.max(0, ...lt.map(x => x.dur))).toFixed(1),
+    elapsedMs: Math.round(end - start),
+    centerCovered: loadedAt(source, centerPoint, targetZ),
+    fullUncovered: uncovered(false).length
+  };
+}
+"""
+
+
+def scenario_network(pw, url, runs, delay=240):
+    out = []
+    for _ in range(runs):
+        mock_assets()
+        run = {}
+        browser = pw.chromium.launch(channel='msedge', headless=True, args=['--enable-precise-memory-info'])
+        for leg in NETWORK_LEGS:
+            rec = Recorder()
+            layers = {'space': False, 'base': 'satellite', 'satelliteMode': leg['mode'],
+                      'terrain': leg['terrain'], 'contours': False}
+            ctx, page, errors = open_page(
+                browser, url, rec, layers=layers,
+                options={'graphicsQuality': 'medium', 'startup': 'last'},
+                viewport=(1280, 720), extra_init=delay_init(delay))
+            wait_ready_idle(page)
+            page.evaluate(PREPARE_NETWORK, leg)
+            if leg['terrain']:
+                page.wait_for_function('terrainActive && demReady', timeout=15000)
+            page.wait_for_timeout(250)
+            page.evaluate("""() => {
+              if (typeof stopWarmup === 'function') stopWarmup();
+              if (typeof stopForecast === 'function') stopForecast();
+            }""")
+            page.wait_for_timeout(80)
+            rec.requests.clear()
+            page.evaluate("() => window.__perfReset ? window.__perfReset() : null")
+            res = page.evaluate(RUN_NETWORK, leg)
+            snap = page.evaluate("() => window.__perfSnapshot ? window.__perfSnapshot() : null")
+            res['rasterRequests'] = rec.count(lambda r: r['kind'] == 'raster')
+            res['rasterBytes'] = rec.size(lambda r: r['kind'] == 'raster')
+            res['demRequests'] = rec.count(lambda r: r['kind'] == 'dem')
+            res['demBytes'] = rec.size(lambda r: r['kind'] == 'dem')
+            if snap:
+                res['reserveBytes'] = snap['cache']['reserveBytes']
+                res['hdReserveBytes'] = snap['cache']['hdReserveBytes']
+                res['reserveLimitBytes'] = snap['cache']['reserveLimitBytes']
+                res['hdReserveLimitBytes'] = snap['cache']['hdReserveLimitBytes']
+                ps = snap['prefetch']
+                res['prefetchStored'] = ps.get('stored', 0)
+                res['prefetchConsumed'] = ps.get('consumed', 0)
+                res['prefetchHitRate'] = round(ps['consumed'] / ps['stored'], 3) if ps.get('stored') else None
+                res['queue'] = snap['queue']
+                res['demStats'] = snap['dem']
+                res['networkState'] = snap['network']
+            res['errors'] = errors
+            run[leg['name']] = res
+            ctx.close()
+        browser.close()
+        out.append(run)
+    return out
+
+
 def make_library(n):
     rows = []
     now = 1766500000000
@@ -499,6 +668,17 @@ def aggregate(results):
         agg['contours.dem_repeat'] = summarize([r['contours']['dem_repeat'] for r in steady])
         for k in ['initial_render_ms', 'search_all_ms', 'search_none_ms', 'draw_ms', 'save_ms', 'nodes', 'after_nodes']:
             agg['library.' + k] = summarize([r['library'][k] for r in steady])
+    network = results.get('network', [])
+    for leg in NETWORK_LEGS:
+        name = leg['name']
+        for k in ['centerMs', 'fullMs', 'holes', 'fps', 'frameP95', 'ltCount', 'ltMax', 'elapsedMs',
+                  'rasterRequests', 'rasterBytes', 'demRequests', 'demBytes', 'reserveBytes',
+                  'hdReserveBytes', 'reserveLimitBytes', 'hdReserveLimitBytes', 'prefetchStored',
+                  'prefetchConsumed', 'prefetchHitRate']:
+            vals = [r.get(name, {}).get(k) for r in network]
+            vals = [v for v in vals if isinstance(v, (int, float))]
+            if vals:
+                agg[f'network.{name}.{k}'] = summarize(vals)
     return agg
 
 
@@ -522,12 +702,13 @@ def main():
     ap.add_argument('--cold-runs', type=int, default=None)
     ap.add_argument('--out', default='')
     ap.add_argument('--only', default='')
+    ap.add_argument('--delay', type=int, default=240, help='network scenario mock latency in ms')
     args = ap.parse_args()
     runs = args.runs
     cold_runs = args.cold_runs or runs
     srv, port = start_server()
     url = f'http://127.0.0.1:{port}/index.html'
-    results = {'label': args.label, 'runs': runs, 'cold_runs': cold_runs}
+    results = {'label': args.label, 'runs': runs, 'cold_runs': cold_runs, 'delay_ms': args.delay}
     with sync_playwright() as pw:
         # Extra fetch counter is installed via init script for contour scenario only.
         global open_page
@@ -550,6 +731,9 @@ def main():
                 results['steady'] = scenario_steady(pw, url, runs)
             finally:
                 open_page = orig_open
+        if not args.only or args.only in ('network', 'all'):
+            print('network...', flush=True)
+            results['network'] = scenario_network(pw, url, runs, args.delay)
     srv.shutdown()
     results['summary'] = aggregate(results)
     if args.out:

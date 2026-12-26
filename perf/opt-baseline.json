@@ -1,0 +1,1997 @@
+{
+ "label": "opt-baseline",
+ "runs": 3,
+ "cold_runs": 3,
+ "delay_ms": 240,
+ "cold": [
+  {
+   "ready_ms": 1513.2,
+   "idle_ms": 2152.5,
+   "first_raf_ms": 2152.1,
+   "fcp_ms": 804,
+   "dcl_ms": 1370,
+   "load_ms": 1374,
+   "heap_mb": 59.7,
+   "dom_nodes": 702,
+   "stars_requests": 1,
+   "stars_bytes": 1272768,
+   "dem_requests": 0,
+   "requests_total": 69,
+   "resources": [
+    "maplibre-gl.css",
+    "ui.css",
+    "maplibre-gl.js",
+    "logs.js",
+    "settings.js",
+    "atlas.js",
+    "menus.js",
+    "osm.js",
+    "library.js",
+    "navigation.js",
+    "ui.js",
+    "terrain.js",
+    "contours.js",
+    "atmosphere.js",
+    "sky.js",
+    "water.js",
+    "weather-core.js",
+    "weather.js",
+    "imagery.js",
+    "update.js",
+    "plex.css",
+    "tokens.css",
+    "zYXzKVElMYYaJe8bpLHnCwDKr932-G7dytD-Dmu1syxaKYbABA.woff2",
+    "-F63fjptAgt5VM-kVkqdyU8n1i8q1w.woff2",
+    "zYXzKVElMYYaJe8bpLHnCwDKr932-G7dytD-Dmu1syxeKYY.woff2",
+    "-F6qfjptAgt5VM-kVkqdyU8n3vAOwlRFgtIU.woff2",
+    "-F63fjptAgt5VM-kVkqdyU8n1isq129k.woff2",
+    "stars.jpg",
+    "clouds.webp",
+    "latest",
+    "GeoLoom.ico",
+    "3.jpg",
+    "2.jpg",
+    "3.jpg",
+    "2.jpg",
+    "3.jpg",
+    "4.jpg",
+    "2.jpg",
+    "4.jpg",
+    "1.jpg",
+    "3.jpg",
+    "1.jpg",
+    "2.jpg",
+    "4.jpg",
+    "1.jpg",
+    "4.jpg",
+    "3.jpg",
+    "1.jpg",
+    "2.jpg",
+    "5.jpg",
+    "5.jpg",
+    "0.jpg",
+    "0.jpg",
+    "3.jpg",
+    "2.jpg",
+    "1.jpg",
+    "0.jpg",
+    "0.jpg",
+    "1.jpg",
+    "2.jpg",
+    "0.jpg",
+    "1.jpg",
+    "0.jpg",
+    "0.jpg",
+    "2.jpg",
+    "1.jpg",
+    "0.jpg"
+   ],
+   "lt_items": [
+    {
+     "start": 321.1000000014901,
+     "dur": 511,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    },
+    {
+     "start": 846.8000000007451,
+     "dur": 98,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    },
+    {
+     "start": 946,
+     "dur": 232,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    },
+    {
+     "start": 1216.4000000022352,
+     "dur": 145,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    },
+    {
+     "start": 1428.300000000745,
+     "dur": 88,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    },
+    {
+     "start": 1606.6000000014901,
+     "dur": 57,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    }
+   ],
+   "errors": [],
+   "lt_count": 6,
+   "lt_max": 511,
+   "lt_sum": 1131
+  },
+  {
+   "ready_ms": 1560.6,
+   "idle_ms": 2199.9,
+   "first_raf_ms": 2198.9,
+   "fcp_ms": 852,
+   "dcl_ms": 1386,
+   "load_ms": 1391,
+   "heap_mb": 7.8,
+   "dom_nodes": 702,
+   "stars_requests": 1,
+   "stars_bytes": 1272768,
+   "dem_requests": 0,
+   "requests_total": 69,
+   "resources": [
+    "maplibre-gl.css",
+    "ui.css",
+    "maplibre-gl.js",
+    "logs.js",
+    "settings.js",
+    "atlas.js",
+    "menus.js",
+    "osm.js",
+    "library.js",
+    "navigation.js",
+    "ui.js",
+    "terrain.js",
+    "contours.js",
+    "atmosphere.js",
+    "sky.js",
+    "water.js",
+    "weather-core.js",
+    "imagery.js",
+    "weather.js",
+    "update.js",
+    "plex.css",
+    "tokens.css",
+    "zYXzKVElMYYaJe8bpLHnCwDKr932-G7dytD-Dmu1syxaKYbABA.woff2",
+    "-F63fjptAgt5VM-kVkqdyU8n1i8q1w.woff2",
+    "zYXzKVElMYYaJe8bpLHnCwDKr932-G7dytD-Dmu1syxeKYY.woff2",
+    "-F6qfjptAgt5VM-kVkqdyU8n3vAOwlRFgtIU.woff2",
+    "-F63fjptAgt5VM-kVkqdyU8n1isq129k.woff2",
+    "stars.jpg",
+    "clouds.webp",
+    "latest",
+    "GeoLoom.ico",
+    "3.jpg",
+    "2.jpg",
+    "3.jpg",
+    "2.jpg",
+    "3.jpg",
+    "4.jpg",
+    "2.jpg",
+    "4.jpg",
+    "1.jpg",
+    "3.jpg",
+    "1.jpg",
+    "2.jpg",
+    "4.jpg",
+    "1.jpg",
+    "4.jpg",
+    "3.jpg",
+    "1.jpg",
+    "2.jpg",
+    "5.jpg",
+    "5.jpg",
+    "0.jpg",
+    "0.jpg",
+    "3.jpg",
+    "2.jpg",
+    "1.jpg",
+    "0.jpg",
+    "0.jpg",
+    "1.jpg",
+    "2.jpg",
+    "0.jpg",
+    "1.jpg",
+    "0.jpg",
+    "0.jpg",
+    "2.jpg",
+    "1.jpg",
+    "0.jpg"
+   ],
+   "lt_items": [
+    {
+     "start": 286.5,
+     "dur": 58,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    },
+    {
+     "start": 346.19999999925494,
+     "dur": 505,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    },
+    {
+     "start": 865.7999999970198,
+     "dur": 54,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    },
+    {
+     "start": 921.1999999992549,
+     "dur": 259,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    },
+    {
+     "start": 1236.8999999985099,
+     "dur": 139,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    },
+    {
+     "start": 1485.2999999970198,
+     "dur": 78,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    },
+    {
+     "start": 1634.8999999985099,
+     "dur": 86,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    }
+   ],
+   "errors": [],
+   "lt_count": 7,
+   "lt_max": 505,
+   "lt_sum": 1179
+  },
+  {
+   "ready_ms": 1352.5,
+   "idle_ms": 2090.3,
+   "first_raf_ms": 2090,
+   "fcp_ms": 708,
+   "dcl_ms": 1211,
+   "load_ms": 1215,
+   "heap_mb": 7.8,
+   "dom_nodes": 702,
+   "stars_requests": 1,
+   "stars_bytes": 1272768,
+   "dem_requests": 0,
+   "requests_total": 69,
+   "resources": [
+    "maplibre-gl.css",
+    "ui.css",
+    "logs.js",
+    "maplibre-gl.js",
+    "settings.js",
+    "atlas.js",
+    "menus.js",
+    "osm.js",
+    "library.js",
+    "ui.js",
+    "navigation.js",
+    "terrain.js",
+    "contours.js",
+    "atmosphere.js",
+    "sky.js",
+    "water.js",
+    "weather-core.js",
+    "weather.js",
+    "imagery.js",
+    "update.js",
+    "plex.css",
+    "tokens.css",
+    "zYXzKVElMYYaJe8bpLHnCwDKr932-G7dytD-Dmu1syxaKYbABA.woff2",
+    "-F63fjptAgt5VM-kVkqdyU8n1i8q1w.woff2",
+    "zYXzKVElMYYaJe8bpLHnCwDKr932-G7dytD-Dmu1syxeKYY.woff2",
+    "-F6qfjptAgt5VM-kVkqdyU8n3vAOwlRFgtIU.woff2",
+    "-F63fjptAgt5VM-kVkqdyU8n1isq129k.woff2",
+    "stars.jpg",
+    "clouds.webp",
+    "latest",
+    "GeoLoom.ico",
+    "3.jpg",
+    "2.jpg",
+    "3.jpg",
+    "2.jpg",
+    "3.jpg",
+    "4.jpg",
+    "2.jpg",
+    "4.jpg",
+    "1.jpg",
+    "3.jpg",
+    "1.jpg",
+    "2.jpg",
+    "4.jpg",
+    "1.jpg",
+    "4.jpg",
+    "3.jpg",
+    "1.jpg",
+    "2.jpg",
+    "5.jpg",
+    "5.jpg",
+    "0.jpg",
+    "0.jpg",
+    "3.jpg",
+    "2.jpg",
+    "1.jpg",
+    "0.jpg",
+    "0.jpg",
+    "1.jpg",
+    "2.jpg",
+    "0.jpg",
+    "1.jpg",
+    "0.jpg",
+    "0.jpg",
+    "2.jpg",
+    "1.jpg",
+    "0.jpg"
+   ],
+   "lt_items": [
+    {
+     "start": 277.5999999977648,
+     "dur": 431,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    },
+    {
+     "start": 722.1999999992549,
+     "dur": 93,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    },
+    {
+     "start": 817.5,
+     "dur": 229,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    },
+    {
+     "start": 1064.199999999255,
+     "dur": 139,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    },
+    {
+     "start": 1300.0999999977648,
+     "dur": 57,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    },
+    {
+     "start": 1446,
+     "dur": 63,
+     "attr": [
+      {
+       "name": "unknown",
+       "src": "",
+       "type": "window"
+      }
+     ]
+    }
+   ],
+   "errors": [],
+   "lt_count": 6,
+   "lt_max": 431,
+   "lt_sum": 1012
+  }
+ ],
+ "sky_off": [
+  {
+   "ready_ms": 1155.3,
+   "idle_ms": 1868.1,
+   "heap_mb": 7.8,
+   "stars_requests": 0,
+   "stars_bytes": 0,
+   "gl_created": false,
+   "sky_ready": false,
+   "lt_count": 5,
+   "lt_max": 456,
+   "errors": []
+  },
+  {
+   "ready_ms": 1194,
+   "idle_ms": 1859.6,
+   "heap_mb": 7.8,
+   "stars_requests": 0,
+   "stars_bytes": 0,
+   "gl_created": false,
+   "sky_ready": false,
+   "lt_count": 4,
+   "lt_max": 464,
+   "errors": []
+  },
+  {
+   "ready_ms": 1096.9,
+   "idle_ms": 1751.5,
+   "heap_mb": 7.7,
+   "stars_requests": 0,
+   "stars_bytes": 0,
+   "gl_created": false,
+   "sky_ready": false,
+   "lt_count": 3,
+   "lt_max": 460,
+   "errors": []
+  }
+ ],
+ "steady": [
+  {
+   "anim_zoom": {
+    "frames": 62,
+    "avg": 50.8,
+    "p50": 16.7,
+    "p95": 33.2
+   },
+   "anim_rotate": {
+    "frames": 48,
+    "avg": 52.2,
+    "p50": 16.7,
+    "p95": 16.8
+   },
+   "anim_lt_max": 141,
+   "anim_lt_count": 2,
+   "terrain": {
+    "zooms": [
+     {
+      "z": 10,
+      "idle_ms": 4517.6,
+      "lt_max": 1474,
+      "lt_count": 7,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 12,
+      "idle_ms": 3707.7,
+      "lt_max": 232,
+      "lt_count": 8,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 14,
+      "idle_ms": 1833.3,
+      "lt_max": 126,
+      "lt_count": 3,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 16,
+      "idle_ms": 667,
+      "lt_max": 150,
+      "lt_count": 1,
+      "terrain": true,
+      "tiles": null
+     }
+    ],
+    "cursor_ms": 0.708,
+    "dem_samples": 31,
+    "dem_sample_mb": 7.75,
+    "lt_all": 2
+   },
+   "errors_terrain": [],
+   "terrain_dem_requests": 31,
+   "terrain_heap_mb": 99.4,
+   "contours": {
+    "updates": [
+     {
+      "label": "z10",
+      "z": 10,
+      "features": 63,
+      "cached": false,
+      "total_ms": 360.4,
+      "lt_max": 62,
+      "lt_count": 1,
+      "lt_sum": 62,
+      "lt_items": [
+       {
+        "start": 6866.79999999702,
+        "dur": 62,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "label": "z12",
+      "z": 12,
+      "features": 258,
+      "cached": false,
+      "total_ms": 718.1,
+      "lt_max": 53,
+      "lt_count": 1,
+      "lt_sum": 53,
+      "lt_items": [
+       {
+        "start": 7090,
+        "dur": 53,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "label": "z14",
+      "z": 14,
+      "features": 172,
+      "cached": false,
+      "total_ms": 539.5,
+      "lt_max": 133,
+      "lt_count": 1,
+      "lt_sum": 133,
+      "lt_items": [
+       {
+        "start": 7940.099999997765,
+        "dur": 133,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "label": "z15",
+      "z": 15,
+      "features": 430,
+      "cached": false,
+      "total_ms": 779.7,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z16",
+      "z": 16,
+      "features": 430,
+      "cached": true,
+      "total_ms": 322.1,
+      "lt_max": 158,
+      "lt_count": 2,
+      "lt_sum": 265,
+      "lt_items": [
+       {
+        "start": 9145.79999999702,
+        "dur": 107,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       },
+       {
+        "start": 9265.29999999702,
+        "dur": 158,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "label": "z14repeat",
+      "z": 14,
+      "features": 172,
+      "cached": false,
+      "total_ms": 384.8,
+      "lt_max": 273,
+      "lt_count": 1,
+      "lt_sum": 273,
+      "lt_items": [
+       {
+        "start": 9510.699999999255,
+        "dur": 273,
+        "attr": [
+         {
+          "name": "unknown",
+          "src": "",
+          "type": "window"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "dem_requests": 11,
+    "dem_repeat": 0,
+    "dem_total": 11
+   },
+   "errors_contours": [],
+   "contours_dem_requests": 11,
+   "library": {
+    "initial_render_ms": 15.7,
+    "search_all_ms": 5.1,
+    "search_none_ms": 2.5,
+    "matched": "1500",
+    "draw_ms": 0.3,
+    "save_ms": 41.7,
+    "objects": 41,
+    "nodes": 1229,
+    "after_nodes": 1229
+   },
+   "errors_library": []
+  },
+  {
+   "anim_zoom": {
+    "frames": 53,
+    "avg": 43.3,
+    "p50": 16.7,
+    "p95": 83.3
+   },
+   "anim_rotate": {
+    "frames": 44,
+    "avg": 53.8,
+    "p50": 16.7,
+    "p95": 17
+   },
+   "anim_lt_max": 94,
+   "anim_lt_count": 4,
+   "terrain": {
+    "zooms": [
+     {
+      "z": 10,
+      "idle_ms": 4527.1,
+      "lt_max": 1138,
+      "lt_count": 9,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 12,
+      "idle_ms": 1861.8,
+      "lt_max": 208,
+      "lt_count": 3,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 14,
+      "idle_ms": 1347.9,
+      "lt_max": 112,
+      "lt_count": 2,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 16,
+      "idle_ms": 1289.2,
+      "lt_max": 114,
+      "lt_count": 1,
+      "terrain": true,
+      "tiles": null
+     }
+    ],
+    "cursor_ms": 0.672,
+    "dem_samples": 31,
+    "dem_sample_mb": 7.75,
+    "lt_all": 1
+   },
+   "errors_terrain": [],
+   "terrain_dem_requests": 31,
+   "terrain_heap_mb": 100.2,
+   "contours": {
+    "updates": [
+     {
+      "label": "z10",
+      "z": 10,
+      "features": 63,
+      "cached": false,
+      "total_ms": 461.1,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z12",
+      "z": 12,
+      "features": 258,
+      "cached": false,
+      "total_ms": 789.2,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z14",
+      "z": 14,
+      "features": 172,
+      "cached": false,
+      "total_ms": 365.3,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z15",
+      "z": 15,
+      "features": 430,
+      "cached": false,
+      "total_ms": 413.9,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z16",
+      "z": 16,
+      "features": 430,
+      "cached": true,
+      "total_ms": 154.1,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z14repeat",
+      "z": 14,
+      "features": 172,
+      "cached": false,
+      "total_ms": 148.1,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     }
+    ],
+    "dem_requests": 11,
+    "dem_repeat": 0,
+    "dem_total": 11
+   },
+   "errors_contours": [],
+   "contours_dem_requests": 11,
+   "library": {
+    "initial_render_ms": 19.7,
+    "search_all_ms": 4.8,
+    "search_none_ms": 1.1,
+    "matched": "1500",
+    "draw_ms": 0.3,
+    "save_ms": 32.5,
+    "objects": 41,
+    "nodes": 1229,
+    "after_nodes": 1229
+   },
+   "errors_library": []
+  },
+  {
+   "anim_zoom": {
+    "frames": 41,
+    "avg": 33.3,
+    "p50": 16.7,
+    "p95": 149.9
+   },
+   "anim_rotate": {
+    "frames": 39,
+    "avg": 42.2,
+    "p50": 16.7,
+    "p95": 33.6
+   },
+   "anim_lt_max": 146,
+   "anim_lt_count": 5,
+   "terrain": {
+    "zooms": [
+     {
+      "z": 10,
+      "idle_ms": 4517.1,
+      "lt_max": 1310,
+      "lt_count": 6,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 12,
+      "idle_ms": 2184.3,
+      "lt_max": 291,
+      "lt_count": 3,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 14,
+      "idle_ms": 1066.9,
+      "lt_max": 103,
+      "lt_count": 2,
+      "terrain": true,
+      "tiles": null
+     },
+     {
+      "z": 16,
+      "idle_ms": 1603.3,
+      "lt_max": 109,
+      "lt_count": 1,
+      "terrain": true,
+      "tiles": null
+     }
+    ],
+    "cursor_ms": 0.453,
+    "dem_samples": 31,
+    "dem_sample_mb": 7.75,
+    "lt_all": 1
+   },
+   "errors_terrain": [],
+   "terrain_dem_requests": 31,
+   "terrain_heap_mb": 100.1,
+   "contours": {
+    "updates": [
+     {
+      "label": "z10",
+      "z": 10,
+      "features": 63,
+      "cached": false,
+      "total_ms": 250.4,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z12",
+      "z": 12,
+      "features": 258,
+      "cached": false,
+      "total_ms": 510.9,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z14",
+      "z": 14,
+      "features": 172,
+      "cached": false,
+      "total_ms": 277.2,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z15",
+      "z": 15,
+      "features": 430,
+      "cached": false,
+      "total_ms": 477.7,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z16",
+      "z": 16,
+      "features": 430,
+      "cached": true,
+      "total_ms": 150.8,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     },
+     {
+      "label": "z14repeat",
+      "z": 14,
+      "features": 172,
+      "cached": false,
+      "total_ms": 158.5,
+      "lt_max": 0,
+      "lt_count": 0,
+      "lt_sum": 0,
+      "lt_items": []
+     }
+    ],
+    "dem_requests": 11,
+    "dem_repeat": 0,
+    "dem_total": 11
+   },
+   "errors_contours": [],
+   "contours_dem_requests": 11,
+   "library": {
+    "initial_render_ms": 17,
+    "search_all_ms": 4.1,
+    "search_none_ms": 1.6,
+    "matched": "1500",
+    "draw_ms": 0.3,
+    "save_ms": 33.2,
+    "objects": 41,
+    "nodes": 1229,
+    "after_nodes": 1229
+   },
+   "errors_library": []
+  }
+ ],
+ "network": [
+  {
+   "esri_terrain": {
+    "centerMs": 1625,
+    "fullMs": 2240,
+    "holes": 0,
+    "targetZ": 11,
+    "minFullZ": 11,
+    "fps": 15.6,
+    "frameP95": 86.4,
+    "ltCount": 7,
+    "ltMax": 88,
+    "elapsedMs": 771,
+    "centerCovered": true,
+    "fullUncovered": 0,
+    "rasterRequests": 47,
+    "rasterBytes": 522828,
+    "demRequests": 11,
+    "demBytes": 2086084,
+    "reserveBytes": 0,
+    "hdReserveBytes": 444960,
+    "reserveLimitBytes": 0,
+    "hdReserveLimitBytes": 0,
+    "prefetchStored": 0,
+    "prefetchConsumed": 0,
+    "prefetchHitRate": null,
+    "queue": {
+     "enqueued": 67,
+     "started": 67,
+     "completed": 46,
+     "failed": 0,
+     "aborted": 17,
+     "waitTotalMs": 0.30000000074505806,
+     "waitSamples": 67,
+     "networkTotalMs": 20058.399999976158,
+     "networkSamples": 46,
+     "active": 6,
+     "queued": 0,
+     "maxActive": 17,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "demStats": {
+     "requests": 15,
+     "hits": 0,
+     "misses": 15,
+     "aborted": 6,
+     "decodeMs": 940,
+     "decodeCount": 9,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 0,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "networkState": {
+     "rasterMs": 0,
+     "demMs": 0,
+     "samples": 0,
+     "slow": false,
+     "speculativeAllowed": true,
+     "effectiveType": "",
+     "saveData": false
+    },
+    "errors": []
+   },
+   "sentinel_flat": {
+    "centerMs": 744,
+    "fullMs": 1143,
+    "holes": 0,
+    "targetZ": 11,
+    "minFullZ": 11,
+    "fps": 56.5,
+    "frameP95": 35.3,
+    "ltCount": 0,
+    "ltMax": 0,
+    "elapsedMs": 708,
+    "centerCovered": true,
+    "fullUncovered": 0,
+    "rasterRequests": 25,
+    "rasterBytes": 278100,
+    "demRequests": 0,
+    "demBytes": 0,
+    "reserveBytes": 33372,
+    "hdReserveBytes": 0,
+    "reserveLimitBytes": 0,
+    "hdReserveLimitBytes": 0,
+    "prefetchStored": 0,
+    "prefetchConsumed": 0,
+    "prefetchHitRate": null,
+    "queue": {
+     "enqueued": 37,
+     "started": 37,
+     "completed": 24,
+     "failed": 0,
+     "aborted": 16,
+     "waitTotalMs": 0.30000000074505806,
+     "waitSamples": 37,
+     "networkTotalMs": 7105.600000005215,
+     "networkSamples": 24,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 18,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "demStats": {
+     "requests": 0,
+     "hits": 0,
+     "misses": 0,
+     "aborted": 0,
+     "decodeMs": 0,
+     "decodeCount": 0,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 0,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "networkState": {
+     "rasterMs": 0,
+     "demMs": 0,
+     "samples": 0,
+     "slow": false,
+     "speculativeAllowed": true,
+     "effectiveType": "",
+     "saveData": false
+    },
+    "errors": []
+   }
+  },
+  {
+   "esri_terrain": {
+    "centerMs": 1488,
+    "fullMs": 2368,
+    "holes": 0,
+    "targetZ": 11,
+    "minFullZ": 11,
+    "fps": 18.3,
+    "frameP95": 71.3,
+    "ltCount": 2,
+    "ltMax": 51,
+    "elapsedMs": 764,
+    "centerCovered": true,
+    "fullUncovered": 0,
+    "rasterRequests": 53,
+    "rasterBytes": 589572,
+    "demRequests": 13,
+    "demBytes": 2465372,
+    "reserveBytes": 0,
+    "hdReserveBytes": 444960,
+    "reserveLimitBytes": 0,
+    "hdReserveLimitBytes": 0,
+    "prefetchStored": 0,
+    "prefetchConsumed": 0,
+    "prefetchHitRate": null,
+    "queue": {
+     "enqueued": 68,
+     "started": 68,
+     "completed": 52,
+     "failed": 0,
+     "aborted": 16,
+     "waitTotalMs": 0.6000000014901161,
+     "waitSamples": 68,
+     "networkTotalMs": 20983.799999993294,
+     "networkSamples": 52,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 17,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "demStats": {
+     "requests": 15,
+     "hits": 0,
+     "misses": 15,
+     "aborted": 6,
+     "decodeMs": 1060.1999999955297,
+     "decodeCount": 9,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 0,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "networkState": {
+     "rasterMs": 0,
+     "demMs": 0,
+     "samples": 0,
+     "slow": false,
+     "speculativeAllowed": true,
+     "effectiveType": "",
+     "saveData": false
+    },
+    "errors": []
+   },
+   "sentinel_flat": {
+    "centerMs": 718,
+    "fullMs": 968,
+    "holes": 0,
+    "targetZ": 11,
+    "minFullZ": 11,
+    "fps": 60.8,
+    "frameP95": 19.3,
+    "ltCount": 0,
+    "ltMax": 0,
+    "elapsedMs": 707,
+    "centerCovered": true,
+    "fullUncovered": 0,
+    "rasterRequests": 21,
+    "rasterBytes": 233604,
+    "demRequests": 0,
+    "demBytes": 0,
+    "reserveBytes": 33372,
+    "hdReserveBytes": 0,
+    "reserveLimitBytes": 0,
+    "hdReserveLimitBytes": 0,
+    "prefetchStored": 0,
+    "prefetchConsumed": 0,
+    "prefetchHitRate": null,
+    "queue": {
+     "enqueued": 42,
+     "started": 42,
+     "completed": 21,
+     "failed": 0,
+     "aborted": 25,
+     "waitTotalMs": 0.7000000029802322,
+     "waitSamples": 42,
+     "networkTotalMs": 5352.2999999932945,
+     "networkSamples": 21,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 18,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "demStats": {
+     "requests": 0,
+     "hits": 0,
+     "misses": 0,
+     "aborted": 0,
+     "decodeMs": 0,
+     "decodeCount": 0,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 0,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "networkState": {
+     "rasterMs": 0,
+     "demMs": 0,
+     "samples": 0,
+     "slow": false,
+     "speculativeAllowed": true,
+     "effectiveType": "",
+     "saveData": false
+    },
+    "errors": []
+   }
+  },
+  {
+   "esri_terrain": {
+    "centerMs": 2113,
+    "fullMs": 3600,
+    "holes": 0,
+    "targetZ": 11,
+    "minFullZ": 11,
+    "fps": 11.4,
+    "frameP95": 100.3,
+    "ltCount": 36,
+    "ltMax": 121,
+    "elapsedMs": 789,
+    "centerCovered": true,
+    "fullUncovered": 0,
+    "rasterRequests": 52,
+    "rasterBytes": 578448,
+    "demRequests": 9,
+    "demBytes": 1706796,
+    "reserveBytes": 0,
+    "hdReserveBytes": 444960,
+    "reserveLimitBytes": 0,
+    "hdReserveLimitBytes": 0,
+    "prefetchStored": 0,
+    "prefetchConsumed": 0,
+    "prefetchHitRate": null,
+    "queue": {
+     "enqueued": 68,
+     "started": 68,
+     "completed": 50,
+     "failed": 0,
+     "aborted": 18,
+     "waitTotalMs": 0.9999999962747097,
+     "waitSamples": 68,
+     "networkTotalMs": 29069.5,
+     "networkSamples": 50,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 16,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "demStats": {
+     "requests": 14,
+     "hits": 0,
+     "misses": 14,
+     "aborted": 5,
+     "decodeMs": 2128.39999999851,
+     "decodeCount": 9,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 0,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "networkState": {
+     "rasterMs": 0,
+     "demMs": 0,
+     "samples": 0,
+     "slow": false,
+     "speculativeAllowed": true,
+     "effectiveType": "",
+     "saveData": false
+    },
+    "errors": []
+   },
+   "sentinel_flat": {
+    "centerMs": 720,
+    "fullMs": 946,
+    "holes": 0,
+    "targetZ": 11,
+    "minFullZ": 11,
+    "fps": 60.9,
+    "frameP95": 18.5,
+    "ltCount": 0,
+    "ltMax": 0,
+    "elapsedMs": 706,
+    "centerCovered": true,
+    "fullUncovered": 0,
+    "rasterRequests": 21,
+    "rasterBytes": 233604,
+    "demRequests": 0,
+    "demBytes": 0,
+    "reserveBytes": 33372,
+    "hdReserveBytes": 0,
+    "reserveLimitBytes": 0,
+    "hdReserveLimitBytes": 0,
+    "prefetchStored": 0,
+    "prefetchConsumed": 0,
+    "prefetchHitRate": null,
+    "queue": {
+     "enqueued": 41,
+     "started": 41,
+     "completed": 21,
+     "failed": 0,
+     "aborted": 25,
+     "waitTotalMs": 0.20000000298023224,
+     "waitSamples": 41,
+     "networkTotalMs": 5304.400000002235,
+     "networkSamples": 21,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 18,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "demStats": {
+     "requests": 0,
+     "hits": 0,
+     "misses": 0,
+     "aborted": 0,
+     "decodeMs": 0,
+     "decodeCount": 0,
+     "active": 0,
+     "queued": 0,
+     "maxActive": 0,
+     "high": 0,
+     "auto": 0,
+     "low": 0
+    },
+    "networkState": {
+     "rasterMs": 0,
+     "demMs": 0,
+     "samples": 0,
+     "slow": false,
+     "speculativeAllowed": true,
+     "effectiveType": "",
+     "saveData": false
+    },
+    "errors": []
+   }
+  }
+ ],
+ "summary": {
+  "cold.ready_ms": {
+   "median": 1513.2,
+   "min": 1352.5,
+   "max": 1560.6,
+   "p95": 1560.6
+  },
+  "cold.idle_ms": {
+   "median": 2152.5,
+   "min": 2090.3,
+   "max": 2199.9,
+   "p95": 2199.9
+  },
+  "cold.first_raf_ms": {
+   "median": 2152.1,
+   "min": 2090,
+   "max": 2198.9,
+   "p95": 2198.9
+  },
+  "cold.fcp_ms": {
+   "median": 804,
+   "min": 708,
+   "max": 852,
+   "p95": 852
+  },
+  "cold.dcl_ms": {
+   "median": 1370,
+   "min": 1211,
+   "max": 1386,
+   "p95": 1386
+  },
+  "cold.heap_mb": {
+   "median": 7.8,
+   "min": 7.8,
+   "max": 59.7,
+   "p95": 59.7
+  },
+  "cold.dom_nodes": {
+   "median": 702,
+   "min": 702,
+   "max": 702,
+   "p95": 702
+  },
+  "cold.stars_requests": {
+   "median": 1,
+   "min": 1,
+   "max": 1,
+   "p95": 1
+  },
+  "cold.stars_bytes": {
+   "median": 1272768,
+   "min": 1272768,
+   "max": 1272768,
+   "p95": 1272768
+  },
+  "cold.lt_count": {
+   "median": 6,
+   "min": 6,
+   "max": 7,
+   "p95": 7
+  },
+  "cold.lt_max": {
+   "median": 505,
+   "min": 431,
+   "max": 511,
+   "p95": 511
+  },
+  "cold.lt_sum": {
+   "median": 1131,
+   "min": 1012,
+   "max": 1179,
+   "p95": 1179
+  },
+  "cold.requests_total": {
+   "median": 69,
+   "min": 69,
+   "max": 69,
+   "p95": 69
+  },
+  "sky_off.ready_ms": {
+   "median": 1155.3,
+   "min": 1096.9,
+   "max": 1194,
+   "p95": 1194
+  },
+  "sky_off.idle_ms": {
+   "median": 1859.6,
+   "min": 1751.5,
+   "max": 1868.1,
+   "p95": 1868.1
+  },
+  "sky_off.heap_mb": {
+   "median": 7.8,
+   "min": 7.7,
+   "max": 7.8,
+   "p95": 7.8
+  },
+  "sky_off.stars_requests": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "sky_off.stars_bytes": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "anim.zoom.p50": {
+   "median": 16.7,
+   "min": 16.7,
+   "max": 16.7,
+   "p95": 16.7
+  },
+  "anim.zoom.avg_fps": {
+   "median": 43.3,
+   "min": 33.3,
+   "max": 50.8,
+   "p95": 50.8
+  },
+  "anim.rotate.p95": {
+   "median": 17,
+   "min": 16.8,
+   "max": 33.6,
+   "p95": 33.6
+  },
+  "anim.lt_max": {
+   "median": 141,
+   "min": 94,
+   "max": 146,
+   "p95": 146
+  },
+  "anim.lt_count": {
+   "median": 4,
+   "min": 2,
+   "max": 5,
+   "p95": 5
+  },
+  "terrain.idle_ms_sum": {
+   "median": 9371.6,
+   "min": 9026.0,
+   "max": 10725.6,
+   "p95": 10725.6
+  },
+  "terrain.lt_max": {
+   "median": 1310,
+   "min": 1138,
+   "max": 1474,
+   "p95": 1474
+  },
+  "terrain.dem_requests": {
+   "median": 31,
+   "min": 31,
+   "max": 31,
+   "p95": 31
+  },
+  "terrain.sample_mb": {
+   "median": 7.75,
+   "min": 7.75,
+   "max": 7.75,
+   "p95": 7.75
+  },
+  "terrain.cursor_ms": {
+   "median": 0.67,
+   "min": 0.45,
+   "max": 0.71,
+   "p95": 0.71
+  },
+  "terrain.heap_mb": {
+   "median": 100.1,
+   "min": 99.4,
+   "max": 100.2,
+   "p95": 100.2
+  },
+  "contours.z10.total_ms": {
+   "median": 360.4,
+   "min": 250.4,
+   "max": 461.1,
+   "p95": 461.1
+  },
+  "contours.z10.lt_max": {
+   "median": 0,
+   "min": 0,
+   "max": 62,
+   "p95": 62
+  },
+  "contours.z10.features": {
+   "median": 63,
+   "min": 63,
+   "max": 63,
+   "p95": 63
+  },
+  "contours.z12.total_ms": {
+   "median": 718.1,
+   "min": 510.9,
+   "max": 789.2,
+   "p95": 789.2
+  },
+  "contours.z12.lt_max": {
+   "median": 0,
+   "min": 0,
+   "max": 53,
+   "p95": 53
+  },
+  "contours.z12.features": {
+   "median": 258,
+   "min": 258,
+   "max": 258,
+   "p95": 258
+  },
+  "contours.z14.total_ms": {
+   "median": 365.3,
+   "min": 277.2,
+   "max": 539.5,
+   "p95": 539.5
+  },
+  "contours.z14.lt_max": {
+   "median": 0,
+   "min": 0,
+   "max": 133,
+   "p95": 133
+  },
+  "contours.z14.features": {
+   "median": 172,
+   "min": 172,
+   "max": 172,
+   "p95": 172
+  },
+  "contours.z15.total_ms": {
+   "median": 477.7,
+   "min": 413.9,
+   "max": 779.7,
+   "p95": 779.7
+  },
+  "contours.z15.lt_max": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "contours.z15.features": {
+   "median": 430,
+   "min": 430,
+   "max": 430,
+   "p95": 430
+  },
+  "contours.z16.total_ms": {
+   "median": 154.1,
+   "min": 150.8,
+   "max": 322.1,
+   "p95": 322.1
+  },
+  "contours.z16.lt_max": {
+   "median": 0,
+   "min": 0,
+   "max": 158,
+   "p95": 158
+  },
+  "contours.z16.features": {
+   "median": 430,
+   "min": 430,
+   "max": 430,
+   "p95": 430
+  },
+  "contours.z14repeat.total_ms": {
+   "median": 158.5,
+   "min": 148.1,
+   "max": 384.8,
+   "p95": 384.8
+  },
+  "contours.z14repeat.lt_max": {
+   "median": 0,
+   "min": 0,
+   "max": 273,
+   "p95": 273
+  },
+  "contours.z14repeat.features": {
+   "median": 172,
+   "min": 172,
+   "max": 172,
+   "p95": 172
+  },
+  "contours.z14repeat.cached": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "contours.dem_requests": {
+   "median": 11,
+   "min": 11,
+   "max": 11,
+   "p95": 11
+  },
+  "contours.dem_repeat": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "library.initial_render_ms": {
+   "median": 17,
+   "min": 15.7,
+   "max": 19.7,
+   "p95": 19.7
+  },
+  "library.search_all_ms": {
+   "median": 4.8,
+   "min": 4.1,
+   "max": 5.1,
+   "p95": 5.1
+  },
+  "library.search_none_ms": {
+   "median": 1.6,
+   "min": 1.1,
+   "max": 2.5,
+   "p95": 2.5
+  },
+  "library.draw_ms": {
+   "median": 0.3,
+   "min": 0.3,
+   "max": 0.3,
+   "p95": 0.3
+  },
+  "library.save_ms": {
+   "median": 33.2,
+   "min": 32.5,
+   "max": 41.7,
+   "p95": 41.7
+  },
+  "library.nodes": {
+   "median": 1229,
+   "min": 1229,
+   "max": 1229,
+   "p95": 1229
+  },
+  "library.after_nodes": {
+   "median": 1229,
+   "min": 1229,
+   "max": 1229,
+   "p95": 1229
+  },
+  "network.esri_terrain.centerMs": {
+   "median": 1625,
+   "min": 1488,
+   "max": 2113,
+   "p95": 2113
+  },
+  "network.esri_terrain.fullMs": {
+   "median": 2368,
+   "min": 2240,
+   "max": 3600,
+   "p95": 3600
+  },
+  "network.esri_terrain.holes": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.esri_terrain.fps": {
+   "median": 15.6,
+   "min": 11.4,
+   "max": 18.3,
+   "p95": 18.3
+  },
+  "network.esri_terrain.frameP95": {
+   "median": 86.4,
+   "min": 71.3,
+   "max": 100.3,
+   "p95": 100.3
+  },
+  "network.esri_terrain.ltCount": {
+   "median": 7,
+   "min": 2,
+   "max": 36,
+   "p95": 36
+  },
+  "network.esri_terrain.ltMax": {
+   "median": 88,
+   "min": 51,
+   "max": 121,
+   "p95": 121
+  },
+  "network.esri_terrain.elapsedMs": {
+   "median": 771,
+   "min": 764,
+   "max": 789,
+   "p95": 789
+  },
+  "network.esri_terrain.rasterRequests": {
+   "median": 52,
+   "min": 47,
+   "max": 53,
+   "p95": 53
+  },
+  "network.esri_terrain.rasterBytes": {
+   "median": 578448,
+   "min": 522828,
+   "max": 589572,
+   "p95": 589572
+  },
+  "network.esri_terrain.demRequests": {
+   "median": 11,
+   "min": 9,
+   "max": 13,
+   "p95": 13
+  },
+  "network.esri_terrain.demBytes": {
+   "median": 2086084,
+   "min": 1706796,
+   "max": 2465372,
+   "p95": 2465372
+  },
+  "network.esri_terrain.reserveBytes": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.esri_terrain.hdReserveBytes": {
+   "median": 444960,
+   "min": 444960,
+   "max": 444960,
+   "p95": 444960
+  },
+  "network.esri_terrain.reserveLimitBytes": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.esri_terrain.hdReserveLimitBytes": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.esri_terrain.prefetchStored": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.esri_terrain.prefetchConsumed": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.centerMs": {
+   "median": 720,
+   "min": 718,
+   "max": 744,
+   "p95": 744
+  },
+  "network.sentinel_flat.fullMs": {
+   "median": 968,
+   "min": 946,
+   "max": 1143,
+   "p95": 1143
+  },
+  "network.sentinel_flat.holes": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.fps": {
+   "median": 60.8,
+   "min": 56.5,
+   "max": 60.9,
+   "p95": 60.9
+  },
+  "network.sentinel_flat.frameP95": {
+   "median": 19.3,
+   "min": 18.5,
+   "max": 35.3,
+   "p95": 35.3
+  },
+  "network.sentinel_flat.ltCount": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.ltMax": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.elapsedMs": {
+   "median": 707,
+   "min": 706,
+   "max": 708,
+   "p95": 708
+  },
+  "network.sentinel_flat.rasterRequests": {
+   "median": 21,
+   "min": 21,
+   "max": 25,
+   "p95": 25
+  },
+  "network.sentinel_flat.rasterBytes": {
+   "median": 233604,
+   "min": 233604,
+   "max": 278100,
+   "p95": 278100
+  },
+  "network.sentinel_flat.demRequests": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.demBytes": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.reserveBytes": {
+   "median": 33372,
+   "min": 33372,
+   "max": 33372,
+   "p95": 33372
+  },
+  "network.sentinel_flat.hdReserveBytes": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.reserveLimitBytes": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.hdReserveLimitBytes": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.prefetchStored": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  },
+  "network.sentinel_flat.prefetchConsumed": {
+   "median": 0,
+   "min": 0,
+   "max": 0,
+   "p95": 0
+  }
+ }
+}
