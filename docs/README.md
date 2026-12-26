@@ -46,6 +46,7 @@
 - [История разработки](PROGRESS.md)
 - [Reverse engineering Google Earth Pro 7.3.7](google-earth-pro/README.md)
 - [Обезличенный разбор кейса 7.3.7](case-anonymized/README.md)
+- [Гайд для агента по оптимизации](OPTIMIZATION_GUIDE.md)
 
 ### Загрузка карты при масштабировании (v14)
 
