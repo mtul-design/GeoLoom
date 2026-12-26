@@ -1,16 +1,11 @@
 /* Geometry tools */
 nav{z-index:4}
-#shapes{width:auto;padding-inline:10px;font-weight:600}
 #shapes[aria-expanded=true],nav button.on{
  background:color-mix(in srgb,var(--water) 12%,var(--surface));color:var(--water)
 }
 @media(max-width:780px){
  nav{gap:0}
  nav button{min-width:32px;width:32px}
- #shapes{padding-inline:6px}
-}
-@media(max-width:675px){
- #shapes{font-size:0;gap:0;padding:0}
 }
 #shapeMenu,#objectColor{
  position:fixed;right:var(--gap);width:min(352px,calc(100vw - 16px));
