@@ -60,12 +60,6 @@ svg{display:block}
 .grip:hover{background:rgba(255,255,255,.05);color:#afc3b6}
 .object-card.is-dragging .grip,.grip:active{cursor:grabbing}
 .grip svg{width:11px;height:17px}
-.kind-icon{
-  flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;
-  color:var(--object);background:rgba(6,13,9,.62);border:1px solid var(--line);
-  transition:color .2s ease,opacity .18s ease;
-}
-.kind-icon svg{width:18px;height:18px}
 .identity{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px;transition:opacity .18s ease}
 .identity h1{
   margin:0;font-size:14px;line-height:1.15;font-weight:600;letter-spacing:-.01em;
@@ -85,7 +79,6 @@ svg{display:block}
 .icon-btn.danger{color:#d9a49e}
 .icon-btn.danger:hover,.icon-btn.danger[aria-expanded=true]{background:var(--danger-bg);color:var(--danger)}
 .visibility-btn[aria-pressed=false]{background:rgba(255,255,255,.07);color:#8fa498}
-.object-card.is-object-hidden .kind-icon,
 .object-card.is-object-hidden .identity{opacity:.48}
 
 .card-body{padding:10px 12px 11px;transition:opacity .16s ease,filter .16s ease}
@@ -342,9 +335,6 @@ svg{display:block}
       <button class="grip" id="grip" type="button" title="Перетащите карточку или используйте стрелки" aria-label="Переместить карточку. Используйте стрелки">
         <svg viewBox="0 0 12 18" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="4" r="1.35"/><circle cx="9" cy="4" r="1.35"/><circle cx="3" cy="9" r="1.35"/><circle cx="9" cy="9" r="1.35"/><circle cx="3" cy="14" r="1.35"/><circle cx="9" cy="14" r="1.35"/></g></svg>
       </button>
-      <span class="kind-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17.5 9 8.5l5.5 4L20.5 5"/><circle cx="3.5" cy="17.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="20.5" cy="5" r="1.6" fill="currentColor" stroke="none"/></svg>
-      </span>
       <div class="identity">
         <h1>Линия</h1>
         <p class="metric">2 точки · 7,75 км</p>
