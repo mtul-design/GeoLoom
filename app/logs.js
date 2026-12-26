@@ -64,6 +64,7 @@ function perfSnapshot(){
 function perfReset(){
  perfStats=perfZero();
  perfFrameCount=0;perfFrameHead=0;perfFrameRing.fill(0);
+ if(typeof resetPrefetchState==='function')resetPrefetchState();
  return perfSnapshot()
 }
 window.__perfSnapshot=perfSnapshot;

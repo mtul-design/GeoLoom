@@ -571,7 +571,10 @@ def scenario_network(pw, url, runs, delay=240):
             }""")
             page.wait_for_timeout(80)
             rec.requests.clear()
-            page.evaluate("() => window.__perfReset ? window.__perfReset() : null")
+            page.evaluate("""() => {
+              if (typeof resetNetworkState === 'function') resetNetworkState();
+              return window.__perfReset ? window.__perfReset() : null;
+            }""")
             res = page.evaluate(RUN_NETWORK, leg)
             snap = page.evaluate("() => window.__perfSnapshot ? window.__perfSnapshot() : null")
             res['rasterRequests'] = rec.count(lambda r: r['kind'] == 'raster')

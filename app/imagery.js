@@ -426,7 +426,8 @@ function trimReserves(){
   }
  }
 }
-let warmTimer=0,warmController=null,esriWarmBusy=false,esriWarmAgain=false,lastMotionForecast=0,prefetchPausedUntil=0;
+let warmTimer=0,warmController=null,esriWarmBusy=false,esriWarmAgain=false,lastMotionForecast=0;
+function resetPrefetchState(){prefetchEntries.clear()}
 function consumePrefetch(kind,key){
  const slot=kind+':'+key,entry=prefetchEntries.get(slot);
  if(!entry)return;
@@ -443,8 +444,10 @@ function isSpeculationAllowed(){
  return true
 }
 function prefetchHitRate(){const p=perfStats.prefetch;return p.stored?p.consumed/p.stored:1}
-function prefetchLimit(){const p=perfStats.prefetch;return p.stored>=2&&p.consumed/p.stored<.5?3:8}
-function prefetchHorizon(){const p=perfStats.prefetch;return p.stored>=2&&p.consumed/p.stored<.5?.35:.4}
+function prefetchThrottled(){const p=perfStats.prefetch;return p.stored>=2&&p.consumed/p.stored<.5}
+function warmAllowed(){return !document.hidden&&!connectionsConstrained()&&!prefetchThrottled()}
+function prefetchLimit(){return prefetchThrottled()?3:8}
+function prefetchHorizon(){return prefetchThrottled()?.35:.4}
 const cameraMotion={has:false,x:0,y:0,zoom:0,lastT:0,lastMoveT:0,vx:0,vy:0,vz:0,dirX:0,dirY:0};
 function resetCameraMotion(){
  cameraMotion.has=false;cameraMotion.lastT=0;cameraMotion.lastMoveT=0;
@@ -497,17 +500,17 @@ function stopWarmup(){
  if(c){if(c.mode==='forecast'&&!c.signal.aborted)perfInc('prefetch','aborted');c.abort()}
 }
 function scheduleWarmup(delay=150){
- if(warmTimer||warmController||performance.now()<prefetchPausedUntil||!desiredSatellite()||!isSpeculationAllowed())return;
+ if(warmTimer||warmController||!desiredSatellite()||!warmAllowed())return;
  warmTimer=setTimeout(()=>{
   warmTimer=0;
-  if(document.hidden||map.isMoving()||!isSpeculationAllowed())return;
+  if(document.hidden||map.isMoving()||!warmAllowed())return;
   const target=predictTarget(prefetchHorizon());
   warmNearby(target).catch(()=>{})
  },delay)
 }
 function scheduleMotionForecast(){
  const now=performance.now();
- if(!map.isMoving()||warmTimer||warmController||now-lastMotionForecast<220||now<prefetchPausedUntil||!isSpeculationAllowed())return;
+ if(!map.isMoving()||warmTimer||warmController||now-lastMotionForecast<220||prefetchThrottled()||!isSpeculationAllowed())return;
  const target=predictTarget(prefetchHorizon());
  if(!target)return;
  lastMotionForecast=now;
@@ -535,7 +538,10 @@ map.on('move',()=>{sampleCameraMotion(100);scheduleMotionForecast()});
 map.on('zoom',()=>sampleCameraMotion(80));
 map.on('moveend',()=>{
  sampleCameraMotion(0);
- if(predictTarget(prefetchHorizon(),false)){stopWarmup();scheduleWarmup(120)}
+ const target=predictTarget(prefetchHorizon(),false);
+ stopWarmup();
+ if(target)scheduleWarmup(120);
+ else if(!map.isMoving())scheduleWarmup(150)
 });
 map.on('rotatestart',()=>{resetCameraMotion();stopWarmup()});
 map.on('zoomanim',()=>{resetCameraMotion();stopWarmup()});
@@ -543,8 +549,8 @@ map.on('idle',()=>{scheduleWarmup(150);maybePrewarmEsri()});
 async function warmNearby(target=null,allowMoving=false){
  const id=desiredSatellite();
  const manager=id?map.style.tileManagers[id]:null;
- if(!manager||!isSpeculationAllowed()||(map.isMoving()&&!allowMoving))return;
  const mode=target?'forecast':'warm';
+ if(!manager||(map.isMoving()&&!allowMoving)||(mode==='forecast'?!isSpeculationAllowed():!warmAllowed()))return;
  const has=key=>id==='satellite'?reserve.has(key)||sentinelPending.has(key)||isRecentVisible(key):hdReserve.has(key)||hdPending.has(key);
  const minzoom=map.getSource(id)?.minzoom??0;
  const seen=new Set(),ancestors=[],border=[];
@@ -612,7 +618,7 @@ async function warmNearby(target=null,allowMoving=false){
     border.push({key,z,col,row,d:Math.hypot(Math.min(delta,n-delta),row+.5-pos.y*n)})
    }
   }
-  const limit=id==='satellite'?28:22;
+  const limit=networkSlow?2:(id==='satellite'?28:22);
   for(const c of ancestors.sort((a,b)=>a.z-b.z)){if(candidates.length>=limit)break;if(!has(c.key))candidates.push(c)}
   for(const c of border.sort((a,b)=>a.d-b.d)){if(candidates.length>=limit)break;if(!has(c.key))candidates.push(c)}
  }
@@ -658,12 +664,41 @@ async function warmNearby(target=null,allowMoving=false){
  }finally{
   if(warmController===controller)warmController=null
  }
- if(mode==='forecast'){
-  const p=perfStats.prefetch;
-  if(p.stored>=2&&p.consumed/p.stored<.5)prefetchPausedUntil=performance.now()+30000
- }
  if(warmed&&typeof logEvent==='function')logEvent('debug','cache',(mode==='forecast'?'Прогнозная предзагрузка ':'Фоновая предзагрузка ')+(id==='hd'?'Esri':'Sentinel'),{source:id,mode,candidates:candidates.length,ancestors:ancestors.length,stored:warmed,reserve:id==='hd'?hdReserve.size:reserve.size,bytes:id==='hd'?hdReserveBytes:reserveBytes})
 }
+const NET_SAMPLE_WINDOW=8,NET_SLOW_ON=180,NET_SLOW_OFF=140,NET_MIN_SAMPLES=6;
+let networkSlow=false,rasterNetMs=0,demNetMs=0,networkSamples=0;
+const netRasterSamples=[],netDemSamples=[],netAllSamples=[];
+function netMedian(list){
+ const a=[...list].sort((x,y)=>x-y);
+ return a.length?a[Math.floor((a.length-1)/2)]:0
+}
+function pushNetSample(list,ms){list.push(ms);if(list.length>NET_SAMPLE_WINDOW)list.shift()}
+function networkSnapshot(){
+ const c=connectionInfo();
+ return {rasterMs:+rasterNetMs.toFixed(1),demMs:+demNetMs.toFixed(1),samples:networkSamples,slow:networkSlow,speculativeAllowed:isSpeculationAllowed(),effectiveType:c.effectiveType,saveData:c.saveData}
+}
+function resetNetworkState(){
+ networkSlow=false;rasterNetMs=0;demNetMs=0;networkSamples=0;
+ netRasterSamples.length=0;netDemSamples.length=0;netAllSamples.length=0
+}
+function onNetworkSlowChange(slow){
+ if(slow){stopWarmup();stopForecast();esriWarmAbort?.abort()}
+ else{drainTiles();scheduleWarmup(150)}
+ if(typeof logEvent==='function')logEvent('info','cache','Сеть: '+(slow?'медленная — предзагрузка ограничена':'быстрая — предзагрузка восстановлена'),{slow,rasterMs:Math.round(rasterNetMs),demMs:Math.round(demNetMs),samples:networkSamples});
+}
+function recordNetworkSample(kind,ms){
+ if(!Number.isFinite(ms)||ms<=0)return;
+ networkSamples++;
+ pushNetSample(netAllSamples,ms);
+ if(kind==='dem'){pushNetSample(netDemSamples,ms);demNetMs=netMedian(netDemSamples)}
+ else{pushNetSample(netRasterSamples,ms);rasterNetMs=netMedian(netRasterSamples)}
+ const med=netMedian(netAllSamples);
+ if(!networkSlow&&networkSamples>=NET_MIN_SAMPLES&&med>NET_SLOW_ON){networkSlow=true;onNetworkSlowChange(true)}
+ else if(networkSlow&&networkSamples>=NET_MIN_SAMPLES&&med<NET_SLOW_OFF){networkSlow=false;onNetworkSlowChange(false)}
+}
+function tileFetchLimit(){return networkSlow?16:(ringZoom&&frameMs>45?16:24)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){drainTiles();scheduleWarmup(150)}});
 // MapLibre decides which tiles cover the view. Rank network work from
 // both providers together; keep speculative work out of the visible queue.
 const tileQueue=[];
@@ -678,11 +713,12 @@ function tileDistance(z,x,y){
  return Math.hypot(Math.min(dx,n-dx),p.y*n-y-.5)
 }
 function drainTiles(){
- const limit=ringZoom&&frameMs>45?16:24;
+ const limit=tileFetchLimit();
  while(activeTiles<limit+2&&tileQueue.length){
   let best=0;
   for(let i=1;i<tileQueue.length;i++)if(tileQueue[i].rank<tileQueue[best].rank)best=i;
   if(activeTiles>=limit&&tileQueue[best].rank>=0)return;
+  if(tileQueue[best].priority==='low'&&(frameMs>50||connectionsConstrained()||document.hidden))return;
   const job=tileQueue.splice(best,1)[0];
   job.signal.removeEventListener('abort',job.cancel);
   const started=performance.now();
@@ -694,7 +730,9 @@ function drainTiles(){
    if(!res.ok)throw Error('Imagery HTTP '+res.status);
    return res.arrayBuffer()
   }).then(buf=>{
-   perfStats.queue.networkTotalMs+=performance.now()-started;perfInc('queue','networkSamples');perfInc('queue','completed');
+   const elapsed=performance.now()-started;
+   perfStats.queue.networkTotalMs+=elapsed;perfInc('queue','networkSamples');perfInc('queue','completed');
+   recordNetworkSample('raster',elapsed);
    job.resolve(buf)
   },err=>{
    if(err?.name==='AbortError'||job.signal.aborted)job.countAbort();else perfInc('queue','failed');

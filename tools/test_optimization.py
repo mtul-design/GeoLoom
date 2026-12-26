@@ -98,16 +98,23 @@ def predictive_prefetch_flow(pw, url):
         layers={'space': False, 'base': 'satellite', 'satelliteMode': 'sentinel',
                 'terrain': False, 'contours': False},
         options={'graphicsQuality': 'medium', 'startup': 'don'}, viewport=(960, 540),
-        extra_init=perf.delay_init(180) + ESRI_COUNT_INIT)
+        extra_init=perf.delay_init(110) + ESRI_COUNT_INIT)
     perf.wait_ready_idle(page)
     page.evaluate(SETTLE_JS, {'center': [37.6, 55.75], 'zoom': 9.0})
-    page.evaluate("() => { window.__perfReset(); window.__hostCalls.esri = 0; window.__hostCalls.eox = 0; }")
+    page.evaluate("""() => {
+      if (typeof resetNetworkState === 'function') resetNetworkState();
+      window.__perfReset(); window.__hostCalls.esri = 0; window.__hostCalls.eox = 0;
+    }""")
     state = page.evaluate("""async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms));
       map.easeTo({center: [39.2, 55.75], zoom: 9.0, duration: 450, easing: t => t});
       await new Promise(r => map.once('moveend', r));
       await wait(190);
-      const during = {active: !!warmController, mode: warmController?.mode || null};
+      reserveClear('satellite'); reserveClear('hd'); recentVisible.clear();
+      map.fire('moveend');
+      await wait(145);
+      const during = {active: !!warmController, mode: warmController?.mode || null,
+                      stored: window.__perfSnapshot().prefetch.forecastStored};
       const beforeAbort = window.__perfSnapshot().prefetch;
       map.easeTo({center: [37.6, 55.75], zoom: 9.0, duration: 250, easing: t => t});
       await wait(55);
@@ -335,11 +342,86 @@ def contours_atomic_flow(pw, url):
     browser.close()
 
 
+def network_adaptation_flow(pw, url):
+    perf.mock_assets()
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    layers = {'space': False, 'base': 'satellite', 'satelliteMode': 'sentinel',
+              'terrain': False, 'contours': False}
+    probe = r"""async delay => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const realFetch = window.fetch;
+      window.__perfTestDelay = delay;
+      window.fetch = function(input, init) {
+        const u = String(input && input.url ? input.url : input);
+        if (!u.includes('__perf_test_tile')) return realFetch.apply(this, arguments);
+        return new Promise((resolve, reject) => {
+          let done = false, timer = 0;
+          const signal = init?.signal;
+          const finish = (ok, value) => {
+            if (done) return; done = true;
+            clearTimeout(timer); signal?.removeEventListener('abort', onAbort);
+            if (ok) resolve(value); else reject(value);
+          };
+          const onAbort = () => finish(false, signal.reason || new DOMException('Aborted', 'AbortError'));
+          timer = setTimeout(() => finish(true, new Response(new Uint8Array(16), {status: 200})), window.__perfTestDelay);
+          if (signal?.aborted) return onAbort();
+          signal?.addEventListener('abort', onAbort, {once: true});
+        });
+      };
+      stopWarmup(); stopForecast(); window.__perfReset();
+      const sig = new AbortController().signal;
+      const first = [];
+      for (let i = 0; i < 8; i++) first.push(queueTile('https://perf.test/__perf_test_tile/100/' + i, '9/' + (100 + i) + '/180', sig, 'high'));
+      await Promise.all(first);
+      const net = window.__perfSnapshot().network;
+      window.__perfReset();
+      const second = [];
+      for (let i = 0; i < 24; i++) second.push(queueTile('https://perf.test/__perf_test_tile/200/' + i, '9/' + (200 + i) + '/180', sig, 'auto'));
+      await wait(25);
+      const during = window.__perfSnapshot();
+      await Promise.all(second);
+      window.fetch = realFetch;
+      return {net, slow: during.network.slow, activeMax: during.queue.maxActive,
+              activeNow: during.queue.active, allowed: during.network.speculativeAllowed};
+    }"""
+    for delay, expect_slow in ((240, True), (0, False)):
+        ctx, page, errors = perf.open_page(
+            browser, url, perf.Recorder(), layers=layers,
+            options={'graphicsQuality': 'medium', 'startup': 'don'}, viewport=(960, 540))
+        perf.wait_ready_idle(page)
+        res = page.evaluate(probe, delay)
+        assert not errors, errors
+        assert res['net']['slow'] is expect_slow and res['slow'] is expect_slow, (delay, res)
+        assert res['net']['samples'] >= 6, (delay, res)
+        assert res['net']['rasterMs'] > 0, (delay, res)
+        if expect_slow:
+            assert res['net']['rasterMs'] >= 180 and 12 <= res['activeMax'] <= 16, (delay, res)
+            assert res['allowed'] is False, (delay, res)
+        else:
+            assert res['net']['rasterMs'] < 120 and res['activeMax'] > 16, (delay, res)
+            assert res['allowed'] is True, (delay, res)
+            page.evaluate("() => { if (typeof resetNetworkState === 'function') resetNetworkState(); }")
+            guards = page.evaluate("""() => {
+              const out = {};
+              Object.defineProperty(navigator, 'connection', {configurable: true, value: {saveData: true, effectiveType: '4g'}});
+              out.saveData = isSpeculationAllowed();
+              Object.defineProperty(navigator, 'connection', {configurable: true, value: {saveData: false, effectiveType: '2g'}});
+              out.twoG = isSpeculationAllowed();
+              Object.defineProperty(navigator, 'connection', {configurable: true, value: {saveData: false, effectiveType: '4g'}});
+              out.fast = isSpeculationAllowed();
+              return out;
+            }""")
+            assert guards == {'saveData': False, 'twoG': False, 'fast': True}, guards
+        ctx.close()
+    browser.close()
+
+
 FLOWS = {
     'snapshot_shape': snapshot_shape,
     'predictive_prefetch_flow': predictive_prefetch_flow,
     'dem_priority_flow': dem_priority_flow,
     'contours_atomic_flow': contours_atomic_flow,
+    'network_adaptation_flow': network_adaptation_flow,
 }
 
 
