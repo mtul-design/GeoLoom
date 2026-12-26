@@ -69,14 +69,15 @@ function pathDivisions(pts,zoom=map.getZoom()){
  return divisionsFromSegments(pts,seg,total,zoom,lat)
 }
 const divisionCache=new WeakMap();
-function rowDivisions(r,zoom=map.getZoom()){
+function rowDistance(r,zoom=map.getZoom()){
  const cached=divisionCache.get(r.pts);
- if(cached&&cached.zoom===zoom)return cached.divisions;
+ if(cached&&cached.zoom===zoom)return cached;
  const {seg,total,lat}=lineMetrics(r.pts);
- const divisions=divisionsFromSegments(r.pts,seg,total,zoom,lat);
- divisionCache.set(r.pts,{zoom,divisions});
- return divisions
+ const value={zoom,total,divisions:divisionsFromSegments(r.pts,seg,total,zoom,lat)};
+ divisionCache.set(r.pts,value);
+ return value
 }
+function rowDivisions(r,zoom=map.getZoom()){return rowDistance(r,zoom).divisions}
 const rowCache=new WeakMap();
 function rowMetrics(r){
  const key=(typeOf(r.typeId)?.name||'')+'|'+(options.units||'metric')+'|'+(options.notation||'decimal');

@@ -133,11 +133,13 @@ def line_divisions(pw, url):
     }""")
     for zoom in ('z7', 'z9', 'z12'):
         assert res[zoom]['off']['dividers'] == 0 and res[zoom]['off']['labels'] == [], (zoom, res)
-    assert res['z7']['line']['labels'] == ['50 км'], res
-    assert res['z7']['path']['labels'] == ['50 км', '100 км'], res
-    assert res['z9']['line']['labels'][0] == '10 км' and res['z9']['line']['dividers'] == 7, res
+    assert res['z7']['line']['labels'][0] == '0 м' and len(res['z7']['line']['labels']) == 3, res
+    assert res['z7']['line']['labels'][1] == '50 км' and res['z7']['line']['labels'][2].endswith(' км'), res
+    assert res['z7']['path']['labels'][:3] == ['0 м', '50 км', '100 км'] and len(res['z7']['path']['labels']) == 4, res
+    assert res['z9']['line']['labels'][0] == '0 м' and res['z9']['line']['labels'][1] == '10 км' and res['z9']['line']['dividers'] == 7, res
     assert res['z12']['line']['dividers'] > res['z9']['line']['dividers'], res
     assert res['z12']['path']['dividers'] > res['z9']['path']['dividers'], res
+    assert res['z12']['line']['labels'][0] == '0 м' and res['z12']['line']['labels'][-1] != '0 м', res
     assert not errors, errors
     browser.close()
 
