@@ -37,8 +37,15 @@ function layerDetails(id){
  }
  $('originLink').href=url;
  $('originLink').textContent='Источник · '+new URL(url).hostname.replace(/^www\./,'')+' ↗';
- for(const [section,key] of Object.entries({osmOptions:'osmOverlay',waterOptions:'water',cityOptions:'city',wcLevel:'worldcover',lightLevel:'night'}))
+ for(const [section,key] of Object.entries({osmOptions:'osmOverlay',waterOptions:'water',cityOptions:'city',wcLevel:'worldcover',lightLevel:'night',contourOptions:'contours'}))
   $(section).hidden=key!==id;
+ if(id==='contours'&&typeof activeContourColor==='function'){
+  const width=activeContourWidth();
+  $('contourThickness').value=width;
+  $('contourThicknessValue').textContent=contourWidthLabel(width);
+  $('contourDensity').value=activeContourDensity();
+  $('contourColor').value=activeContourColor()
+ }
  const weather=weatherLayerIds.includes(id);
  $('weatherOptions').hidden=!weather;
  if(weather&&typeof fillWeatherDetails==='function')fillWeatherDetails(id);
@@ -57,6 +64,20 @@ $('paperOpacity').oninput=()=>{
  if(map.getLayer(paperId))map.setPaintProperty(paperId,'raster-opacity',value/100)
 };
 $('paperOpacity').onchange=()=>applyLayers();
+function contourWidthLabel(value){return value.toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:1})+'×'}
+$('contourThickness').oninput=()=>{
+ const value=Number($('contourThickness').value);
+ $('contourThicknessValue').textContent=contourWidthLabel(value);
+ preferences.contoursWidth=value;
+ if(typeof applyContourStyle==='function')applyContourStyle()
+};
+$('contourThickness').onchange=()=>applyLayers();
+$('contourDensity').onchange=()=>{preferences.contoursDensity=$('contourDensity').value;applyLayers()};
+$('contourColor').oninput=()=>{
+ preferences.contoursColor=$('contourColor').value;
+ if(typeof applyContourStyle==='function')applyContourStyle()
+};
+$('contourColor').onchange=()=>applyLayers();
 $('closeDetails').onclick=()=>$('layerDetails').close();
 const viewScene=$('viewScene');
 function setSceneStatus(kind,text,hidden){

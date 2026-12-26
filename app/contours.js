@@ -1,8 +1,18 @@
 // Elevation isolines over OpenStreetMap vector bases, derived from the shared DEM tiles.
 const CONTOUR_MIN_ZOOM=6;
-let contourActive=false,contourController=null,contourTimer=0,contourSerial=0;
+let contourActive=false,contourController=null,contourTimer=0,contourSerial=0,contourDensityMode='';
+function contourPrefs(){return typeof preferences!=='undefined'&&preferences?preferences:{}}
+function activeContourDensity(){const d=contourPrefs().contoursDensity;return d==='low'||d==='high'?d:'normal'}
+function activeContourWidth(){const n=Number(contourPrefs().contoursWidth);return Number.isFinite(n)&&n>=.5&&n<=4?n:1}
+function activeContourColor(){
+ const custom=contourPrefs().contoursColor;
+ if(typeof validColor==='function'&&validColor(custom))return custom;
+ return (document.documentElement.dataset.theme||'light')==='dark'?'#e0b070':'#8b5a2b'
+}
 function contourInterval(zoom){
- return zoom<8?200:zoom<11?100:zoom<13?50:zoom<15?25:10
+ const base=zoom<8?200:zoom<11?100:zoom<13?50:zoom<15?25:10;
+ const density=activeContourDensity();
+ return base*(density==='low'?2:density==='high'?.5:1)
 }
 function contourStep(zoom){
  return zoom<10?6:zoom<12?4:2
@@ -341,18 +351,28 @@ function scheduleContours(delay=140){
 function contoursWanted(){
  return !!preferences.contours
 }
+function applyContourStyle(){
+ if(!map.getLayer('contours'))return;
+ const width=activeContourWidth();
+ map.setPaintProperty('contours','line-color',activeContourColor());
+ map.setPaintProperty('contours','line-width',['interpolate',['linear'],['zoom'],
+  7,['case',['get','major'],.8*width,.45*width],
+  14,['case',['get','major'],1.7*width,width]])
+}
 function syncContours(){
  const on=contoursWanted();
  $('contours').checked=on;
  const want=contoursWanted();
  if(!want){
-  contourActive=false;clearTimeout(contourTimer);contourController?.abort();
+  contourActive=false;contourDensityMode='';clearTimeout(contourTimer);contourController?.abort();
   clearContourCache();
   if(map.getLayer('contours'))map.removeLayer('contours');
   if(map.getSource('contours'))map.removeSource('contours');
   return
  }
  const created=!map.getSource('contours');
+ const density=activeContourDensity(),densityChanged=contourDensityMode!==density;
+ contourDensityMode=density;
  contourActive=true;
  if(created){
   map.addSource('contours',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
@@ -363,9 +383,8 @@ function syncContours(){
   paint:{'line-color':'#8b5a2b','line-opacity':['case',['get','major'],.8,.45],
    'line-width':['interpolate',['linear'],['zoom'],7,['case',['get','major'],.8,.45],14,['case',['get','major'],1.7,1]]}
  },map.getLayer('lakes')?'lakes':undefined);
- const dark=(document.documentElement.dataset.theme||'light')==='dark';
- map.setPaintProperty('contours','line-color',dark?'#e0b070':'#8b5a2b');
- if(created)scheduleContours(0)
+ applyContourStyle();
+ if(created||densityChanged)scheduleContours(0)
 }
 map.on('moveend',()=>{if(contourActive)scheduleContours()});
 $('contours').onchange=()=>{preferences.contours=$('contours').checked;applyLayers()};

@@ -286,6 +286,56 @@ def contours_flow(pw, url):
     browser.close()
 
 
+def contour_settings_flow(pw, url):
+    """Contour layer details: width, density and color apply live and persist."""
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(), library=[],
+        layers={'space': False, 'terrain': False, 'contours': True, 'base': 'osm'},
+        options={'graphicsQuality': 'low', 'startup': 'don'}, viewport=(1100, 680))
+    page.evaluate('atlasReady')
+    page.set_default_timeout(10000)
+    page.evaluate("map.jumpTo({center:[40.2,50.7],zoom:7.5,pitch:0,bearing:0})")
+    page.wait_for_function('contourActive && contourLastCount > 0', timeout=20000)
+    page.click('#layersBtn')
+    page.locator('#overlays details', has_text='Векторные слои').locator('summary').click()
+    page.locator('.layer-row', has_text='Изолинии высот').get_by_role('button').click()
+    assert page.locator('#layerDetails').evaluate('el=>el.open') and page.locator('#contourOptions').is_visible()
+    initial = page.evaluate("""() => ({width:$('contourThickness').value,label:$('contourThicknessValue').textContent,
+      density:$('contourDensity').value,color:$('contourColor').value.toLowerCase(),
+      colorPaint:map.getPaintProperty('contours','line-color')})""")
+    assert initial['width'] == '1' and initial['label'].startswith('1,0') and initial['density'] == 'normal', initial
+    assert initial['colorPaint'] == initial['color'] in ('#e0b070', '#8b5a2b'), initial
+    page.locator('#contourThickness').evaluate("""el => {
+      el.value='2.5';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}""")
+    width = page.evaluate("""() => ({pref:preferences.contoursWidth,
+      saved:JSON.parse(localStorage['geo.layers']).contoursWidth,label:$('contourThicknessValue').textContent,
+      paint:JSON.stringify(map.getPaintProperty('contours','line-width'))})""")
+    assert width['pref'] == 2.5 and width['saved'] == 2.5 and width['label'].startswith('2,5'), width
+    assert '4.25' in width['paint'] and '2.5' in width['paint'], width
+    page.locator('#contourColor').evaluate("""el => {
+      el.value='#00ff00';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}""")
+    color = page.evaluate("({pref:preferences.contoursColor,saved:JSON.parse(localStorage['geo.layers']).contoursColor,paint:map.getPaintProperty('contours','line-color')})")
+    assert color == {'pref': '#00ff00', 'saved': '#00ff00', 'paint': '#00ff00'}, color
+    old = page.evaluate('({blob:contourBlobUrl,key:contourLastKey,count:contourLastCount})')
+    page.locator('#contourDensity').select_option('high')
+    page.wait_for_function(f"preferences.contoursDensity==='high' && contourLastKey!=={old['key']!r} && contourLastCount>0", timeout=20000)
+    dense = page.evaluate("({pref:preferences.contoursDensity,saved:JSON.parse(localStorage['geo.layers']).contoursDensity,key:contourLastKey,blob:contourBlobUrl})")
+    assert dense['pref'] == 'high' and dense['saved'] == 'high' and dense['key'].split('|')[1] == '100', dense
+    assert dense['blob'] != old['blob']
+    page.click('#closeDetails')
+    page.evaluate("layerDetails('contours')")
+    reopen = page.evaluate("({width:$('contourThickness').value,density:$('contourDensity').value,color:$('contourColor').value.toLowerCase()})")
+    assert reopen == {'width': '2.5', 'density': 'high', 'color': '#00ff00'}, reopen
+    page.click('#closeDetails')
+    page.click('#resetLayers')
+    reset = page.evaluate("({width:preferences.contoursWidth,density:preferences.contoursDensity,color:preferences.contoursColor,contours:preferences.contours,layer:!!map.getLayer('contours')})")
+    assert reset == {'width': 1, 'density': 'normal', 'color': '', 'contours': False, 'layer': False}, reset
+    assert not errors, errors
+    ctx.close()
+    browser.close()
+    print('contour settings OK', flush=True)
+
+
 def logging_flow(pw, url):
     perf.mock_assets()
     browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -681,6 +731,7 @@ def main():
             sky_look_seam(pw, url)
             cache_and_library(pw, url)
             contours_flow(pw, url)
+            contour_settings_flow(pw, url)
             logging_flow(pw, url)
             update_flow(pw, url)
             ring_lod_flow(pw, url)
