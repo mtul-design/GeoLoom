@@ -488,7 +488,6 @@ function renderMoreMenu(r){
  if(editId){
   if(r.kind==='line')add('Преобразовать в путь','shapes',()=>applyObject({...r,kind:'path'}));
   add('Экспорт','save',()=>exportRows([r]));
-  add('Все свойства…','edit',()=>editor(r));
   const sep=document.createElement('div');sep.className='editMenuSep';sep.setAttribute('role','separator');menu.append(sep);
   add('В корзину','trash',()=>openConfirm(),{danger:true})
  }

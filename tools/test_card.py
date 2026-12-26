@@ -187,7 +187,7 @@ def main_flow(p, ev):
     wait(p, "rows[0].kind==='path' && document.querySelector('#editKind').textContent==='Путь'")
     p.click('#more')
     assert more.get_by_text('Преобразовать в путь').count() == 0
-    assert more.get_by_text('Все свойства…').count() == 1
+    assert more.get_by_text('Все свойства…').count() == 0
     p.keyboard.press('Escape')
 
     # Eye hides only the object: the card stays open, edits work, and the eye brings it back.
