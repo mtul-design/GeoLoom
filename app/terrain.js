@@ -37,6 +37,12 @@ function drainDem(){
   job.start()
  }
 }
+function cancelAllDemPending(){
+ for(const job of [...demPending.values()]){
+  if(job.queued)cancelDemJob(job);
+  if(!job.controller.signal.aborted)job.controller.abort()
+ }
+}
 function queueDemFetch(job,url){
  return new Promise((resolve,reject)=>{
   const signal=job.controller.signal;
@@ -258,6 +264,7 @@ function addTerrainSource(){
 }
 function switchDem(){
  if(demIndex+1>=demProviders.length||!terrainActive)return;
+ cancelAllDemPending();
  const from=activeDem().name;
  demIndex++;demReady=false;demFailed=false;
  if(typeof logEvent==='function')logEvent('warn','terrain','Переключение DEM: '+from+' → '+activeDem().name,{from,to:activeDem().name,demIndex});

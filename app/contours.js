@@ -304,7 +304,11 @@ async function updateContours(){
   contourCacheSet(key,entry);
   return entry
  }));
- if(ctrl.signal.aborted||serial!==contourSerial){perfInc('contours','aborted');return}
+ if(ctrl.signal.aborted||serial!==contourSerial){
+  perfInc('contours','aborted');
+  if(serial===contourSerial)map.fire('contoursupdated',{serial,cached:false,features:contourLastCount,complete:false,applied:false});
+  return
+ }
  if(results.some(r=>r.status!=='fulfilled'||!r.value)){
   perfInc('contours','failed');
   map.fire('contoursupdated',{serial,cached:false,features:contourLastCount,complete:false,applied:false});

@@ -18,7 +18,7 @@ const satelliteModes=['both','sentinel','esri'];
 const satelliteModeLabels={both:'Sentinel-2 · Esri',sentinel:'Только Sentinel-2',esri:'Только Esri'};
 function satelliteMode(){return satelliteModes.includes(preferences.satelliteMode)?preferences.satelliteMode:'sentinel'}
 function setSatelliteMode(mode){
- stopForecast();
+ stopForecast();stopWarmup();
  if(!satelliteModes.includes(mode))return;
  preferences.satelliteMode=mode;
  preferences.base='satellite';
@@ -253,7 +253,7 @@ async function doCachePut(key,buf){
 let cacheEpoch=0,esriWarmAbort=null;
 function clearTileCache(){
  cacheEpoch++;stopForecast();stopWarmup();esriWarmAbort?.abort();esriWarmAbort=null;reserveClear('satellite');reserveClear('hd');
- recentVisible.clear();
+ recentVisible.clear();resetPrefetchState();
  if(indexFlushTimer){clearTimeout(indexFlushTimer);indexFlushTimer=0}
  dirtyIndex.clear();
  cacheQueue=cacheQueue.then(clearStoredTiles);
@@ -408,8 +408,8 @@ function reservePut(kind,key,buf,origin){
   used-=reserveEvict(kind,map.keys().next().value,true)
  }
  map.set(key,buf);used+=buf.byteLength;setReserveUsedBytes(kind,used);
- if(origin==='warm'||origin==='forecast'){
-  if(!had){perfInc('prefetch','stored');if(origin==='forecast')perfInc('prefetch','forecastStored')}
+ if(!had&&(origin==='warm'||origin==='forecast')){
+  perfInc('prefetch','stored');if(origin==='forecast')perfInc('prefetch','forecastStored');
   prefetchEntries.set(slot,{kind:origin})
  }else prefetchEntries.delete(slot);
  return true
@@ -426,8 +426,11 @@ function trimReserves(){
   }
  }
 }
-let warmTimer=0,warmController=null,esriWarmBusy=false,esriWarmAgain=false,lastMotionForecast=0;
-function resetPrefetchState(){prefetchEntries.clear()}
+let warmTimer=0,warmController=null,esriWarmBusy=false,esriWarmAgain=false,lastMotionForecast=0,demForecastAbort=null,rotating=false;
+function resetPrefetchState(){
+ prefetchEntries.clear();
+ if(perfStats.prefetch)for(const k of Object.keys(perfStats.prefetch))perfStats.prefetch[k]=0
+}
 function consumePrefetch(kind,key){
  const slot=kind+':'+key,entry=prefetchEntries.get(slot);
  if(!entry)return;
@@ -446,8 +449,8 @@ function isSpeculationAllowed(){
 function prefetchHitRate(){const p=perfStats.prefetch;return p.stored?p.consumed/p.stored:1}
 function prefetchThrottled(){const p=perfStats.prefetch;return p.stored>=2&&p.consumed/p.stored<.5}
 function warmAllowed(){return !document.hidden&&!connectionsConstrained()&&!prefetchThrottled()}
-function prefetchLimit(){return prefetchThrottled()?3:8}
-function prefetchHorizon(){return prefetchThrottled()?.35:.4}
+function prefetchLimit(){return 8}
+function prefetchHorizon(){return .4}
 const cameraMotion={has:false,x:0,y:0,zoom:0,lastT:0,lastMoveT:0,vx:0,vy:0,vz:0,dirX:0,dirY:0};
 function resetCameraMotion(){
  cameraMotion.has=false;cameraMotion.lastT=0;cameraMotion.lastMoveT=0;
@@ -463,7 +466,11 @@ function sampleCameraMotion(maxAge=100){
  let dx=c.x-cameraMotion.x,dy=c.y-cameraMotion.y;
  if(dx>.5)dx-=1;else if(dx<-.5)dx+=1;
  const dt=(now-cameraMotion.lastT)/1000;
- if(!(dt>.025)||dt>.8){cameraMotion.x=c.x;cameraMotion.y=c.y;cameraMotion.zoom=z;cameraMotion.lastT=now;cameraMotion.lastMoveT=now;return}
+ if(!(dt>.025)){cameraMotion.x=c.x;cameraMotion.y=c.y;cameraMotion.zoom=z;cameraMotion.lastT=now;cameraMotion.lastMoveT=now;return}
+ if(dt>.8){
+  resetCameraMotion();cameraMotion.x=c.x;cameraMotion.y=c.y;cameraMotion.zoom=z;
+  cameraMotion.lastT=now;cameraMotion.lastMoveT=now;cameraMotion.has=true;return
+ }
  const nvx=dx/dt,nvy=dy/dt,nvz=(z-cameraMotion.zoom)/dt;
  cameraMotion.x=c.x;cameraMotion.y=c.y;cameraMotion.zoom=z;cameraMotion.lastT=now;cameraMotion.lastMoveT=now;
  const speed=Math.hypot(nvx,nvy);
@@ -479,7 +486,7 @@ function sampleCameraMotion(maxAge=100){
  if(speed>1e-8){cameraMotion.dirX=nvx;cameraMotion.dirY=nvy}
 }
 function predictTarget(horizon=prefetchHorizon(),inMotion=map.isMoving()){
- if(!cameraMotion.has||document.hidden||!isSpeculationAllowed())return null;
+ if(!cameraMotion.has||document.hidden||rotating||(typeof map.isRotating==='function'&&map.isRotating())||!isSpeculationAllowed())return null;
  if(performance.now()-cameraMotion.lastMoveT>1500)return null;
  const zNow=map.getZoom(),worldNow=512*2**zNow;
  if(Math.hypot(cameraMotion.vx,cameraMotion.vy)*worldNow<20)return null;
@@ -498,6 +505,7 @@ function stopWarmup(){
  clearTimeout(warmTimer);warmTimer=0;
  const c=warmController;warmController=null;
  if(c){if(c.mode==='forecast'&&!c.signal.aborted)perfInc('prefetch','aborted');c.abort()}
+ demForecastAbort?.abort();demForecastAbort=null
 }
 function scheduleWarmup(delay=150){
  if(warmTimer||warmController||!desiredSatellite()||!warmAllowed())return;
@@ -510,7 +518,7 @@ function scheduleWarmup(delay=150){
 }
 function scheduleMotionForecast(){
  const now=performance.now();
- if(!map.isMoving()||warmTimer||warmController||now-lastMotionForecast<220||prefetchThrottled()||!isSpeculationAllowed())return;
+ if(!map.isMoving()||rotating||(typeof map.isRotating==='function'&&map.isRotating())||warmTimer||warmController||now-lastMotionForecast<220||prefetchThrottled()||!isSpeculationAllowed())return;
  const target=predictTarget(prefetchHorizon());
  if(!target)return;
  lastMotionForecast=now;
@@ -534,8 +542,15 @@ function schedulePredictedDem(target,signal){
  if(z>minTerrainZoom)add(z-1,Math.floor(x/2),Math.max(0,Math.min(2**(z-1)-1,Math.floor(y/2))))
 }
 map.on('movestart',()=>{resetCameraMotion();sampleCameraMotion(0);stopWarmup()});
-map.on('move',()=>{sampleCameraMotion(100);scheduleMotionForecast()});
-map.on('zoom',()=>sampleCameraMotion(80));
+map.on('move',()=>{
+ const want=desiredSatellite();
+ if(warmController&&warmController.provider!==want)stopWarmup();
+ if(rotating||(typeof map.isRotating==='function'&&map.isRotating()))return;
+ sampleCameraMotion(100);scheduleMotionForecast()
+});
+map.on('zoom',()=>{
+ if(!rotating&&!(typeof map.isRotating==='function'&&map.isRotating()))sampleCameraMotion(80)
+});
 map.on('moveend',()=>{
  sampleCameraMotion(0);
  const target=predictTarget(prefetchHorizon(),false);
@@ -543,7 +558,8 @@ map.on('moveend',()=>{
  if(target)scheduleWarmup(120);
  else if(!map.isMoving())scheduleWarmup(150)
 });
-map.on('rotatestart',()=>{resetCameraMotion();stopWarmup()});
+map.on('rotatestart',()=>{rotating=true;resetCameraMotion();stopWarmup()});
+map.on('rotateend',()=>{rotating=false;resetCameraMotion();stopWarmup()});
 map.on('zoomanim',()=>{resetCameraMotion();stopWarmup()});
 map.on('idle',()=>{scheduleWarmup(150);maybePrewarmEsri()});
 async function warmNearby(target=null,allowMoving=false){
@@ -624,14 +640,20 @@ async function warmNearby(target=null,allowMoving=false){
  }
  if(!candidates.length)return;
  const controller=warmController=new AbortController();
- controller.mode=mode;
+ controller.mode=mode;controller.provider=id;
  const signal=controller.signal;
  let warmed=0;
  const fetchPriority=mode==='forecast'?'auto':'low';
  perfInc('prefetch','passes');
- if(mode==='forecast'&&typeof schedulePredictedDem==='function')schedulePredictedDem(target,signal);
+ if(mode==='forecast'&&typeof schedulePredictedDem==='function'){
+  demForecastAbort?.abort();
+  const demController=demForecastAbort=new AbortController();
+  controller.demController=demController;
+  schedulePredictedDem(target,demController.signal)
+ }
+ const passOk=()=>!signal.aborted&&!document.hidden&&!connectionsConstrained()&&desiredSatellite()===id;
  const warmKey=async key=>{
-  if(signal.aborted||has(key))return false;
+  if(!passOk()||has(key))return false;
   try{
    if(id==='hd'){
     await readHD(key,signal,fetchPriority,mode);
@@ -653,20 +675,24 @@ async function warmNearby(target=null,allowMoving=false){
   if(mode==='forecast'){
    let next=0;
    await Promise.all(Array.from({length:Math.min(3,candidates.length)},async()=>{
-    while(!signal.aborted){
+    while(passOk()){
      const i=next++;if(i>=candidates.length)break;
      if(await warmKey(candidates[i].key))warmed++
     }
    }))
   }else{
-   for(const {key} of candidates){if(signal.aborted)break;if(await warmKey(key))warmed++}
+   for(const {key} of candidates){if(!passOk())break;if(await warmKey(key))warmed++}
   }
  }finally{
-  if(warmController===controller)warmController=null
+  if(warmController===controller)warmController=null;
+  if(!passOk()){
+   controller.abort();
+   if(controller.demController&&demForecastAbort===controller.demController){demForecastAbort.abort();demForecastAbort=null}
+  }
  }
  if(warmed&&typeof logEvent==='function')logEvent('debug','cache',(mode==='forecast'?'Прогнозная предзагрузка ':'Фоновая предзагрузка ')+(id==='hd'?'Esri':'Sentinel'),{source:id,mode,candidates:candidates.length,ancestors:ancestors.length,stored:warmed,reserve:id==='hd'?hdReserve.size:reserve.size,bytes:id==='hd'?hdReserveBytes:reserveBytes})
 }
-const NET_SAMPLE_WINDOW=8,NET_SLOW_ON=180,NET_SLOW_OFF=140,NET_MIN_SAMPLES=6;
+const NET_SAMPLE_WINDOW=8,NET_SLOW_ON=200,NET_SLOW_OFF=160,NET_MIN_SAMPLES=6;
 let networkSlow=false,rasterNetMs=0,demNetMs=0,networkSamples=0;
 const netRasterSamples=[],netDemSamples=[],netAllSamples=[];
 function netMedian(list){
@@ -698,7 +724,16 @@ function recordNetworkSample(kind,ms){
  else if(networkSlow&&networkSamples>=NET_MIN_SAMPLES&&med<NET_SLOW_OFF){networkSlow=false;onNetworkSlowChange(false)}
 }
 function tileFetchLimit(){return networkSlow?16:(ringZoom&&frameMs>45?16:24)}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){drainTiles();scheduleWarmup(150)}});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){stopWarmup();stopForecast();esriWarmAbort?.abort()}
+ else{drainTiles();scheduleWarmup(150)}
+});
+try{
+ navigator.connection?.addEventListener?.('change',()=>{
+  if(connectionsConstrained()){stopWarmup();stopForecast();esriWarmAbort?.abort()}
+  else{drainTiles();scheduleWarmup(150)}
+ })
+}catch{}
 // MapLibre decides which tiles cover the view. Rank network work from
 // both providers together; keep speculative work out of the visible queue.
 const tileQueue=[];
@@ -718,7 +753,7 @@ function drainTiles(){
   let best=0;
   for(let i=1;i<tileQueue.length;i++)if(tileQueue[i].rank<tileQueue[best].rank)best=i;
   if(activeTiles>=limit&&tileQueue[best].rank>=0)return;
-  if(tileQueue[best].priority==='low'&&(frameMs>50||connectionsConstrained()||document.hidden))return;
+  if(tileQueue[best].priority==='low'&&((map.isMoving()&&frameMs>50)||connectionsConstrained()||document.hidden))return;
   const job=tileQueue.splice(best,1)[0];
   job.signal.removeEventListener('abort',job.cancel);
   const started=performance.now();
@@ -1018,7 +1053,7 @@ function scheduleRetire(id){
 }
 function satelliteDetail(){
  const want=desiredSatellite();
- if(want!=='satellite')stopWarmup();
+ if(want!=='satellite'||(warmController&&warmController.provider!==want))stopWarmup();
  if(want!=='satellite'||satelliteMode()!=='both')esriWarmAbort?.abort();
  if(!want)stopForecast();
  if(!want){
@@ -1030,7 +1065,10 @@ function satelliteDetail(){
  if(retireOldSource&&retireOldSource.id===want)cancelRetire(false);
  const other=want==='satellite'?'hd':'satellite';
  if(map.getSource(other)){
-  if(!retireOldSource||retireOldSource.id!==other)scheduleRetire(other)
+  if(want==='satellite'&&satelliteMode()==='sentinel'){
+   if(retireOldSource&&retireOldSource.id===other)cancelRetire(true);
+   else raster(other,false)
+  }else if(!retireOldSource||retireOldSource.id!==other)scheduleRetire(other)
  }else if(retireOldSource&&retireOldSource.id!==other)cancelRetire(true)
 }
 // Pitch and latitude change displayed altitude even at a constant zoom.

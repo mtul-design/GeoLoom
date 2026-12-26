@@ -256,13 +256,25 @@ def dem_priority_flow(pw, url):
       const seenAfterQueuedAbort = window.__demSeen.slice(seenBefore).filter(u => u.includes('/10/113/113')).length;
       await releaseUntilIdle();
       await Promise.all([q1, q2]);
+      const ca = new AbortController(), cb = new AbortController();
+      const c1 = fetchDemTile(10, 121, 121, ca.signal, 'low');
+      const c2 = fetchDemTile(10, 122, 122, cb.signal, 'low');
+      await wait(20);
+      const c3 = fetchDemTile(10, 123, 123, new AbortController().signal, 'low');
+      await wait(20);
+      const beforeCancel = {pending: demPending.size, queue: demQueue.length};
+      cancelAllDemPending();
+      const cancelled = await Promise.allSettled([c1, c2, c3]);
+      await wait(35);
+      const cancelState = {before: beforeCancel, pending: demPending.size, queue: demQueue.length,
+                           rejected: cancelled.every(r => r.status === 'rejected')};
       return {
         lowActive, lowQueuedAfterTwo, queuedBeforePromote, promoted, sharedSeen,
         maxActiveDuring, gatesAtFull, lowAborted, imagesOk, seenBefore,
         maxActive: snap.dem.maxActive, requests: snap.dem.requests,
         high: snap.dem.high, auto: snap.dem.auto, low: snap.dem.low,
         pending: demPending.size, queueLen: demQueue.length,
-        queuedAborted, seenAfterQueuedAbort
+        queuedAborted, seenAfterQueuedAbort, cancelState
       };
     }""")
     assert not errors, errors
@@ -272,6 +284,9 @@ def dem_priority_flow(pw, url):
     assert result['lowAborted'] and result['imagesOk'] and result['maxActive'] <= 4, result
     assert result['pending'] == 0 and result['queueLen'] == 0, result
     assert result['queuedAborted'] and result['seenAfterQueuedAbort'] == 0, result
+    cancel_state = result['cancelState']
+    assert cancel_state['before']['queue'] == 1 and cancel_state['before']['pending'] >= 2, cancel_state
+    assert cancel_state['pending'] == 0 and cancel_state['queue'] == 0 and cancel_state['rejected'], cancel_state
     browser.close()
 
 
@@ -416,12 +431,150 @@ def network_adaptation_flow(pw, url):
     browser.close()
 
 
+def mode_switch_flow(pw, url):
+    perf.mock_assets()
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    ctx, page, errors = perf.open_page(
+        browser, url, perf.Recorder(),
+        layers={'space': False, 'base': 'satellite', 'satelliteMode': 'esri',
+                'terrain': False, 'contours': False},
+        options={'graphicsQuality': 'medium', 'startup': 'don'}, viewport=(960, 540),
+        extra_init=perf.delay_init(80) + ESRI_COUNT_INIT)
+    perf.wait_ready_idle(page)
+    page.evaluate(SETTLE_JS, {'center': [37.6, 55.75], 'zoom': 9.0})
+    res = page.evaluate("""async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      if (typeof resetNetworkState === 'function') resetNetworkState();
+      stopWarmup(); stopForecast(); window.__perfReset();
+      reserveClear('hd'); reserveClear('satellite'); recentVisible.clear();
+      window.__hostCalls.esri = 0;
+      map.easeTo({center: [38.8, 55.75], zoom: 9.0, duration: 300, easing: t => t});
+      const t0 = performance.now();
+      let active = false;
+      while (performance.now() - t0 < 2000) {
+        if (warmController && warmController.provider === 'hd' && warmController.mode === 'forecast') { active = true; break; }
+        await wait(15);
+      }
+      const before = window.__hostCalls.esri;
+      setSatelliteMode('sentinel');
+      await wait(80);
+      const after = window.__hostCalls.esri;
+      await wait(320);
+      return {active, before, after, later: window.__hostCalls.esri,
+              providerAfter: warmController?.provider || null, mode: satelliteMode()};
+    }""")
+    assert not errors, errors
+    assert res['active'] and res['mode'] == 'sentinel', res
+    assert res['after'] == res['before'] and res['later'] == res['before'], res
+    assert res['providerAfter'] != 'hd', res
+    browser.close()
+
+
+def guard_midpass_flow(pw, url):
+    perf.mock_assets()
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    for guard in ('hidden', 'saveData'):
+        ctx, page, errors = perf.open_page(
+            browser, url, perf.Recorder(),
+            layers={'space': False, 'base': 'satellite', 'satelliteMode': 'sentinel',
+                    'terrain': False, 'contours': False},
+            options={'graphicsQuality': 'medium', 'startup': 'don'}, viewport=(960, 540),
+            extra_init=perf.delay_init(90))
+        perf.wait_ready_idle(page)
+        page.evaluate(SETTLE_JS, {'center': [37.6, 55.75], 'zoom': 9.0})
+        res = page.evaluate("""async guard => {
+          const wait = ms => new Promise(r => setTimeout(r, ms));
+          if (typeof resetNetworkState === 'function') resetNetworkState();
+          stopWarmup(); stopForecast(); window.__perfReset();
+          reserveClear('satellite'); reserveClear('hd'); recentVisible.clear();
+          map.easeTo({center: [38.8, 55.75], zoom: 9.0, duration: 260, easing: t => t});
+          const t0 = performance.now();
+          let active = false;
+          while (performance.now() - t0 < 1800) {
+            if (warmController && warmController.mode === 'forecast') { active = true; break; }
+            await wait(10);
+          }
+          const before = window.__perfSnapshot().prefetch;
+          if (guard === 'hidden') {
+            Object.defineProperty(document, 'hidden', {configurable: true, get: () => true});
+            document.dispatchEvent(new Event('visibilitychange'));
+          } else {
+            const conn = navigator.connection;
+            Object.defineProperty(conn, 'saveData', {configurable: true, get: () => true});
+            conn.dispatchEvent(new Event('change'));
+          }
+          await wait(170);
+          if (typeof stopWarmup === 'function') stopWarmup();
+          const snap = window.__perfSnapshot();
+          return {active, abortedDelta: snap.prefetch.aborted - before.aborted,
+                  beforeStored: before.stored, afterStored: snap.prefetch.stored,
+                  controller: !!warmController, allowed: snap.network.speculativeAllowed};
+        }""", guard)
+        assert not errors, errors
+        assert res['active'], (guard, res)
+        assert res['abortedDelta'] >= 1 and not res['controller'], (guard, res)
+        assert res['afterStored'] == res['beforeStored'] and res['allowed'] is False, (guard, res)
+        ctx.close()
+    browser.close()
+
+
+def throttle_frame_flow(pw, url):
+    perf.mock_assets()
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    ctx, page, errors = perf.open_page(
+        browser, url, perf.Recorder(),
+        layers={'space': False, 'base': 'satellite', 'satelliteMode': 'sentinel',
+                'terrain': False, 'contours': False},
+        options={'graphicsQuality': 'low', 'startup': 'don'}, viewport=(960, 540))
+    perf.wait_ready_idle(page)
+    res = page.evaluate("""async () => {
+      stopWarmup(); stopForecast(); resetPrefetchState();
+      reserveClear('satellite'); reserveClear('hd'); recentVisible.clear();
+      reservePut('satellite', 'TT1', new Uint8Array(100).buffer, 'warm');
+      reservePut('satellite', 'TT2', new Uint8Array(100).buffer, 'warm');
+      const throttled = prefetchThrottled();
+      reservePut('satellite', 'TT1', new Uint8Array(100).buffer, 'warm');
+      const s1 = window.__perfSnapshot().prefetch;
+      reserveGet('satellite', 'TT1'); consumePrefetch('satellite', 'TT1');
+      const s2 = window.__perfSnapshot().prefetch;
+      await clearTileCache();
+      const s3 = window.__perfSnapshot().prefetch;
+      const unthrottled = !prefetchThrottled();
+      frameMs = 120;
+      let lowOk = false;
+      try {
+        const buf = await queueTile('/data/sentinel/5/19/10.jpg', '9/150/180', new AbortController().signal, 'low');
+        lowOk = !!buf.byteLength;
+      } catch {}
+      cameraMotion.has = true; cameraMotion.x = 0.6; cameraMotion.y = 0.32; cameraMotion.zoom = 9;
+      cameraMotion.vx = 0.01; cameraMotion.vy = 0; cameraMotion.vz = 0; cameraMotion.dirX = 0.01; cameraMotion.dirY = 0;
+      cameraMotion.lastT = performance.now() - 1000; cameraMotion.lastMoveT = performance.now() - 1000;
+      sampleCameraMotion(0);
+      const staleCleared = !cameraMotion.vx && !cameraMotion.vy && !cameraMotion.vz && cameraMotion.has;
+      const predAfterPause = predictTarget(.4, false);
+      map.fire('rotatestart');
+      const predDuringRotate = predictTarget(.4, false);
+      map.fire('rotateend');
+      return {throttled, s1, s2, s3, unthrottled, lowOk, staleCleared, predAfterPause, predDuringRotate};
+    }""")
+    assert not errors, errors
+    assert res['throttled'] is True and res['s1']['stored'] == 2 and res['s1']['consumed'] == 0, res
+    assert res['s2']['consumed'] == 0 and res['s2']['stored'] == 2, res
+    assert res['unthrottled'] and res['s3']['stored'] == 0 and res['s3']['consumed'] == 0, res
+    assert res['lowOk'], res
+    assert res['staleCleared'] and res['predAfterPause'] is None and res['predDuringRotate'] is None, res
+    browser.close()
+
+
 FLOWS = {
     'snapshot_shape': snapshot_shape,
     'predictive_prefetch_flow': predictive_prefetch_flow,
     'dem_priority_flow': dem_priority_flow,
     'contours_atomic_flow': contours_atomic_flow,
     'network_adaptation_flow': network_adaptation_flow,
+    'mode_switch_flow': mode_switch_flow,
+    'guard_midpass_flow': guard_midpass_flow,
+    'throttle_frame_flow': throttle_frame_flow,
 }
 
 
