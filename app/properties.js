@@ -1,6 +1,37 @@
 'use strict';
-// Coordinates, measurement value and type for pin objects inside the unified card.
+// Coordinates, elevation, measurement value and type for pin objects inside the unified card.
+let pinHeightSerial=0,pinHeightAbort=null;
+function cancelPinHeight(){pinHeightSerial++;if(pinHeightAbort){pinHeightAbort.abort();pinHeightAbort=null}}
 function pinCoords(r){return r.pts?.[0]||null}
+function setPinHeightText(valueEl,value,loading=false){
+ if(!valueEl||!valueEl.isConnected)return;
+ valueEl.textContent=loading?'…':Number.isFinite(value)?Math.round(value).toLocaleString('ru-RU'):'—'
+}
+async function updatePinHeight(r){
+ const valueEl=document.getElementById('pinElevationValue');
+ if(!valueEl||!r||r.kind!=='pin')return;
+ const serial=++pinHeightSerial;
+ if(pinHeightAbort){pinHeightAbort.abort();pinHeightAbort=null}
+ const p=r.pts?.[0];
+ if(!valid(p)){setPinHeightText(valueEl,null);return}
+ const show=value=>{if(serial===pinHeightSerial)setPinHeightText(valueEl,value)};
+ let h=null;
+ try{h=GeoScene.elevation(p)}catch{}
+ if(Number.isFinite(h)){show(h);return}
+ if(typeof cachedPointHeight==='function'){
+  try{
+   const got=cachedPointHeight(p);
+   if(got.loc&&got.h!==null){show(got.h);return}
+   if(got.loc&&typeof fetchPointHeight==='function'){
+    setPinHeightText(valueEl,null,true);
+    const controller=new AbortController();pinHeightAbort=controller;
+    try{show(await fetchPointHeight(got.loc,controller.signal))}catch{if(serial===pinHeightSerial)show(null)}
+    return
+   }
+  }catch{}
+ }
+ show(null)
+}
 function setPinCoordinateFields(pos){
  const lat=document.getElementById('latitude'),lon=document.getElementById('longitude');
  if(lat){lat.value=String(pos[1]);lat.removeAttribute('aria-invalid')}
@@ -91,11 +122,12 @@ async function commitPinCoords(){
   if(mode!=='pin')return;
   let p;try{p=readPinCoords(true)}catch{return}
   route=[p];if(!map.getBounds().contains(p))map.jumpTo({center:p});
-  syncEditUI();draw();return
+  syncEditUI();draw();updatePinHeight(activeObject());return
  }
  let p;try{p=readPinCoords(true)}catch(err){notify(err.message);return}
  if(meters(r.pts[0],p)<1e-9)return;
- if(!await applyObject({...r,pts:[p]}))setPinCoordinateFields(r.pts[0])
+ if(!await applyObject({...r,pts:[p]}))setPinCoordinateFields(r.pts[0]);
+ else updatePinHeight(activeObject())
 }
 async function commitPinMeasurement(){
  const r=activeObject();if(!r||r.kind!=='pin'||!rows.includes(r))return false;
@@ -136,6 +168,7 @@ async function finishPinDraft(){
  return completeDraft(next,data.type?{...book,types}:book)
 }
 function clearPinCoords(){
+ cancelPinHeight();
  const bar=document.getElementById('pinCoordBar');
  if(bar){bar.hidden=true;bar.replaceChildren();delete bar.dataset.pinKey}
 }
@@ -185,7 +218,7 @@ async function pastePinCoords(){
  if(!rows.includes(r)){
   if(mode!=='pin')return;
   route=[p];if(!map.getBounds().contains(p))map.jumpTo({center:p});
-  syncEditUI();draw()
+  syncEditUI();draw();updatePinHeight(activeObject())
  }else await commitPinCoords();
  notify('Координаты вставлены')
 }
@@ -222,6 +255,14 @@ function renderPinFields(r,box){
  if(box.dataset.pinKey===r.id){renderPinCoords(r);return}
  box.replaceChildren();box.dataset.pinKey=r.id;hidePinTypes();
  renderPinCoords(r);
+
+ const elevBox=document.createElement('div');elevBox.className='editRowFields';
+ const elevField=document.createElement('div');elevField.className='editMini pinElevation';elevField.title='Высота над уровнем моря, м';
+ const elevValue=document.createElement('span');elevValue.id='pinElevationValue';elevValue.textContent='…';
+ elevValue.setAttribute('role','status');elevValue.setAttribute('aria-label','Высота над уровнем моря, м');
+ const elevUnit=document.createElement('span');elevUnit.className='editMiniUnit';elevUnit.textContent='м';
+ elevField.append(elevValue,elevUnit);elevBox.append(elevField);
+ const elevRow=editRow('Высота',elevBox);elevRow.classList.add('pinRow');box.append(elevRow);
 
  const valLabel=document.createElement('label');valLabel.className='editMini pinValue';
  const valInput=document.createElement('input');valInput.id='reading';valInput.type='text';valInput.inputMode='decimal';valInput.autocomplete='off';
@@ -265,5 +306,6 @@ function renderPinFields(r,box){
  const measBox=document.createElement('div');measBox.className='editRowFields';
  measBox.append(val.label,typeLabel,settings);
  const measRow=editRow('Измерение',measBox);measRow.classList.add('pinRow');
- box.append(measRow)
+ box.append(measRow);
+ updatePinHeight(r)
 }

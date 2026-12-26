@@ -317,6 +317,12 @@
 .editRow.pinRow .editMini>span:not(.pinTypeIcon){font-size:9px;padding-left:7px}
 .editRow.pinRow .editMini input{font-size:11px}
 .editRow.pinRow .editMini input#measureType{font-size:11.5px;padding:0 7px 0 2px}
+.editMini.pinElevation{flex:1 1 auto;padding:0 8px;gap:6px;cursor:default}
+.editMini.pinElevation #pinElevationValue{
+ flex:1;min-width:0;font:11px var(--mono);color:var(--text);font-variant-numeric:tabular-nums;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.editMini.pinElevation .editMiniUnit{padding-right:0}
 .editMini.pinValue{flex:0 0 82px}
 .editMini.pinValue input{padding:0 8px}
 .editMini.pinValue input::placeholder{color:var(--muted);opacity:.85}

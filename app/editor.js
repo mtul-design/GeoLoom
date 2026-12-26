@@ -58,7 +58,7 @@ function stopShapeEdit(){resetEditor();refresh()}
 function createPin(pos){
  if(mode!=='pin'&&!choose('pin'))return;
  if(!pos)return;
- route=[pos];syncEditUI();setPinCoordinateFields(pos);draw()
+ route=[pos];syncEditUI();setPinCoordinateFields(pos);updatePinHeight(activeObject());draw()
 }
 function previewObject(r){
  preview=r;

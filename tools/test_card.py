@@ -259,14 +259,19 @@ def main_flow(p, ev):
     assert ev('editTool') == 'rotate'
     p.wait_for_function("getComputedStyle(document.querySelector('.geo-gizmo')).display!=='none'")
 
-    # Pin: inline metadata, coordinates and measurement in the same card, no map tool strip.
+    # Pin: inline metadata, coordinates in header, elevation and measurement rows, no map tool strip.
+    ev("window.__pinElev=GeoScene.elevation; GeoScene.elevation=()=>123.4")
     ev('startShapeEdit(rows[3])')
     p.locator('#editorBar').wait_for(state='visible')
     assert p.locator('#editMeta').is_visible()
     assert p.locator('#pinCoordBar').is_visible()
-    assert p.locator('#editFields .editRow').count() == 1
-    for field in ('latitude', 'longitude', 'reading', 'measureType', 'pinPaste', 'pinCopy'):
+    assert p.locator('#editFields .editRow').count() == 2
+    for field in ('latitude', 'longitude', 'reading', 'measureType', 'pinPaste', 'pinCopy', 'pinElevationValue'):
         assert p.locator('#' + field).count() == 1, field
+    p.wait_for_function("document.querySelector('#pinElevationValue').textContent==='123'")
+    ev("(()=>{GeoScene.elevation=window.__pinElev})()")
+    assert p.locator('#editFields').get_by_text('Высота', exact=True).count() == 1
+    assert p.locator('#editFields').get_by_text('Перемещение', exact=True).count() == 0
     assert p.locator('#moveX').count() == 0 and p.locator('#axisZ').count() == 0
     assert p.locator('#editModes').is_hidden()
     assert ev("editTool===''")
@@ -407,8 +412,8 @@ def point_flow(browser, url):
     assert p.locator('#editMeta').is_visible()
     assert p.locator('#editNote').get_attribute('placeholder') == 'Добавьте описание…'
     assert p.locator('#pinCoordBar').is_visible()
-    assert p.locator('#editFields .editRow').count() == 1
-    for field in ('latitude', 'longitude', 'reading', 'measureType', 'pinPaste', 'pinCopy'):
+    assert p.locator('#editFields .editRow').count() == 2
+    for field in ('latitude', 'longitude', 'reading', 'measureType', 'pinPaste', 'pinCopy', 'pinElevationValue'):
         assert p.locator('#' + field).is_visible(), field
     assert p.locator('#dialog, #edit').count() == 0
     p.screenshot(path=str(art / 'point-dark.png'))
@@ -454,9 +459,12 @@ def point_flow(browser, url):
     p.click('#pinCopy')
     p.wait_for_timeout(100)
     assert p.evaluate('navigator.clipboard.readText()') == '55.751244, 37.618423'
+    p.evaluate("window.__pinElev=GeoScene.elevation; GeoScene.elevation=()=>42")
     p.evaluate("navigator.clipboard.writeText('12,5; 34.25')")
     p.click('#pinPaste')
     p.wait_for_function("document.querySelector('#latitude').value==='12.5' && document.querySelector('#longitude').value==='34.25'")
+    p.wait_for_function("document.querySelector('#pinElevationValue').textContent==='42'")
+    p.evaluate("(()=>{GeoScene.elevation=window.__pinElev})()")
     p.evaluate("navigator.clipboard.writeText('нет координат')")
     p.click('#pinPaste')
     p.wait_for_function("document.querySelector('#toast').textContent.includes('В буфере нет координат')")
