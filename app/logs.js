@@ -53,6 +53,7 @@ function perfSnapshot(){
  perfStats.cache.reserveLimitBytes=preset?.reserveBytes||0;
  perfStats.cache.hdReserveLimitBytes=preset?.hdReserveBytes||0;
  perfStats.cache.demSampleBytes=typeof sampleBytes==='number'?sampleBytes:0;
+ perfStats.prefetch.active=typeof warmController!=='undefined'&&warmController?1:0;
  perfStats.dem.active=typeof activeDemTiles==='number'?activeDemTiles:0;
  perfStats.dem.queued=typeof demQueue!=='undefined'?demQueue.length:0;
  perfStats.contours.cacheBytes=typeof contourCacheBytes==='number'?contourCacheBytes:0;

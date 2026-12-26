@@ -187,11 +187,15 @@ function touchCacheIndex(key,size){
 async function flushCacheIndex(){
  indexFlushTimer=0;
  if(!dirtyIndex.size)return;
+ const epoch=cacheEpoch;
  const db=await tileDB();if(!db){dirtyIndex.clear();return}
+ if(epoch!==cacheEpoch)return;
  const batch=[...dirtyIndex];dirtyIndex.clear();
+ if(!batch.length)return;
  try{
   const tx=db.transaction('index','readwrite'),ix=tx.objectStore('index');
   for(const [k,v] of batch)ix.put(v,String(k));
+  await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)})
  }catch{}
  if(dirtyIndex.size&&!indexFlushTimer)indexFlushTimer=setTimeout(flushCacheIndex,1500)
 }
@@ -249,6 +253,9 @@ async function doCachePut(key,buf){
 let cacheEpoch=0,esriWarmAbort=null;
 function clearTileCache(){
  cacheEpoch++;stopForecast();stopWarmup();esriWarmAbort?.abort();esriWarmAbort=null;reserveClear('satellite');reserveClear('hd');
+ recentVisible.clear();
+ if(indexFlushTimer){clearTimeout(indexFlushTimer);indexFlushTimer=0}
+ dirtyIndex.clear();
  cacheQueue=cacheQueue.then(clearStoredTiles);
  return cacheQueue
 }
@@ -347,12 +354,25 @@ function imageryResolution(size){
 }
 // Keep the target resolution stable across the gesture boundary.
 map.on('zoomstart',()=>imageryResolution(graphicsPreset().zoomTileSize));
+let stopForecastTimer=0;
 map.on('zoomend',()=>{
- stopForecast();
+ if(stopForecastTimer)clearTimeout(stopForecastTimer);
+ stopForecastTimer=setTimeout(()=>{stopForecastTimer=0;stopForecast()},260);
  imageryResolution(graphicsPreset().restTileSize);
  map.triggerRepaint()
 });
 const reserve=new Map(),hdReserve=new Map(),sentinelPending=new Set(),HD_RESERVE_LIMIT=40;
+const prefetchEntries=new Map(),recentVisible=new Map();
+function noteRecentVisible(key){
+ recentVisible.set(key,Date.now());
+ while(recentVisible.size>512)recentVisible.delete(recentVisible.keys().next().value)
+}
+function isRecentVisible(key){
+ const t=recentVisible.get(key);
+ if(!t)return false;
+ if(Date.now()-t<30000)return true;
+ recentVisible.delete(key);return false
+}
 let reserveBytes=0,hdReserveBytes=0;
 function reserveLimits(kind){
  const p=graphicsPreset();
@@ -372,24 +392,31 @@ function reserveGet(kind,key){
 function reserveEvict(kind,key,count=true){
  const map=reserveMapFor(kind),buf=map.get(key);
  if(!buf)return 0;
- map.delete(key);setReserveUsedBytes(kind,Math.max(0,reserveUsedBytes(kind)-buf.byteLength));
+ map.delete(key);prefetchEntries.delete(kind+':'+key);
+ setReserveUsedBytes(kind,Math.max(0,reserveUsedBytes(kind)-buf.byteLength));
  if(count)perfInc('cache',kind==='hd'?'hdReserveEvictions':'reserveEvictions');
  return buf.byteLength
 }
-function reservePut(kind,key,buf){
+function reservePut(kind,key,buf,origin){
  if(!buf||!buf.byteLength)return false;
  const limits=reserveLimits(kind),map=reserveMapFor(kind);
  if(buf.byteLength>limits.bytes)return false;
+ const had=map.has(key),slot=kind+':'+key;
  let used=reserveUsedBytes(kind);
- if(map.has(key))used-=reserveEvict(kind,key,false);
+ if(had)used-=reserveEvict(kind,key,false);
  while(map.size&&(used+buf.byteLength>limits.bytes||map.size>=limits.count)){
   used-=reserveEvict(kind,map.keys().next().value,true)
  }
  map.set(key,buf);used+=buf.byteLength;setReserveUsedBytes(kind,used);
+ if(origin==='warm'||origin==='forecast'){
+  if(!had){perfInc('prefetch','stored');if(origin==='forecast')perfInc('prefetch','forecastStored')}
+  prefetchEntries.set(slot,{kind:origin})
+ }else prefetchEntries.delete(slot);
  return true
 }
 function reserveClear(kind){
- reserveMapFor(kind).clear();setReserveUsedBytes(kind,0)
+ reserveMapFor(kind).clear();setReserveUsedBytes(kind,0);
+ for(const slot of [...prefetchEntries.keys()])if(slot.startsWith(kind+':'))prefetchEntries.delete(slot)
 }
 function trimReserves(){
  for(const kind of ['satellite','hd']){
@@ -399,81 +426,226 @@ function trimReserves(){
   }
  }
 }
-let warmTimer=0,warmController=null,esriWarmBusy=false,esriWarmAgain=false;
-function stopWarmup(){
- clearTimeout(warmTimer);warmTimer=0;warmController?.abort()
+let warmTimer=0,warmController=null,esriWarmBusy=false,esriWarmAgain=false,lastMotionForecast=0,prefetchPausedUntil=0;
+function consumePrefetch(kind,key){
+ const slot=kind+':'+key,entry=prefetchEntries.get(slot);
+ if(!entry)return;
+ prefetchEntries.delete(slot);perfInc('prefetch','consumed');
+ if(entry.kind==='forecast')perfInc('prefetch','forecastConsumed');
 }
-map.on('movestart',stopWarmup);
-map.on('idle',()=>{
- if(!warmTimer&&!warmController&&!document.hidden&&desiredSatellite())warmTimer=setTimeout(()=>{warmTimer=0;if(!document.hidden)warmNearby()},150);
- maybePrewarmEsri()
+function connectionInfo(){
+ try{const c=navigator.connection;return {saveData:!!c?.saveData,effectiveType:c?.effectiveType||''}}catch{return {saveData:false,effectiveType:''}}
+}
+function connectionsConstrained(){const c=connectionInfo();return c.saveData||c.effectiveType==='2g'||c.effectiveType==='slow-2g'}
+function isSpeculationAllowed(){
+ if(document.hidden||connectionsConstrained())return false;
+ if(typeof networkSlow!=='undefined'&&networkSlow)return false;
+ return true
+}
+function prefetchHitRate(){const p=perfStats.prefetch;return p.stored?p.consumed/p.stored:1}
+function prefetchLimit(){const p=perfStats.prefetch;return p.stored>=2&&p.consumed/p.stored<.5?3:8}
+function prefetchHorizon(){const p=perfStats.prefetch;return p.stored>=2&&p.consumed/p.stored<.5?.35:.4}
+const cameraMotion={has:false,x:0,y:0,zoom:0,lastT:0,lastMoveT:0,vx:0,vy:0,vz:0,dirX:0,dirY:0};
+function resetCameraMotion(){
+ cameraMotion.has=false;cameraMotion.lastT=0;cameraMotion.lastMoveT=0;
+ cameraMotion.vx=0;cameraMotion.vy=0;cameraMotion.vz=0;cameraMotion.dirX=0;cameraMotion.dirY=0;
+}
+function sampleCameraMotion(maxAge=100){
+ const now=performance.now();
+ if(cameraMotion.has&&maxAge>0&&now-cameraMotion.lastMoveT<maxAge)return;
+ const z=map.getZoom(),c=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
+ if(!cameraMotion.has){
+  cameraMotion.x=c.x;cameraMotion.y=c.y;cameraMotion.zoom=z;cameraMotion.lastT=now;cameraMotion.lastMoveT=now;cameraMotion.has=true;return
+ }
+ let dx=c.x-cameraMotion.x,dy=c.y-cameraMotion.y;
+ if(dx>.5)dx-=1;else if(dx<-.5)dx+=1;
+ const dt=(now-cameraMotion.lastT)/1000;
+ if(!(dt>.025)||dt>.8){cameraMotion.x=c.x;cameraMotion.y=c.y;cameraMotion.zoom=z;cameraMotion.lastT=now;cameraMotion.lastMoveT=now;return}
+ const nvx=dx/dt,nvy=dy/dt,nvz=(z-cameraMotion.zoom)/dt;
+ cameraMotion.x=c.x;cameraMotion.y=c.y;cameraMotion.zoom=z;cameraMotion.lastT=now;cameraMotion.lastMoveT=now;
+ const speed=Math.hypot(nvx,nvy);
+ if(speed>1e-8&&(cameraMotion.dirX||cameraMotion.dirY)){
+  const ds=Math.hypot(cameraMotion.dirX,cameraMotion.dirY)||1;
+  if((nvx*cameraMotion.dirX+nvy*cameraMotion.dirY)<-.3*speed*ds){
+   cameraMotion.vx=nvx;cameraMotion.vy=nvy;cameraMotion.vz=nvz;cameraMotion.dirX=nvx;cameraMotion.dirY=nvy;
+   stopWarmup();return
+  }
+ }
+ if(!cameraMotion.vx&&!cameraMotion.vy&&!cameraMotion.vz){cameraMotion.vx=nvx;cameraMotion.vy=nvy;cameraMotion.vz=nvz}
+ else{cameraMotion.vx+=.35*(nvx-cameraMotion.vx);cameraMotion.vy+=.35*(nvy-cameraMotion.vy);cameraMotion.vz+=.35*(nvz-cameraMotion.vz)}
+ if(speed>1e-8){cameraMotion.dirX=nvx;cameraMotion.dirY=nvy}
+}
+function predictTarget(horizon=prefetchHorizon(),inMotion=map.isMoving()){
+ if(!cameraMotion.has||document.hidden||!isSpeculationAllowed())return null;
+ if(performance.now()-cameraMotion.lastMoveT>1500)return null;
+ const zNow=map.getZoom(),worldNow=512*2**zNow;
+ if(Math.hypot(cameraMotion.vx,cameraMotion.vy)*worldNow<20)return null;
+ if(cameraMotion.vz<-.35||cameraMotion.vz>4.5)return null;
+ const zoomAhead=inMotion?Math.max(-1,Math.min(16,zNow+cameraMotion.vz*Math.min(horizon,.25))):zNow;
+ const worldSize=512*2**zoomAhead;
+ const cur=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
+ const visibleX=innerWidth/worldSize,visibleY=innerHeight/worldSize;
+ const dx=Math.max(-visibleX*.25,Math.min(visibleX*.25,cameraMotion.vx*horizon));
+ const dy=Math.max(-visibleY*.25,Math.min(visibleY*.25,cameraMotion.vy*horizon));
+ const x=((cur.x+dx)%1+1)%1,y=cur.y+dy;
+ if(!(y>=0&&y<1))return null;
+ return {x,y,vx:cameraMotion.vx,vy:cameraMotion.vy,zoomVel:cameraMotion.vz,zoomAhead}
+}
+function stopWarmup(){
+ clearTimeout(warmTimer);warmTimer=0;
+ const c=warmController;warmController=null;
+ if(c){if(c.mode==='forecast'&&!c.signal.aborted)perfInc('prefetch','aborted');c.abort()}
+}
+function scheduleWarmup(delay=150){
+ if(warmTimer||warmController||performance.now()<prefetchPausedUntil||!desiredSatellite()||!isSpeculationAllowed())return;
+ warmTimer=setTimeout(()=>{
+  warmTimer=0;
+  if(document.hidden||map.isMoving()||!isSpeculationAllowed())return;
+  const target=predictTarget(prefetchHorizon());
+  warmNearby(target).catch(()=>{})
+ },delay)
+}
+function scheduleMotionForecast(){
+ const now=performance.now();
+ if(!map.isMoving()||warmTimer||warmController||now-lastMotionForecast<220||now<prefetchPausedUntil||!isSpeculationAllowed())return;
+ const target=predictTarget(prefetchHorizon());
+ if(!target)return;
+ lastMotionForecast=now;
+ warmNearby(target,true).catch(()=>{})
+}
+map.on('movestart',()=>{resetCameraMotion();sampleCameraMotion(0);stopWarmup()});
+map.on('move',()=>{sampleCameraMotion(100);scheduleMotionForecast()});
+map.on('zoom',()=>sampleCameraMotion(80));
+map.on('moveend',()=>{
+ sampleCameraMotion(0);
+ if(predictTarget(prefetchHorizon(),false)){stopWarmup();scheduleWarmup(120)}
 });
-async function warmNearby(){
+map.on('rotatestart',()=>{resetCameraMotion();stopWarmup()});
+map.on('zoomanim',()=>{resetCameraMotion();stopWarmup()});
+map.on('idle',()=>{scheduleWarmup(150);maybePrewarmEsri()});
+async function warmNearby(target=null,allowMoving=false){
  const id=desiredSatellite();
  const manager=id?map.style.tileManagers[id]:null;
- if(!manager||map.isMoving()||document.hidden)return;
- const tiles=manager.getRenderableIds().map(tileId=>manager._inViewTiles.getTileById(tileId));
- const seen=new Set(),ancestors=[],border=[],minzoom=map.getSource(id)?.minzoom??0;
- for(const t of tiles)seen.add(t.tileID.canonical.z+'/'+t.tileID.canonical.x+'/'+t.tileID.canonical.y);
- // Coarser parents first: they cover the whole viewport during motion and zoom-out.
- for(const t of tiles){
-  const {z,x,y}=t.tileID.canonical;
-  for(let level=1;level<=4;level++){
-   const pz=z-level;
-   if(pz<minzoom)break;
-   const shift=1<<level,px=Math.floor(x/shift),py=Math.floor(y/shift),key=[pz,px,py].join('/');
-   if(seen.has(key))continue;
-   seen.add(key);
-   ancestors.push({key,z:pz,col:px,row:py})
+ if(!manager||!isSpeculationAllowed()||(map.isMoving()&&!allowMoving))return;
+ const mode=target?'forecast':'warm';
+ const has=key=>id==='satellite'?reserve.has(key)||sentinelPending.has(key)||isRecentVisible(key):hdReserve.has(key)||hdPending.has(key);
+ const minzoom=map.getSource(id)?.minzoom??0;
+ const seen=new Set(),ancestors=[],border=[];
+ let candidates=[];
+ if(target){
+  const preset=graphicsPreset(),maxz=Math.min(preset.maxLevel??16,providers[id].maxzoom);
+  const tileZoom=(target.zoomAhead??map.getZoom())+Math.log2(512/preset.restTileSize);
+  const z=Math.max(minzoom,Math.min(maxz,Math.round(tileZoom+(preset.lodBias||0))));
+  const n=2**z,tx=((Math.floor(target.x*n)%n)+n)%n,ty=Math.max(0,Math.min(n-1,Math.floor(target.y*n)));
+  const predicted=[];
+  const add=(zz,col,row,kind)=>{
+   if(zz<minzoom||zz>maxz)return;
+   const nn=2**zz;if(row<0||row>=nn)return;
+   const x=((col%nn)+nn)%nn,key=[zz,x,row].join('/');
+   if(seen.has(key))return;
+   seen.add(key);predicted.push({key,z:zz,col:x,row,kind})
+  };
+  const sx=target.vx>0?1:target.vx<0?-1:0,sy=target.vy>0?1:target.vy<0?-1:0;
+  add(z,tx,ty,'target');
+  if(sx||sy){
+   add(z,tx+sx,ty+sy,'lead');
+   add(z,tx+sx,ty,'lead');
+   add(z,tx,ty+sy,'lead');
+   add(z,tx+2*sx,ty+2*sy,'lead')
   }
- }
- const pos=maplibregl.MercatorCoordinate.fromLngLat(map.transform.getCameraLngLat());
- for(const t of tiles){
-  const {z,x,y}=t.tileID.canonical,n=1<<z;
-  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
-   if(!dx&&!dy)continue;
-   const col=(x+dx+n)%n,row=y+dy,key=[z,col,row].join('/');
-   if(row<0||row>=n||seen.has(key))continue;
-   seen.add(key);
-   const delta=Math.abs(col+.5-pos.x*n);
-   border.push({key,z,col,row,d:Math.hypot(Math.min(delta,n-delta),row+.5-pos.y*n)})
+  const steadyZoom=Math.abs(target.zoomVel??0)<=.4;
+  if(steadyZoom){
+   for(let level=1;level<=4;level++){
+    const pz=z-level;if(pz<minzoom)break;
+    add(pz,Math.floor(tx/(2**level)),Math.floor(ty/(2**level)),'parent')
+   }
+   for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+    if(!dx&&!dy)continue;
+    add(z,tx+dx,ty+dy,'neighbor')
+   }
   }
+  const order={target:0,lead:1,parent:2,neighbor:3};
+  predicted.sort((a,b)=>order[a.kind]-order[b.kind]||(a.kind==='parent'?a.z-b.z:0));
+  const limit=allowMoving?Math.min(6,prefetchLimit()):prefetchLimit();
+  for(const c of predicted){if(candidates.length>=limit)break;if(!has(c.key))candidates.push(c)}
+ }else{
+  const tiles=manager.getRenderableIds().map(tileId=>manager._inViewTiles.getTileById(tileId));
+  for(const t of tiles)seen.add(t.tileID.canonical.z+'/'+t.tileID.canonical.x+'/'+t.tileID.canonical.y);
+  // Coarser parents first: they cover the whole viewport during motion and zoom-out.
+  for(const t of tiles){
+   const {z,x,y}=t.tileID.canonical;
+   for(let level=1;level<=4;level++){
+    const pz=z-level;
+    if(pz<minzoom)break;
+    const shift=1<<level,px=Math.floor(x/shift),py=Math.floor(y/shift),key=[pz,px,py].join('/');
+    if(seen.has(key))continue;
+    seen.add(key);
+    ancestors.push({key,z:pz,col:px,row:py})
+   }
+  }
+  const pos=maplibregl.MercatorCoordinate.fromLngLat(map.transform.getCameraLngLat());
+  for(const t of tiles){
+   const {z,x,y}=t.tileID.canonical,n=1<<z;
+   for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+    if(!dx&&!dy)continue;
+    const col=(x+dx+n)%n,row=y+dy,key=[z,col,row].join('/');
+    if(row<0||row>=n||seen.has(key))continue;
+    seen.add(key);
+    const delta=Math.abs(col+.5-pos.x*n);
+    border.push({key,z,col,row,d:Math.hypot(Math.min(delta,n-delta),row+.5-pos.y*n)})
+   }
+  }
+  const limit=id==='satellite'?28:22;
+  for(const c of ancestors.sort((a,b)=>a.z-b.z)){if(candidates.length>=limit)break;if(!has(c.key))candidates.push(c)}
+  for(const c of border.sort((a,b)=>a.d-b.d)){if(candidates.length>=limit)break;if(!has(c.key))candidates.push(c)}
  }
- const limit=id==='satellite'?28:22;
- const has=key=>id==='satellite'?reserve.has(key)||sentinelPending.has(key):hdReserve.has(key)||hdPending.has(key);
- const candidates=[];
- for(const c of ancestors.sort((a,b)=>a.z-b.z)){if(candidates.length>=limit)break;if(!has(c.key))candidates.push(c)}
- for(const c of border.sort((a,b)=>a.d-b.d)){if(candidates.length>=limit)break;if(!has(c.key))candidates.push(c)}
  if(!candidates.length)return;
  const controller=warmController=new AbortController();
+ controller.mode=mode;
  const signal=controller.signal;
  let warmed=0;
+ const fetchPriority=mode==='forecast'?'auto':'low';
+ perfInc('prefetch','passes');
+ if(mode==='forecast'&&typeof schedulePredictedDem==='function')schedulePredictedDem(target,signal);
+ const warmKey=async key=>{
+  if(signal.aborted||has(key))return false;
+  try{
+   if(id==='hd'){
+    await readHD(key,signal,fetchPriority,mode);
+    return hdReserve.has(key)
+   }
+   let buf=await cacheGet(key),origin=undefined;
+   if(signal.aborted)return false;
+   if(!buf){
+    const meta={};
+    buf=await readTile(key,signal,fetchPriority,true,undefined,meta);
+    if(meta.newJob&&!meta.job?.shared&&!isRecentVisible(key))origin=mode;
+   }
+   if(signal.aborted)return false;
+   return buf.byteLength>=SENTINEL_OCEAN_BYTES&&buf.byteLength<=256*1024&&reservePut('satellite',key,buf,origin)
+  }catch{return false}
+ };
  // Speculative tiles stay in a small RAM reserve until actually viewed.
  try{
-  for(const {key,z,col,row} of candidates){
-   if(signal.aborted)break;
-   if(has(key))continue;
-   try{
-    let buf=id==='satellite'?await cacheGet(key):null;
-    if(signal.aborted)break;
-    if(id==='hd'){
-     await readHD(key,signal,'low');
-     if(hdReserve.has(key))warmed++;
-     continue
+  if(mode==='forecast'){
+   let next=0;
+   await Promise.all(Array.from({length:Math.min(3,candidates.length)},async()=>{
+    while(!signal.aborted){
+     const i=next++;if(i>=candidates.length)break;
+     if(await warmKey(candidates[i].key))warmed++
     }
-    if(!buf){
-     buf=await readTile(key,signal,'low',true)
-    }
-    if(signal.aborted)continue;
-    if(buf.byteLength>=SENTINEL_OCEAN_BYTES&&buf.byteLength<=256*1024){
-     if(reservePut('satellite',key,buf))warmed++
-    }
-   }catch{continue}
+   }))
+  }else{
+   for(const {key} of candidates){if(signal.aborted)break;if(await warmKey(key))warmed++}
   }
  }finally{
   if(warmController===controller)warmController=null
  }
- if(warmed&&typeof logEvent==='function')logEvent('debug','cache','Фоновая предзагрузка '+(id==='hd'?'Esri':'Sentinel'),{source:id,candidates:candidates.length,ancestors:ancestors.length,stored:warmed,reserve:id==='hd'?hdReserve.size:reserve.size})
+ if(mode==='forecast'){
+  const p=perfStats.prefetch;
+  if(p.stored>=2&&p.consumed/p.stored<.5)prefetchPausedUntil=performance.now()+30000
+ }
+ if(warmed&&typeof logEvent==='function')logEvent('debug','cache',(mode==='forecast'?'Прогнозная предзагрузка ':'Фоновая предзагрузка ')+(id==='hd'?'Esri':'Sentinel'),{source:id,mode,candidates:candidates.length,ancestors:ancestors.length,stored:warmed,reserve:id==='hd'?hdReserve.size:reserve.size,bytes:id==='hd'?hdReserveBytes:reserveBytes})
 }
 // MapLibre decides which tiles cover the view. Rank network work from
 // both providers together; keep speculative work out of the visible queue.
@@ -543,26 +715,29 @@ function queueTile(url,key,signal,priority){
 }
 // Share compressed bytes, never the transferable buffer given to MapLibre.
 const hdPending=new Map(),eoxPending=new Map();
-function readHD(key,signal,priority){return readTile(key,signal,priority,false)}
-async function readTile(key,signal,priority,eox){
+function readHD(key,signal,priority,origin){return readTile(key,signal,priority,false,origin)}
+async function readTile(key,signal,priority,eox,origin,meta){
  const pending=eox?eoxPending:hdPending;
  signal.throwIfAborted();
  const ready=!eox?reserveGet('hd',key):null;
- if(!eox)perfInc('cache',ready?'hdReserveHits':'hdReserveMisses');
+ if(!eox){if(ready)consumePrefetch('hd',key);perfInc('cache',ready?'hdReserveHits':'hdReserveMisses')}
  if(ready)return ready.slice(0);
  let job=pending.get(key);
  if(!job){
+  if(meta)meta.newJob=true;
   const [z,x,y]=key.split('/');
   const url=eox?sentinelUrl(z,x,y):providers.hd.url.replace('{z}',z).replace('{y}',y).replace('{x}',x);
   const controller=new AbortController(),epoch=cacheEpoch;
   job={controller,users:0};
   pending.set(key,job);
   job.promise=queueTile(url,key,controller.signal,priority).then(buf=>{
-   if(!eox&&epoch===cacheEpoch&&!controller.signal.aborted&&buf.byteLength&&buf.byteLength<=256*1024)reservePut('hd',key,buf);
+   if(!eox&&epoch===cacheEpoch&&!controller.signal.aborted&&buf.byteLength&&buf.byteLength<=256*1024)reservePut('hd',key,buf,origin&&!job.shared?origin:undefined);
    return buf
   }).finally(()=>{if(pending.get(key)===job)pending.delete(key)})
  }
  job.users++;
+ if(job.users>1)job.shared=true;
+ if(meta)meta.job=job;
  let released=false;
  const release=()=>{
   if(released)return;
@@ -590,10 +765,14 @@ maplibregl.addProtocol('hd',async({url},controller)=>{
 const predictions=new Map();
 let lastZoom=0,zoomSpeed=0,lastZoomTime=0;
 function stopForecast(){
- for(const job of predictions.values())job.abort();
+ if(stopForecastTimer){clearTimeout(stopForecastTimer);stopForecastTimer=0}
+ for(const job of predictions.values()){if(!job.signal.aborted){perfInc('prefetch','aborted');job.abort()}}
  predictions.clear()
 }
-map.on('zoomstart',()=>{lastZoom=map.getZoom();lastZoomTime=performance.now();zoomSpeed=0});
+map.on('zoomstart',()=>{
+ if(stopForecastTimer){clearTimeout(stopForecastTimer);stopForecastTimer=0}
+ lastZoom=map.getZoom();lastZoomTime=performance.now();zoomSpeed=0
+});
 map.on('zoom',()=>{
  const id=desiredSatellite();
  if(!ringZoom||!id){stopForecast();return}
@@ -602,8 +781,9 @@ map.on('zoom',()=>{
  zoomSpeed=(zoom-previous)*1000/Math.max(1,now-lastZoomTime);
  lastZoomTime=now;
  const direction=Math.sign(zoom-previous);
- if(zoom===previous||document.hidden)return;
- const preset=graphicsPreset(),tileZoom=zoom+Math.log2(512/preset.restTileSize);
+ if(zoom===previous)return;
+ if(document.hidden||connectionsConstrained()){stopForecast();return}
+ const preset=graphicsPreset(),tileZoom=zoom+Math.log2(512/(ringZoom?preset.zoomTileSize:preset.restTileSize));
  const z=Math.min(preset.maxLevel,providers[id].maxzoom,Math.round(tileZoom+preset.lodBias)+direction);
  if(id==='satellite'&&z<ONLINE_MIN_ZOOM)return;
  if(z<1)return;
@@ -611,34 +791,41 @@ map.on('zoom',()=>{
  const key=[z,((Math.floor(p.x*n)%n)+n)%n,Math.min(n-1,Math.max(0,Math.floor(p.y*n)))].join('/');
  const token=id+':'+key;
  if(predictions.has(token))return;
+ let sameLevel=false;
  for(const [old,job] of predictions){
-  if(job.source!==id||job.level===z||Math.abs(job.level-z)>1){job.abort();predictions.delete(old)}
+  if(job.source===id&&job.level===z){sameLevel=true;continue}
+  if(job.source!==id||Math.abs(job.level-z)>1){
+   if(!job.signal.aborted){perfInc('prefetch','aborted');job.abort()}
+   predictions.delete(old)
+  }
  }
+ if(sameLevel)return;
  const controller=new AbortController();
  controller.level=z;
  controller.source=id;
  predictions.set(token,controller);
- if(id==='hd')readHD(key,controller.signal,'high').catch(()=>{});
- else predictSentinel(key,controller.signal).catch(()=>{})
+ const task=id==='hd'?readHD(key,controller.signal,'high','forecast'):predictSentinel(key,controller.signal);
+ task.catch(()=>{}).finally(()=>{if(predictions.get(token)===controller)predictions.delete(token)})
 });
 async function predictSentinel(key,signal){
- if(reserve.has(key)||sentinelPending.has(key)||cacheIndex.has(key))return;
- const buf=await readTile(key,signal,'high',true);
- if(signal.aborted||buf.byteLength<SENTINEL_OCEAN_BYTES||buf.byteLength>256*1024)return;
- reservePut('satellite',key,buf)
+ if(reserve.has(key)||sentinelPending.has(key)||isRecentVisible(key)||cacheIndex.has(key))return;
+ const meta={};
+ const buf=await readTile(key,signal,'high',true,undefined,meta);
+ if(signal.aborted||!meta.newJob||meta.job?.shared||isRecentVisible(key)||buf.byteLength<SENTINEL_OCEAN_BYTES||buf.byteLength>256*1024)return;
+ reservePut('satellite',key,buf,'forecast')
 }
 // When zooming through 130–100 km in "both" mode, warm Esri tiles for the
 // visible view so the automatic switch at 100 km has them ready.
 function maybePrewarmEsri(){
  if(esriWarmBusy){esriWarmAgain=true;return}
- if(document.hidden||preferences.base!=='satellite'||satelliteMode()!=='both'||map.getSource('hd'))return;
+ if(!isSpeculationAllowed()||preferences.base!=='satellite'||satelliteMode()!=='both'||map.getSource('hd'))return;
  const alt=cameraAltitude();
  if(!(Number.isFinite(alt)&&alt<=ESRI_PREWARM_ALTITUDE&&alt>ESRI_ALTITUDE))return;
  prewarmEsri().catch(()=>{})
 }
 async function prewarmEsri(){
  const manager=map.style.tileManagers.satellite;
- if(!manager||document.hidden||map.isMoving())return;
+ if(!manager||map.isMoving()||!isSpeculationAllowed())return;
  const seen=new Set(),todo=[];
  for(const id of manager.getRenderableIds()){
   const t=manager._inViewTiles.getTileById(id);
@@ -656,7 +843,7 @@ async function prewarmEsri(){
   for(const {key} of todo.sort((a,b)=>a.distance-b.distance).slice(0,12)){
    if(signal.aborted)break;
    try{
-    await readHD(key,signal,'low');
+    await readHD(key,signal,'low','warm');
     if(hdReserve.has(key))added++;
    }catch{continue}
   }
@@ -718,17 +905,19 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
  const epoch=cacheEpoch,ready=reserveGet('satellite',key);
  perfInc('cache',ready?'reserveHits':'reserveMisses');
  if(ready){
+  consumePrefetch('satellite',key);
   cachePut(key,ready.slice(0));return {data:ready.slice(0)}
  }
  const cached=await cacheGet(key);
  controller.signal.throwIfAborted();
- if(cached?.byteLength)return {data:cached};
+ if(cached?.byteLength){noteRecentVisible(key);return {data:cached}};
  sentinelPending.add(key);
  try{
   const origin={};
   const buf=await sentinelTileBuffer(+m[1],+m[2],+m[3],controller.signal,origin);
   controller.signal.throwIfAborted();
   if(!origin.esri&&epoch===cacheEpoch&&buf.byteLength>=SENTINEL_BLANK)cachePut(key,buf.slice(0));
+  noteRecentVisible(key);
   return {data:buf}
  }finally{sentinelPending.delete(key)}
 });
