@@ -64,7 +64,7 @@ globeHelper.handleMapControlsPan=function(d,t,around){
  t.setZoom(zoom)
 };
 const canvas=map.getCanvas(), mapContainer=map.getContainer(), menu=$('places'), pivot=$('pivot');
-let orbit=null,look=null,target=null;
+let orbit=null,look=null,target=null,placeHeightSerial=0,placeHeightAbort=null;
 map.dragRotate.disable();
 let mapLocked=false;
 const lockBtn=$('lock');
@@ -117,7 +117,31 @@ function dot(p){
  pivot.hidden=!p;
  if(p){const r=canvas.getBoundingClientRect();pivot.style.left=(p.x+r.left)+'px';pivot.style.top=(p.y+r.top)+'px'}
 }
-function dismiss(){menu.hidden=true;if(!orbit)dot(null)}
+function dismiss(){menu.hidden=true;cancelPlaceHeight();if(!orbit)dot(null)}
+function placeHeightText(h){return 'высота '+(Number.isFinite(h)?Math.round(h).toLocaleString('ru-RU')+' м':'—')}
+function cancelPlaceHeight(){
+ placeHeightSerial++;
+ if(placeHeightAbort){placeHeightAbort.abort();placeHeightAbort=null}
+}
+async function showPlaceHeight(p,serial){
+ const box=$('placeHeight');
+ if(!box)return;
+ let h=map.terrain?map.queryTerrainElevation(p):null,pending=null;
+ if(!(h>0)&&typeof cachedPointHeight==='function'){
+  const got=cachedPointHeight(p);
+  if(got.loc&&got.h!==null)h=got.h;
+  else if(got.loc)pending=got.loc
+ }
+ if(serial!==placeHeightSerial)return;
+ box.textContent=placeHeightText(h);
+ if(!pending)return;
+ placeHeightAbort?.abort();placeHeightAbort=new AbortController();
+ const signal=placeHeightAbort.signal;
+ try{
+  const value=await fetchPointHeight(pending,signal);
+  if(serial===placeHeightSerial&&!signal.aborted)box.textContent=placeHeightText(value)
+ }catch{}
+}
 // Preview orientation in the pinned globe transform. A full jumpTo for each
 // pointer sample also fires zoomend/moveend and rebuilds terrain targets.
 function previewLook(camera){
@@ -500,8 +524,11 @@ canvas.addEventListener('contextmenu',e=>{
  if(orbit||look||e.ctrlKey)return;
  map.stop();const p=xy(e),ll=surface(p);
  if(!ll){dismiss();return}
- target=ll.wrap().toArray();dot(p);
+ const point=ll.wrap();
+ target=point.toArray();dot(p);
  $('placeCoords').textContent=format(target);
+ cancelPlaceHeight();
+ showPlaceHeight(point,placeHeightSerial);
  menu.hidden=false;
  menu.style.left=Math.max(6,Math.min(innerWidth-menu.offsetWidth-8,e.clientX+12))+'px';
  menu.style.top=Math.max(6,Math.min(innerHeight-menu.offsetHeight-8,e.clientY+12))+'px';

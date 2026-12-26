@@ -215,6 +215,7 @@ function applyLayers(){
  if($('water').checked&&preferences.showRivers===false&&preferences.showLakes===false)
   preferences.showRivers=preferences.showLakes=true;
  for(const id of ['showRivers','showLakes'])$(id).checked=preferences[id]!==false;
+ for(const el of document.querySelectorAll('[data-scene="ocean"]'))el.checked=preferences.oceanSurface!==false;
  preferences.fontSize=$('fontSize').value;
 
  for(const id of [...Object.keys(toggles),'water','mine'])preferences[id]=$(id).checked;

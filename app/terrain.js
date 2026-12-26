@@ -167,25 +167,41 @@ async function fetchDemTile(z,x,y,signal,priority='auto'){
  }
 
 }
-function sampleCursorHeight(p,serial){
+function demPointLocation(p){
  const pos=maplibregl.MercatorCoordinate.fromLngLat(p);
- if(pos.y<0||pos.y>=1)return false;
+ if(pos.y<0||pos.y>=1)return null;
  const z=Math.min(8,Math.max(4,Math.floor(map.getZoom())));
- function sample(img,level){
-  const size=2**level*img.width;
-  const i=4*((Math.floor(pos.y*size)%img.height)*img.width+Math.floor(pos.x*size)%img.width);
-  const d=img.data,h=d[i]*256+d[i+1]+d[i+2]/256-32768;
-  if(serial===cursorSerial)$('elevation').textContent='высота '+Math.round(h).toLocaleString('ru-RU')+' м'
- }
  const x=level=>Math.floor(pos.x*2**level)%2**level,y=level=>Math.floor(pos.y*2**level);
- for(let level=activeDem().maxzoom;level>=z;level--){
-  const img=demSamples.get(demKey(level,x(level),y(level)));
-  if(img){sample(img,level);return true}
+ return {pos,z,x:x(z),y:y(z),at:level=>[x(level),y(level)]}
+}
+function demSampleHeight(img,level,pos){
+ const size=2**level*img.width;
+ const i=4*((Math.floor(pos.y*size)%img.height)*img.width+Math.floor(pos.x*size)%img.width);
+ const d=img.data;
+ return d[i]*256+d[i+1]+d[i+2]/256-32768
+}
+function cachedPointHeight(p){
+ const loc=demPointLocation(p);
+ if(!loc)return {loc:null,h:null};
+ for(let level=activeDem().maxzoom;level>=loc.z;level--){
+  const [x,y]=loc.at(level),img=demSamples.get(demKey(level,x,y));
+  if(img)return {loc,h:demSampleHeight(img,level,loc.pos)}
  }
+ return {loc,h:null}
+}
+async function fetchPointHeight(loc,signal){
+ const img=await fetchDemTile(loc.z,loc.x,loc.y,signal,'high');
+ return demSampleHeight(img,loc.z,loc.pos)
+}
+function sampleCursorHeight(p,serial){
+ const {loc,h}=cachedPointHeight(p);
+ if(!loc)return false;
+ const show=value=>{if(serial===cursorSerial)$('elevation').textContent='высота '+Math.round(value).toLocaleString('ru-RU')+' м'};
+ if(h!==null){show(h);return true}
  cursorTimer=setTimeout(async()=>{
   if(serial!==cursorSerial)return;
   cursorRequest?.abort();cursorRequest=new AbortController();
-  try{sample(await fetchDemTile(z,x(z),y(z),cursorRequest.signal,'high'),z)}catch{}
+  try{show(await fetchPointHeight(loc,cursorRequest.signal))}catch{}
  },180);
  return false
 }

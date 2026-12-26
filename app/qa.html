@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=45">
+<link rel="stylesheet" href="ui.css?v=46">
 <link rel="stylesheet" href="editor.css?v=5"><link rel="stylesheet" href="palette.css?v=5"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=1"><link rel="stylesheet" href="scene.css?v=4"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='light'?'light':'dark'}catch{}</script>
 <body class="fold" inert>
@@ -15,6 +15,7 @@
 <div id="viewScene" class="scene-panel" hidden>
  <label class="check-row" data-icon="mountain"><span>3D-рельеф</span><input data-scene="terrain" type="checkbox"></label>
  <small class="panel-note" data-scene-status="terrain" role="status" hidden></small>
+ <label class="check-row" data-icon="river"><span>Поверхность океана</span><input data-scene="ocean" type="checkbox" checked></label>
  <label class="check-row" data-icon="star"><span>Звёздное небо</span><input data-scene="space" type="checkbox" checked></label>
  <label class="check-row"><span>Облака</span><select data-scene="cloud"><option value="off">Выкл.</option><option value="local">Встроенная текстура</option><option value="live">Спутник · онлайн</option></select></label>
  <small class="panel-note" data-scene-status="cloud" role="status" hidden></small>
@@ -174,6 +175,7 @@
 <h3>Вид</h3>
 <label class="check-row" data-icon="mountain"><span>3D-рельеф</span><input id="terrainCheck" data-scene="terrain" type="checkbox"></label>
 <small id="terrainStatus" class="panel-note" data-scene-status="terrain" role="status" hidden></small>
+<label class="check-row" data-icon="river"><span>Поверхность океана</span><input id="oceanSurface" data-scene="ocean" type="checkbox" checked></label>
 <label class="check-row" data-icon="star"><span>Звёздное небо</span><input id="space" data-scene="space" type="checkbox" checked></label>
 <label class="check-row"><span>Облака</span><select id="cloudMode" data-scene="cloud"><option value="off">Выкл.</option><option value="local">Встроенная текстура</option><option value="live">Спутник · онлайн</option></select></label>
 <small id="cloudStatus" class="panel-note" data-scene-status="cloud" role="status" hidden></small>
@@ -236,13 +238,14 @@
 <div id="pivot" hidden></div>
 <div id="places" hidden>
 <div id="placeCoords"></div>
+<div id="placeHeight"></div>
 <button data-action="pin">Поставить метку</button>
 <button data-action="path">Добавить в путь</button>
 <button data-action="copy">Скопировать координаты</button>
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=8"></script><script src="settings.js?v=33"></script><script src="atlas.js?v=34"></script><script src="menus.js?v=13"></script><script src="osm.js?v=30"></script><script src="project.js?v=4"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=1"></script><script src="library.js?v=45"></script><script src="features.js?v=2"></script><script src="exchange.js?v=1"></script><script src="navigation.js?v=28"></script><script src="ui.js?v=33"></script><script src="analysis-core.js?v=1"></script><script src="analysis.js?v=1"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=4"></script><script src="palette.js?v=6"></script><script src="properties.js?v=2"></script><script src="editor.js?v=7"></script><script src="vertices.js?v=2"></script><script src="terrain.js?v=44"></script><script src="contours.js?v=35"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=28"></script><script src="water.js?v=6"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=10"></script><script src="imagery.js?v=72"></script><script>
+<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=8"></script><script src="settings.js?v=33"></script><script src="atlas.js?v=34"></script><script src="menus.js?v=14"></script><script src="osm.js?v=30"></script><script src="project.js?v=4"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=1"></script><script src="library.js?v=46"></script><script src="features.js?v=2"></script><script src="exchange.js?v=1"></script><script src="navigation.js?v=29"></script><script src="ui.js?v=33"></script><script src="analysis-core.js?v=1"></script><script src="analysis.js?v=1"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=4"></script><script src="palette.js?v=6"></script><script src="properties.js?v=2"></script><script src="editor.js?v=7"></script><script src="vertices.js?v=2"></script><script src="terrain.js?v=45"></script><script src="contours.js?v=35"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=28"></script><script src="water.js?v=7"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=10"></script><script src="imagery.js?v=72"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{

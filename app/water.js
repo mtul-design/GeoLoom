@@ -331,13 +331,16 @@
   return WAVE_ALT_MIN_FADE+(1-WAVE_ALT_MIN_FADE)*s
  }
  let wet=false;
+ function oceanSurfaceEnabled(){
+  return typeof preferences!=='undefined'&&preferences.terrain&&preferences.oceanSurface!==false
+ }
  const layer={
   id:'water-surface',type:'custom',renderingMode:'2d',
   onAdd(){program=null},
   onRemove(_,gpu){if(program)gpu.deleteProgram(program.program);program=null},
   render(gpu){
    if(typeof lookSkyBasis==='function'&&lookSkyBasis())return;
-   if(typeof preferences==='undefined'||!preferences.terrain)return;
+   if(!oceanSurfaceEnabled())return;
    const alt=cameraAltitude();
    const fade=waveAltitudeFade(alt);
    if(fade<=0)return;
@@ -380,7 +383,7 @@
   }
  };
  function active(){
-  if(document.hidden||typeof preferences==='undefined'||!preferences.terrain||!maskReady||!wet)return false;
+  if(document.hidden||!oceanSurfaceEnabled()||!maskReady||!wet)return false;
   const fade=waveAltitudeFade(cameraAltitude());
   return fade>0&&!(typeof lookSkyBasis==='function'&&lookSkyBasis())
  }
@@ -400,4 +403,8 @@
   });
   map.on('moveend',()=>{nextMaskCheck=0;map.triggerRepaint()})
  });
+ window.syncOceanSurface=()=>{
+  if(!oceanSurfaceEnabled()){map.triggerRepaint();return}
+  nextMaskCheck=0;map.triggerRepaint();schedule()
+ };
 })();

@@ -72,11 +72,16 @@ document.addEventListener('change',e=>{
  if(kind==='terrain'&&typeof toggleTerrain==='function')toggleTerrain(el.checked);
  else if(kind==='space'){preferences.space=el.checked;applyLayers()}
  else if(kind==='cloud'){preferences.cloudMode=el.value;applyLayers()}
+ else if(kind==='ocean'){
+  preferences.oceanSurface=el.checked;applyLayers();
+  if(typeof syncOceanSurface==='function')syncOceanSurface()
+ }
 });
 document.addEventListener('click',e=>{
  if(!e.target.closest?.('[data-scene-action="reset"]'))return;
- Object.assign(preferences,{terrain:false,space:true,cloudMode:'local'});
- applyLayers()
+ Object.assign(preferences,{terrain:false,space:true,cloudMode:'local',oceanSurface:true});
+ applyLayers();
+ if(typeof syncOceanSurface==='function')syncOceanSurface()
 });
 function layerRow(id){
  const [name]=layerCatalog[id];

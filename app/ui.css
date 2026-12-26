@@ -84,6 +84,7 @@ footer{gap:8px;font:11px var(--mono);color:var(--muted);padding:0;pointer-events
 #status{color:var(--warning)}#status.error{color:var(--danger)}
 #places{padding:6px;width:214px;max-height:94vh;overflow:auto;z-index:5}
 #placeCoords{padding:6px;color:var(--water);font:13px var(--mono)}
+#placeHeight{padding:0 6px 6px;color:var(--muted);font:11px var(--mono)}
 #pivot{position:fixed;pointer-events:none;width:14px;height:14px;transform:translate(-50%,-50%);border:2px solid var(--surface);box-shadow:0 0 0 1px var(--text);border-radius:50%;background:var(--accent)}
 dialog{max-width:396px;line-height:1.55;padding:16px}dialog::backdrop{background:#101a1566}
 #close{float:right;font-size:20px}#edit{width:370px}

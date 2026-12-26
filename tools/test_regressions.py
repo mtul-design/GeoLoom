@@ -567,6 +567,57 @@ def ring_lod_flow(pw, url):
     browser.close()
 
 
+def ocean_and_place_height_flow(pw, url):
+    """View-menu ocean surface toggle and right-click elevation line below coordinates."""
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(), library=[],
+        layers={'space': False, 'terrain': False, 'contours': False}, viewport=(1100, 680))
+    page.evaluate('atlasReady')
+    page.set_default_timeout(8000)
+    page.locator('#menubar > button').nth(2).click()
+    assert page.locator('#viewScene').is_visible()
+    ocean = page.locator('#viewScene [data-scene="ocean"]')
+    assert ocean.count() == 1 and ocean.is_checked()
+    assert page.locator('#viewScene label:has([data-scene="ocean"])').inner_text().strip() == 'Поверхность океана'
+    ocean.click()
+    off = page.evaluate("""() => ({pref:preferences.oceanSurface,
+      saved:JSON.parse(localStorage['geo.layers']).oceanSurface,
+      checked:[...document.querySelectorAll('[data-scene="ocean"]')].map(e=>e.checked),
+      layer:!!map.getLayer('water-surface'), sync:typeof syncOceanSurface})""")
+    assert off == {'pref': False, 'saved': False, 'checked': [False, False], 'layer': True, 'sync': 'function'}, off
+    page.evaluate('map.triggerRepaint(); syncOceanSurface()')
+    ocean.click()
+    assert page.evaluate("preferences.oceanSurface===true && [...document.querySelectorAll('[data-scene=\"ocean\"]')].every(e=>e.checked)")
+    page.evaluate('preferences.oceanSurface=false; applyLayers()')
+    assert page.evaluate("[...document.querySelectorAll('[data-scene=\"ocean\"]')].every(e=>!e.checked)")
+    page.locator('#viewScene [data-scene-action="reset"]').click()
+    assert page.evaluate("preferences.oceanSurface===true && [...document.querySelectorAll('[data-scene=\"ocean\"]')].every(e=>e.checked)")
+    page.keyboard.press('Escape')
+    page.evaluate("map.jumpTo({center:[40.2,50.7],zoom:9,pitch:0,bearing:0})")
+    page.wait_for_timeout(250)
+    page.mouse.click(550, 340, button='right')
+    page.locator('#places').wait_for(state='visible')
+    layout = page.evaluate("""() => {
+      const c=document.getElementById('placeCoords').getBoundingClientRect();
+      const h=document.getElementById('placeHeight'),hr=h.getBoundingClientRect();
+      const first=document.querySelector('#places button').getBoundingClientRect();
+      return {coords:document.getElementById('placeCoords').textContent,height:h.textContent,
+        order:c.top<hr.top&&hr.bottom<=first.top+1,inside:hr.left>=c.left&&hr.right<=c.right+1};
+    }""")
+    assert layout['coords'] and layout['height'].startswith('высота') and layout['order'] and layout['inside'], layout
+    page.wait_for_function("document.getElementById('placeHeight').textContent.includes(' м')", timeout=8000)
+    assert any(ch.isdigit() for ch in page.locator('#placeHeight').inner_text())
+    page.mouse.click(600, 360, button='right')
+    page.wait_for_function("document.getElementById('placeHeight').textContent.includes(' м')", timeout=8000)
+    assert page.locator('#places').is_visible()
+    page.keyboard.press('Escape')
+    assert page.locator('#places').is_hidden()
+    assert not errors, errors
+    ctx.close()
+    browser.close()
+    print('ocean surface toggle and place height OK', flush=True)
+
+
 def main():
     perf.mock_assets()
     places_catalog()
@@ -582,6 +633,7 @@ def main():
             logging_flow(pw, url)
             update_flow(pw, url)
             ring_lod_flow(pw, url)
+            ocean_and_place_height_flow(pw, url)
     finally:
         srv.shutdown()
     print('Robustness regressions OK')
