@@ -161,7 +161,7 @@ function addTerrainSource(){
  const d=activeDem();
  map.addSource('heightmap',{type:'raster-dem',encoding:'terrarium',tileSize:d.tileSize,maxzoom:d.maxzoom,tiles:['dem://{z}/{x}/{y}'],attribution:d.attribution});
  // The pinned MapLibre patch reads this before constructing the RTT pool.
- map.getSource('heightmap').geoLoomRttSize=options.graphicsQuality==='high'?1024:256;
+ map.getSource('heightmap').geoLoomRttSize=terrainTextureSize();
  map.getSource('heightmap').calculateTileZoom=(zoom,distance,height,centerDistance)=>{
   const tilt=Math.max(0,1-height/centerDistance/.55),cosP=Math.max(0,Math.min(1,height/centerDistance));
   const steep=cosP<.62?1:0;

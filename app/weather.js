@@ -155,48 +155,24 @@ function findIndexRecord(text,spec,step){
  return null
 }
 const WEATHER_CACHE_TTL=10*60*1000;
-let weatherDBPromise=null;
-function weatherDB(){
- if(weatherDBPromise)return weatherDBPromise;
- weatherDBPromise=new Promise(resolve=>{
-  try{
-   const req=indexedDB.open('geoloom-weather',2);
-   req.onupgradeneeded=()=>{const db=req.result;const store=db.objectStoreNames.contains('fields')?req.transaction.objectStore('fields'):db.createObjectStore('fields');
-    if(!store.indexNames.contains('expires'))store.createIndex('expires','expires')};
-   req.onsuccess=()=>resolve(req.result);req.onerror=()=>resolve(null)
-  }catch{resolve(null)}
- });
- return weatherDBPromise
-}
-function wreq(req){return new Promise((res,rej)=>{req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error)})}
+// Weather fields share the size-accounted tile LRU. The run stamp in
+// each key prevents a forecast from being substituted for another run.
 async function weatherCacheGet(key){
- try{
-  const db=await weatherDB();if(!db)return null;
-  const rec=await wreq(db.transaction('fields').objectStore('fields').get(key));
-  if(!rec||!rec.expires||rec.expires<=Date.now()){if(rec)weatherCacheDelete(key);return null}
-  rec.expires=Date.now()+WEATHER_CACHE_TTL;weatherCacheRecord(key,rec);
-  return {grid:rec.grid,values:rec.values instanceof Float32Array?rec.values:new Float32Array(rec.values)}
- }catch{return null}
-}
-async function weatherCacheRecord(key,rec){
- try{const db=await weatherDB();if(!db)return;await wreq(db.transaction('fields','readwrite').objectStore('fields').put(rec,key))}catch{}
+ const id='weather:'+key;
+ const entry=cacheIndex.get(id);
+ if(!entry)return null;
+ if(Date.now()-entry.at>=WEATHER_CACHE_TTL){
+  cacheQueue=cacheQueue.then(trimCache).catch(()=>{});
+  return null
+ }
+ const rec=await cacheGet(id);
+ return rec?.values instanceof Float32Array?{grid:rec.grid,values:rec.values}:null
 }
 function weatherCachePut(key,field){
- return weatherCacheRecord(key,{grid:field.grid,values:field.values,expires:Date.now()+WEATHER_CACHE_TTL})
+ return cachePut('weather:'+key,{grid:field.grid,values:field.values,byteLength:field.values.byteLength})
 }
-async function weatherCacheDelete(key){
- try{const db=await weatherDB();if(!db)return;const tx=db.transaction('fields','readwrite');tx.objectStore('fields').delete(key)}catch{}
-}
-async function purgeWeatherCache(){
- try{
-  const db=await weatherDB();if(!db)return;
-  const store=db.transaction('fields','readwrite').objectStore('fields');
-  const rq=store.index('expires').openKeyCursor(IDBKeyRange.upperBound(Date.now()));
-  rq.onsuccess=()=>{const c=rq.result;if(!c)return;store.delete(c.primaryKey);c.continue()}
- }catch{}
-}
-weatherDB().then(purgeWeatherCache);
-setInterval(purgeWeatherCache,60000);
+// The previous database contained only short-lived, regenerable forecasts.
+try{indexedDB.deleteDatabase('geoloom-weather')}catch{}
 async function fetchGribRange(url,offset,length,signal){
  const chunks=[];let got=0,lastError=null;
  for(let attempt=0;got<length&&attempt<6;attempt++){

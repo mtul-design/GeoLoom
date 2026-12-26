@@ -65,7 +65,7 @@ def main():
                 print('68 degrees', steep, flush=True)
                 assert page.evaluate("""()=>{
                   const source=map.getSource('heightmap');
-                  return source && source.calculateTileZoom(11.2,.92,.375,1)>=10.7
+                  return source?.geoLoomRttSize===512 && source.calculateTileZoom(11.2,.92,.375,1)>=10.7
                 }"""), "Terrain texture would downsample the focus tile"
                 assert steep['ms'] is not None and not steep['holes'] and steep['requests'] < 110
             # Force an uncached jump before any new detail can arrive.

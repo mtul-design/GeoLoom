@@ -1,4 +1,4 @@
-const defaultOptions={airQuality:'2',visibilityKm:'50',graphicsQuality:'medium',startup:'last',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true};
+const defaultOptions={cacheLimit:'500',airQuality:'2',visibilityKm:'50',graphicsQuality:'medium',startup:'last',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true};
 // Graphics presets control LOD detail, terrain mesh subdivisions, sky resolution and raster tile LOD.
 const graphicsPresets={
  low:{lodBias:-.45,lodDrop:1.45,ringNearRho:.14,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:24,skyDpr:1,zoomTileSize:512,restTileSize:512},
@@ -15,6 +15,21 @@ try{
  const legacy=JSON.parse(localStorage['geo.layers']||'{}').airQuality;
  if(!Object.hasOwn(JSON.parse(localStorage.geoOptions||'{}'),'airQuality')&&[0,1,2,3].includes(legacy))options.airQuality=String(legacy)
 }catch(error){if(typeof logIssue==='function')logIssue('storage','Старые настройки слоёв повреждены: '+error.message,error,{key:'geo.layers'})}
+function validCacheLimit(value){
+ const n=Number(value);
+ return Number.isInteger(n)&&n>=100&&n<=2048?n:500
+}
+const desktopBudget=window.__geoLoomAppInfo?.cacheBudgetMB;
+options.cacheLimit=String(validCacheLimit(desktopBudget??options.cacheLimit));
+function showCacheLimit(){
+ const n=validCacheLimit($('cacheLimit').value);
+ const label=n%1024===0?n/1024+' ГБ':n+' МБ';
+ $('cacheLimitValue').textContent=label;
+ $('cacheLimit').setAttribute('aria-valuetext',label)
+}
+function terrainTextureSize(){
+ return options.graphicsQuality==='high'?1024:options.graphicsQuality==='low'?256:512
+}
 function graphicsPreset(){return graphicsPresets[options.graphicsQuality]||graphicsPresets.medium}
 function initialCamera(home){
  if(options.startup==='don')return {center:[40.2,50.7],zoom:5.35};
@@ -39,11 +54,12 @@ function fillSettings(data,theme){
  for(const k of Object.keys(defaultOptions)){
   const el=$(k);el[el.type==='checkbox'?'checked':'value']=data[k]
  }
+ showCacheLimit()
 }
 function applyGraphics(){
  if(typeof map==='undefined'||!map)return;
  const preset=graphicsPreset();
- if(map.terrain&&map.getSource('heightmap')?.geoLoomRttSize!==(options.graphicsQuality==='high'?1024:256)){
+ if(map.terrain&&map.getSource('heightmap')?.geoLoomRttSize!==terrainTextureSize()){
   removeSunlight();map.setTerrain(null);map.removeSource('heightmap');
   demReady=false;addTerrainSource();syncTerrainLight()
  }
@@ -67,11 +83,15 @@ function applySettings(){
 function openSettings(focusId){
  layersOpen(false);
  fillSettings(options,document.documentElement.dataset.theme||'dark');
+ $('cacheHelp').textContent=desktopBudget?
+  'Все карты, рельеф и погода. Общий лимит до 2 ГБ вступает в силу после перезапуска. При уменьшении удаляются старые данные.':
+  'В браузере лимит действует на локальные снимки и погоду. Общий сетевой кэш доступен в приложении Windows.';
  if(typeof updateCacheStatus==='function')updateCacheStatus();
  $('options').showModal();
  if(focusId)$(focusId).focus()
 }
 function setupSettings(){
+ $('cacheLimit').oninput=showCacheLimit;
  $('closeOptions').onclick=()=>$('options').close();
  $('defaults').onclick=()=>{fillSettings(defaultOptions,'dark');if(typeof logEvent==='function')logEvent('info','settings','Сброшены значения настроек по умолчанию')};
  $('settingsForm').onsubmit=e=>{
@@ -84,7 +104,7 @@ function setupSettings(){
    if(typeof logIssue==='function')logIssue('storage','Не удалось сохранить настройки: '+error.message,error,{key:'geoOptions'});
    notify('Не удалось сохранить настройки на диске')
   }
-  rememberView();syncTheme();applySettings();applyLayers();$('options').close()
+  applyCacheLimit();rememberView();syncTheme();applySettings();applyLayers();$('options').close()
  };
  let saveTimer;
  map.on('moveend',()=>{clearTimeout(saveTimer);saveTimer=setTimeout(rememberView,200)});

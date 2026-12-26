@@ -146,7 +146,19 @@ internal static class Program
             try {
                 var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GeoLoom",qa?"DesktopTests":"Desktop");
                 HostLog("info", "Инициализация WebView2", new { profile = folder, appDir = Path.Combine(AppContext.BaseDirectory, "app") });
-                var env = await CoreWebView2Environment.CreateAsync(null,folder);
+                // The browser cache covers every HTTP layer, including vector tiles and DEM.
+                // Keep one quarter of the budget for offline imagery and forecast fields.
+                var budgetFile = Path.Combine(folder, "cache-limit-mb.txt");
+                int budget = 500;
+                try {
+                    if (File.Exists(budgetFile) && int.TryParse(File.ReadAllText(budgetFile), out int saved)
+                        && saved is >= 100 and <= 2048) budget = saved;
+                } catch (Exception ex) { HostLog("warn", "Не удалось прочитать лимит кэша", new { ex.Message }); }
+                int networkBytes = budget * 786432;
+                var browserOptions = new CoreWebView2EnvironmentOptions {
+                    AdditionalBrowserArguments = $"--disk-cache-size={networkBytes}"
+                };
+                var env = await CoreWebView2Environment.CreateAsync(null,folder,browserOptions);
                 await view.EnsureCoreWebView2Async(env);
                 core = view.CoreWebView2;
                 var samples = new System.Windows.Forms.Timer { Interval = 5000 };
@@ -177,7 +189,7 @@ internal static class Program
                 samples.Start();
                 string hostInfoScript = "window.__geoLoomAppInfo=" + JsonSerializer.Serialize(new {
                     version = appVersion, fullVersion = appFullVersion, revision = appFullVersion.Contains('+') ? appFullVersion.Split('+')[1] : "",
-                    repo = "mtul-design/GeoLoom", host = true, canInstall = true, sessionArchive = true
+                    repo = "mtul-design/GeoLoom", host = true, canInstall = true, sessionArchive = true, cacheBudgetMB = budget
                 }) + ";";
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(hostLoggerScript + "\n" + hostInfoScript);
                 HostLog("info", "WebView2 готов", new { browser = env.BrowserVersionString, version = appFullVersion });
@@ -217,13 +229,30 @@ internal static class Program
                     if(pageLoaded) FlushHostLogs();
                 };
                 if(qa) core.DocumentTitleChanged += (_,_)=>{ form.Text="GeoLoom QA · "+core.DocumentTitle; HostLog("info", "Заголовок QA", new { title = core.DocumentTitle }); };
-                core.WebMessageReceived += (_,e)=>{
+                core.WebMessageReceived += async (_,e)=>{
                     if(e.Source!=page)return;
                     string json=e.WebMessageAsJson;
                     try {
                         using var data=JsonDocument.Parse(json);
                         if(!data.RootElement.TryGetProperty("type",out var type)||type.ValueKind!=JsonValueKind.String)return;
                         string messageType=type.GetString();
+                        if(messageType=="setCacheBudget" || messageType=="clearNetworkCache"){
+                            try {
+                                if(messageType=="setCacheBudget"){
+                                    if(!data.RootElement.TryGetProperty("mb",out var mb) ||
+                                       !mb.TryGetInt32(out int value) || value is < 100 or > 2048) return;
+                                    File.WriteAllText(budgetFile+".tmp",value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                                    File.Move(budgetFile+".tmp",budgetFile,true);
+                                } else {
+                                    await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
+                                }
+                                core.PostWebMessageAsJson(JsonSerializer.Serialize(new { type=messageType, ok=true }));
+                            } catch(Exception ex){
+                                HostLog("warn","Не удалось изменить кэш",new { ex.Message });
+                                core.PostWebMessageAsJson(JsonSerializer.Serialize(new { type=messageType, ok=false }));
+                            }
+                            return;
+                        }
                         if(messageType=="logBatch"){
                             var lines = new StringBuilder();
                             foreach(var entry in data.RootElement.GetProperty("entries").EnumerateArray()){
