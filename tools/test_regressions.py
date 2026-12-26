@@ -35,7 +35,7 @@ def terrain_flow(pw, url):
     page = ctx.new_page()
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
-    page.goto(url, wait_until='commit')
+    page.goto(url, wait_until='domcontentloaded')
     page.wait_for_function('typeof atlasReady !== "undefined"')
     page.evaluate('atlasReady')
     page.evaluate('map.jumpTo({center:[42.45,43.35],zoom:10,pitch:65})')
@@ -257,7 +257,7 @@ def contours_flow(pw, url):
     page = ctx.new_page()
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
-    page.goto(url, wait_until='commit')
+    page.goto(url, wait_until='domcontentloaded')
     page.wait_for_function("document.readyState === 'complete'", timeout=30000)
     page.wait_for_function("typeof contourActive !== 'undefined' && contourActive && contourLastCount > 0", timeout=15000)
     page.wait_for_timeout(800)
@@ -295,7 +295,7 @@ def logging_flow(pw, url):
     rec = perf.Recorder()
     ctx.route('**/*', rec.handle)
     page = ctx.new_page()
-    page.goto(url, wait_until='commit')
+    page.goto(url, wait_until='domcontentloaded')
     page.wait_for_function("document.readyState === 'complete' && typeof openLogs === 'function' && typeof logFlushNow === 'function'", timeout=30000)
     perf.wait_ready_idle(page)
     page.evaluate("void map.easeTo({bearing:45,duration:2400,essential:true})")
@@ -311,7 +311,7 @@ def logging_flow(pw, url):
       [...$('commands').children].find(b => b.textContent === 'Журнал событий…').click();
     }""")
     assert page.evaluate("$('logsDialog').open")
-    page.evaluate("""() => {
+    page.evaluate("""async () => {
       console.log('QA console log');
       console.debug('QA console debug');
       console.info('QA console info');
@@ -324,8 +324,8 @@ def logging_flow(pw, url):
       const img = new Image(); img.src = '/missing-qa-log.png'; document.body.append(img);
       $('north').click();
       const fs = $('fontSize'); fs.value = '15'; fs.dispatchEvent(new Event('change', {bubbles: true}));
-      commit([...rows, item('pin', [[40.2, 50.7]], 'QA log object')]);
-      undoLast();
+      await commit([...rows, item('pin', [[40.2, 50.7]], 'QA log object')]);
+      await undoLast();
       map.fire('moveend');
       map.fire('idle');
       logEvent('info', 'live', 'QA live event');
@@ -413,7 +413,7 @@ def logging_flow(pw, url):
     assert page.evaluate("logEntries.filter(e => e.message.includes('QA console log')).length") == 1
     page.evaluate("$('logsDialog').close()")
     page.evaluate("() => logFlushNow()")
-    page.reload(wait_until='commit')
+    page.reload(wait_until='domcontentloaded')
     page.wait_for_function("document.readyState === 'complete' && typeof logEvent === 'function'", timeout=30000)
     page.wait_for_function("logEntries.some(e => e.message.includes('QA live event'))", timeout=5000)
     persisted = page.evaluate("({live: logEntries.some(e => e.message.includes('QA live event')), early: logEntries.some(e => e.message === 'QA early host' && e.category === 'host'), sessions: new Set(logEntries.map(e => e.session)).size})")
@@ -465,7 +465,7 @@ def update_flow(pw, url):
     page = ctx.new_page()
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
-    page.goto(url, wait_until='commit')
+    page.goto(url, wait_until='domcontentloaded')
     page.wait_for_function("typeof updateState !== 'undefined' && updateState.status === 'available'", timeout=30000)
     page.evaluate("() => openSettings()")
     state = page.evaluate("""() => ({

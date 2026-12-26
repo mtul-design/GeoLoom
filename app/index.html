@@ -1,6 +1,7 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=44"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=45">
+<link rel="stylesheet" href="editor.css?v=1"><link rel="stylesheet" href="palette.css?v=2"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=1"><link rel="stylesheet" href="scene.css?v=1"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='light'?'light':'dark'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -27,23 +28,16 @@
 </header>
 <nav aria-label="Инструменты">
 <button id="pin" data-icon="pin" title="Поставить метку"></button>
-<button id="path" data-icon="ruler" title="Измерить и сохранить путь"></button>
-<button id="shapes" data-icon="shapes" title="Линии и фигуры" aria-expanded="false" aria-controls="shapeMenu"></button>
+<button id="ruler" data-icon="ruler" title="Линия · измерить расстояние"></button>
+<button id="shapes" data-icon="shapes" title="Объекты" aria-expanded="false" aria-controls="shapeMenu">Объекты</button>
 <button id="shapeEdit" data-icon="edit" title="Редактировать объект на карте"></button>
+<button id="undo" data-icon="undo" title="Отменить · Ctrl+Z" disabled></button>
+<button id="redo" data-icon="redo" title="Повторить · Ctrl+Y" disabled></button>
 <i></i>
 <button id="world" data-icon="globe" title="Весь мир"></button>
 <button id="lock" data-icon="lock" aria-pressed="false" title="Заблокировать перемещение карты"></button>
 </nav>
-<div id="shapeMenu" role="menu" aria-label="Линии и фигуры" hidden>
- <button data-shape-mode="line" role="menuitem"><strong>Линия</strong><small>ломаная с точками и цветом</small></button>
- <button data-shape-mode="path" role="menuitem"><strong>Путь</strong><small>ломаная с делениями расстояния</small></button>
- <button data-shape-mode="circle" role="menuitem"><strong>Круг 2D</strong><small>радиус от центра</small></button>
- <button data-shape-mode="square" role="menuitem"><strong>Квадрат 2D</strong><small>радиус от центра</small></button>
- <button data-shape-mode="pentagon" role="menuitem"><strong>Пятигранник 2D</strong><small>радиус от центра</small></button>
- <button data-shape-mode="circle3d" role="menuitem"><strong>Круг 3D</strong><small>объёмная фигура</small></button>
- <button data-shape-mode="square3d" role="menuitem"><strong>Квадрат 3D</strong><small>объёмная фигура</small></button>
- <button data-shape-mode="pentagon3d" role="menuitem"><strong>Пятигранник 3D</strong><small>объёмная фигура</small></button>
-</div>
+<div id="shapeMenu" hidden></div>
 <aside id="library" aria-label="Мои объекты">
 <div class="lib-head">
  <div class="libtitle"><div class="lib-heading"><h2 id="libHeading">Мои объекты</h2><span id="amount">0</span></div><button id="hideLibrary" class="icon-btn" data-icon="cross" title="Свернуть библиотеку"></button></div>
@@ -52,17 +46,17 @@
  <div class="filters"><select id="group" aria-label="Папка"></select><button id="order" title="Порядок сортировки">Новые ↓</button></div>
  <label class="visibility-switch"><span>Показывать объекты на карте</span><input id="mine" type="checkbox" checked></label>
 </div>
-<div id="objects"></div>
+<div id="batch" hidden></div><div id="groupTrash"></div><div id="objects"></div>
 <div class="lib-foot">
  <div class="libbottom"><button id="trash" data-icon="trash">Корзина · 0</button><span id="storage" role="status">На устройстве</span></div>
- <div class="files"><button id="import" data-icon="upload">Импорт</button><button id="save" data-icon="save" title="Все объекты без корзины в GeoJSON">Экспорт</button></div>
+ <div class="files"><button id="import" data-icon="upload">Импорт</button><button id="save" data-icon="save" title="Экспорт библиотеки без корзины">Экспорт</button></div>
 </div>
-<input id="file" type="file" accept=".json,.geojson" hidden>
+
 </aside>
 <div id="dock">
 <div id="layers" role="dialog" aria-label="Карта и слои" hidden>
  <div class="panel-head"><h2>Карта и слои</h2><button id="hideLayers" class="icon-btn" title="Закрыть" data-icon="cross"></button></div>
- <div class="map-scroll" id="layersForm">
+ <div class="map-scroll" id="layersForm"><section data-private id="myLayers"></section>
   <h3>Основная карта</h3>
   <div class="layer-list"><button id="satellite" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Спутник</strong><small>Только Sentinel-2</small></span><span class="layer-radio" aria-hidden="true"></span></button><button id="osm" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Улицы</strong><small>OpenStreetMap</small></span><span class="layer-radio" aria-hidden="true"></span></button></div>
   <h3>Дополнительные слои</h3>
@@ -100,21 +94,21 @@
  <a id="originLink" target="_blank" rel="noopener noreferrer"></a>
 </dialog>
 <button id="layersBtn" data-icon="layers" aria-expanded="false" aria-controls="layers">Карта и слои</button></div>
-<div id="drawing" hidden><input type="color" id="draftColor" value="#a8390b" title="Цвет линии"><strong id="metric"></strong><button id="undo" data-icon="undo" title="Убрать последнюю точку"></button><button id="finish">Готово</button><button id="cancel" title="Отменить построение" data-icon="cross"></button></div>
-<dialog id="edit"><form id="form">
+<dialog id="edit" data-private><form id="form" autocomplete="off">
 <div class="libtitle"><h2 id="editTitle"></h2><button type="button" id="exitEdit" data-icon="cross" title="Закрыть"></button></div>
-<div id="meta"></div>
-<small id="threeDLabel" class="panel-note"></small>
-<label id="colorRow">Цвет<input type="color" id="color" value="#a8390b"></label>
-<label id="sizeRow">Размер от центра <output id="sizeOut"></output><span class="range-row"><input type="range" id="sizeRange" min="10" max="100000" step="10"> <input type="number" id="size" min="10" max="500000" step="1"></span></label>
-<label id="baseModeRow">Высота относительно<select id="baseMode"><option value="terrain">рельефа</option><option value="sea">уровня моря</option></select></label>
-<label id="baseRow">Высота базы, м<input type="number" id="base" step="1"></label>
-<label id="heightRow">Высота 3D, м<input type="number" id="shapeHeight" min="10" step="1"></label>
+<div class="pair"><label>Слой<select id="destLayer"></select></label><label>Папка<select id="folder"></select></label></div>
+<div id="pinFields">
+ <div class="pair"><label>Широта<input id="latitude" inputmode="decimal" placeholder="−90 … 90"></label><label>Долгота<input id="longitude" inputmode="decimal" placeholder="−180 … 180"></label></div>
+ <div class="pair reading"><label>Значение<input id="reading" inputmode="decimal"></label><div class="typeBox">
+ <label>Тип<span class="typeLine"><span id="measureIcon"></span><input id="measureType" role="combobox" aria-controls="typeChoices" aria-autocomplete="none" aria-expanded="false" maxlength="100" placeholder="Выберите или введите"></span></label>
+ <div id="typeChoices" role="listbox" hidden></div></div></div>
+ <button type="button" id="typeSettings">Настроить типы…</button>
+</div>
 <label>Название<input id="name" maxlength="100" required></label>
-<label>Папка<input id="folder" list="folders" maxlength="64" placeholder="Без папки или новая папка"></label><datalist id="folders"></datalist>
-<label>Заметка<textarea id="note" rows="3" maxlength="1500" placeholder="Что важно об этом месте?"></textarea></label>
+<label>Заметка<textarea id="note" rows="2" maxlength="1500"></textarea></label>
 <label class="fav"><input type="checkbox" id="favorite"> В избранное</label>
-<div class="actions"><button type="button" id="remove" title="В корзину" data-icon="trash"></button><button type="button" id="single" title="Экспорт объекта" data-icon="save"></button><button type="button" id="locate">На карте</button><button type="button" id="editMap" title="Редактировать точки на карте">Точки</button><button type="submit" class="on">Сохранить</button></div>
+<div id="formError" role="alert"></div>
+<div class="actions"><button type="button" id="remove" title="В корзину" data-icon="trash"></button><button type="button" id="single" title="Экспорт объекта" data-icon="save"></button><button type="button" id="locate">На карте</button><button type="button" id="editMap">Править</button><button type="submit" id="again">Сохранить и добавить ещё</button><button type="submit" class="on">Сохранить</button></div>
 </form></dialog>
 <div id="toast" role="status" aria-atomic="true" hidden></div>
 <div class="zoom"><button id="north" title="Север сверху"><svg viewBox="0 0 24 24"><path d="M12 1L4 20L12 16Z" fill="#ff856f"/><path d="M12 1L20 20L12 16Z" fill="#d2e3ef"/></svg></button><button id="plus" data-icon="plus" title="Приблизить"></button><button id="minus" data-icon="minus" title="Отдалить"></button></div>
@@ -125,16 +119,13 @@
  <div class="timeline-marks"><span id="timelineStart">Прошлое</span><span class="timeline-now">сейчас</span><span id="timelineEnd">Будущее</span></div>
 </div>
 <div id="weatherTip" role="status" hidden></div>
-<div id="intro" hidden></div>
-<div id="shapeEditBar" role="region" aria-label="Редактирование объекта" hidden>
- <strong id="editBarTitle">Редактирование</strong>
- <label>Цвет<input type="color" id="barColor"></label>
- <label class="shape-field">Размер <output id="barSizeOut"></output><span class="range-row"><input type="range" id="barSizeRange" min="10" max="100000" step="10"> <input type="number" id="barSize" min="10" max="500000" step="1"></span></label>
- <label class="shape-field">Отсчёт<select id="barBaseMode"><option value="terrain">рельеф</option><option value="sea">уровень моря</option></select></label>
- <label class="shape-field">База, м<input type="number" id="barBase" step="1"></label>
- <label id="barHeightRow" class="shape-field">Высота 3D, м<input type="number" id="barHeight" min="10" step="1"></label>
- <button type="button" id="barProps">Свойства</button><button type="button" id="barDelete">В корзину</button><button type="button" id="barDone" class="on">Готово</button>
-</div>
+<div id="editNodes" data-private></div>
+<section id="editorBar" data-private aria-label="Свойства объекта" hidden>
+ <div class="editMain"><strong id="metric"></strong><div id="editModes"></div>
+ <button id="byCoords">По координатам</button><button id="barColor" aria-label="Цвет"><span></span></button>
+ <button id="more" aria-expanded="false">Ещё</button><button id="finish" class="on">Готово</button><button id="cancel" data-icon="cross" title="Выйти · Esc"></button></div>
+ <div id="editFields"></div><div id="editMore" hidden></div><div id="editHint" role="status"></div>
+</section>
 <div id="status" role="status">Загрузка атласа…</div>
 <dialog id="options">
 <form id="settingsForm">
@@ -233,7 +224,9 @@
 <p>Кнопка ☰ слева от поиска открывает метки, пути и импорт. Меню «Слои» внизу справа меняет карту.</p><p>Левая кнопка — перемещение. В режиме метки нажмите на карту и задайте название. Для пути укажите точки и нажмите «Готово» или Enter.</p>
 <p>Колесо меняет масштаб. Зажмите его над поверхностью и двигайте мышь в стороны для поворота, вверх и вниз для наклона. Ctrl+ЛКМ вращает камеру на месте на полный оборот — как будто вы смотрите по сторонам из текущей точки; при достижении взгляда строго вверх, в небо, камера плавно разворачивается, не переворачиваясь.</p>
 <p>Галочка «3D-рельеф» в меню «Вид» или в настройках приложения включает онлайн-высоты; там же выбираются звёздное небо и облака. Кнопка с замочком в верхней панели блокирует перемещение карты, чтобы удобно ставить метки и пути. Компас возвращает вид сверху.</p><p>Правая кнопка открывает меню точки. Esc возвращает в режим обзора. Стрелка компаса сбрасывает поворот и наклон. Настройки приложения и качество графики открываются в меню «Параметры».</p>
-<p>В поиске укажите город или широту и долготу через запятую. Длина пути рассчитывается по сфере.</p><p>Кнопка «Линии и фигуры» добавляет линию, путь с делениями расстояния, 2D- и 3D-круг, квадрат или пятигранник. Кнопка с карандашом включает редактирование выбранного объекта: тяните точки ЛКМ, меняйте цвет, размер, высоту и отсчёт от рельефа или уровня моря. Ctrl+Z отменяет действия.</p></dialog>
+<p>«Объекты» открывает вкладки 2D и 3D. В «Карте и слоях» создайте слой и папку. Для точки нажмите «По координатам» или выберите место. Тип и значение можно оставить пустыми. Построение поверхности доступно в меню папки.</p>
+<p>Линейка и плитка «Линия» измеряют отрезок. Второй клик сохраняет его. Путь и полигон — по Enter или «Готово». Тяните узел или середину ребра. ПКМ или Delete удаляет узел. Стрелки перемещают, кольца вращают. Shift задаёт шаг 15°. Esc отменяет жест. Отмена действия — Ctrl+Z, повтор — Ctrl+Y или Ctrl+Shift+Z.</p>
+<p>«Файл» открывает импорт и экспорт WGS 84. Проверьте столбцы CSV и потери формата перед сохранением. GeoJSON сохраняет параметры объёмных тел.</p></dialog>
 <div id="pivot" hidden></div>
 <div id="places" hidden>
 <div id="placeCoords"></div>
@@ -243,5 +236,4 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=5"></script><script src="settings.js?v=32"></script><script src="atlas.js?v=33"></script><script src="menus.js?v=11"></script><script src="osm.js?v=30"></script><script src="library.js?v=40"></script><script src="navigation.js?v=27"></script><script src="ui.js?v=32"></script><script src="terrain.js?v=40"></script><script src="contours.js?v=32"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=28"></script><script src="water.js?v=6"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=10"></script><script src="imagery.js?v=45"></script><script src="update.js?v=3"></script></body></html>
-
+<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=7"></script><script src="settings.js?v=32"></script><script src="atlas.js?v=34"></script><script src="menus.js?v=13"></script><script src="osm.js?v=30"></script><script src="project.js?v=2"></script><script src="geometry.js?v=1"></script><script src="catalog.js?v=1"></script><script src="library.js?v=41"></script><script src="features.js?v=1"></script><script src="exchange.js?v=1"></script><script src="navigation.js?v=28"></script><script src="ui.js?v=33"></script><script src="analysis-core.js?v=1"></script><script src="analysis.js?v=1"></script><script src="scene.js?v=2"></script><script src="drawing.js?v=2"></script><script src="palette.js?v=2"></script><script src="properties.js?v=2"></script><script src="editor.js?v=2"></script><script src="vertices.js?v=1"></script><script src="terrain.js?v=40"></script><script src="contours.js?v=32"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=28"></script><script src="water.js?v=6"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=10"></script><script src="imagery.js?v=46"></script><script src="update.js?v=3"></script></body></html>

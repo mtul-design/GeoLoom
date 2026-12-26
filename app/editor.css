@@ -1,0 +1,131 @@
+/* Keep the map draggable between controls, including across empty panel space. */
+#editorBar{
+ position:fixed;z-index:3;top:94px;left:50%;transform:translateX(-50%);
+ width:max-content;max-width:calc(100vw - 24px);pointer-events:none;
+ display:flex;flex-direction:column;align-items:center;gap:4px;
+ color:var(--text);font-size:13px
+}
+#editorBar>div{
+ display:flex;align-items:center;justify-content:center;max-width:100%;
+ padding:4px;gap:4px;flex-wrap:wrap;background:var(--glass);backdrop-filter:blur(6px);
+ border:1px solid var(--panel-border);border-radius:11px;box-shadow:var(--shadow)
+}
+#editorBar :is(button,input,label,select){pointer-events:auto}
+#editorBar>div:empty,#editModes:empty{display:none}
+#editorBar #metric{
+ font:600 13px/1.35 var(--ui);font-variant-numeric:tabular-nums;padding-inline:8px;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:34vw
+}
+#editModes{display:flex;align-items:center;gap:2px;flex-wrap:wrap;justify-content:center}
+#editModes .on,#more[aria-expanded=true],#editFields .on{
+ background:color-mix(in srgb,var(--water) 12%,var(--surface));color:var(--water)
+}
+#barColor{border:1px solid var(--rule);padding:4px}
+#barColor span{width:20px;height:20px;border-radius:5px;box-shadow:inset 0 0 0 1px #0002}
+#finish{padding-inline:14px}
+#cancel{color:var(--muted);padding:4px}
+#editorBar #editFields{padding-inline:8px;gap:8px;font-size:12px}
+#editFields label{gap:5px;min-height:0;padding:0;white-space:nowrap;color:var(--muted);cursor:text}
+#editFields label:hover{background:none}
+#editFields input,#editFields select{
+ min-width:0;width:auto;padding:5px 6px;border:1px solid var(--rule);
+ border-radius:6px;background:var(--bg);color:var(--text);min-height:30px
+}
+#editFields input{width:94px;font:12px var(--mono)}
+#editFields input[id^=axis]{width:75px}
+#editFields label:has(#axisX){color:var(--danger)}
+#editFields label:has(#axisY){color:var(--success)}
+#editFields label:has(#axisZ){color:var(--water)}
+#editorBar #editHint{
+ text-align:center;display:block;padding:5px 12px;font-size:12px;line-height:1.45;
+ max-width:min(100%,720px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+#editorBar #editHint:empty{display:none}
+
+/* User layers and object selection */
+#dock,#library{z-index:4}
+#library{overflow:auto;overscroll-behavior:contain}
+#library .lib-head,#library .lib-foot{flex:none}
+#library .object>input{flex:none;margin:0 2px}
+#library .object:has(input:checked){background:color-mix(in srgb,var(--water) 9%,var(--surface))}
+#batch,.catalogTitle,.catalogRow{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+#batch{padding:8px 12px;background:var(--bg);border-bottom:1px solid var(--rule)}
+#batch select{min-width:0;background:var(--surface)}
+#groupTrash{max-height:120px;overflow:auto;flex:none}
+#groupTrash button{justify-content:flex-start;text-align:left;width:100%;padding-inline:14px;overflow-wrap:anywhere}
+#layers #myLayers{padding:0 0 8px}
+.catalogTitle{justify-content:space-between;font-weight:600;padding:3px 4px 6px}
+#addLayer{width:86px;font-weight:600;background:var(--bg);color:var(--water);cursor:pointer}
+.catalogRow{gap:4px;padding:2px 3px;border-radius:7px;min-height:34px;font-variant-numeric:tabular-nums}
+.catalogRow:hover{background:var(--bg)}
+.catalogRow.sub{margin-left:18px;border-left:1px solid var(--rule);border-radius:0 7px 7px 0}
+.catalogRow.active{background:color-mix(in srgb,var(--water) 9%,var(--surface))}
+.catalogRow button{min-width:28px;min-height:28px;padding:4px}
+.catalogRow .destination{
+ display:block;flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;
+ white-space:nowrap;color:var(--text);font-weight:600;font-size:13px
+}
+.catalogRow.sub .destination{font-weight:400;font-size:12px}
+.catalogRow.sub .destination:first-child{padding-left:36px}
+.catalogRow.active .destination{color:var(--water);font-weight:600}
+.catalogRow>svg{width:14px;height:14px}
+.catalogRow select,#batch select:last-child{
+ appearance:none;flex:none;width:32px;text-align:center;padding:0;border-color:transparent;
+ min-height:28px;cursor:pointer;background:transparent;color:var(--text)
+}
+.catalogRow select:hover,#batch select:last-child:hover{border-color:var(--rule);background:var(--surface)}
+.catalogRow option,#batch option{background:var(--surface);color:var(--text);text-align:left}
+#myLayers>button{margin-left:32px;color:var(--water);font-size:12px}
+
+/* Point coordinates and measurement type */
+#edit{
+ width:min(452px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);
+ margin:auto var(--gap) auto auto;overflow:auto;scrollbar-width:thin;
+ border-radius:14px;box-shadow:var(--panel-shadow);background:var(--surface)
+}
+#edit::backdrop{background:#101a151a}
+#form .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#form .pair.reading{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
+#form label:not(.fav){grid-template-columns:minmax(0,1fr);margin:5px 0;font-size:12px;font-weight:500;color:var(--muted)}
+#form :is(input,textarea,select){min-width:0;color:var(--text);font:13px var(--ui)}
+#pinFields :is(#latitude,#longitude,#reading){font-family:var(--mono)}
+#form input[aria-invalid=true]{border-color:var(--danger)}
+#formError{font-size:12px;color:var(--danger)}
+#form .actions{flex-wrap:wrap}
+#again{color:var(--water);background:var(--bg)}
+#typeSettings{margin-left:auto;font-size:12px;min-height:24px;color:var(--water);padding:2px 4px}
+.typeBox,.typeLine{position:relative;min-width:0}
+#measureIcon{position:absolute;inset:50% auto auto 8px;transform:translateY(-50%);pointer-events:none;max-width:21px;overflow:hidden}
+#form #measureType{padding-left:32px}
+#typeChoices{
+ position:absolute;z-index:1;inset:calc(100% - 2px) 0 auto auto;width:max(100%,212px);
+ padding:4px;max-height:min(190px,42vh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+ border:1px solid var(--rule);border-radius:9px;box-shadow:var(--panel-shadow);background:var(--surface)
+}
+#typeChoices button{width:100%;justify-content:flex-start;text-align:left;overflow-wrap:anywhere;font-weight:400}
+#typeChoices #customType{border-top:1px solid var(--rule);border-radius:0;font-weight:600}
+#customType:not(.on){color:var(--water)}
+
+@media(max-width:980px),(max-height:560px){
+ #editorBar{font-size:12px}
+ #editorBar #metric{max-width:23vw;font-size:12px}
+ #editorBar button{padding-inline:6px}
+ #editorBar #editFields{gap:5px}
+ #editFields input{width:76px}
+ #editorBar:not(:has(#more[aria-expanded=true])) #editFields{display:none}
+}
+@media(max-width:720px){
+ #editorBar{max-width:calc(100vw - 16px)}
+ #editorBar:not(:has(#more[aria-expanded=true])) #editModes button:not(.on){display:none}
+ #editModes{display:contents}
+ #editorBar #metric{padding-inline:3px}
+ #editorBar .editMain{gap:2px}
+}
+@media(max-width:620px){
+ #editorBar{top:143px}
+ #edit{padding:12px}
+}
+@media(max-height:560px){
+ #form .pair label:not(.fav){margin:2px 0}
+ #form .actions{padding-top:6px;margin-top:4px}
+}

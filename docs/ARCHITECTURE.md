@@ -38,7 +38,7 @@
 │ 4. ХРАНИЛИЩЕ ГЕОДАННЫХ И ПРОФИЛЯ                                     │
 │ app/data: EOX z0–6 (5461 JPEG), Natural Earth JSON, icy-bay.bin, │
 │ sky/moon, шрифты; data/sentinel, data/sky                               │
-│ профиль WebView2: localStorage geo.library.v2, geo.layers,           │
+│ профиль WebView2: localStorage geo.library.v3, geo.layers,           │
 │ geoOptions, geoView; IndexedDB geoloom-tiles-xyz v2 (tiles/meta/index)│
 │ журнал событий: IndexedDB geoloom-logs (events, до 20 000 / 8 МБ)     │
 │ COG/3D Tiles/PMTiles/PostGIS — точки расширения, сейчас не подключены │
@@ -98,7 +98,7 @@ GPU не отключается (`--disable-gpu` запрещён); WebGPU по�
 ### 4. Хранилище геоданных
 
 - **В поставке:** `app/data/sentinel/{z}/{x}/{y}.jpg` (z0–6, офлайн-обзор), `data/*.json` Natural Earth, `data/icy-bay.bin`, `data/sky/*`, шрифты, локальный MapLibre.
-- **Профиль:** `%LOCALAPPDATA%/GeoLoom/Desktop` (QA — `DesktopTests`); ключи `geo.library.v2`, `geo.layers`, `geoOptions`, `geoView` не менять; IndexedDB `geoloom-tiles-xyz`.
+- **Профиль:** `%LOCALAPPDATA%/GeoLoom/Desktop` (QA — `DesktopTests`); старые ключи `geo.library.v2`, `geo.layers`, `geoOptions`, `geoView` не менять; IndexedDB `geoloom-tiles-xyz`.
 - **Расширение (не подключено):** COG — офлайн-растры высот/снимков; 3D Tiles — объёмные модели; PMTiles — локальные тайлы (Overture PMTiles официально только для инспекции, нужны свои тайлы и проверка лицензий); PostGIS — серверная часть, в текущем desktop-контуре отсутствует.
 
 ## Правила и инварианты
@@ -141,3 +141,11 @@ GPU не отключается (`--disable-gpu` запрещён); WebGPU по�
 Desktop проверяет значение 100–2048 МБ и хранит его в cache-limit-mb.txt внутри своего профиля. При запуске WebView2 получает 75% бюджета через --disk-cache-size. Это целевой размер HTTP-кэша всех источников с учётом правил сервера. Остальное занимает общий LRU снимков Sentinel и полей погоды в IndexedDB. Служебные записи и память графического движка учитываются отдельно. Команда очистки вызывает DiskCache в WebView2 и очищает хранилища тайлов, не удаляя весь профиль. Сообщения принимает только локальная страница приложения. В тестах браузера без оболочки управляемая часть получает полный лимит.
 
 Пресеты низкого, среднего и высокого качества используют текстуры рельефа 256, 512 и 1024 пикселя соответственно. При изменении настроек и первом создании рельефа размер определяется одной функцией terrainTextureSize().
+
+### Редактор пользовательских слоёв
+
+Скрипты подключены в порядке зависимостей в index.html и qa.html. project.js владеет документом geo.library.v3 и историей. Копия исходной библиотеки проверяется в geo.library.v3.migration. Исходные v2 и previous не удаляются. Web Locks сериализуют запись со сравнением снимка. Сначала сохраняется один документ, затем обновляется память. При сбое миграции доступен экспорт из режима чтения. История сеанса ограничена 80 снимками и оценкой 32 МиБ на стек.
+
+catalog.js и library.js показывают одну модель, properties.js отвечает за измерения. editor.js управляет черновиком, vertices.js захватывает указатель, palette.js создаёт вкладки и редактор цветов. drawing.js связывает данные с MapLibre. geometry.js рассчитывает геометрию, scene.js рисует поднятые фигуры и тела в буфере глубины WebGL и проецирует оси. Зависимость от внутренних методов глобуса и DEM проверяется tools/test_geometry.py.
+
+analysis.js сохраняет снимок выборки и настройки. analysis-core.js рассчитывает локальную сетку в Worker и ограничивает размер, число операций и уровней до запуска. Отдельные изолинии рельефа остаются в contours.js. features.js преобразует объекты в GeoJSON, exchange.js отвечает за проверку, предпросмотр и текстовые форматы. desktop/GisDialog.cs принимает запросы локальной страницы, desktop/Exchange использует системную SQLite и .NET для GeoPackage и ZIP. Новых сторонних JS нет.

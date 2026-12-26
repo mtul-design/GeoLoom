@@ -1,0 +1,29 @@
+#analysisWizard {
+ margin: auto auto auto var(--gap);
+ width: min(386px, calc(100vw - 24px));
+ max-height: calc(100dvh - 24px);
+ padding: 16px;
+ overflow: auto;
+ scrollbar-width: thin;
+}
+#analysisWizard::backdrop {background: transparent}
+#analysisWizard .analysis-source {margin: 4px 0 12px; color: var(--muted); overflow-wrap: anywhere}
+.analysis-fields {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px}
+.analysis-full {grid-column: 1 / -1}
+.analysis-fields label:not(.analysis-check) {display: grid; gap: 3px; min-width: 0}
+.analysis-fields input:not([type=checkbox]) {
+ width: 100%; padding: 6px 8px; background: var(--bg);
+ border: 1px solid var(--rule); border-radius: var(--r-control);
+}
+.analysis-fields input:disabled {opacity: .45}
+.analysis-fields input, #analysisWizard progress {accent-color: var(--water)}
+.analysis-check {gap: 4px; align-self: end; min-height: 34px}
+.analysis-grid, .analysis-count {font-size: 12px; color: var(--muted)}
+.analysis-grid {margin: 12px 0 6px}
+.analysis-legend {display: flex; align-items: center; gap: 12px; font: 12px var(--mono)}
+.analysis-legend div {height: 9px; flex: 1; border-radius: 6px}
+.analysis-message {color: var(--warning); overflow-wrap: anywhere}
+#analysisWizard progress {width: 100%}
+#analysisWizard .actions {margin-top: 12px; justify-content: space-between; flex-wrap: wrap}
+#analysisWizard .actions .on {margin-left: 0}
+#analysisRun {color: var(--water)}

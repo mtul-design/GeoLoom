@@ -58,6 +58,9 @@ class QuietHandler(SimpleHTTPRequestHandler):
 
 
 class QuietServer(ThreadingHTTPServer):
+    # Concurrent requests for local map assets and editor modules on Windows.
+    request_queue_size = 128
+
     def handle_error(self, request, client_address):
         pass
 
@@ -157,6 +160,7 @@ def open_page(browser, url, recorder, layers=None, library=None, options=None, t
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto(url, wait_until='commit')
+    page.wait_for_load_state('domcontentloaded', timeout=30000)
     page.wait_for_function("typeof atlasReady !== 'undefined'", timeout=30000)
     return ctx, page, errors
 

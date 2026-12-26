@@ -889,9 +889,9 @@ document.addEventListener('click',e=>{
  if(e.target.closest('.maplibregl-ctrl-attrib a')){e.preventDefault();$('sourcesDialog').showModal()}
 },true);
 // Last script in both entry points. Run once in either load order.
-const atlasReady=mapReady.then(()=>{
+const atlasReady=Promise.all([mapReady,loadLibrary()]).then(()=>{
  setupDrawing();
- setupSettings();
+ setupSettings();renderUserLayers();
  syncTheme();
  applySettings();
  applyLayers();

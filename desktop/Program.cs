@@ -229,13 +229,19 @@ internal static class Program
                     if(pageLoaded) FlushHostLogs();
                 };
                 if(qa) core.DocumentTitleChanged += (_,_)=>{ form.Text="GeoLoom QA · "+core.DocumentTitle; HostLog("info", "Заголовок QA", new { title = core.DocumentTitle }); };
+                var exchange=new GisDialog(form,core);
                 core.WebMessageReceived += async (_,e)=>{
                     if(e.Source!=page)return;
                     string json=e.WebMessageAsJson;
+                    if(json.Length>100_000_000)return;
                     try {
                         using var data=JsonDocument.Parse(json);
                         if(!data.RootElement.TryGetProperty("type",out var type)||type.ValueKind!=JsonValueKind.String)return;
                         string messageType=type.GetString();
+                        if(messageType=="gis"){
+                            await exchange.Handle(data.RootElement);
+                            return;
+                        }
                         if(messageType=="setCacheBudget" || messageType=="clearNetworkCache"){
                             try {
                                 if(messageType=="setCacheBudget"){
@@ -278,16 +284,7 @@ internal static class Program
                             _ = Task.Run(()=>InstallUpdate(version,installerUrl,checksumUrl,releaseUrl));
                             return;
                         }
-                        if(messageType!="FeatureCollection")return;
-                        int features=data.RootElement.TryGetProperty("features",out var fa)&&fa.ValueKind==JsonValueKind.Array?fa.GetArrayLength():0;
-                        HostLog("info", "Получен экспорт GeoJSON от страницы", new { features, bytes = json.Length });
-                        form.BeginInvoke(new Action(()=>{
-                            using var dialog = new SaveFileDialog { Filter="GeoJSON (*.geojson)|*.geojson", FileName="GeoLoom.geojson",DefaultExt="geojson"};
-                            if(dialog.ShowDialog(form)!=DialogResult.OK){ HostLog("info", "Сохранение экспорта отменено"); return; }
-                            try { File.WriteAllText(dialog.FileName,json); HostLog("info", "Экспорт сохранён", new { file = dialog.FileName, bytes = json.Length }); }
-                            catch(Exception ex){ HostLog("error", "Не удалось сохранить карту", new { file = dialog.FileName, message = ex.Message }); MessageBox.Show(form,ex.Message,"Не удалось сохранить карту"); }
-                        }));
-                    } catch(Exception ex){ HostLog("warn", "Некорректное сообщение страницы", new { message = ex.Message }); }
+                    } catch(Exception){ HostLog("warn","Некорректное сообщение страницы"); }
                 };
                 core.Navigate(page);
             } catch(Exception ex) {

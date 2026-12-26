@@ -1,0 +1,24 @@
+.geo-gizmo {
+ position:absolute; inset:0; width:100%; height:100%; z-index:2;
+ overflow:hidden; pointer-events:none; user-select:none; touch-action:none;
+}
+.geo-gizmo :is([data-axis="X"],[data-stroke="X"]) {color:#eb4047}
+.geo-gizmo :is([data-axis="Y"],[data-stroke="Y"]) {color:#18b66b}
+.geo-gizmo :is([data-axis="Z"],[data-stroke="Z"]) {color:#348cff}
+.geo-gizmo :is([data-axis],[data-stroke]):is(.hover,.grabbed) {color:#ffcb33}
+.geo-gizmo path {fill:none; stroke-linejoin:round; stroke-linecap:round}
+.geo-gizmo .halo {stroke:#17212ac9; stroke-width:5.5}
+.geo-gizmo .line {stroke:currentColor; stroke-width:3}
+.geo-gizmo .pick {stroke:transparent; stroke-width:14; pointer-events:stroke; cursor:grab}
+.geo-gizmo :is(.tip,.badge) {fill:currentColor; stroke:#17212a; stroke-width:1.5; pointer-events:all; cursor:grab}
+.geo-gizmo text {font:bold 12px var(--ui,sans-serif); fill:#fff; paint-order:stroke; stroke:#121f32a6; stroke-width:2}
+.geo-gizmo .pivot {fill:white; stroke:#17212a; stroke-width:2}
+.geo-gizmo.dragging * {cursor:grabbing}
+.geo-readout {
+ position:fixed; z-index:5; pointer-events:none; color:#fff; background:#152435ef;
+ border:1px solid #ffffff59; border-radius:6px; padding:4px 8px; font:600 13px var(--mono,monospace)
+}
+.geo-nodes{position:absolute;inset:0;pointer-events:none;z-index:3;overflow:hidden}
+.geo-nodes button{position:absolute;top:0;left:0;pointer-events:auto;touch-action:none;width:15px;height:15px;min-width:0;padding:0;border-radius:50%;border:2px solid white;background:#1468bc;box-shadow:0 0 3px #000;cursor:grab;transition:none}
+.geo-nodes .insert{width:11px;height:11px;background:white;border-color:#1468bc;cursor:copy}
+.geo-nodes :is(.chosen,button:hover){background:#ffa626}

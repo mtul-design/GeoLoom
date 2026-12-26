@@ -45,8 +45,7 @@ function logsContext(){
  try{ctx.page=String(location.pathname||'').slice(0,160)}catch{}
  try{
   if(typeof map!=='undefined'&&map&&typeof map.getCenter==='function'){
-   const c=map.getCenter();
-   ctx.view={center:[+c.lng.toFixed(5),+c.lat.toFixed(5)],zoom:+map.getZoom().toFixed(2),pitch:+map.getPitch().toFixed(1),bearing:+map.getBearing().toFixed(1)};
+   ctx.view={zoom:+map.getZoom().toFixed(2),pitch:+map.getPitch().toFixed(1),bearing:+map.getBearing().toFixed(1)};
    ctx.terrain=!!map.terrain;
    if(typeof cameraAltitude==='function'){const a=cameraAltitude();if(Number.isFinite(a))ctx.altitude=Math.round(a)}
   }
@@ -105,7 +104,7 @@ function logMapError(e){
  const err=e&&e.error||e,extra={};
  try{
   if(e){
-   for(const k of ['sourceId','sourceDataType','dataType','layerId','coordinates'])if(e[k]!==undefined)extra[k]=e[k];
+   for(const k of ['sourceId','sourceDataType','dataType','layerId'])if(e[k]!==undefined)extra[k]=e[k];
    if(e.tile){
     const c=e.tile.tileID?.canonical;
     extra.tile={source:e.tile.source||undefined,id:c?c.z+'/'+c.x+'/'+c.y:undefined,url:String(e.tile.request?.url||'').slice(0,300)}
@@ -449,7 +448,7 @@ function logBindUi(){
  if(logUiBound||typeof document==='undefined')return;
  logUiBound=true;
  let inputTimer=0,inputPending=null;
- const insideLogs=e=>e.target instanceof Element&&!!e.target.closest('#logsDialog');
+ const insideLogs=e=>e.target instanceof Element&&!!e.target.closest('#logsDialog,[data-private],#library,#search,#hits,#places,#file,input[type=file]');
  document.addEventListener('click',e=>{
   if(insideLogs(e))return;
   const info=logElMeta(e.target);if(!info)return;
@@ -514,7 +513,7 @@ function logBindUi(){
 }
 function logView(){
  const v={};
- try{v.center=[+map.getCenter().lng.toFixed(5),+map.getCenter().lat.toFixed(5)];v.zoom=+map.getZoom().toFixed(2);v.pitch=+map.getPitch().toFixed(1);v.bearing=+map.getBearing().toFixed(1);v.terrain=!!map.terrain}catch{}
+ try{v.zoom=+map.getZoom().toFixed(2);v.pitch=+map.getPitch().toFixed(1);v.bearing=+map.getBearing().toFixed(1);v.terrain=!!map.terrain}catch{}
  try{if(typeof cameraAltitude==='function'){const a=cameraAltitude();if(Number.isFinite(a))v.altitude=Math.round(a)}}catch{}
  return v
 }
@@ -597,7 +596,7 @@ function logBindMap(){
  map.on('zoomend',()=>logEvent('debug','map','Масштаб изменён',{zoom:+(map.getZoom?.()||0).toFixed(3)}));
  map.on('rotateend',()=>logEvent('debug','map','Поворот завершён',{bearing:+(map.getBearing?.()||0).toFixed(2)}));
  map.on('pitchend',()=>logEvent('debug','map','Наклон завершён',{pitch:+(map.getPitch?.()||0).toFixed(2)}));
- map.on('click',e=>{try{logEvent('info','map','Клик по карте',{lng:+e.lngLat.lng.toFixed(6),lat:+e.lngLat.lat.toFixed(6),point:[Math.round(e.point.x),Math.round(e.point.y)]})}catch{}});
+ map.on('click',e=>{try{logEvent('info','map','Клик по карте',{point:[Math.round(e.point.x),Math.round(e.point.y)]})}catch{}});
 }
 function logBindMapWhenReady(){
  if(typeof mapReady!=='undefined'&&mapReady&&typeof mapReady.then==='function')mapReady.then(logBindMap).catch(()=>{});

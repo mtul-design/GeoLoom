@@ -19,6 +19,7 @@ const symbols={
  ruler:'M2 16L16 2L22 8L8 22Z M6 12l3 3M10 8l2 2M14 4l3 3',
  globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M2 12H22M12 2C5 8 5 16 12 22C19 16 19 8 12 2',
  river:'M2 6q3 3 7 0t7 0q3 3 6 0M2 12q3 3 7 0t7 0q3 3 6 0M2 18q3 3 7 0t7 0q3 3 6 0',
+ redo:'M15 5L21 11l-6 6M21 11H9q-6 0-6 7',
  undo:'M9 5L3 11l6 6M3 11h12q6 0 6 7',
  trash:'M3 6H21M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7',
  save:'M12 2V16M6 10l6 6 6-6M3 16v5h18v-5',
@@ -62,7 +63,5 @@ map.on('rotate',()=>{$('north').firstChild.style.transform='rotate('+(-map.getBe
 function syncTheme(){
  const colors=getComputedStyle(document.documentElement);
  if(typeof logEvent==='function'&&syncTheme.lastTheme!==document.documentElement.dataset.theme){syncTheme.lastTheme=document.documentElement.dataset.theme;logEvent('info','ui','Тема приложения: '+syncTheme.lastTheme,{theme:syncTheme.lastTheme})}
- for(const [id,key,token] of [['points','circle-color','accent'],['points','circle-stroke-color','surface']]){
-  if(map.getLayer(id))map.setPaintProperty(id,key,colors.getPropertyValue('--'+token).trim());
- }
+
 }

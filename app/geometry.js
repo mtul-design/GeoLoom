@@ -1,0 +1,221 @@
+'use strict';
+// Local metres: X east, Y north, Z up. Stored coordinates remain lon/lat.
+const Geo=(()=>{
+ const rad=Math.PI/180,R=6371008.8,m=R*rad;
+ const identity=[0,0,0,1];
+ const wrap=x=>Math.abs(x)<=180?x:((x+180)%360+360)%360-180;
+ const valid=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<=180&&Math.abs(p[1])<=90;
+ const free=r=>['polygon','path','line'].includes(r.kind);
+ const positive=n=>{
+  if(!(n>0&&Number.isFinite(n)))throw Error('Размер должен быть положительным числом');
+  return n
+ };
+ function extent(pts){
+  let l=Infinity,b=Infinity,r=-Infinity,t=-Infinity;
+  for(const [x,y] of pts){l=Math.min(l,x);r=Math.max(r,x);b=Math.min(b,y);t=Math.max(t,y)}
+  return [l,b,r,t]
+ }
+ function center(r){
+  const pts=r.pts,[x,y]=pts[0];
+  if(!free(r))return [x,y];
+  const [l,b,u,t]=extent(pts.map(([lon,lat])=>[wrap(lon-x),lat]));
+  return [wrap(x+(l+u)/2),(b+t)/2]
+ }
+ function plane(c){
+  const [lon,lat]=c,mx=m*Math.cos(lat*rad);
+  return {
+   xy:([x,y])=>[wrap(x-lon)*mx,(y-lat)*m],
+   ll:([x,y])=>{
+    if(mx<1e-8&&x!==0)throw Error('Смещение по долготе на полюсе не определено');
+    const p=[wrap(lon+x/mx),lat+y/m];
+    if(!valid(p))throw Error('Координаты за пределами карты');
+    return p
+   }
+  }
+ }
+ // Direct spherical offset preserves the radius of legacy shapes.
+ function offset([lon,lat],[x,y]){
+  const arc=Math.hypot(x,y)/R,a=Math.atan2(x,y),p=lat*rad;
+  const h=Math.sin(p)*Math.cos(arc)+Math.cos(p)*Math.sin(arc)*Math.cos(a);
+  const d=Math.atan2(Math.sin(a)*Math.sin(arc)*Math.cos(p),Math.cos(arc)-Math.sin(p)*h);
+  return [wrap(lon+d/rad),Math.asin(Math.min(1,Math.max(-1,h)))/rad]
+ }
+ function bounds(r){
+  const c=center(r),pts=free(r)?r.pts.map(plane(c).xy):footprint(r);
+  const [l,b,u,t]=extent(pts);
+  return [u-l,t-b]
+ }
+ function scale(r,width,depth){
+  const [w,d]=bounds(r),sx=positive(width)/positive(w),sy=positive(depth)/positive(d);
+  const {xy,ll}=plane(center(r));
+  return {...r,pts:r.pts.map(xy).map(([x,y])=>ll([x*sx,y*sy]))}
+ }
+ function move(r,axis,meters){
+  if(!Number.isFinite(meters))throw Error('Нужно конечное смещение в метрах');
+  if(axis==='Z'&&r.threeD)return {...r,base:(r.base??0)+meters};
+  if(axis!=='X'&&axis!=='Y')throw Error('Ось недоступна');
+  const origin=center(r),{xy,ll}=plane(origin);
+  const destination=ll(axis==='X'?[meters,0]:[0,meters]);
+  return {...r,pts:free(r)?r.pts.map(xy).map(plane(destination).ll):[destination]}
+ }
+ const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
+ function unit(q){
+  if(!Array.isArray(q)||q.length!==4||!q.every(Number.isFinite))throw Error('Неверная ориентация');
+  const norm=Math.hypot(...q);
+  if(!Number.isFinite(norm)||norm<1e-12)throw Error('Неверная ориентация');
+  return q.map(v=>v/norm)
+ }
+ function orientation(r){
+  if(r.threeD)return unit(r.q??identity);
+  const half=(r.angle??0)*rad/2;
+  return unit([0,0,Math.sin(half),Math.cos(half)])
+ }
+ function transform(q,v){
+  const a=cross(q,v),b=cross(q,a);
+  return v.map((n,i)=>n+2*(q[3]*a[i]+b[i]))
+ }
+ function orient(r,v){return transform(orientation(r),v)}
+ function rotate(r,axis,degrees){
+  if(!Number.isFinite(degrees))throw Error('Нужен конечный угол в градусах');
+  const i=['X','Y','Z'].indexOf(axis);
+  if(i<0||(!r.threeD&&i!==2)||r.kind==='pin')throw Error('Ось недоступна');
+  if(degrees%360===0)return {...r};
+  if(!r.threeD){
+   const next={...r,angle:wrap((r.angle??0)+degrees)};
+   if(free(r)){
+    const {xy,ll}=plane(center(r)),a=degrees*rad,s=Math.sin(a),c=Math.cos(a);
+    next.pts=r.pts.map(xy).map(([x,y])=>ll([x*c-y*s,x*s+y*c]))
+   }
+   return next
+  }
+  // Left multiplication rotates about the map axis, even after earlier tilts.
+  const q=orientation(r),half=degrees*rad/2,v=[0,0,0],w=Math.cos(half);
+  v[i]=Math.sin(half);
+  const product=cross(v,q).map((n,j)=>n+v[j]*q[3]+q[j]*w);
+  product.push(w*q[3]-v[i]*q[i]);
+  return reorient(r,unit(product))
+ }
+ function reset(r){
+  if(r.threeD)return reorient(r,identity.slice());
+  return rotate(r,'Z',-(r.angle??0))
+ }
+ function reorient(r,q){
+  const next={...r,q};
+  next.base=pivot(r)-rise(next);
+  return next
+ }
+ function profile(r){
+  if(r.kind==='rectangle'||r.kind==='square'){
+   const x=r.kind==='square'?positive(r.size)/Math.SQRT2:positive(r.width)/2;
+   const y=r.kind==='square'?x:positive(r.depth)/2;
+   return [[-x,-y],[x,-y],[x,y],[-x,y]]
+  }
+  const n=r.kind==='ngon'?r.sides:r.kind==='pentagon'?5:64;
+  if(!Number.isInteger(n)||n<3||n>64)throw Error('Число сторон от 3 до 64');
+  const rx=r.kind==='ellipse'?positive(r.width)/2:positive(r.size);
+  const ry=r.kind==='ellipse'?positive(r.depth)/2:rx;
+  return Array.from({length:n},(_,i)=>{
+   const a=2*Math.PI*i/n+(n===5?Math.PI:0);
+   return [rx*Math.cos(a),ry*Math.sin(a)]
+  })
+ }
+ function rise(r){
+  if(!r.threeD)return 0;
+  const q=orientation(r),z=transform(q,[0,0,1])[2];
+  const half=positive(r.height)*Math.abs(z)/2;
+  // Cylinder's support is analytic, independent of the number of segments.
+  if(r.kind==='circle')return half+positive(r.size)*Math.hypot(transform(q,[1,0,0])[2],transform(q,[0,1,0])[2]);
+  return half-Math.min(...profile(r).map(([x,y])=>transform(q,[x,y,0])[2]))
+ }
+ function pivot(r){return (r.base??0)+rise(r)}
+ function solid(r){
+  const q=orientation(r),base=profile(r),h=positive(r.height)/2;
+  // Eliminate roundoff at quarter turns before projecting front and rear
+  // vertices. Otherwise export can contain coincident neighbouring points.
+  const [a,b,c]=[[1,0,0],[0,1,0],[0,0,1]].map(axis=>
+   transform(q,axis).map(k=>Math.abs(k)<1e-14?0:k));
+  return [-h,h].flatMap(z=>base.map(([x,y])=>a.map((k,i)=>x*k+y*b[i]+z*c[i])))
+ }
+ const turn=([x,y],[a,b],[c,d])=>(a-x)*(d-y)-(b-y)*(c-x);
+ function hull(pts){
+  pts.sort(([x,y],[a,b])=>x-a||y-b);
+  function half(seq){
+   const out=[];
+   for(const p of seq){
+    while(out.length>=2&&turn(out.at(-2),out.at(-1),p)<=0)out.pop();
+    out.push(p)
+   }
+   out.pop();
+   return out
+  }
+  return half(pts).concat(half(pts.reverse()))
+ }
+ function footprint(r){
+  if(r.threeD)return hull(solid(r).map(([x,y])=>[x,y]));
+  const q=orientation(r);
+  return profile(r).map(([x,y])=>transform(q,[x,y,0]))
+ }
+ function ring(r){
+  const pts=r.kind==='polygon'?r.pts.slice():footprint(r).map(p=>offset(r.pts[0],p));
+  if(pts.length)pts.push(pts[0].slice());
+  return pts
+ }
+ function signedArea(pts){
+  let s=0;
+  for(let i=2;i<pts.length;i++)s+=turn(pts[0],pts[i-1],pts[i]);
+  return s/2
+ }
+ function area(pts){
+  if(pts.length<3)return 0;
+  const c=center({pts,kind:'polygon'});
+  return Math.abs(signedArea(pts.map(plane(c).xy)))
+ }
+ function validatePolygon(pts){
+  if(!Array.isArray(pts)||pts.length<3||!pts.every(valid))throw Error('Нужны хотя бы три разные вершины на карте');
+  const shape=pts.map(plane(center({pts,kind:'polygon'})).xy);
+  const n=shape.length,segments=shape.map((a,i)=>{
+   const b=shape[(i+1)%n],c=shape[(i+2)%n];
+   if(a[0]===b[0]&&a[1]===b[1])throw Error('Совпадающие вершины полигона');
+   if(turn(a,b,c)===0&&(a[0]-b[0])*(c[0]-b[0])+(a[1]-b[1])*(c[1]-b[1])>0)throw Error('Рёбра перекрываются');
+   return {i,a,b,min:Math.min(a[0],b[0]),max:Math.max(a[0],b[0]),low:Math.min(a[1],b[1]),high:Math.max(a[1],b[1])}
+  }).sort((u,v)=>u.min-v.min);
+  let budget=5000000;
+  for(let i=0;i<n;i++){
+   const u=segments[i];
+   for(let j=i+1;j<n&&segments[j].min<=u.max;j++){
+    if(--budget<0)throw Error('Слишком сложный контур. Уменьшите число вершин');
+    const v=segments[j],d=Math.abs(u.i-v.i);
+    if(d===1||d===n-1||u.high<v.low||v.high<u.low)continue;
+    if(turn(u.a,u.b,v.a)*turn(u.a,u.b,v.b)<=0&&turn(v.a,v.b,u.a)*turn(v.a,v.b,u.b)<=0)
+     throw Error('Самопересечение полигона')
+   }
+  }
+  if(!Math.abs(signedArea(shape)))throw Error('Нулевая площадь полигона')
+ }
+ // Ear clipping for simple contours. Indices preserve each vertex's own DEM height.
+ function triangles(pts){
+  const p=pts.map(plane(center({pts,kind:'polygon'})).xy);
+  const ids=p.map((_,i)=>i),out=[];
+  if(signedArea(p)<0)ids.reverse();
+  let budget=5000000;
+  while(ids.length>2){
+   const n=ids.length;
+   let cut=false;
+   for(let i=0;i<n;i++){
+    const a=ids[(i+n-1)%n],b=ids[i],c=ids[(i+1)%n];
+    if(turn(p[a],p[b],p[c])<=0)continue;
+    const inside=ids.some(j=>{
+     if(--budget<0)throw Error('Слишком сложный контур. Уменьшите число вершин');
+     return j!==a&&j!==b&&j!==c&&turn(p[a],p[b],p[j])>=0&&turn(p[b],p[c],p[j])>=0&&turn(p[c],p[a],p[j])>=0
+    });
+    if(inside)continue;
+    out.push([a,b,c]);
+    ids.splice(i,1);cut=true;break
+   }
+   if(!cut)throw Error('Проверьте контур полигона')
+  }
+  return out
+ }
+ return {ring,rotate,move,reset,scale,center,bounds,validatePolygon,area,orient,pivot,solid,cross,triangles};
+})();
+if(typeof module!=='undefined')module.exports=Geo;

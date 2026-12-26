@@ -490,7 +490,7 @@ for(const event of ['pointerdown','wheel','keydown','blur','resize'])window.addE
 window.addEventListener('wheel',()=>{if(skyLook&&!look)clearSkyLook()},true);
 window.addEventListener('blur',()=>{finish();finishLook();dismiss()});
 window.addEventListener('resize',()=>{finish();finishLook();dismiss();if(skyLook)styleLookCanvas()});
-window.addEventListener('keydown',e=>{if(e.key==='Escape'){finish();finishLook();clearSkyLook();dismiss()}});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(orbit||look)e.stopImmediatePropagation();finish();finishLook();clearSkyLook();dismiss()}});
 canvas.addEventListener('auxclick',e=>e.preventDefault());
 canvas.addEventListener('wheel',e=>{if(orbit||look){e.preventDefault();e.stopPropagation()}else dismiss()},{passive:false});
 map.on('movestart',()=>{dismiss();if(skyLook&&!look)clearSkyLook()});

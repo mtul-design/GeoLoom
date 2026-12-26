@@ -1,0 +1,122 @@
+"""Generate user samples and exercise browser import/export. Run at repository root."""
+import json
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+OUT = Path('artifacts/exchange')
+OUT.mkdir(exist_ok=True, parents=True)
+LINES = dict(type="FeatureCollection", features=[
+    dict(type="Feature", id="a", properties=dict(name="Отрезок", kind="line"),
+         geometry=dict(type="LineString", coordinates=[[37.618423,55.751244],[37.62356,55.75]])),
+    dict(type="Feature", id="b", properties=dict(name="Путь", kind="path"),
+         geometry=dict(type="LineString", coordinates=[[37.6,55.76],[37.61,55.75],[37.62,55.759],[37.625,55.751]]))
+])
+
+def main(page):
+    # Isolated secure origin for real Storage, navigator.locks and import history.
+    page.route("https://atlas.geoloom.local/", lambda r:r.fulfill(content_type="text/html", body=
+        '<button id="import"></button><button id="single"></button><button id="save"></button><span id="storage"></span>'))
+    page.goto("https://atlas.geoloom.local/")
+    page.evaluate("""() => {
+      const noop=()=>{};
+      Object.assign(window,{$:id=>document.getElementById(id),notify:noop,renderLibrary:noop,resetList:noop,
+        logEvent:noop,renderUserLayers:noop,syncEditUI:noop,draw:noop,map:{terrain:false},
+        meters:(a,b)=>maplibregl.LngLat.convert(a).distanceTo(maplibregl.LngLat.convert(b))})
+    }""")
+    for module in ('vendor/maplibre-gl','geometry','project','features','exchange','analysis'):
+        page.add_script_tag(path=f"app/{module}.js")
+    assert page.evaluate("typeof Exchange==='object'"), 'No exchange UI'
+    page.evaluate('loadLibrary()')
+    for fmt in ('geojson','csv','gpx','kml'):
+        page.evaluate('d=>Exchange.save([...parseImport(d),{deleted:true}])', LINES)
+        page.locator('#exchange [name=format]').select_option(fmt)
+        dest = OUT / f'lines.{fmt}'
+        with page.expect_download() as save:
+            page.locator('#exchange [type=submit]').click()
+        save.value.save_as(dest)
+        load(page, dest.name, dest.read_bytes())
+        page.locator('#exchange [type=submit]').click()
+        page.wait_for_function('rows.length===2')
+        rows = page.evaluate('collection(rows).features')
+        assert [x['geometry'] for x in rows] == [x['geometry'] for x in LINES['features']], fmt
+        assert [x['properties']['name'] for x in rows] == ['Отрезок', 'Путь'], fmt
+        assert [x['properties']['kind'] for x in rows] == ['line','path'], fmt
+        assert page.evaluate('book.layers.length===2&&undoStack.length===1')
+        assert page.evaluate('undoLast()')
+        assert page.evaluate('book.layers.length===1&&rows.length===0')
+    page.evaluate("""() => {
+        const cylinder = {...makeShape('circle',true,[37.6,55.75],'Цилиндр'),size:10,height:40,base:100};
+        Exchange.save([Geo.rotate(cylinder,'X',90)])
+    }""")
+    with page.expect_download() as save:
+        page.locator('#exchange [type=submit]').click()
+    body = save.value.path().read_bytes()
+    load(page,'body.geojson',body)
+    page.locator('#exchange [type=submit]').click()
+    page.wait_for_function('rows.length===1')
+    assert page.evaluate("""() => {
+        const r=rows[0],axis=Geo.orient(r,[0,0,1]);
+        return r.name==='Цилиндр'&&r.threeD&&r.kind==='circle'&&r.size===10&&r.height===40
+          &&r.baseMode==='sea'&&Math.abs(r.base-110)<1e-8&&Math.abs(axis[1]+1)<1e-8
+    }""")
+    assert page.evaluate('undoLast()')
+    invalid=json.loads(body)
+    del invalid['features'][0]['properties']['q']
+    load(page,'body.geojson',json.dumps(invalid).encode())
+    assert page.locator('#exchange [type=submit]').is_disabled(),'Missing versioned orientation accepted'
+    page.keyboard.press('Escape')
+    load(page,"test.csv",'X;Y;Тип;Значение;Папка;Имя\n37,6;55,5;"Солёность, ‰";0;Берег;<img src=x>'.encode())
+    page.locator('#exchange [name=decimal]').select_option(',')
+    assert page.locator('#exchange img').count()==0
+    page.locator('#exchange [type=submit]').click()
+    page.wait_for_function('rows.length===1')
+    row = page.evaluate('feature(rows[0])')
+    assert row['geometry']['coordinates'] == [37.6,55.5]
+    assert row['properties']['folder']=='Берег' and row['properties']['value']==0
+    assert row['properties']['type']=='Солёность, ‰'
+    assert row['properties']['name']=='<img src=x>'
+    original=page.evaluate('localStorage.getItem(libKey)')
+    errors=[]
+    for filename, payload in [('bad.csv',b'lon,lat\n5,2\n6,91'),('bad.kml',b'<!DOCTYPE kml><kml/>'),
+           ('links.kml',b'<kml><Placemark><Point><coordinates>1,2</coordinates></Point><styleUrl>https://example.invalid/style</styleUrl></Placemark></kml>'),
+           ('bad-kind.geojson',b'{"type":"Feature","properties":{"kind":["circle"]},"geometry":{"type":"Point","coordinates":[0,1]}}'),
+           ('bad-fields.geojson',b'{"type":"Feature","properties":{"value":[5],"type":"t"},"geometry":{"type":"Point","coordinates":[0,1]}}'),
+           ('bad-crs.geojson',b'{"type":"Feature","crs":{"type":"name","properties":{"name":["EPSG:4326"]}},"geometry":{"type":"Point","coordinates":[0,1]}}'),
+           ('bad.gpx',b'<gpx><wpt lat="3"/></gpx>'),('bad.geojson',b'{'),
+           ('bad.geojson',json.dumps(dict(**LINES,crs={'type':'name','properties':{'name':'EPSG:3857'}})).encode())]:
+        load(page,filename,payload)
+        if not page.locator('#exchange [type=submit]').is_disabled():
+            errors.append(filename)
+        page.keyboard.press('Escape')
+        assert page.evaluate('localStorage.getItem(libKey)')==original
+    page.evaluate("book.layers.push({id:'recovering',analysis:{points:[]}})")
+    page.locator('#save').click()
+    if page.locator('#exchange[open]').count():
+        errors.append("Partial export while analysis pending")
+        page.keyboard.press('Escape')
+    page.evaluate("book.layers.pop()")
+    assert not errors,errors
+    load(page,'lines.geojson',json.dumps(LINES).encode())
+    page.keyboard.press('Escape')
+    assert page.evaluate('localStorage.getItem(libKey)')==original
+    load(page,'lines.geojson',json.dumps(LINES).encode())
+    page.evaluate("""()=>{Storage.prototype.setItem=()=>{throw new DOMException('Full','QuotaExceededError')}}""")
+    page.locator('#exchange [type=submit]').click()
+    page.wait_for_selector('#exchange .exError')
+    assert page.evaluate('localStorage.getItem(libKey)')==original
+    assert page.evaluate('rows.length===1&&book.layers.length===2&&undoStack.length===1')
+    print("Exchange browser round-trips, CSV mapping, markup, corrupt input and cancel passed")
+
+def load(page,filename,data):
+    with page.expect_file_chooser() as opening:
+        page.locator('#import').click()
+    opening.value.set_files(dict(name=filename,mimeType='application/octet-stream',buffer=data))
+    page.wait_for_selector('#exchange[open] [data-preview]:not(:empty)')
+
+if __name__ == '__main__':
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel='msedge',headless=True)
+        page = browser.new_page()
+        page.set_default_timeout(4000)
+        main(page)
+        browser.close()

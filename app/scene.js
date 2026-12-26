@@ -1,0 +1,427 @@
+'use strict';
+const GeoScene=(()=>{
+ const axes=['X','Y','Z'],units=[[1,0,0],[0,1,0],[0,0,1]];
+ const sub=(a,b)=>a.map((n,i)=>n-b[i]);
+ const dot=(a,b)=>a.reduce((s,n,i)=>s+n*b[i],0);
+ const det=([x,y],[a,b])=>x*b-y*a;
+ const norm=v=>Math.hypot(...v);
+ const times=(v,t)=>v.map(x=>x*t);
+ const meshCache=new WeakMap();
+ let items=[],active=null,tool='',hits=[],svg,drag,renderer;
+
+ // queryTerrainElevation reports 0 both at sea level and for missing data.
+ // Use the exact tile, interpolator and zoom used by MapLibre's project().
+ function elevation(p){
+  if(Math.abs(p[1])>85.051129)return null;
+  const ll=maplibregl.LngLat.convert(p),terrain=map.terrain;
+  if(terrain){
+   const z=map.transform.tileZoom;
+   const {tileID}=terrain._getOverscaledTileIDFromLngLatZoom(ll,z);
+   if(!terrain.tileManager.getSourceTile(tileID,true)?.dem)return null;
+   const value=terrain.getElevationForLngLatZoom(ll,z);
+   return Number.isFinite(value)?value:null
+  }
+  if(typeof demSamples==='undefined')return null;
+  const pos=maplibregl.MercatorCoordinate.fromLngLat(ll);
+  for(let z=activeDem().maxzoom;z>=Math.min(8,Math.max(4,Math.floor(map.getZoom())));z--){
+   const n=2**z,x=pos.x*n,y=pos.y*n;
+   const img=demSamples.get(demKey(z,Math.floor(x)%n,Math.floor(y)));
+   if(!img)continue;
+   const i=4*(Math.floor((y%1)*img.height)*img.width+Math.floor((x%1)*img.width));
+   const d=img.data;
+   return Math.max(0,d[i]*256+d[i+1]+d[i+2]/256-32768)
+  }
+  return null
+ }
+ function raised(r){
+  return r.threeD||(!['pin','line','path'].includes(r.kind)&&(r.baseMode==='sea'||r.base))
+ }
+ function ready(r){
+  if(r.baseMode==='sea'||!raised(r))return true;
+  return r.threeD?elevation(Geo.center(r))!==null:Geo.ring(r).every(p=>elevation(p)!==null)
+ }
+ function ground(r,p){
+  if(r.baseMode==='sea'||!raised(r)&&!map.terrain)return 0;
+  return elevation(p)
+ }
+ // MapLibre's vertical-perspective globe maps the unit sphere to clip space.
+ // Apply the camera in double precision before uploading float positions.
+ function frame(ll,height){
+  const lon=ll[0]*Math.PI/180,lat=ll[1]*Math.PI/180;
+  const up=[Math.sin(lon)*Math.cos(lat),Math.sin(lat),Math.cos(lon)*Math.cos(lat)];
+  const east=[Math.cos(lon),0,-Math.sin(lon)],north=Geo.cross(up,east);
+  const tr=map.transform,m=tr.modelViewProjectionMatrix;
+  const mul=([x,y,z],w)=>[0,1,3].map(i=>m[i]*x+m[i+4]*y+m[i+8]*z+m[i+12]*w);
+  const r=6371008.8,o=mul(times(up,1+height/r),1);
+  const a=mul(times(east,1/r),0),b=mul(times(north,1/r),0),c=mul(times(up,1/r),0);
+  return ([x,y,z]=[0,0,0])=>{
+   const [u,v,w]=o.map((n,i)=>n+x*a[i]+y*b[i]+z*c[i]);
+   // Match projectTileFor3D in the bundled globe shader for the shared depth buffer.
+   return {clip:[u,v,w-16,w],screen:[(1+u/w)*tr.width/2,(1-v/w)*tr.height/2],depth:1-16/w}
+  }
+ }
+ function mesh(r){
+  if(meshCache.has(r))return meshCache.get(r);
+  const faces=[],edges=[],pts=r.threeD?Geo.solid(r):Geo.ring(r).slice(0,-1);
+  const n=r.threeD?pts.length/2:pts.length;
+  for(let i=0;i<n;i++){
+   const j=(i+1)%n;
+   edges.push([i,j]);
+   if(r.threeD){
+    edges.push([i+n,j+n]);
+    if(r.kind!=='circle')edges.push([i,i+n]);
+    faces.push([i,j,j+n],[i,j+n,i+n]);
+    if(i>0&&j!==0)faces.push([0,j,i],[n,i+n,j+n])
+   }
+  }
+  if(!r.threeD)faces.push(...Geo.triangles(pts));
+  const result={pts,faces,edges};
+  meshCache.set(r,result);
+  return result
+ }
+ function project(r){
+  const center=Geo.center(r),ll=maplibregl.LngLat.convert(center);
+  if(map.transform.isLocationOccluded(ll))return null;
+  const base=ground(r,center);
+  if(base===null&&r.threeD)return null;
+  const toClip=frame(center,(base??0)+Geo.pivot(r)),o=toClip();
+  if(o.clip[3]<=0)return null;
+  const {pts,faces,edges}=mesh(r);
+  let vertices;
+  if(r.threeD)vertices=pts.map(toClip);
+  else{
+   vertices=[];
+   for(const p of pts){
+    const z=ground(r,p);
+    if(z===null)return null;
+    vertices.push(frame(p,z+(r.base??0))())
+   }
+  }
+  return {r,pts,vertices,faces,edges,w:o.clip[3]}
+ }
+ function color(hex,opacity){
+  const c=parseInt(hex.slice(1),16),a=opacity/100;
+  return [(c>>16)/255,(c>>8&255)/255,(c&255)/255,a]
+ }
+ function emit(body,data){
+  const {r,vertices:v,pts,faces,edges}=body;
+  const fill=color(r.color??'#a8390b',r.opacity??100);
+  const stroke=color(r.stroke??r.color??'#a8390b',r.strokeOpacity??r.opacity??100);
+  const visible=new Set();
+  for(const [a,b,c] of faces){
+   const p=v[a],q=v[b],s=v[c];
+   if(r.threeD&&det(sub(q.screen,p.screen),sub(s.screen,p.screen))>=0)continue;
+   visible.add(a);visible.add(b);visible.add(c);
+   if(fill[3]===0)continue;
+   let light=1;
+   if(r.threeD){
+    const normal=Geo.cross(sub(pts[b],pts[a]),sub(pts[c],pts[a]));
+    light=.75+.28*dot(normal,[-.5,.4,.75])/(norm(normal)||1)
+   }
+   for(const point of [p,q,s])data.push(...point.clip,light*fill[0],light*fill[1],light*fill[2],fill[3]);
+   if(!r.locked)hits.push({p,q,s,id:r.id})
+  }
+  if(stroke[3])for(const [a,b] of edges){
+   if(!visible.has(a)||!visible.has(b))continue;
+   const p=v[a],q=v[b],d=sub(q.screen,p.screen),len=norm(d);
+   if(len<.1)continue;
+   const nx=-d[1]/len*2/map.transform.width,ny=-d[0]/len*2/map.transform.height;
+   for(const [pt,sign] of [[p,-1],[p,1],[q,1],[q,1],[q,-1],[p,-1]]){
+    const [x,y,z,w]=pt.clip;
+    data.push(x+sign*nx*w,y+sign*ny*w,z-.000004*w,w,...stroke)
+   }
+   if(!r.locked)hits.push({p,q,id:r.id})
+  }
+ }
+ function hit(point){
+  const mouse=Array.isArray(point)?point:[point.x,point.y];
+  let closest=Infinity,id=null;
+  for(const h of hits){
+   const {p,q,s}=h,a=sub(q.screen,p.screen),d=sub(mouse,p.screen);
+   let z;
+   if(!s){
+    const t=Math.max(0,Math.min(1,dot(a,d)/dot(a,a)));
+    if(norm(sub(d,times(a,t)))>3)continue;
+    z=p.depth*(1-t)+q.depth*t
+   }else{
+    const b=sub(s.screen,p.screen),den=det(a,b);
+    if(!den)continue;
+    const u=det(d,b)/den,v=det(a,d)/den;
+    if(u<0||v<0||u+v>1)continue;
+    z=p.depth*(1-u-v)+q.depth*u+s.depth*v
+   }
+   if(z<=closest&&z>=-1&&z<=1){closest=z;id=h.id}
+  }
+  if(id&&map.terrain){
+   // The vendor shader packs normalized bytes (255); depthAtPoint divides by 256.
+   const depth=map.terrain.depthAtPoint({x:mouse[0],y:mouse[1]})*256/255;
+   if(depth>0&&closest>depth+.0002)return null
+  }
+  return id
+ }
+ function createRenderer(gl){
+  const program=gl.createProgram();
+  function attach(type,source){
+   const shader=gl.createShader(type);
+   gl.shaderSource(shader,'#version 300 es\n'+source);
+   gl.compileShader(shader);gl.attachShader(program,shader);gl.deleteShader(shader)
+  }
+  attach(gl.VERTEX_SHADER,`
+   layout(location=0) in vec4 position;
+   layout(location=1) in vec4 color;
+   out vec4 rgba;
+   void main(){gl_Position=position;rgba=vec4(color.rgb*color.a,color.a);}`);
+  attach(gl.FRAGMENT_SHADER,`
+   precision highp float;
+   in vec4 rgba;
+   out vec4 result;
+   void main(){result=rgba;}`);
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('Не удалось подготовить 3D-сцену');
+  const vao=gl.createVertexArray(),buffer=gl.createBuffer();
+  gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  for(const i of [0,1]){
+   gl.enableVertexAttribArray(i);
+   gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16)
+  }
+  gl.bindVertexArray(null);
+  return {
+   draw(data){
+    gl.useProgram(program);gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
+    gl.disable(gl.CULL_FACE);
+    gl.drawArrays(gl.TRIANGLES,0,data.length/8);
+    gl.bindVertexArray(null)
+   },
+   dispose(){gl.deleteBuffer(buffer);gl.deleteVertexArray(vao);gl.deleteProgram(program)}
+  }
+ }
+ function render(gl){
+  hits=[];
+  if(items.length){
+   const data=[];
+   const bodies=items.map(project).filter(Boolean).sort((a,b)=>b.w-a.w);
+   for(const body of bodies)emit(body,data);
+   if(data.length){
+    renderer??=createRenderer(gl);
+    renderer.draw(data)
+   }
+  }
+  paintHandles()
+ }
+ function update(rows,r,t){
+  if(!svg)return;
+  active=r;tool=t;
+  items=rows.filter(v=>v.id!==r?.id);
+  if(r)items.push(r);
+  items=items.filter(v=>raised(v)&&!v.hidden&&!v.deleted&&(v.opacity!==0||v.strokeOpacity>0));
+  map.triggerRepaint()
+ }
+ function setup(){
+  if(!svg){
+   setupHandles();
+   map.on('webglcontextrestored',()=>{renderer=null})
+  }
+  if(!map.getLayer('editor-scene'))map.addLayer({id:'editor-scene',type:'custom',renderingMode:'3d',render,
+   onRemove(){renderer?.dispose();renderer=null}})
+ }
+ // The SVG lives over the map, but only its handles receive pointer events.
+ let layoutKey='',handles=[],tooltip;
+ function element(parent,name,attrs){
+  const el=document.createElementNS('http://www.w3.org/2000/svg',name);
+  for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value);
+  parent.append(el);
+  return el
+ }
+ function glyph(g,d){
+  for(const cls of ['halo','line','pick'])element(g,'path',{d,class:cls})
+ }
+ function badge(g,[x,y],axis){
+  element(g,'circle',{cx:x,cy:y,r:10,class:'badge'});
+  element(g,'text',{x,y,dy:4,'text-anchor':'middle'}).textContent=axis
+ }
+ function dimension(r,i){
+  if(i===2)return r.height/2;
+  if(r.kind==='polygon')return Geo.bounds(r)[i]/2;
+  if(r.kind==='square')return r.size/Math.SQRT2;
+  if(['rectangle','ellipse'].includes(r.kind))return (i?r.depth:r.width)/2;
+  return r.size
+ }
+ function paintHandles(){
+  const r=active;
+  const visible=r&&!r.locked&&!r.hidden&&!r.deleted&&r.pts?.length&&['move','rotate','size'].includes(tool);
+  if(!visible){svg.style.display='none';return}
+  const center=Geo.center(r);
+  if(map.transform.isLocationOccluded(maplibregl.LngLat.convert(center))){svg.style.display='none';return}
+  const groundHeight=ground(r,center);
+  const project=frame(center,(groundHeight??0)+Geo.pivot(r)),o=project();
+  if(o.clip[3]<=0){svg.style.display='none';return}
+  svg.style.display='';
+  const size=tool==='size',turn=tool==='rotate';
+  const local=size&&r.kind!=='polygon';
+  const directions=units.map(v=>sub(project(local?Geo.orient(r,v):v).screen,o.screen));
+  const scale=Math.max(...directions.map(norm));
+  if(!scale)return;
+  const dimensions=size?[dimension(r,0),dimension(r,1),r.threeD?dimension(r,2):0]:[];
+  const [x,y]=o.screen;
+  const key=JSON.stringify([x,y,directions,tool,r.kind,r.threeD,r.cube,dimensions,drag?.axis]);
+  if(layoutKey===key)return;
+  layoutKey=key;handles=[];svg.replaceChildren();
+  const root=element(svg,'g',{transform:'translate('+x+','+y+')'});
+  const strokes=element(root,'g',{}),labels=element(root,'g',{});
+  const indices=r.threeD?[0,1,2]:turn?[2]:[0,1];
+  if(size&&['circle','pentagon','ngon','square'].includes(r.kind)){
+   indices.splice(1,1);
+   if(r.cube)indices.pop()
+  }
+  for(const i of indices){
+   const axis=axes[i],id='geo-axis-'+axis;
+   const g=element(labels,'g',{'data-axis':axis,class:drag?.axis===axis?'grabbed':''});
+   const group=element(strokes,'g',{id,'data-stroke':axis,class:drag?.axis===axis?'grabbed':''});
+   const handle={i,axis,origin:o.screen,g,group};
+   if(turn){
+    // Positive rotation takes Y to Z for X, Z to X for Y, X to Y for Z.
+    const radius=68;
+    const u=times(directions[(i+1)%3],radius/scale),v=times(directions[(i+2)%3],radius/scale);
+    const sample=a=>[0,1].map(j=>u[j]*Math.cos(a)+v[j]*Math.sin(a));
+    const pts=Array.from({length:96},(_,k)=>sample(k*Math.PI/48));
+    glyph(group,'M'+pts.join(' L')+' Z');
+    let best=-Infinity,label;
+    for(let k=0;k<pts.length;k++){
+     const point=pts[k];
+     const spacing=Math.min(60,...handles.map(h=>norm(sub(point,h.label))));
+     const score=spacing+norm(point)*.55+12*Math.sin(k*Math.PI/24);
+     if(score>best){best=score;label=point}
+    }
+    badge(g,label,axis);
+    Object.assign(handle,{u,v,label})
+   }else{
+    const length=norm(directions[i]),edge=length<scale*.05;
+    const dir=edge?[.707,-.707]:times(directions[i],1/length);
+    const crowded=handles.some(h=>dot(dir,h.dir)>.96);
+    const len=(size?Math.max(58,dimensions[i]*length):75)+(crowded?32:0);
+    const end=times(dir,len),label=times(dir,len+17);
+    glyph(group,'M0,0 L'+end);
+    const angle=Math.atan2(dir[1],dir[0])*180/Math.PI;
+    element(group,'path',{class:'tip',d:size?'M-8,0L0,-8L8,0L0,8Z':'M-14,-7L4,0L-14,7Z',
+     transform:'translate('+end+') rotate('+angle+')'});
+    badge(g,label,axis);
+    Object.assign(handle,{dir,scale:edge?scale:length,label})
+   }
+   handles.push(handle)
+  }
+  element(root,'circle',{cx:0,cy:0,r:4,class:'pivot'})
+ }
+ function resize(r,i,amount){
+  const old=dimension(r,i),value=old+amount;
+  if(!(value>0))throw Error('Размер должен быть положительным');
+  let next={...r};
+  if(i===2)next.height=2*value;
+  else if(r.kind==='polygon'){
+   const dims=Geo.bounds(r);
+   dims[i]=value*2;
+   next=Geo.scale(r,...dims)
+  }else if(['rectangle','ellipse'].includes(r.kind)){
+   if(r.lockRatio){next.width*=value/old;next.depth*=value/old}
+   else next[i?'depth':'width']=2*value
+  }else{
+   next.size=r.kind==='square'?value*Math.SQRT2:value;
+   if(r.cube)next.height=2*value
+  }
+  if(r.threeD)next.base=(r.base??0)+Geo.pivot(r)-Geo.pivot(next);
+  return next
+ }
+ function point(e){
+  const rect=svg.getBoundingClientRect();
+  return [e.clientX-rect.left,e.clientY-rect.top]
+ }
+ function angleAt(h,p){
+  const d=sub(p,h.origin),den=det(h.u,h.v);
+  if(Math.abs(den)<150)return null;
+  return Math.atan2(det(h.u,d)/den,det(d,h.v)/den)
+ }
+ function angleChange(h,p){
+  const a=angleAt(h,p);
+  if(a===null){
+   // Edge-on rings have no unique projected angle. A tangent drag still works.
+   const d=norm(h.u)>norm(h.v)?h.u:h.v;
+   return det(d,sub(p,h.start))/norm(d)*(dot(d,sub(h.start,h.origin))<0?-1:1)
+  }
+  const step=a-h.angle;
+  h.angle=a;
+  h.total+=Math.atan2(Math.sin(step),Math.cos(step));
+  return h.total*180/Math.PI
+ }
+ function handleOf(e){
+  const group=e.target.closest('[data-axis],[data-stroke]');
+  return handles.find(h=>h.group===group||h.g===group)
+ }
+ function begin(e){
+  const h=handleOf(e);
+  if(!h||drag||e.button!==0||!active)return;
+  e.preventDefault();e.stopPropagation();
+  const start=point(e);
+  drag={...h,start,id:e.pointerId,r:active,tool,total:0,angle:h.u?angleAt(h,start):0};
+  svg.setPointerCapture(e.pointerId);
+  svg.classList.add('dragging');
+  map.triggerRepaint()
+ }
+ function motion(e){
+  if(!drag){
+   const current=handleOf(e);
+   for(const h of handles)for(const g of [h.g,h.group])g.classList.toggle('hover',current===h);
+   return
+  }
+  if(e.pointerId!==drag.id)return;
+  e.preventDefault();e.stopPropagation();
+  const h=drag,p=point(e),delta=sub(p,h.start),turn=h.tool==='rotate';
+  let value=turn?angleChange(h,p):dot(delta,h.dir)/h.scale;
+  if(turn&&e.shiftKey)value=Math.round(value/15)*15;
+  try{
+   h.error=null;
+   if(norm(delta)<1||Math.abs(turn?value%360:value)<1e-8)h.next=null;
+   else if(turn)h.next=Geo.rotate(h.r,h.axis,value);
+   else if(h.tool==='move')h.next=Geo.move(h.r,h.axis,value);
+   else h.next=resize(h.r,h.i,value);
+   if(h.next&&typeof validateObject==='function')validateObject(h.next);
+   tooltip.textContent=h.axis+' '+(value>=0?'+':'')+value.toLocaleString('ru-RU',{maximumFractionDigits:2})+(turn?'°':' м')
+  }catch(error){h.next=null;h.error=error.message;tooltip.textContent=h.error}
+  tooltip.hidden=false;
+  tooltip.style.left=Math.max(4,Math.min(innerWidth-tooltip.offsetWidth-4,e.clientX+18))+'px';
+  tooltip.style.top=Math.max(4,e.clientY-38)+'px';
+  previewObject(h.next)
+ }
+ async function finish(commit){
+  const h=drag;
+  if(!h)return;
+  drag=null;
+  if(svg.hasPointerCapture(h.id))svg.releasePointerCapture(h.id);
+  svg.classList.remove('dragging');tooltip.hidden=true;
+  if(commit&&h.error)notify(h.error);
+  if(commit&&h.next){
+   try{if(await applyObject(h.next))return}catch(error){notify(error.message)}
+  }
+  previewObject(null)
+ }
+ function setupHandles(){
+  svg=element(map.getContainer(),'svg',{class:'geo-gizmo','aria-hidden':'true'});
+  tooltip=document.createElement('div');tooltip.className='geo-readout';tooltip.hidden=true;
+  map.getContainer().append(tooltip);
+  svg.addEventListener('pointerdown',begin);
+  svg.addEventListener('pointermove',motion);
+  svg.addEventListener('pointerleave',()=>{
+   for(const h of handles)for(const g of [h.g,h.group])g.classList.remove('hover')
+  });
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])svg.addEventListener(type,e=>{
+   if(e.pointerId===drag?.id){e.stopPropagation();finish(type==='pointerup')}
+  });
+  for(const type of ['mousedown','click','dblclick'])svg.addEventListener(type,e=>e.stopPropagation());
+  window.addEventListener('blur',()=>finish(false));
+  window.addEventListener('keydown',e=>{
+   if(!drag||e.key!=='Escape')return;
+   e.preventDefault();e.stopImmediatePropagation();finish(false)
+  },true)
+ }
+ return {setup,update,hit,elevation,ready,dragging:()=>!!drag};
+})();

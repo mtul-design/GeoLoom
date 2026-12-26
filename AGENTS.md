@@ -9,3 +9,12 @@
 После завершения проверенной задачи обязательно закоммить изменения в git и отправь коммиты в `origin`, если remote доступен. Не оставляй завершённую работу незакоммиченной; в итоговом ответе указывай хеши коммитов. Если push не удался, оставь локальный коммит и явно напиши причину.
 
 ТЗ на пользовательские слои, измерения и редактор 2D/3D хранится в [docs/superpowers/specs](docs/superpowers/specs/2026-12-26-gis-editor-design.md). Статус реализации см. в [docs/PROGRESS.md](docs/PROGRESS.md).
+
+## Рабочие команды редактора
+
+Настольный атлас Windows, .NET 10 WinForms, WebView2, MapLibre GL JS 5.15. [Паспорт и запуск](README.md), [план](docs/PLAN.md), [модули и ограничения](docs/ARCHITECTURE.md), [инструкция](docs/README.md).
+
+- app/ содержит локальный клиент и данные. Изменения ресурсов синхронизируй в index.html и qa.html. Не добавляй CDN и сторонний JS. Не изменяй снимки истории на месте. Запись только через project.js, прежние ключи не удалять. Не журналируй личные данные и пути выгрузки.
+- desktop/ содержит хост и адаптеры Exchange. Проверяй источник сообщения, размеры, CRS и геометрию до записи. Сборка из корня через dotnet publish desktop/GeoLoom.csproj -c Release -o GeoLoom, запуск .\GeoLoom\GeoLoom.exe --qa в DesktopTests.
+- tests/ и tools/ содержат проверки. Node 24, Python 3.12 с Pillow, Playwright и Edge. Запускай по очереди python tools/test_editor.py, test_gestures.py, test_palette.py, test_geometry.py, test_analysis.py, test_exchange.py, test_review.py, test_regressions.py и test_startup.py из tools/. Дополнительно node --test tests/analysis.test.js tests/geometry.test.cjs и dotnet run --project tests/exchange после создания примеров test_exchange.py. QGIS нужен только для tools/test_exchange_qgis.py. Проверяй синтаксис через node --check и git diff --check.
+- Ветки реализации отдельные. Для этой поставки только feature/gis-editor-resume, без PR, merge и релиза. Сборку, профиль и artifacts/ не коммитить.

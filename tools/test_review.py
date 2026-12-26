@@ -31,7 +31,7 @@ def library_safety(pw, url):
     errors = []
     for p in (a, b):
         p.on('pageerror', lambda e: errors.append(str(e)))
-        p.goto(url, wait_until='commit')
+        p.goto(url, wait_until='domcontentloaded')
         p.wait_for_function('typeof atlasReady !== "undefined"', timeout=30000)
         p.evaluate('atlasReady')
         p.wait_for_function("window.earlyCamera !== undefined")
@@ -48,10 +48,10 @@ def library_safety(pw, url):
     state = a.evaluate("""() => {
       window.dispatchEvent(new KeyboardEvent('keydown', {key:'z', code:'KeyZ', ctrlKey:true, bubbles:true, cancelable:true}));
       const saved = JSON.parse(localStorage.getItem(libKey));
-      return {names: rows.map(r => r.name), saved: saved.map(r => r.name)};
+      return {names: rows.map(r => r.name), saved: saved.rows.map(r => r.name)};
     }""")
     assert sorted(state['names']) == ['A', 'B'] and sorted(state['saved']) == ['A', 'B'], state
-    write = a.evaluate("""() => {
+    write = a.evaluate("""async () => {
       const orig = Storage.prototype.setItem;
       const fail = function(k, v) {
         if (k === libKey) throw new DOMException('quota', 'QuotaExceededError');
@@ -59,14 +59,14 @@ def library_safety(pw, url):
       };
       const rawBefore = localStorage.getItem(libKey);
       Storage.prototype.setItem = fail;
-      const renameOk = patch(rows.find(r => r.name === 'A'), {name: 'X'});
+      const renameOk = await patch(rows.find(r => r.name === 'A'), {name: 'X'});
       const afterFail = {names: rows.map(r => r.name), raw: localStorage.getItem(libKey),
                          storage: $('storage').textContent, toast: $('toast').textContent};
       Storage.prototype.setItem = orig;
-      const ok = patch(rows.find(r => r.name === 'A'), {name: 'A2'});
+      const ok = await patch(rows.find(r => r.name === 'A'), {name: 'A2'});
       const beforeUndo = JSON.stringify(rows.map(r => r.name));
       Storage.prototype.setItem = fail;
-      const handled = undoLast();
+      const handled = await undoLast();
       const undoState = {handled, names: rows.map(r => r.name), raw: localStorage.getItem(libKey),
                          toast: $('toast').textContent};
       Storage.prototype.setItem = orig;
