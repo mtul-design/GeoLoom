@@ -44,6 +44,7 @@
 - [Десктоп и будущие функции](DESKTOP.md)
 - [Источники и условия использования](LICENSES.md)
 - [История разработки](PROGRESS.md)
+- [Reverse engineering Google Earth Pro 7.3.7](google-earth-pro/README.md)
 
 ### Загрузка карты при масштабировании (v14)
 
