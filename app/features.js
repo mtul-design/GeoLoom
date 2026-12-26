@@ -133,5 +133,4 @@ $('save').onclick=()=>{
  if(results.some(l=>!Analysis.ready(l)))return notify('Не все результаты анализа готовы. Дождитесь расчёта или выберите отдельный слой.');
  exportRows([...rows,...results.flatMap(l=>Analysis.lines(l))])
 };
-$('single').onclick=()=>{const r=editing;$('edit').close();exportRows([r])};
 $('import').onclick=()=>Exchange.open();

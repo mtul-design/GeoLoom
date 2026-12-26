@@ -11,6 +11,24 @@
  flex:none;display:flex;align-items:center;gap:7px;padding:8px 8px 8px 4px;
  border-bottom:1px solid var(--rule);background:color-mix(in srgb,var(--bg) 58%,transparent)
 }
+#editorBar.is-pin .editMetricLine{display:none}
+.pinCoordBar{display:flex;align-items:center;gap:3px;min-width:0;height:20px}
+.pinCoordBar[hidden]{display:none!important}
+.pinCoordSep{flex:none;font:10px var(--mono);color:var(--muted);opacity:.65}
+.pinCoordBar .editMini{
+ flex:1 1 0;min-width:0;height:20px;padding:0;border:1px solid transparent;border-radius:5px;
+ background:transparent;box-shadow:none;transition:border-color .15s,background .15s
+}
+.pinCoordBar .editMini:hover{border-color:var(--rule);background:var(--bg)}
+.pinCoordBar .editMini:focus-within{
+ border-color:color-mix(in srgb,var(--water) 60%,var(--rule));background:var(--surface);
+ box-shadow:0 0 0 2px color-mix(in srgb,var(--water) 12%,transparent)
+}
+.pinCoordBar .editMini>span:first-child{font-size:9px;padding:0 0 0 4px;letter-spacing:0}
+.pinCoordBar .editMini input{
+ height:18px;padding:0 3px;font:10px var(--mono);color:var(--text);letter-spacing:-.02em
+}
+.pinCoordBar .editMini:has(input[aria-invalid=true]){border-color:var(--danger)}
 #editGrip{
  flex:none;width:22px;height:30px;min-width:0;min-height:0;padding:0;display:grid;place-items:center;
  border-radius:7px;color:var(--muted);cursor:grab;touch-action:none;user-select:none;background:transparent
@@ -166,8 +184,6 @@
 #more svg{width:12px;height:12px;color:var(--muted);transition:transform .18s ease}
 #more[aria-expanded=true] svg{transform:rotate(180deg)}
 .editSpacer{flex:1}
-#byCoords{color:var(--water);background:transparent;font-weight:600}
-#byCoords:hover{background:var(--bg)}
 #cancel{color:var(--text);background:transparent;padding:0 9px}
 #cancel:hover{background:var(--bg)}
 #finish{margin-left:0;padding:0 15px;font-weight:600;background:var(--primary);color:var(--on);border:1px solid var(--primary)}
@@ -287,39 +303,47 @@
 .catalogRow option,#batch option{background:var(--surface);color:var(--text);text-align:left}
 #myLayers>button{margin-left:32px;color:var(--water);font-size:12px}
 
-/* Point coordinates and measurement type */
-#edit{
- width:min(452px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);
- margin:auto var(--gap) auto auto;overflow:auto;scrollbar-width:thin;
- border-radius:14px;box-shadow:var(--panel-shadow);background:var(--surface)
+/* Pin coordinates and measurement inside the unified card */
+#editFields:has(.pinRow){gap:6px;margin-top:6px;padding-top:7px}
+.editRow.pinRow{grid-template-columns:64px minmax(0,1fr);gap:6px}
+.editRow.pinRow .editRowLabel{font-size:9px;letter-spacing:.045em}
+.pinCoordBtn{
+ flex:none;width:20px;height:20px;min-width:20px;min-height:20px;padding:0;display:grid;place-items:center;
+ border:0;border-radius:5px;background:transparent;color:var(--muted)
 }
-#edit::backdrop{background:#101a151a}
-#form .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-#form .pair.reading{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
-#form label:not(.fav){grid-template-columns:minmax(0,1fr);margin:5px 0;font-size:12px;font-weight:500;color:var(--muted)}
-#form :is(input,textarea,select){min-width:0;color:var(--text);font:13px var(--ui)}
-#pinFields :is(#latitude,#longitude,#reading){font-family:var(--mono)}
-#form input[aria-invalid=true]{border-color:var(--danger)}
-#formError{font-size:12px;color:var(--danger)}
-#form .actions{flex-wrap:wrap}
-#again{color:var(--water);background:var(--bg)}
-#typeSettings{margin-left:auto;font-size:12px;min-height:24px;color:var(--water);padding:2px 4px}
-.typeBox,.typeLine{position:relative;min-width:0}
-#measureIcon{position:absolute;inset:50% auto auto 8px;transform:translateY(-50%);pointer-events:none;max-width:21px;overflow:hidden}
-#form #measureType{padding-left:32px}
-#typeChoices{
- position:absolute;z-index:1;inset:calc(100% - 2px) 0 auto auto;width:max(100%,212px);
- padding:4px;max-height:min(190px,42vh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
- border:1px solid var(--rule);border-radius:9px;box-shadow:var(--panel-shadow);background:var(--surface)
+.pinCoordBtn svg{width:12px;height:12px}
+.pinCoordBtn:hover,.pinCoordBtn:focus-visible{
+ color:var(--water);background:color-mix(in srgb,var(--water) 12%,var(--surface))
 }
-#typeChoices button{width:100%;justify-content:flex-start;text-align:left;overflow-wrap:anywhere;font-weight:400}
-#typeChoices #customType{border-top:1px solid var(--rule);border-radius:0;font-weight:600}
-#customType:not(.on){color:var(--water)}
-
-@media(max-width:620px){
- #edit{padding:12px}
+.editRow.pinRow .editMini{height:30px;border-radius:8px}
+.editRow.pinRow .editMini>span:not(.pinTypeIcon){font-size:9px;padding-left:7px}
+.editRow.pinRow .editMini input{font-size:11px}
+.editRow.pinRow .editMini input#measureType{font-size:11.5px;padding:0 7px 0 2px}
+.editMini.pinValue{flex:0 0 82px}
+.editMini.pinValue input{padding:0 8px}
+.editMini.pinValue input::placeholder{color:var(--muted);opacity:.85}
+.editMini.pinTypeField{flex:1 1 140px;min-width:0}
+.editMini>span.pinTypeIcon{
+ flex:none;width:18px;padding:0 0 0 7px;display:grid;place-items:center;
+ font-size:11px;color:var(--muted);pointer-events:none
 }
-@media(max-height:560px){
- #form .pair label:not(.fav){margin:2px 0}
- #form .actions{padding-top:6px;margin-top:4px}
+.editMini:has(input[aria-invalid=true]){border-color:var(--danger);box-shadow:0 0 0 3px color-mix(in srgb,var(--danger) 12%,transparent)}
+#typeSettings{
+ flex:none;width:30px;height:30px;min-width:30px;min-height:30px;padding:0;display:grid;place-items:center;
+ border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--muted)
 }
+#typeSettings svg{width:14px;height:14px}
+#typeSettings:hover:not(:disabled){border-color:color-mix(in srgb,var(--water) 55%,var(--rule));color:var(--water)}
+#typeSettings:disabled{opacity:.4}
+.pinTypeChoices{
+ position:fixed;z-index:40;width:240px;padding:5px;max-height:min(190px,40vh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+ display:flex;flex-direction:column;gap:1px;border:1px solid var(--panel-border,var(--rule));border-radius:10px;
+ background:var(--surface);box-shadow:var(--panel-shadow,var(--shadow))
+}
+.pinTypeChoices[hidden]{display:none!important}
+.pinTypeChoices button{
+ width:100%;min-height:30px;justify-content:flex-start;gap:7px;padding:0 8px;border-radius:7px;
+ text-align:left;font-size:11.5px;font-weight:500;overflow-wrap:anywhere
+}
+.pinTypeChoices button:hover,.pinTypeChoices button.on{background:var(--bg);color:var(--water)}
+.pinTypeChoices #customType{border-top:1px solid var(--rule);border-radius:0 0 7px 7px;font-weight:600;margin-top:2px;padding-top:4px}

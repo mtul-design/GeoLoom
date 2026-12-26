@@ -1,7 +1,7 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="ui.css?v=46">
-<link rel="stylesheet" href="editor.css?v=5"><link rel="stylesheet" href="palette.css?v=5"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=1"><link rel="stylesheet" href="scene.css?v=4"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="editor.css?v=11"><link rel="stylesheet" href="palette.css?v=5"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=1"><link rel="stylesheet" href="scene.css?v=4"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='light'?'light':'dark'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -95,22 +95,6 @@
  <a id="originLink" target="_blank" rel="noopener noreferrer"></a>
 </dialog>
 <button id="layersBtn" data-icon="layers" aria-expanded="false" aria-controls="layers">Карта и слои</button></div>
-<dialog id="edit" data-private><form id="form" autocomplete="off">
-<div class="libtitle"><h2 id="editTitle"></h2><button type="button" id="exitEdit" data-icon="cross" title="Закрыть"></button></div>
-<div class="pair"><label>Слой<select id="destLayer"></select></label><label>Папка<select id="folder"></select></label></div>
-<div id="pinFields">
- <div class="pair"><label>Широта<input id="latitude" inputmode="decimal" placeholder="−90 … 90"></label><label>Долгота<input id="longitude" inputmode="decimal" placeholder="−180 … 180"></label></div>
- <div class="pair reading"><label>Значение<input id="reading" inputmode="decimal"></label><div class="typeBox">
- <label>Тип<span class="typeLine"><span id="measureIcon"></span><input id="measureType" role="combobox" aria-controls="typeChoices" aria-autocomplete="none" aria-expanded="false" maxlength="100" placeholder="Выберите или введите"></span></label>
- <div id="typeChoices" role="listbox" hidden></div></div></div>
- <button type="button" id="typeSettings">Настроить типы…</button>
-</div>
-<label>Название<input id="name" maxlength="100" required></label>
-<label>Заметка<textarea id="note" rows="2" maxlength="1500"></textarea></label>
-<label class="fav"><input type="checkbox" id="favorite"> В избранное</label>
-<div id="formError" role="alert"></div>
-<div class="actions"><button type="button" id="remove" title="В корзину" data-icon="trash"></button><button type="button" id="single" title="Экспорт объекта" data-icon="save"></button><button type="button" id="locate">На карте</button><button type="button" id="editMap">Править</button><button type="submit" id="again">Сохранить и добавить ещё</button><button type="submit" class="on">Сохранить</button></div>
-</form></dialog>
 <div id="toast" role="status" aria-atomic="true" hidden></div>
 <div class="zoom"><button id="north" title="Север сверху"><svg viewBox="0 0 24 24"><path d="M12 1L4 20L12 16Z" fill="#ff856f"/><path d="M12 1L20 20L12 16Z" fill="#d2e3ef"/></svg></button><button id="plus" data-icon="plus" title="Приблизить"></button><button id="minus" data-icon="minus" title="Отдалить"></button></div>
 <footer><span id="coords">—</span><small id="elevation" title="Высота точки под курсором над уровнем моря">высота —</small><small id="level"></small><small id="cameraAlt" title="Высота камеры над уровнем моря">камера —</small></footer>
@@ -124,7 +108,7 @@
 <section id="editorBar" data-private aria-label="Свойства объекта" hidden>
  <div class="editHead">
   <button id="editGrip" type="button" title="Перетащите окно или используйте стрелки" aria-label="Переместить окно"><svg width="12" height="16" viewBox="0 0 12 16" aria-hidden="true"><path d="M3 3h.1M9 3h.1M3 8h.1M9 8h.1M3 13h.1M9 13h.1" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
-  <div class="editIdentity"><strong id="editKind"></strong><span class="editMetricLine"><span id="metric"></span><button id="areaBtn" type="button" title="Площадь" aria-label="Площадь" hidden></button></span></div>
+  <div class="editIdentity"><strong id="editKind"></strong><span class="editMetricLine"><span id="metric"></span><button id="areaBtn" type="button" title="Площадь" aria-label="Площадь" hidden></button></span><div id="pinCoordBar" class="pinCoordBar" hidden></div></div>
   <div class="editHeadActions">
    <button id="editVisibility" class="editIcon" type="button" title="Скрыть объект с карты" aria-label="Скрыть объект с карты"></button>
    <button id="editDelete" class="editIcon danger" type="button" title="Удалить объект" aria-label="Удалить объект" aria-haspopup="dialog" aria-expanded="false"></button>
@@ -150,7 +134,6 @@
   <button id="barColor" type="button" aria-label="Цвет" title="Цвет"><span></span></button>
   <button id="more" type="button" aria-expanded="false" aria-controls="editMore">Ещё</button>
   <span class="editSpacer"></span>
-  <button id="byCoords" type="button">По координатам</button>
   <button id="cancel" type="button" title="Отменить · Esc">Отмена</button>
   <button id="finish" type="button" class="on">Готово</button>
  </div>
@@ -232,7 +215,7 @@
 <p>Кнопка ☰ слева от поиска открывает метки, пути и импорт. Меню «Слои» внизу справа меняет карту.</p><p>Левая кнопка — перемещение. В режиме метки нажмите на карту и задайте название. Для пути укажите точки и нажмите «Готово» или Enter.</p>
 <p>Колесо меняет масштаб. Зажмите его над поверхностью и двигайте мышь в стороны для поворота, вверх и вниз для наклона. Ctrl+ЛКМ вращает камеру на месте на полный оборот — как будто вы смотрите по сторонам из текущей точки; при достижении взгляда строго вверх, в небо, камера плавно разворачивается, не переворачиваясь.</p>
 <p>Галочка «3D-рельеф» в меню «Вид» или в настройках приложения включает онлайн-высоты; там же выбираются звёздное небо и облака. Кнопка с замочком в верхней панели блокирует перемещение карты, чтобы удобно ставить метки и пути. Компас возвращает вид сверху.</p><p>Правая кнопка открывает меню точки. Esc возвращает в режим обзора. Стрелка компаса сбрасывает поворот и наклон. Настройки приложения и качество графики открываются в меню «Параметры».</p>
-<p>«Объекты» открывает вкладки 2D и 3D. В «Карте и слоях» создайте слой и папку. Для точки нажмите «По координатам» или выберите место. Тип и значение можно оставить пустыми. Построение поверхности доступно в меню папки.</p>
+<p>«Объекты» открывает вкладки 2D и 3D. В «Карте и слоях» создайте слой и папку. Для точки выберите «Точка» и укажите место на карте или введите координаты в карточке. Тип и значение можно оставить пустыми. Построение поверхности доступно в меню папки.</p>
 <p>Линейка и плитка «Линия» измеряют отрезок. Второй клик сохраняет его. Путь и полигон — по Enter или «Готово». Тяните узел или середину ребра. ПКМ или Delete удаляет узел. Стрелки перемещают, кольца вращают. Shift задаёт шаг 15°. Esc отменяет жест. Отмена действия — Ctrl+Z, повтор — Ctrl+Y или Ctrl+Shift+Z.</p>
 <p>«Файл» открывает импорт и экспорт WGS 84. Проверьте столбцы CSV и потери формата перед сохранением. GeoJSON сохраняет параметры объёмных тел.</p></dialog>
 <div id="pivot" hidden></div>
@@ -245,7 +228,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=8"></script><script src="settings.js?v=33"></script><script src="atlas.js?v=34"></script><script src="menus.js?v=14"></script><script src="osm.js?v=30"></script><script src="project.js?v=4"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=1"></script><script src="library.js?v=46"></script><script src="features.js?v=2"></script><script src="exchange.js?v=1"></script><script src="navigation.js?v=29"></script><script src="ui.js?v=33"></script><script src="analysis-core.js?v=1"></script><script src="analysis.js?v=1"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=4"></script><script src="palette.js?v=6"></script><script src="properties.js?v=2"></script><script src="editor.js?v=7"></script><script src="vertices.js?v=2"></script><script src="terrain.js?v=45"></script><script src="contours.js?v=35"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=28"></script><script src="water.js?v=7"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=10"></script><script src="imagery.js?v=72"></script><script>
+<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=8"></script><script src="settings.js?v=33"></script><script src="atlas.js?v=34"></script><script src="menus.js?v=14"></script><script src="osm.js?v=30"></script><script src="project.js?v=5"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=1"></script><script src="library.js?v=46"></script><script src="features.js?v=2"></script><script src="exchange.js?v=1"></script><script src="navigation.js?v=29"></script><script src="ui.js?v=33"></script><script src="analysis-core.js?v=1"></script><script src="analysis.js?v=1"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=4"></script><script src="palette.js?v=6"></script><script src="properties.js?v=8"></script><script src="editor.js?v=9"></script><script src="vertices.js?v=2"></script><script src="terrain.js?v=45"></script><script src="contours.js?v=35"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=28"></script><script src="water.js?v=7"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=10"></script><script src="imagery.js?v=72"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{
@@ -561,7 +544,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  canvas.dispatchEvent(new MouseEvent('contextmenu',{clientX:x+rect.left,clientY:y+rect.top,button:2,bubbles:true,cancelable:true}));
  if(menu.hidden||!target)throw Error('menu');
  menu.querySelector('[data-action=pin]').click();
- $('form').requestSubmit();await savedQA();
+ $('finish').click();await savedQA();
  if(rows.length!==1||!$('objects').children.length)throw Error('mark');
  await commit([]);choose('');
  const capture=canvas.setPointerCapture;
@@ -709,14 +692,18 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  await completeDraft(currentDraft());
  if(rows.length!==1||rows[0].pts.length!==2)throw Error('save path');
  choose('path');addVertex([41,51]);addVertex([42,52]);await completeDraft(currentDraft());await newFolder('home','Экспедиция');
- createPin([40,50]);$('name').value='Створ';$('favorite').checked=true;$('form').requestSubmit();await savedQA();
+ createPin([40,50]);
+ $('editName').value='Створ';$('editName').dispatchEvent(new Event('input',{bubbles:true}));$('editFavorite').click();
+ $('finish').click();await savedQA();
  if(rows.length!==3||!rows[0].favorite||!rows[0].name.includes('Створ'))throw Error('library');
  const roundtrip=parseImport(collection(rows));
  if(roundtrip.length!==3||roundtrip[0].folder!=='Экспедиция')throw Error('GeoJSON');
  if(migrate({marks:[[40,50]],route:[[40,50],[41,50]]}).length!==2)throw Error('migration');
  if(decode(localStorage[libKey]).length!==3)throw Error('persist');
  $('query').value='створ';renderLibrary();if($('amount').textContent!=='1')throw Error('search');
- resetList();editor(rows[0]);await $('remove').onclick();if(!rows[0].deleted)throw Error('trash');
+ resetList();startShapeEdit(rows[0]);$('editDelete').click();$('editConfirm').querySelector('.editConfirmDelete').click();
+ for(let i=0;i<100&&!rows[0]?.deleted;i++)await new Promise(r=>setTimeout(r,10));
+ await savedQA();if(!rows[0].deleted)throw Error('trash');
  await restore(rows[0]);if(rows[0].deleted)throw Error('restore');
  const clickLL=ll=>map.fire('click',{point:map.project(ll),lngLat:map.unproject(map.project(ll))});
  $('ruler').click();clickLL([40,50]);const routeBeforeUndo=route.length;

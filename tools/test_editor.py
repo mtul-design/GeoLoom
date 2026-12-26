@@ -69,7 +69,7 @@ def run(pw, url):
     if 'model' in sys.argv:
         return
     p.click('#pin')
-    p.click('#byCoords')
+    p.locator('#editorBar').wait_for(state='visible')
     p.fill('#latitude', '55,751244')
     p.fill('#longitude', '37,618423')
     p.fill('#reading', '0')
@@ -87,20 +87,19 @@ def run(pw, url):
     p.fill('#measureType', '')
     assert p.is_visible('#typeChoices')
     p.fill('#measureType', 'Солёность, ‰')
-    p.click('#form button[type=submit].on')
+    p.click('#finish')
     p.wait_for_function('rows[0].value===0')
     assert ev('feature(rows[0]).geometry.coordinates') == [37.618423,55.751244]
     assert ev('feature(rows[0]).properties.type') == 'Солёность, ‰'
     assert not errors, errors
     p.click('#pin')
-    p.click('#byCoords')
     p.fill('#latitude', '91')
     p.fill('#longitude', '0')
-    p.click('#form button[type=submit].on')
+    p.click('#finish')
     assert ev("$('latitude').getAttribute('aria-invalid')==='true'")
     p.fill('#latitude', '0')
     p.fill('#reading', '-5')
-    p.click('#form button[type=submit].on')
+    p.click('#finish')
     assert ev("$('measureType').getAttribute('aria-invalid')==='true' && rows.length===7")
     assert ev('''()=>{
       for(const corrupt of [b=>b.layers.push({...b.layers[0]}),
@@ -113,8 +112,9 @@ def run(pw, url):
     }'''), 'corrupt catalogue accepted'
     print('coordinates / measurement OK')
     p.keyboard.press('Escape')
-    assert not p.is_visible('#typeChoices') and p.is_visible('#edit')
-    p.click('#exitEdit')
+    assert not p.is_visible('#typeChoices') and p.is_visible('#editorBar')
+    p.click('#cancel')
+    p.wait_for_function("document.querySelector('#editorBar').hidden")
     p.keyboard.press('Escape')
     assert ev("""async()=>{
       const data=()=>JSON.stringify([book,rows]),states=[data()];

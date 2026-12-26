@@ -262,13 +262,18 @@ def main_flow(p, ev):
     p.locator('#axisX').press('Enter')
     wait(p, 'rows[2].q[0]!==0')
 
-    # Pin: inline metadata, only move controls, no rotate field or map tool strip.
+    # Pin: inline metadata, coordinates and measurement in the same card, no map tool strip.
     ev('startShapeEdit(rows[3])')
     p.locator('#editorBar').wait_for(state='visible')
     assert p.locator('#editMeta').is_visible()
+    assert p.locator('#pinCoordBar').is_visible()
     assert p.locator('#editFields .editRow').count() == 1
-    assert p.locator('#moveX').count() == 1 and p.locator('#axisZ').count() == 0
+    for field in ('latitude', 'longitude', 'reading', 'measureType', 'pinPaste', 'pinCopy'):
+        assert p.locator('#' + field).count() == 1, field
+    assert p.locator('#moveX').count() == 0 and p.locator('#axisZ').count() == 0
     assert p.locator('#editModes').is_hidden()
+    assert ev("editTool===''")
+    assert p.locator('.geo-gizmo').is_hidden()
 
     # Delete key asks for confirmation and moves the selected object to trash.
     p.keyboard.press('Delete')
@@ -390,6 +395,98 @@ def area_flow(browser, url):
     assert len(seen) == 5
 
 
+def point_flow(browser, url):
+    perf.mock_assets()
+    art = perf.ROOT / 'artifacts' / 'card'
+    art.mkdir(parents=True, exist_ok=True)
+    ctx, p, errors = perf.open_page(
+        browser, url, perf.Recorder(), library=make_rows(), viewport=(1280, 760),
+        layers={'space': False, 'terrain': False, 'contours': False})
+    p.evaluate('atlasReady')
+    p.click('#pin')
+    card = p.locator('#editorBar')
+    card.wait_for(state='visible')
+    assert p.locator('#editKind').inner_text() == 'Точка'
+    assert p.locator('#editMeta').is_visible()
+    assert p.locator('#editNote').get_attribute('placeholder') == 'Добавьте описание…'
+    assert p.locator('#pinCoordBar').is_visible()
+    assert p.locator('#editFields .editRow').count() == 1
+    for field in ('latitude', 'longitude', 'reading', 'measureType', 'pinPaste', 'pinCopy'):
+        assert p.locator('#' + field).is_visible(), field
+    assert p.locator('#dialog, #edit').count() == 0
+    p.screenshot(path=str(art / 'point-dark.png'))
+
+    # Card pickers: Escape closes only the menu, Card stays open.
+    p.click('#editLayerBtn')
+    layer_menu = p.locator('#editLayerMenu')
+    layer_menu.wait_for(state='visible')
+    p.keyboard.press('Escape')
+    assert layer_menu.is_hidden() and card.is_visible()
+
+    # Create a layer and a folder from the card, same as for any draft.
+    p.click('#editLayerBtn')
+    layer_menu.get_by_text('Новый слой…').click()
+    layer_menu.locator('input').fill('Полевые точки')
+    layer_menu.locator('input').press('Enter')
+    wait(p, "book.layers[0].name==='Полевые точки' && book.activeLayer===book.layers[0].id")
+    assert 'Полевые точки' in p.locator('#editLayerBtn').get_attribute('title')
+    p.click('#editFolderBtn')
+    folder_menu = p.locator('#editFolderMenu')
+    folder_menu.wait_for(state='visible')
+    folder_menu.get_by_text('Новая папка…').click()
+    folder_menu.locator('input').fill('Пробы')
+    folder_menu.locator('button', has_text='Создать').click()
+    wait(p, "book.folders.some(f=>f.name==='Пробы'&&f.id===book.activeFolder)")
+    assert 'Пробы' in p.locator('#editFolderBtn').get_attribute('title')
+
+    # Fill coordinates, type, measurement, note and favorite, then save in the card.
+    p.fill('#editName', 'Проба 1')
+    p.fill('#editNote', 'Вода у берега')
+    p.click('#editFavorite')
+    p.fill('#latitude', '55,751244')
+    p.fill('#longitude', '37,618423')
+    p.fill('#reading', '12.5')
+    p.focus('#measureType')
+    choices = p.locator('#typeChoices')
+    choices.wait_for(state='visible')
+    choices.get_by_text('Температура, °C').click()
+    assert p.locator('#measureType').input_value() == 'Температура, °C'
+
+    # Coordinates copy/paste icons use the clipboard in lat, lon order.
+    ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
+    p.click('#pinCopy')
+    p.wait_for_timeout(100)
+    assert p.evaluate('navigator.clipboard.readText()') == '55.751244, 37.618423'
+    p.evaluate("navigator.clipboard.writeText('12,5; 34.25')")
+    p.click('#pinPaste')
+    p.wait_for_function("document.querySelector('#latitude').value==='12.5' && document.querySelector('#longitude').value==='34.25'")
+    p.evaluate("navigator.clipboard.writeText('нет координат')")
+    p.click('#pinPaste')
+    p.wait_for_function("document.querySelector('#toast').textContent.includes('В буфере нет координат')")
+    assert p.locator('#latitude').input_value() == '12.5' and p.locator('#longitude').input_value() == '34.25'
+    p.fill('#latitude', '55,751244')
+    p.fill('#longitude', '37,618423')
+    p.click('#finish')
+    p.wait_for_function("rows.some(r=>r.name==='Проба 1')")
+    saved = p.evaluate("rows.find(r=>r.name==='Проба 1')")
+    layer = p.evaluate("id=>layerOf(id)?.name", saved['layerId'])
+    folder = p.evaluate("id=>folderOf(id)?.name", saved['folderId'])
+    assert layer == 'Полевые точки' and folder == 'Пробы'
+    assert saved['note'] == 'Вода у берега' and saved['favorite'] is True
+    assert saved['value'] == 12.5 and p.evaluate("typeOf(rows.find(r=>r.name==='Проба 1').typeId)?.name") == 'Температура, °C'
+    assert abs(saved['pts'][0][0] - 37.618423) < 1e-6 and abs(saved['pts'][0][1] - 55.751244) < 1e-6
+    assert card.is_visible() and p.locator('#editName').input_value() == 'Проба 1'
+
+    # A new point starts with an empty card and Cancel closes it.
+    p.click('#pin')
+    card.wait_for(state='visible')
+    assert p.locator('#latitude').input_value() == '' and p.locator('#reading').input_value() == ''
+    p.click('#cancel')
+    p.wait_for_function("document.querySelector('#editorBar').hidden")
+    assert not errors, errors
+    ctx.close()
+
+
 def run(pw, url):
     perf.mock_assets()
     browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -404,6 +501,7 @@ def run(pw, url):
     theme_flow(browser, url)
     batch_flow(browser, url)
     area_flow(browser, url)
+    point_flow(browser, url)
     browser.close()
     print('unified object card OK')
 

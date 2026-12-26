@@ -33,6 +33,7 @@ function showObjects(){if(!$('mine').checked){$('mine').checked=true;applyLayers
 function resetEditor(){
  preview=draftShape=editId=null;mode=sizeStage='';route=[];draftStyle={};nodeIndex=-1;editTool='vertices';
  draftName=draftNote='';draftFavorite=false;
+ resetPinFields();
  closeEditorPopups();
 }
 function choose(next){
@@ -50,13 +51,14 @@ function startShapeEdit(r){
  if(!r)return notify('Выберите объект на карте или в библиотеке');
  if(!editable(r))return notify('Сначала покажите объект и разблокируйте слой');
  if(!choose(''))return;
- showObjects();editId=selected=r.id;editTool=vertexMode(r.kind)?'vertices':'move';
+ showObjects();editId=selected=r.id;editTool=vertexMode(r.kind)?'vertices':r.kind==='pin'?'':'move';
  toggleLibrary(false);layersOpen(false);refresh()
 }
 function stopShapeEdit(){resetEditor();refresh()}
 function createPin(pos){
  if(mode!=='pin'&&!choose('pin'))return;
- editor({...item('pin',pos?[pos]:[],nextName('pin')),...draftStyle})
+ if(!pos)return;
+ route=[pos];syncEditUI();setPinCoordinateFields(pos);draw()
 }
 function previewObject(r){
  preview=r;
@@ -71,7 +73,7 @@ async function applyObject(r){
    if(draftShape){
     validateObject(r);pushUndo();draftShape=r;sizeStage='confirm'
    }else{
-    pushUndo();route=r.pts;draftStyle=Object.fromEntries(['color','opacity','stroke','strokeOpacity','divisions','baseMode','base'].filter(k=>r[k]!==undefined).map(k=>[k,r[k]]))
+    pushUndo();route=r.pts;draftStyle=Object.fromEntries(['color','opacity','stroke','strokeOpacity','divisions','baseMode','base','value','typeId'].filter(k=>r[k]!==undefined).map(k=>[k,r[k]]))
    }
    refresh();return true
   }
@@ -83,7 +85,7 @@ async function applyObject(r){
  }catch(err){notify(err.message);return false}
  finally{syncEditUI();draw()}
 }
-async function completeDraft(r){
+async function completeDraft(r,catalog){
  if(writing||!r||!canTarget(r.layerId,r.folderId))return false;
  try{
   if(!r.name||!r.name.trim())r={...r,name:nextName(r.kind,r.threeD)};
@@ -91,9 +93,9 @@ async function completeDraft(r){
   if(areaRow(r)&&!GeoScene.ready(r))throw Error('Предварительный вид. Дождитесь высот рельефа')
  }catch(err){notify(err.message);return false}
  const created={...item(r.kind,r.pts,r.name.trim()),...r,id:uid(),note:(r.note||'').trim(),favorite:!!r.favorite};
- if(!await commit([created,...rows],false,false))return false;
+ if(!await commit([created,...rows],false,false,catalog||book))return false;
  resetEditor();selected=created.id;editId=created.id;
- editTool=vertexMode(created.kind)?'vertices':'move';
+ editTool=vertexMode(created.kind)?'vertices':created.kind==='pin'?'':'move';
  refresh();return true
 }
 function addVertex(pos){
@@ -301,8 +303,8 @@ function editRow(label,box){
 // ---------- Header, metadata, pickers ----------
 function metaFor(r){
  if(!r)return null;
- if(editId||draftShape)return r;
- if(mode&&mode!=='pin'&&vertexMode(mode))return r;
+ if(editId||draftShape||mode==='pin')return r;
+ if(mode&&vertexMode(mode))return r;
  return null
 }
 function closePicker(restore=false){
@@ -535,8 +537,11 @@ function renderTools(r,canEdit){
  }
 }
 function renderFields(r,canEdit){
- const box=$('editFields');box.replaceChildren();
- if(!canEdit)return;
+ const box=$('editFields');
+ if(!canEdit){box.replaceChildren();delete box.dataset.pinKey;clearPinCoords();return}
+ if(r.kind==='pin'){renderPinFields(r,box);return}
+ clearPinCoords();
+ delete box.dataset.pinKey;box.replaceChildren();
  const sizeBox=document.createElement('div');editDimensions(r,sizeBox);
  if(sizeBox.childElementCount)box.append(editRow('Размер',sizeBox));
  if(areaRow(r)){
@@ -559,15 +564,15 @@ function syncEditUI(){
  $('editKind').textContent=kindLabel(r);
  $('metric').textContent=metricSummary(r);
  renderArea(r);
- const canEdit=!!editId||!!draftShape,pin=mode==='pin',hasExisting=!!editId;
+ const pin=mode==='pin',canEdit=!!editId||!!draftShape||pin,hasExisting=!!editId;
+ bar.classList.toggle('is-pin',r.kind==='pin'&&canEdit);
  const visBtn=$('editVisibility'),hiddenObject=!!r.hidden&&hasExisting;
  visBtn.hidden=!hasExisting;$('editDelete').hidden=!hasExisting;
  if(visBtn.dataset.hidden!==String(hiddenObject)){visBtn.dataset.hidden=String(hiddenObject);visBtn.replaceChildren(icon(hiddenObject?'hidden':'eye'))}
  visBtn.title=hiddenObject?'Показать объект на карте':'Скрыть объект с карты';visBtn.setAttribute('aria-label',visBtn.title);
  bar.classList.toggle('is-object-hidden',hiddenObject);
  setMeta(r);
- const fields=$('editFields');fields.replaceChildren();
- const more=$('editMore');
+ const fields=$('editFields');
  const hints=[];
  if(mode){
   hints.push(pin?'Укажите точку':mode==='line'?(route.length?'Выберите конец линии':'Выберите начало линии'):
@@ -580,17 +585,17 @@ function syncEditUI(){
  $('editHint').textContent=hints.join(' · ');
  renderTools(r,canEdit);
  if(canEdit)renderFields(r,canEdit);
+ else{fields.replaceChildren();delete fields.dataset.pinKey;clearPinCoords()}
  renderMoreMenu(r);
- $('byCoords').hidden=!pin;$('finish').hidden=pin;
- $('finish').disabled=!!mode&&(vertexMode(mode)?route.length<(mode==='polygon'?3:2):!draftShape);
+ $('finish').hidden=false;
+ $('finish').disabled=!!mode&&!pin&&(vertexMode(mode)?route.length<(mode==='polygon'?3:2):!draftShape);
  $('barColor').firstElementChild.style.background=rowColor(r)
 }
 function updateMetric(){syncEditUI();draw()}
 
 // ---------- Editor events ----------
-$('byCoords').onclick=()=>createPin();
 $('ruler').onclick=()=>choose('line');$('pin').onclick=()=>choose('pin');
-$('finish').onclick=()=>{closeEditorPopups();mode?completeDraft(draftShape&&preview?.id==='draft'?preview:currentDraft()):stopShapeEdit()};
+$('finish').onclick=()=>{closeEditorPopups();if(mode==='pin'){finishPinDraft();return}mode?completeDraft(draftShape&&preview?.id==='draft'?preview:currentDraft()):stopShapeEdit()};
 $('undo').onclick=undoLast;$('redo').onclick=redoLast;
 $('shapeEdit').onclick=()=>editId?stopShapeEdit():startShapeEdit(rows.find(r=>r.id===selected));
 $('cancel').onclick=()=>{closeEditorPopups();choose('')};

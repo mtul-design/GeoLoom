@@ -13,7 +13,7 @@ const uid=()=>crypto.randomUUID();
 const defaultBook=()=>({layers:[{id:'home',name:'Мои объекты'}],folders:[],activeLayer:'home',activeFolder:'',
  types:[{id:'tempC',name:'Температура, °C',icon:'🌡'},{id:'humidity',name:'Влажность, %',icon:'💧'},{id:'elev',name:'Высота, м',icon:'⛰'}]});
 let book=defaultBook(), rows=[], snapshot=null, locked=false, writing=false, seq=0, colorSeq=0;
-let sizeStage='',nodeIndex=-1; let mode='', route=[], editing=null, selected='', filter='all', bin=false, alpha=false;
+let sizeStage='',nodeIndex=-1; let mode='', route=[], selected='', filter='all', bin=false, alpha=false;
 let draftColor=PALETTE[0],draftStyle={},draftShape=null,editId=null,editTool='vertices',preview=null,vertexDrag=null;
 let draftName='',draftNote='',draftFavorite=false;
 const undoStack=[],redoStack=[],checkedRows=new Set();
@@ -177,6 +177,7 @@ async function replay(from,to){
  if((s.rows!==rows||s.book!==book)&&!await commit(s.rows,true,false,s.book))return true;
  from.pop();remember(to,current);
  ({route,mode,selected,editId,editTool,draftColor,draftStyle,draftShape,sizeStage,nodeIndex,draftName,draftNote,draftFavorite}=s);
+ if(typeof resetPinFields==='function')resetPinFields();
  refresh();
  const msg=from===undoStack?'Действие отменено':'Действие повторено';
  logEvent('info','library',msg);notify(msg);return true
@@ -190,7 +191,7 @@ window.addEventListener('storage',e=>{
   if(raw===snapshot)return;
   loadProject(raw);
   undoStack.length=redoStack.length=0;editId=preview=vertexDrag=draftShape=null;route=[];mode='';draftName=draftNote='';draftFavorite=false;
-  if(editing)$('edit').close();
+  if(typeof resetPinFields==='function')resetPinFields();
   refresh();notify('Изменения из другого окна загружены. История сброшена.')
  }catch{locked=true;notify('Не удалось прочитать изменения. Запись отключена.')}
 });
