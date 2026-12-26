@@ -26,8 +26,8 @@
 [hidden]{display:none!important}
 html{background:#07100c}
 body{
-  margin:0;min-height:100vh;min-height:100dvh;overflow-x:hidden;color:var(--text);
-  background:radial-gradient(ellipse at 50% 34%,#1a3025 0%,#0d1b14 48%,#07100c 100%);
+  margin:0;height:100vh;height:100dvh;overflow:hidden;color:var(--text);
+  background:radial-gradient(ellipse at 55% 34%,#1a3025 0%,#0d1b14 48%,#07100c 100%);
   font:13px/1.45 var(--ui);-webkit-font-smoothing:antialiased;
 }
 button,input,select,textarea{font:inherit;color:inherit}
@@ -35,11 +35,92 @@ button{border:0;background:none;cursor:pointer}
 button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 svg{display:block}
 
-.stage{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px 12px}
+/* Mock map workspace with draggable objects */
+.canvas{position:fixed;inset:0;z-index:1;overflow:hidden}
+.canvas::before{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle at 1px 1px,rgba(208,232,214,.085) 1px,transparent 1.4px) 0 0/28px 28px;
+  -webkit-mask-image:radial-gradient(ellipse at 56% 48%,#000 18%,transparent 94%);
+  mask-image:radial-gradient(ellipse at 56% 48%,#000 18%,transparent 94%);
+}
+.canvas-hint{
+  position:fixed;right:18px;bottom:14px;z-index:4;pointer-events:none;
+  font-size:10.5px;color:var(--faint);letter-spacing:.01em;text-align:right;
+}
+.map-object{
+  position:absolute;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;
+  transform-origin:50% 50%;outline:0;
+  transition:opacity .15s ease,box-shadow .15s ease,border-color .15s ease;
+}
+.map-object.dragging{cursor:grabbing;z-index:6}
+.map-object:focus-visible .object-label{outline:2px solid var(--blue);outline-offset:2px}
+.map-object.object-hidden{opacity:.34;filter:saturate(.25)}
+.map-object.object-hidden.selected{opacity:.56}
+.map-object.object-hidden .line-ticks,.map-object.object-hidden .resize-handle{display:none}
+.map-object.object-hidden.rect-object,.map-object.object-hidden.circle-object{border-style:dashed;background:transparent}
+.map-object.object-hidden .object-label{color:var(--muted)}
+.map-object.object-removed{display:none!important}
+.object-label{
+  position:absolute;left:50%;bottom:calc(100% + 7px);z-index:3;
+  transform:translateX(-50%) rotate(var(--inv-angle,0deg));transform-origin:50% 100%;
+  max-width:200px;padding:4px 8px;border-radius:7px;border:1px solid rgba(190,219,199,.16);
+  background:rgba(11,22,16,.88);color:var(--text);
+  font:500 10.5px/1.2 var(--ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  pointer-events:none;box-shadow:0 4px 12px rgba(0,0,0,.25);
+}
+.rect-object,.circle-object{
+  background:color-mix(in srgb,var(--object) 20%,transparent);
+  border:2px solid var(--object);
+  box-shadow:0 0 0 1px rgba(0,0,0,.22),0 10px 24px rgba(0,0,0,.22);
+}
+.rect-object{border-radius:5px}
+.circle-object{border-radius:50%}
+.rect-object.selected,.circle-object.selected{
+  box-shadow:0 0 0 2px rgba(233,240,231,.88),0 0 0 6px color-mix(in srgb,var(--object) 28%,transparent),0 14px 34px rgba(0,0,0,.3);
+}
+.rect-object .object-label{bottom:calc(100% + 7px)}
+.line-object{height:28px;background:transparent}
+.line-object .object-label{bottom:calc(100% + 2px)}
+.line-core{
+  position:absolute;left:0;right:0;top:50%;height:3px;margin-top:-1.5px;border-radius:99px;
+  background:var(--object);pointer-events:none;
+  box-shadow:0 0 0 3px rgba(5,14,9,.56),0 0 0 4px rgba(0,0,0,.14);
+  transition:box-shadow .15s ease;
+}
+.line-object.selected .line-core{
+  box-shadow:0 0 0 3px rgba(5,14,9,.6),0 0 0 5px rgba(233,240,231,.24),0 0 16px color-mix(in srgb,var(--object) 58%,transparent);
+}
+.line-ticks{
+  position:absolute;left:18px;right:18px;top:50%;height:8px;margin-top:-4px;pointer-events:none;
+  background:repeating-linear-gradient(90deg,transparent 0 22px,rgba(233,240,231,.56) 22px 24px);
+}
+.line-object.divisions-off .line-ticks{display:none}
+.line-endpoint{
+  position:absolute;left:-7px;top:50%;width:14px;height:14px;margin-top:-7px;pointer-events:none;
+  border-radius:50%;background:#0b1711;border:3px solid var(--object);
+  box-shadow:0 0 0 1px rgba(0,0,0,.4);
+}
+.resize-handle{
+  position:absolute;z-index:4;width:16px;height:16px;border-radius:50%;padding:0;
+  background:#0b1711;border:3px solid var(--object);
+  box-shadow:0 0 0 2px rgba(233,240,231,.55),0 2px 8px rgba(0,0,0,.45);
+  cursor:nwse-resize;touch-action:none;opacity:.78;transition:transform .1s ease,opacity .15s ease,box-shadow .15s ease;
+}
+.map-object:hover .resize-handle,.map-object.selected .resize-handle{opacity:1}
+.resize-handle:hover{transform:scale(1.15)}
+.resize-handle:active{transform:scale(1.05)}
+.line-object .resize-handle{right:-8px;top:50%;margin-top:-8px;cursor:ew-resize}
+.rect-object .resize-handle{right:-9px;bottom:-9px}
+.circle-object .resize-handle{right:-9px;top:50%;margin-top:-9px;cursor:ew-resize}
+
+.stage{
+  position:relative;z-index:5;height:100vh;height:100dvh;display:flex;align-items:center;
+  padding:24px;pointer-events:none;
+}
 
 /* Object card */
 .object-card{
-  position:relative;width:min(380px,calc(100vw - 24px));border-radius:16px;
+  position:relative;flex:none;pointer-events:auto;width:min(380px,calc(100vw - 24px));border-radius:16px;
   color:var(--text);background:linear-gradient(180deg,#1b2c24 0%,#17271f 52%,#14221b 100%);
   border:1px solid rgba(196,224,205,.17);
   box-shadow:0 28px 80px rgba(0,0,0,.58),0 5px 18px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.06);
@@ -167,6 +248,10 @@ svg{display:block}
   box-shadow:0 0 0 3px rgba(138,183,255,.12),inset 0 1px 2px rgba(0,0,0,.2);
 }
 .mini-field .axis{flex:none;padding-left:10px;font-size:10.5px;font-weight:600}
+.mini-field .size-name{
+  flex:none;align-self:stretch;display:flex;align-items:center;padding:0 6px 0 8px;margin-right:6px;
+  border-right:1px solid var(--line);font-size:10px;font-weight:500;color:var(--faint);white-space:nowrap;
+}
 .axis{font-family:var(--mono);font-weight:600}
 .axis-x{color:#ff948c}.axis-y{color:#86cf98}.axis-z{color:#86b4ff}
 .mini-field input{
@@ -174,6 +259,7 @@ svg{display:block}
   outline:0;font:12px var(--mono);color:var(--text);font-variant-numeric:tabular-nums;
   appearance:textfield;-moz-appearance:textfield;
 }
+.mini-field .size-name+input{padding-left:0}
 .mini-field input:focus-visible{outline:0}
 .mini-field input::-webkit-outer-spin-button,.mini-field input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .mini-field .suffix{flex:none;padding-right:9px;font:10px var(--mono);color:var(--faint);pointer-events:none}
@@ -378,11 +464,12 @@ svg{display:block}
 .toast svg{width:14px;height:14px;flex:none;color:var(--blue)}
 @keyframes toast-in{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}
 
-@media(max-width:600px){
-  .stage{place-items:start center;padding:24px 12px}
-  .object-card{width:calc(100vw - 24px)}
-  .grip{opacity:.45;cursor:default}
+@media(max-width:760px){
+  .stage{align-items:flex-start;padding:12px}
+  .canvas-hint{display:none}
+  .grip{opacity:.45}
 }
+@media(max-width:600px){.grip{cursor:default}}
 @media(max-width:365px){
   .inline-label{padding:0 5px 0 7px;margin-right:5px}
   .inline-field input{padding-right:7px}
@@ -391,13 +478,11 @@ svg{display:block}
   .compact-row{grid-template-columns:76px minmax(0,1fr);gap:6px}
   .compact-fields{gap:5px}
   .row-label{font-size:9.5px;letter-spacing:.055em}
+  .mini-field .size-name{padding:0 5px 0 6px;margin-right:5px;font-size:9.5px}
   .color-menu{padding:12px}
   .swatches{gap:7px 6px}
   .color-current{gap:6px}
   .hex-input{width:88px}
-}
-@media(max-height:520px){
-  .stage{place-items:start center;padding-top:16px}
 }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -405,6 +490,27 @@ svg{display:block}
 </style>
 </head>
 <body>
+<div class="canvas" id="canvas" aria-label="Холст с объектами">
+  <div class="map-object line-object" data-id="line" tabindex="0" role="button" aria-label="Линия: Линия 5">
+    <span class="line-core" aria-hidden="true"></span>
+    <span class="line-ticks" aria-hidden="true"></span>
+    <span class="line-endpoint" aria-hidden="true"></span>
+    <span class="resize-handle" aria-hidden="true" title="Потяните, чтобы изменить длину"></span>
+    <span class="object-label">Линия 5</span>
+  </div>
+
+  <div class="map-object rect-object" data-id="rect" tabindex="0" role="button" aria-label="Прямоугольник: Участок А">
+    <span class="resize-handle" aria-hidden="true" title="Потяните, чтобы изменить размер"></span>
+    <span class="object-label">Участок А</span>
+  </div>
+
+  <div class="map-object circle-object" data-id="circle" tabindex="0" role="button" aria-label="Круг: Зона Б">
+    <span class="resize-handle" aria-hidden="true" title="Потяните, чтобы изменить размер"></span>
+    <span class="object-label">Зона Б</span>
+  </div>
+</div>
+<div class="canvas-hint">Тяните объект · маркер меняет размер · двойной клик — подпись</div>
+
 <main class="stage">
   <section class="object-card" id="card" aria-label="Редактирование объекта">
     <header class="card-head">
@@ -413,7 +519,7 @@ svg{display:block}
       </button>
       <div class="identity">
         <h1 id="kindTitle">Линия</h1>
-        <p class="metric">2 точки · 7,75 км</p>
+        <p class="metric" id="metric">2 точки · 7,75 км</p>
       </div>
       <div class="head-actions">
         <button class="icon-btn visibility-btn" id="visibilityBtn" type="button" aria-pressed="true" title="Скрыть объект с карты" aria-label="Скрыть объект с карты">
@@ -456,11 +562,27 @@ svg{display:block}
       </div>
 
       <div class="transform-block">
+        <div class="compact-row" id="sizeRow">
+          <span class="row-label" id="sizeLabel">Размер</span>
+          <div class="compact-fields" role="group" aria-labelledby="sizeLabel">
+            <label class="mini-field">
+              <span class="size-name" id="sizeNameA">Длина</span>
+              <input id="sizeA" type="number" inputmode="decimal" value="7.75" step="0.01" aria-label="Длина, километры">
+              <span class="suffix" id="sizeUnitA">км</span>
+            </label>
+            <label class="mini-field" id="sizeFieldB">
+              <span class="size-name" id="sizeNameB">Ширина</span>
+              <input id="sizeB" type="number" inputmode="decimal" value="500" step="1" aria-label="Ширина, метры">
+              <span class="suffix" id="sizeUnitB">м</span>
+            </label>
+          </div>
+        </div>
+
         <div class="compact-row">
           <span class="row-label" id="moveLabel">Перемещение</span>
           <div class="compact-fields" role="group" aria-labelledby="moveLabel">
-            <label class="mini-field"><span class="axis axis-x" aria-hidden="true">X</span><input id="moveX" type="number" inputmode="decimal" value="0" step="0.1" aria-label="Перемещение по X, метры"><span class="suffix" aria-hidden="true">м</span></label>
-            <label class="mini-field"><span class="axis axis-y" aria-hidden="true">Y</span><input id="moveY" type="number" inputmode="decimal" value="0" step="0.1" aria-label="Перемещение по Y, метры"><span class="suffix" aria-hidden="true">м</span></label>
+            <label class="mini-field"><span class="axis axis-x" aria-hidden="true">X</span><input id="moveX" type="number" inputmode="decimal" value="0" step="1" aria-label="Перемещение по X, метры"><span class="suffix" aria-hidden="true">м</span></label>
+            <label class="mini-field"><span class="axis axis-y" aria-hidden="true">Y</span><input id="moveY" type="number" inputmode="decimal" value="0" step="1" aria-label="Перемещение по Y, метры"><span class="suffix" aria-hidden="true">м</span></label>
           </div>
         </div>
 
@@ -510,7 +632,7 @@ svg{display:block}
           Ещё <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
         <div class="popover more-menu" id="moreMenu" role="menu" aria-label="Действия с объектом" hidden>
-          <button type="button" class="menu-item" role="menuitemcheckbox" aria-checked="true" data-action="divisions">
+          <button type="button" class="menu-item" role="menuitemcheckbox" aria-checked="true" data-action="divisions" id="divisionsItem">
             <span class="menu-check" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 6.5 2.3 2.3L9.5 3.5"/></svg></span>
             Показывать деления
           </button>
@@ -518,7 +640,7 @@ svg{display:block}
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18 10 7l5 8 5-10"/><circle cx="4" cy="18" r="1.5" fill="currentColor" stroke="none"/><circle cx="10" cy="7" r="1.5" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.5" fill="currentColor" stroke="none"/><circle cx="20" cy="5" r="1.5" fill="currentColor" stroke="none"/></svg>
             Преобразовать в путь
           </button>
-          <div class="menu-sep" role="separator"></div>
+          <div class="menu-sep" role="separator" id="divSep"></div>
           <button type="button" class="menu-item" role="menuitem" data-action="export">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M4 15v5h16v-5"/></svg>
             Экспорт
@@ -568,6 +690,7 @@ svg{display:block}
 <script>
 (() => {
   const $ = s => document.querySelector(s);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const card = $('#card');
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -582,11 +705,34 @@ svg{display:block}
   const EYE_OPEN = '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>';
   const EYE_CLOSED = '<path d="M3 3l18 18M10.6 5.7A9.7 9.7 0 0 1 12 5.5C18 5.5 21.5 12 21.5 12a17.8 17.8 0 0 1-2.8 3.7M6.2 7.3A17.6 17.6 0 0 0 2.5 12S6 18.5 12 18.5c1.2 0 2.3-.2 3.3-.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>';
 
-  let objectVisible = true;
-  let favorite = false;
-  let divisionsVisible = true;
-  let cursorKind = 'line';
-  let lastName = 'Линия 5';
+  const objects = {
+    line: {
+      id: 'line', kind: 'line', kindTitle: 'Линия', name: 'Линия 5', lastName: 'Линия 5',
+      note: '', layer: 'Обозначения', folder: 'Без папки', favorite: false, divisions: true, visible: true, deleted: false,
+      cx: 0, cy: 0, baseCx: 0, baseCy: 0, dxM: 0, dyM: 0, len: 193.75, angle: 0, moveScale: 40
+    },
+    rect: {
+      id: 'rect', kind: 'rect', kindTitle: 'Прямоугольник', name: 'Участок А', lastName: 'Участок А',
+      note: '', layer: 'Полевые', folder: 'Маршруты', favorite: false, divisions: true, visible: true, deleted: false,
+      cx: 0, cy: 0, baseCx: 0, baseCy: 0, dxM: 0, dyM: 0, w: 124, h: 72, angle: 0, moveScale: 4
+    },
+    circle: {
+      id: 'circle', kind: 'circle', kindTitle: 'Круг', name: 'Зона Б', lastName: 'Зона Б',
+      note: '', layer: 'Измерения', folder: 'Без папки', favorite: false, divisions: true, visible: true, deleted: false,
+      cx: 0, cy: 0, baseCx: 0, baseCy: 0, dxM: 0, dyM: 0, d: 76, angle: 0, moveScale: 4
+    }
+  };
+
+  const objectEls = {
+    line: $('.line-object'),
+    rect: $('.rect-object'),
+    circle: $('.circle-object')
+  };
+
+  let selectedId = 'line';
+  let sessionSnapshot = null;
+  let dragState = null;
+  let interacted = false;
   let currentColor = PRESETS[3][1];
   let currentOpacity = 100;
   let draftColor = currentColor;
@@ -596,6 +742,23 @@ svg{display:block}
 
   const rotZ = $('#rotZ');
   const resetRotation = $('#resetRotation');
+  const moveX = $('#moveX');
+  const moveY = $('#moveY');
+  const sizeA = $('#sizeA');
+  const sizeB = $('#sizeB');
+  const sizeFieldB = $('#sizeFieldB');
+  const sizeNameA = $('#sizeNameA');
+  const sizeNameB = $('#sizeNameB');
+  const sizeUnitA = $('#sizeUnitA');
+  const sizeUnitB = $('#sizeUnitB');
+  const propLayer = $('#propLayer');
+  const propFolder = $('#propFolder');
+  const propName = $('#propName');
+  const propNote = $('#propNote');
+  const propFavorite = $('#propFavorite');
+  const divisionsItem = $('#divisionsItem');
+  const divSep = $('#divSep');
+  const convertItem = $('#convertItem');
   const colorBtn = $('#colorBtn');
   const colorMenu = $('#colorMenu');
   const hexInput = $('#hexInput');
@@ -611,8 +774,6 @@ svg{display:block}
   const restoreBtn = $('#restoreBtn');
   const moreBtn = $('#moreBtn');
   const moreMenu = $('#moreMenu');
-  const propName = $('#propName');
-  const propFavorite = $('#propFavorite');
   const toast = $('#toast');
   const toastText = $('#toastText');
 
@@ -623,54 +784,413 @@ svg{display:block}
     toastTimer = setTimeout(() => { toast.hidden = true; }, 2600);
   }
 
-  function currentName() {
-    return propName.value.trim() || lastName || 'Линия';
+  function selectedObject() {
+    return objects[selectedId];
   }
 
-  // Visibility
-  function setObjectVisibility(next) {
-    objectVisible = next;
-    const btn = $('#visibilityBtn');
-    btn.setAttribute('aria-pressed', String(objectVisible));
-    btn.title = objectVisible ? 'Скрыть объект с карты' : 'Показать объект на карте';
-    btn.setAttribute('aria-label', btn.title);
-    $('#eyeIcon').innerHTML = objectVisible ? EYE_OPEN : EYE_CLOSED;
-    card.classList.toggle('is-object-hidden', !objectVisible);
+  function displayName(o) {
+    return o.name.trim() || o.lastName || 'Без названия';
   }
 
-  $('#visibilityBtn').addEventListener('click', () => {
-    setObjectVisibility(!objectVisible);
-    showToast(objectVisible ? 'Объект показан на карте' : 'Объект скрыт с карты');
-  });
+  // ---------- Canvas objects ----------
+  function rotateVec(x, y, deg) {
+    const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+    return [x * c - y * s, x * s + y * c];
+  }
 
-  // Inline properties
-  propName.addEventListener('input', () => {
-    propName.removeAttribute('aria-invalid');
-    if (propName.value.trim()) lastName = propName.value.trim();
-  });
-  propName.addEventListener('blur', () => {
-    if (!propName.value.trim()) propName.value = lastName;
-    propName.removeAttribute('aria-invalid');
-  });
+  function formatKm(o) {
+    return (o.len * 0.04).toFixed(2);
+  }
 
-  propFavorite.addEventListener('click', () => {
-    favorite = !favorite;
-    propFavorite.setAttribute('aria-pressed', String(favorite));
-    propFavorite.title = favorite ? 'Убрать из избранного' : 'Добавить в избранное';
-    showToast(favorite ? 'Добавлено в избранное' : 'Удалено из избранного');
-  });
+  function metricText(o) {
+    if (o.kind === 'rect') return `${Math.round(o.w * 4)} × ${Math.round(o.h * 4)} м`;
+    if (o.kind === 'circle') return `Радиус ${Math.round(o.d * 2)} м`;
+    return `2 точки · ${formatKm(o).replace('.', ',')} км`;
+  }
 
-  // Rotation
+  function updateMetric(o) {
+    $('#metric').textContent = metricText(o);
+  }
+
+  function renderObject(o) {
+    const el = objectEls[o.id];
+    if (o.kind === 'line' || o.kind === 'path') {
+      el.style.width = o.len + 'px';
+      el.style.height = '28px';
+      el.style.left = (o.cx - o.len / 2) + 'px';
+      el.style.top = (o.cy - 14) + 'px';
+      el.classList.toggle('divisions-off', !o.divisions);
+    } else if (o.kind === 'rect') {
+      el.style.width = o.w + 'px';
+      el.style.height = o.h + 'px';
+      el.style.left = (o.cx - o.w / 2) + 'px';
+      el.style.top = (o.cy - o.h / 2) + 'px';
+    } else {
+      el.style.width = o.d + 'px';
+      el.style.height = o.d + 'px';
+      el.style.left = (o.cx - o.d / 2) + 'px';
+      el.style.top = (o.cy - o.d / 2) + 'px';
+    }
+    el.style.transform = `rotate(${o.angle}deg)`;
+    el.style.setProperty('--inv-angle', (-o.angle) + 'deg');
+    el.classList.toggle('selected', o.id === selectedId);
+    el.classList.toggle('object-hidden', !o.visible);
+    el.classList.toggle('object-removed', !!o.deleted);
+    const label = (o.favorite ? '★ ' : '') + (o.name.trim() || 'Без названия');
+    el.querySelector('.object-label').textContent = label;
+    el.setAttribute('aria-label', `${o.kind === 'path' ? 'Путь' : o.kindTitle}: ${displayName(o)}`);
+  }
+
+  function renderAll() {
+    Object.values(objects).forEach(renderObject);
+  }
+
+  function layoutInitialObjects() {
+    const cardRect = card.getBoundingClientRect();
+    const narrow = innerWidth <= 760;
+    const topMin = narrow ? cardRect.bottom + 72 : 62;
+    const areaLeft = narrow ? 12 : Math.min(innerWidth - 200, cardRect.right + 22);
+    const areaW = Math.max(240, innerWidth - 22 - areaLeft);
+    const availH = Math.max(150, innerHeight - topMin - 32);
+
+    const lineObj = objects.line;
+    lineObj.len = 193.75;
+    lineObj.cx = Math.round(areaLeft + areaW * 0.32);
+    lineObj.cy = Math.round(topMin + availH * 0.17);
+
+    const rectObj = objects.rect;
+    rectObj.w = Math.round(clamp(areaW * 0.3, 104, 168));
+    rectObj.h = Math.round(clamp(rectObj.w * 0.58, 64, 96));
+    rectObj.cx = Math.round(areaLeft + areaW * 0.31);
+    rectObj.cy = Math.round(topMin + availH * 0.68);
+
+    const circleObj = objects.circle;
+    circleObj.d = Math.round(clamp(areaW * 0.2, 72, 108));
+    circleObj.cx = Math.round(areaLeft + areaW * 0.79);
+    circleObj.cy = Math.round(topMin + availH * 0.44);
+
+    Object.values(objects).forEach(o => {
+      o.baseCx = o.cx;
+      o.baseCy = o.cy;
+      o.dxM = 0;
+      o.dyM = 0;
+    });
+  }
+
+  function clampObjects() {
+    Object.values(objects).forEach(o => {
+      o.cx = clamp(o.cx, 36, innerWidth - 36);
+      o.cy = clamp(o.cy, 36, innerHeight - 36);
+    });
+  }
+
+  function fillSizeInputs(o) {
+    if (o.kind === 'rect') {
+      sizeNameA.textContent = 'Ширина'; sizeUnitA.textContent = 'м';
+      sizeNameB.textContent = 'Высота'; sizeUnitB.textContent = 'м';
+      sizeFieldB.hidden = false;
+      sizeA.value = String(Math.round(o.w * 4));
+      sizeB.value = String(Math.round(o.h * 4));
+      sizeA.step = '1'; sizeB.step = '1';
+    } else if (o.kind === 'circle') {
+      sizeNameA.textContent = 'Радиус'; sizeUnitA.textContent = 'м';
+      sizeNameB.textContent = 'Диаметр'; sizeUnitB.textContent = 'м';
+      sizeFieldB.hidden = false;
+      sizeA.value = String(Math.round(o.d * 2));
+      sizeB.value = String(Math.round(o.d * 4));
+      sizeA.step = '1'; sizeB.step = '1';
+    } else {
+      sizeNameA.textContent = 'Длина'; sizeUnitA.textContent = 'км';
+      sizeFieldB.hidden = true;
+      sizeA.value = formatKm(o);
+      sizeA.step = '0.01';
+    }
+    sizeA.setAttribute('aria-label', `${sizeNameA.textContent}, ${sizeUnitA.textContent}`);
+    if (!sizeFieldB.hidden) sizeB.setAttribute('aria-label', `${sizeNameB.textContent}, ${sizeUnitB.textContent}`);
+  }
+
   function updateRotation() {
     resetRotation.disabled = (Number(rotZ.value) || 0) === 0;
   }
-  rotZ.addEventListener('input', updateRotation);
+
+  function syncGeometryFields(o) {
+    moveX.value = String(Math.round(o.dxM));
+    moveY.value = String(Math.round(o.dyM));
+    const angle = Math.round(o.angle * 10) / 10;
+    rotZ.value = String(angle);
+    updateRotation();
+    fillSizeInputs(o);
+    updateMetric(o);
+  }
+
+  function configureMoreMenu(o) {
+    const lineLike = o.kind === 'line' || o.kind === 'path';
+    divisionsItem.hidden = !lineLike;
+    divSep.hidden = !lineLike;
+    convertItem.hidden = o.kind !== 'line';
+    divisionsItem.setAttribute('aria-checked', String(!!o.divisions));
+  }
+
+  function updateVisibilityUI(o) {
+    const btn = $('#visibilityBtn');
+    btn.setAttribute('aria-pressed', String(o.visible));
+    btn.title = o.visible ? 'Скрыть объект с карты' : 'Показать объект на карте';
+    btn.setAttribute('aria-label', btn.title);
+    $('#eyeIcon').innerHTML = o.visible ? EYE_OPEN : EYE_CLOSED;
+    card.classList.toggle('is-object-hidden', !o.visible);
+  }
+
+  function setObjectVisibility(o, next, announce) {
+    o.visible = next;
+    updateVisibilityUI(o);
+    renderObject(o);
+    if (announce) showToast(next ? 'Объект показан на карте' : 'Объект скрыт с карты');
+  }
+
+  function syncCardFromObject(o) {
+    propLayer.value = o.layer;
+    propFolder.value = o.folder;
+    propName.value = o.name;
+    propNote.value = o.note;
+    propName.removeAttribute('aria-invalid');
+    propFavorite.setAttribute('aria-pressed', String(!!o.favorite));
+    propFavorite.title = o.favorite ? 'Убрать из избранного' : 'Добавить в избранное';
+    $('#kindTitle').textContent = o.kind === 'path' ? 'Путь' : o.kindTitle;
+    updateVisibilityUI(o);
+    syncGeometryFields(o);
+    configureMoreMenu(o);
+  }
+
+  function selectObject(id) {
+    if (!objects[id] || card.classList.contains('is-deleted')) return;
+    if (id !== selectedId || !sessionSnapshot) sessionSnapshot = { ...objects[id] };
+    selectedId = id;
+    const o = objects[id];
+    renderAll();
+    syncCardFromObject(o);
+  }
+
+  // Pointer dragging and resizing on the mock canvas
+  function startObjectDrag(e, id, mode, el) {
+    if (e.button !== 0 || card.classList.contains('is-deleted')) return;
+    const o = objects[id];
+    dragState = {
+      id, mode, el, pointerId: e.pointerId,
+      startX: e.clientX, startY: e.clientY,
+      cx: o.cx, cy: o.cy, dxM: o.dxM, dyM: o.dyM,
+      w: o.w, h: o.h, d: o.d, len: o.len, angle: o.angle
+    };
+    try { el.setPointerCapture(e.pointerId); } catch {}
+    el.classList.add('dragging');
+  }
+
+  function resizeObjectFromDrag(o, st, dx, dy) {
+    if (o.kind === 'line' || o.kind === 'path') {
+      const dir = rotateVec(1, 0, st.angle);
+      const sx = st.cx - dir[0] * st.len / 2;
+      const sy = st.cy - dir[1] * st.len / 2;
+      const px = st.cx + dir[0] * st.len / 2 + dx;
+      const py = st.cy + dir[1] * st.len / 2 + dy;
+      const len = clamp((px - sx) * dir[0] + (py - sy) * dir[1], 80, Math.min(1000, Math.max(260, innerWidth * 0.62)));
+      o.len = len;
+      o.cx = sx + dir[0] * len / 2;
+      o.cy = sy + dir[1] * len / 2;
+      o.baseCx = o.cx - o.dxM / o.moveScale;
+      o.baseCy = o.cy + o.dyM / o.moveScale;
+    } else if (o.kind === 'rect') {
+      const a = st.angle;
+      const tl = rotateVec(-st.w / 2, -st.h / 2, a);
+      const tlx = st.cx + tl[0], tly = st.cy + tl[1];
+      const local = rotateVec(st.startX + dx - tlx, st.startY + dy - tly, -a);
+      const w = clamp(local[0], 64, Math.min(520, innerWidth - 80));
+      const h = clamp(local[1], 44, Math.min(380, innerHeight - 80));
+      const c = rotateVec(w / 2, h / 2, a);
+      o.w = w; o.h = h;
+      o.cx = tlx + c[0]; o.cy = tly + c[1];
+      o.baseCx = o.cx - o.dxM / o.moveScale;
+      o.baseCy = o.cy + o.dyM / o.moveScale;
+    } else {
+      const dist = Math.hypot(st.startX + dx - st.cx, st.startY + dy - st.cy);
+      o.d = clamp(dist * 2, 44, Math.min(300, innerWidth - 80));
+    }
+  }
+
+  Object.values(objects).forEach(o => {
+    const el = objectEls[o.id];
+    const handle = el.querySelector('.resize-handle');
+
+    el.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || card.classList.contains('is-deleted')) return;
+      selectObject(o.id);
+      startObjectDrag(e, o.id, 'move', el);
+    });
+
+    handle.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || card.classList.contains('is-deleted')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      selectObject(o.id);
+      startObjectDrag(e, o.id, 'resize', el);
+    });
+
+    el.addEventListener('pointermove', e => {
+      if (!dragState || dragState.el !== el || dragState.pointerId !== e.pointerId) return;
+      const st = dragState;
+      const dx = Math.round(e.clientX - st.startX);
+      const dy = Math.round(e.clientY - st.startY);
+      if (dx === 0 && dy === 0 && st.mode === 'move') return;
+      const target = objects[st.id];
+      interacted = true;
+      if (st.mode === 'move') {
+        target.cx = clamp(st.cx + dx, 36, innerWidth - 36);
+        target.cy = clamp(st.cy + dy, 36, innerHeight - 36);
+        const actualDx = target.cx - st.cx;
+        const actualDy = target.cy - st.cy;
+        target.dxM = st.dxM + actualDx * target.moveScale;
+        target.dyM = st.dyM - actualDy * target.moveScale;
+      } else {
+        resizeObjectFromDrag(target, st, dx, dy);
+      }
+      renderObject(target);
+      if (target.id === selectedId) syncGeometryFields(target);
+    });
+
+    function endObjectDrag(e) {
+      if (!dragState || dragState.el !== el || (e && e.pointerId !== dragState.pointerId)) return;
+      const pointerId = dragState.pointerId;
+      dragState = null;
+      el.classList.remove('dragging');
+      if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId);
+      if (el === objectEls[selectedId]) syncGeometryFields(selectedObject());
+    }
+    el.addEventListener('pointerup', endObjectDrag);
+    el.addEventListener('pointercancel', endObjectDrag);
+    el.addEventListener('lostpointercapture', endObjectDrag);
+
+    el.addEventListener('dblclick', e => {
+      e.preventDefault();
+      if (card.classList.contains('is-deleted')) return;
+      selectObject(o.id);
+      propName.focus();
+      propName.select();
+      showToast('Измените подпись в поле «Название»');
+    });
+
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectObject(o.id);
+      }
+    });
+  });
+
+  // ---------- Card fields ----------
+  $('#visibilityBtn').addEventListener('click', () => {
+    const o = selectedObject();
+    setObjectVisibility(o, !o.visible, true);
+  });
+
+  propLayer.addEventListener('change', () => { selectedObject().layer = propLayer.value; });
+  propFolder.addEventListener('change', () => { selectedObject().folder = propFolder.value; });
+
+  propName.addEventListener('input', () => {
+    const o = selectedObject();
+    propName.removeAttribute('aria-invalid');
+    o.name = propName.value;
+    if (propName.value.trim()) o.lastName = propName.value.trim();
+    renderObject(o);
+  });
+  propName.addEventListener('blur', () => {
+    const o = selectedObject();
+    if (!propName.value.trim()) {
+      o.name = o.lastName;
+      propName.value = o.name;
+      renderObject(o);
+    }
+    propName.removeAttribute('aria-invalid');
+  });
+
+  propNote.addEventListener('input', () => { selectedObject().note = propNote.value; });
+
+  propFavorite.addEventListener('click', () => {
+    const o = selectedObject();
+    o.favorite = !o.favorite;
+    propFavorite.setAttribute('aria-pressed', String(o.favorite));
+    propFavorite.title = o.favorite ? 'Убрать из избранного' : 'Добавить в избранное';
+    renderObject(o);
+    showToast(o.favorite ? 'Добавлено в избранное' : 'Удалено из избранного');
+  });
+
+  moveX.addEventListener('input', () => {
+    const o = selectedObject();
+    const n = Number(moveX.value);
+    if (!Number.isFinite(n)) return;
+    interacted = true;
+    o.dxM = n;
+    o.cx = clamp(o.baseCx + n / o.moveScale, 36, innerWidth - 36);
+    renderObject(o);
+  });
+  moveY.addEventListener('input', () => {
+    const o = selectedObject();
+    const n = Number(moveY.value);
+    if (!Number.isFinite(n)) return;
+    interacted = true;
+    o.dyM = n;
+    o.cy = clamp(o.baseCy - n / o.moveScale, 36, innerHeight - 36);
+    renderObject(o);
+  });
+  moveX.addEventListener('change', () => syncGeometryFields(selectedObject()));
+  moveY.addEventListener('change', () => syncGeometryFields(selectedObject()));
+
+  rotZ.addEventListener('input', () => {
+    const o = selectedObject();
+    const n = Number(rotZ.value);
+    if (!Number.isFinite(n)) return;
+    interacted = true;
+    o.angle = n;
+    renderObject(o);
+    updateRotation();
+  });
+  rotZ.addEventListener('change', () => syncGeometryFields(selectedObject()));
   resetRotation.addEventListener('click', () => {
-    rotZ.value = 0;
+    const o = selectedObject();
+    o.angle = 0;
+    rotZ.value = '0';
+    renderObject(o);
     updateRotation();
   });
 
-  // More menu
+  function applySizeField(which, normalize) {
+    const o = selectedObject();
+    const el = which === 'A' ? sizeA : sizeB;
+    const n = Number(el.value);
+    if (!Number.isFinite(n)) return;
+    interacted = true;
+    if (o.kind === 'line' || o.kind === 'path') {
+      o.len = clamp(n, 3.2, 40) / 0.04;
+    } else if (o.kind === 'rect') {
+      if (which === 'A') o.w = clamp(n / 4, 64, 520);
+      else o.h = clamp(n / 4, 44, 380);
+    } else {
+      if (which === 'A') o.d = clamp(n * 2, 44, 300);
+      else o.d = clamp(n / 4, 44, 300);
+    }
+    o.baseCx = o.cx - o.dxM / o.moveScale;
+    o.baseCy = o.cy + o.dyM / o.moveScale;
+    renderObject(o);
+    updateMetric(o);
+    if (o.kind === 'circle') {
+      if (which === 'A') sizeB.value = String(Math.round(o.d * 4));
+      else sizeA.value = String(Math.round(o.d * 2));
+    }
+    if (normalize) fillSizeInputs(o);
+  }
+  sizeA.addEventListener('input', () => applySizeField('A', false));
+  sizeB.addEventListener('input', () => applySizeField('B', false));
+  sizeA.addEventListener('change', () => fillSizeInputs(selectedObject()));
+  sizeB.addEventListener('change', () => fillSizeInputs(selectedObject()));
+
+  // ---------- More menu ----------
   function visibleMenuItems() {
     return [...moreMenu.querySelectorAll('.menu-item:not([hidden])')];
   }
@@ -685,6 +1205,8 @@ svg{display:block}
   function openMore() {
     closeColor(false);
     closeConfirm(false);
+    const o = selectedObject();
+    configureMoreMenu(o);
     moreMenu.hidden = false;
     moreBtn.setAttribute('aria-expanded', 'true');
     visibleMenuItems()[0]?.focus();
@@ -701,15 +1223,18 @@ svg{display:block}
     const item = e.target.closest('[data-action]');
     if (!item) return;
     const action = item.dataset.action;
+    const o = selectedObject();
     if (action === 'divisions') {
-      divisionsVisible = !divisionsVisible;
-      item.setAttribute('aria-checked', String(divisionsVisible));
+      o.divisions = !o.divisions;
+      divisionsItem.setAttribute('aria-checked', String(o.divisions));
+      renderObject(o);
       closeMore(true);
-      showToast(divisionsVisible ? 'Деления показаны' : 'Деления скрыты');
+      showToast(o.divisions ? 'Деления показаны' : 'Деления скрыты');
     } else if (action === 'convert') {
-      cursorKind = 'path';
+      o.kind = 'path';
       $('#kindTitle').textContent = 'Путь';
-      item.hidden = true;
+      renderObject(o);
+      configureMoreMenu(o);
       closeMore(true);
       showToast('Линия преобразована в путь');
     } else if (action === 'export') {
@@ -735,7 +1260,7 @@ svg{display:block}
     }
   });
 
-  // Color picker
+  // ---------- Color picker ----------
   const swatches = $('#swatches');
   PRESETS.forEach(([name, hex], index) => {
     const b = document.createElement('button');
@@ -888,12 +1413,13 @@ svg{display:block}
   $('#colorCancel').addEventListener('click', () => closeColor(true));
   colorApply.addEventListener('click', applyColor);
 
-  // Delete flow
+  // ---------- Delete flow ----------
   function openConfirm() {
     closeMore();
     closeColor(false);
+    const o = selectedObject();
+    const name = o.name.trim() || o.lastName || 'Без названия';
     card.classList.add('is-confirming');
-    const name = currentName();
     $('#deleteText').textContent = `Объект «${name}» будет перемещён в корзину. Его можно вернуть.`;
     deleteConfirm.hidden = false;
     deleteBtn.setAttribute('aria-expanded', 'true');
@@ -914,7 +1440,10 @@ svg{display:block}
   deleteCancel.addEventListener('click', () => closeConfirm());
   deleteOk.addEventListener('click', () => {
     closeConfirm(false);
-    const name = currentName();
+    const o = selectedObject();
+    const name = o.name.trim() || o.lastName || 'Без названия';
+    o.deleted = true;
+    renderObject(o);
     $('#deletedTitle').textContent = `«${name}» в корзине`;
     card.classList.add('is-deleted');
     deletedState.hidden = false;
@@ -922,13 +1451,17 @@ svg{display:block}
     showToast(`Объект «${name}» перемещён в корзину`);
   });
   restoreBtn.addEventListener('click', () => {
+    const o = selectedObject();
+    o.deleted = false;
+    sessionSnapshot = { ...o };
+    renderObject(o);
     deletedState.hidden = true;
     card.classList.remove('is-deleted');
     deleteBtn.focus();
     showToast('Объект восстановлен');
   });
 
-  // Dismissal
+  // ---------- Dismissal & footer ----------
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     if (!deleteConfirm.hidden) { e.preventDefault(); closeConfirm(); return; }
@@ -943,14 +1476,19 @@ svg{display:block}
   });
 
   $('#doneBtn').addEventListener('click', () => {
+    const o = selectedObject();
     if (!propName.value.trim()) {
       propName.setAttribute('aria-invalid', 'true');
       propName.focus();
       showToast('Введите название объекта');
       return;
     }
-    lastName = propName.value.trim();
+    o.name = propName.value.trim();
+    o.lastName = o.name;
+    propName.value = o.name;
     propName.removeAttribute('aria-invalid');
+    renderObject(o);
+    sessionSnapshot = { ...o };
     showToast('Изменения сохранены');
   });
 
@@ -958,6 +1496,12 @@ svg{display:block}
     closeColor(false);
     closeConfirm(false);
     closeMore();
+    const o = selectedObject();
+    if (sessionSnapshot) {
+      Object.assign(o, sessionSnapshot);
+      renderAll();
+      syncCardFromObject(o);
+    }
     if (!reduceMotion) {
       card.animate(
         [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.985)', opacity: .55 }, { transform: 'scale(1)', opacity: 1 }],
@@ -967,9 +1511,9 @@ svg{display:block}
     showToast('Изменения отменены');
   });
 
-  // Drag and keyboard nudging, matching the in-app inspector behavior
+  // ---------- Card dragging ----------
   const grip = $('#grip');
-  let drag = null;
+  let cardDrag = null;
 
   function isNarrow() { return matchMedia('(max-width: 600px)').matches; }
 
@@ -1004,30 +1548,30 @@ svg{display:block}
   }
 
   grip.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || isNarrow() || drag) return;
+    if (e.button !== 0 || isNarrow() || cardDrag) return;
     e.preventDefault();
     detachToFixed();
     const rect = card.getBoundingClientRect();
-    drag = { id: e.pointerId, dx: e.clientX - rect.left, dy: e.clientY - rect.top };
+    cardDrag = { id: e.pointerId, dx: e.clientX - rect.left, dy: e.clientY - rect.top };
     grip.setPointerCapture(e.pointerId);
     card.classList.add('is-dragging');
   });
   grip.addEventListener('pointermove', e => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const [left, top] = clampPosition(e.clientX - drag.dx, e.clientY - drag.dy);
+    if (!cardDrag || e.pointerId !== cardDrag.id) return;
+    const [left, top] = clampPosition(e.clientX - cardDrag.dx, e.clientY - cardDrag.dy);
     card.style.left = left + 'px';
     card.style.top = top + 'px';
   });
-  function endDrag(e) {
-    if (!drag || (e && e.pointerId !== drag.id)) return;
-    const id = drag.id;
-    drag = null;
+  function endCardDrag(e) {
+    if (!cardDrag || (e && e.pointerId !== cardDrag.id)) return;
+    const id = cardDrag.id;
+    cardDrag = null;
     card.classList.remove('is-dragging');
     if (grip.hasPointerCapture(id)) grip.releasePointerCapture(id);
   }
-  grip.addEventListener('pointerup', endDrag);
-  grip.addEventListener('pointercancel', endDrag);
-  grip.addEventListener('lostpointercapture', endDrag);
+  grip.addEventListener('pointerup', endCardDrag);
+  grip.addEventListener('pointercancel', endCardDrag);
+  grip.addEventListener('lostpointercapture', endCardDrag);
 
   grip.addEventListener('keydown', e => {
     const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
@@ -1043,11 +1587,31 @@ svg{display:block}
   window.addEventListener('resize', () => {
     clampFixedCard();
     positionColorMenu();
+    if (!interacted) {
+      layoutInitialObjects();
+      renderAll();
+      syncGeometryFields(selectedObject());
+      sessionSnapshot = { ...selectedObject() };
+    } else {
+      clampObjects();
+      renderAll();
+      syncGeometryFields(selectedObject());
+    }
   });
 
   document.body.style.setProperty('--object', currentColor);
   document.body.style.setProperty('--object-opacity', String(currentOpacity / 100));
-  updateRotation();
+
+  layoutInitialObjects();
+  selectObject('line');
+  requestAnimationFrame(() => {
+    if (!interacted) {
+      layoutInitialObjects();
+      renderAll();
+      syncGeometryFields(selectedObject());
+      sessionSnapshot = { ...selectedObject() };
+    }
+  });
 })();
 </script>
 </body>
