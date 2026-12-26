@@ -277,22 +277,6 @@ function editHeight(r,box){
  wrap.append(select);
  box.append(wrap,compactField(r.baseMode==='sea'?'Отметка':'Смещение',r.base||0,base=>applyObject({...r,base}),{id:'barBase',unit:'м',title:r.baseMode==='sea'?'Отметка, м':'Смещение, м'}))
 }
-function editMove(r,box){
- const axes=r.threeD?['X','Y','Z']:['X','Y'];
- for(const axis of axes)box.append(compactField(axis,0,n=>{if(n)applyObject(Geo.move(r,axis,n))},{id:'move'+axis,unit:'м',axis,title:'Сместить по '+axis+', м'}))
-}
-function editRotate(r,box){
- if(r.kind==='pin')return;
- if(r.threeD){
-  for(const axis of ['X','Y','Z'])box.append(compactField(axis,0,n=>{if(n)applyObject(Geo.rotate(r,axis,n))},{id:'axis'+axis,unit:'°',axis,title:'Повернуть вокруг '+axis+' на угол, °'}))
- }else{
-  const angle=Number((r.angle||0).toFixed(6));
-  box.append(compactField('Z',angle,n=>{const delta=n-(r.angle??0);if(Math.abs(delta)>1e-12)applyObject(Geo.rotate(r,'Z',delta))},{id:'axisZ',unit:'°',axis:'Z',title:'Угол поворота, °'}))
- }
- const reset=control('Сбросить',()=>applyObject(Geo.reset(r)),'Сбросить поворот');reset.className='editReset';
- reset.disabled=r.threeD?(()=>{const q=r.q||[0,0,0,1];return q[0]===0&&q[1]===0&&q[2]===0})():Math.abs(r.angle||0)<1e-9;
- box.append(reset)
-}
 function editRow(label,box){
  const row=document.createElement('div');row.className='editRow';
  const head=document.createElement('span');head.className='editRowLabel';head.textContent=label;
@@ -547,11 +531,6 @@ function renderFields(r,canEdit){
  if(areaRow(r)){
   const hBox=document.createElement('div');editHeight(r,hBox);
   if(hBox.childElementCount)box.append(editRow('Высота',hBox))
- }
- const moveBox=document.createElement('div');editMove(r,moveBox);box.append(editRow('Перемещение',moveBox));
- if(r.kind!=='pin'){
-  const rotBox=document.createElement('div');editRotate(r,rotBox);
-  if(rotBox.childElementCount)box.append(editRow('Поворот',rotBox))
  }
 }
 function syncEditUI(){

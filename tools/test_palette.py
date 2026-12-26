@@ -195,6 +195,7 @@ def editor_colors(browser, port, artifacts):
     page.locator('#dimРадиус').press('Enter')
     page.wait_for_function("(()=>{const r=rows.find(x=>x.kind==='sphere');return Math.abs(r.size-120)<1e-6&&Math.abs(r.height-240)<1e-6})()")
     page.locator('#editModes [data-tool=size]').click()
+    page.wait_for_function("document.querySelectorAll('.geo-gizmo [data-axis]').length===1")
     assert page.locator('.geo-gizmo [data-axis]').count() == 1
     assert not errors, errors
     ctx.close()

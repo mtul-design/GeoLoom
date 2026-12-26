@@ -156,18 +156,16 @@
 }
 .editMiniSelect select:focus-visible{outline:0}
 .editMiniSelect option{background:var(--surface);color:var(--text)}
-.editLock,.editReset{
- flex:none;height:29px;min-height:29px;padding:0 8px;border-radius:8px;
- font-size:10.5px;font-weight:500;color:var(--muted);background:transparent;white-space:nowrap
+.editLock{
+ flex:none;width:29px;height:29px;min-height:29px;padding:0;display:grid;place-items:center;border:1px solid var(--rule);
+ border-radius:8px;color:var(--muted);background:transparent
 }
-.editLock{width:29px;padding:0;display:grid;place-items:center;border:1px solid var(--rule)}
 .editLock svg{width:13px;height:13px}
-.editLock:hover,.editReset:hover:not(:disabled){color:var(--text);background:var(--bg)}
+.editLock:hover{color:var(--text);background:var(--bg)}
 .editLock.on{
  color:var(--water);border-color:color-mix(in srgb,var(--water) 48%,var(--rule));
  background:color-mix(in srgb,var(--water) 12%,var(--surface))
 }
-.editReset:disabled{opacity:.38;cursor:default}
 .editMain{
  flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid var(--rule);
  background:color-mix(in srgb,var(--bg) 40%,transparent)

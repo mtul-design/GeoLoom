@@ -70,9 +70,12 @@ def main_flow(p, ev):
     assert p.locator('#editNote').get_attribute('placeholder') == 'Добавьте описание…'
     assert p.locator('#editFolderBtn').get_attribute('title') == 'Папка: Без папки'
     assert p.locator('#editLayerBtn').get_attribute('title') == 'Слой: Мои объекты'
-    assert p.locator('#editFields .editRow').count() == 3
-    for field in ('dimДлина', 'moveX', 'moveY', 'axisZ'):
-        assert p.locator('#' + field).count() == 1, field
+    assert p.locator('#editFields .editRow').count() == 1
+    assert p.locator('#dimДлина').count() == 1
+    for field in ('moveX', 'moveY', 'axisZ', 'axisX'):
+        assert p.locator('#' + field).count() == 0, field
+    assert p.locator('#editFields').get_by_text('Перемещение', exact=True).count() == 0
+    assert p.locator('#editFields').get_by_text('Поворот', exact=True).count() == 0
     assert p.locator('#editModes [data-tool]').count() == 3
     assert p.locator('#editModes [data-tool]').first.inner_text().strip() == ''
     assert p.locator('#cancel').inner_text() == 'Отмена'
@@ -133,25 +136,16 @@ def main_flow(p, ev):
     p.locator('#editFolderMenu').get_by_role('menuitemradio', name='Склад').click()
     wait(p, "rows[0].folderId && folderOf(rows[0].folderId)?.name==='Склад'")
 
-    # Tool strip only chooses map handles; all numeric rows stay visible.
+    # Tool strip only chooses map handles; move and rotate are not duplicated as fields.
     for tool in ('move', 'rotate', 'vertices'):
         p.locator(f'#editModes [data-tool={tool}]').click()
         assert ev('editTool') == tool
-        assert p.locator('#editFields .editRow').count() == 3
+        assert p.locator('#editFields .editRow').count() == 1
 
-    # Rotation, length and move fields all operate without switching modes.
-    p.fill('#axisZ', '30')
-    p.locator('#axisZ').press('Enter')
-    wait(p, 'Math.abs(rows[0].angle-30)<1e-6')
-    p.locator('#editFields .editReset').click()
-    wait(p, 'Math.abs(rows[0].angle)<1e-6')
+    # Length stays editable in the card.
     p.fill('#dimДлина', '80')
     p.locator('#dimДлина').press('Enter')
     wait(p, 'Math.abs(lineMetrics(rows[0].pts).total-80000)<60')
-    before = ev('rows[0].pts[0][0]')
-    p.fill('#moveX', '200')
-    p.locator('#moveX').press('Enter')
-    wait(p, f'rows[0].pts[0][0]>{before}+0.001')
 
     # Palette stays the existing GeoLoom color picker and docks beside the card:
     # right when there is no room on the left, left when the card is moved right.
@@ -200,10 +194,9 @@ def main_flow(p, ev):
     p.fill('#editName', 'Скрытая линия')
     p.locator('#editName').press('Enter')
     wait(p, "rows[0].name==='Скрытая линия'")
-    before_hidden_x = ev('rows[0].pts[0][0]')
-    p.fill('#moveX', '50')
-    p.locator('#moveX').press('Enter')
-    wait(p, f'rows[0].hidden===true && rows[0].pts[0][0]>{before_hidden_x}+0.0001')
+    p.fill('#dimДлина', '120')
+    p.locator('#dimДлина').press('Enter')
+    wait(p, 'rows[0].hidden===true && Math.abs(lineMetrics(rows[0].pts).total-120000)<100')
     p.click('#editVisibility')
     wait(p, 'rows[0].hidden===false && !document.querySelector("#editorBar").hidden')
     assert 'Скрыть объект' in p.locator('#editVisibility').get_attribute('title')
@@ -231,12 +224,14 @@ def main_flow(p, ev):
     confirm_delete.click()
     wait(p, 'rows[0].deleted===true && document.querySelector("#editorBar").hidden')
 
-    # Rectangle: all fields (size, height, move, rotate) visible together and tool modes preserved.
+    # Rectangle: size and height fields stay; move/rotate live on the tool icons only.
     ev('startShapeEdit(rows[1])')
     p.locator('#editorBar').wait_for(state='visible')
     assert p.locator('#editName').input_value() == 'Участок А'
     assert p.locator('#editFavorite').get_attribute('aria-pressed') == 'true'
-    assert p.locator('#editFields .editRow').count() == 4
+    assert p.locator('#editFields .editRow').count() == 2
+    assert p.locator('#editFields').get_by_text('Перемещение', exact=True).count() == 0
+    assert p.locator('#editFields').get_by_text('Поворот', exact=True).count() == 0
     assert p.locator('#editFields').get_by_text('Отсчёт', exact=True).count() == 0
     assert p.locator('#dimШирина').count() == 1 and p.locator('#dimГлубина').count() == 1
     assert p.locator('#editModes [data-tool]').count() == 3
@@ -251,16 +246,18 @@ def main_flow(p, ev):
     p.wait_for_function("getComputedStyle(document.querySelector('.geo-gizmo')).display!=='none'")
     p.screenshot(path=str(art / 'rect-dark.png'))
 
-    # 3D body: size, base, three move axes and three rotation axes; no duplicate ids.
+    # 3D body: size and height fields only; move/rotate use the map tool icons.
     ev('startShapeEdit(rows[2])')
     p.locator('#editorBar').wait_for(state='visible')
-    for field in ('dimРадиус', 'dimДиаметр', 'dimВысота', 'barBase', 'moveX', 'moveY', 'moveZ', 'axisX', 'axisY', 'axisZ'):
+    for field in ('dimРадиус', 'dimДиаметр', 'dimВысота', 'barBase'):
         assert p.locator('#' + field).count() == 1, field
-    assert p.locator('#editFields .editRow').count() == 4
+    for field in ('moveX', 'moveY', 'moveZ', 'axisX', 'axisY', 'axisZ'):
+        assert p.locator('#' + field).count() == 0, field
+    assert p.locator('#editFields .editRow').count() == 2
     p.screenshot(path=str(art / 'body3d-dark.png'))
-    p.fill('#axisX', '15')
-    p.locator('#axisX').press('Enter')
-    wait(p, 'rows[2].q[0]!==0')
+    p.locator('#editModes [data-tool=rotate]').click()
+    assert ev('editTool') == 'rotate'
+    p.wait_for_function("getComputedStyle(document.querySelector('.geo-gizmo')).display!=='none'")
 
     # Pin: inline metadata, coordinates and measurement in the same card, no map tool strip.
     ev('startShapeEdit(rows[3])')
