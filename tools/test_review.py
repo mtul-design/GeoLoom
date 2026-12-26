@@ -1,8 +1,11 @@
 """Regression checks for the GeoLoom 1.0.0 review fixes."""
+import io
 import json
 import sys
 import urllib.parse
 from pathlib import Path
+
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import perf
@@ -144,6 +147,79 @@ def line_divisions(pw, url):
     browser.close()
 
 
+def terrain_points_visible(pw, url):
+    perf.mock_assets()
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    base = {'folder': '', 'note': '', 'favorite': False, 'hidden': False, 'deleted': False, 'time': 1}
+    rows = [
+        {**base, 'id': 'path1', 'kind': 'path', 'pts': [[39.74, 47.1], [39.8, 47.1], [39.86, 47.1]],
+         'name': 'Путь', 'color': '#ffa626'},
+        {**base, 'id': 'pin1', 'kind': 'pin', 'pts': [[39.803, 47.112]], 'name': 'Метка',
+         'value': '5', 'color': '#ff00ff', 'time': 2},
+    ]
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(),
+        layers={'space': False, 'base': 'satellite', 'contours': False, 'terrain': True,
+                'weather': {'layers': []}}, library=rows, viewport=(960, 540))
+    perf.wait_ready_idle(page)
+    page.evaluate("map.jumpTo({center: [39.8, 47.105], zoom: 12.7, pitch: 0, bearing: 0})")
+
+    def settle():
+        page.evaluate("""async () => {
+          const wait = ms => new Promise(r => setTimeout(r, ms));
+          let prev = null, same = 0;
+          for (let i = 0; i < 50; i++) {
+            await wait(120);
+            const p = map.project([39.803, 47.112]);
+            const cur = Math.round(p.x * 10) + ',' + Math.round(p.y * 10);
+            if (cur === prev) same++; else { same = 0; prev = cur; }
+            if (same >= 3) break;
+          }
+          await wait(700);
+        }""")
+
+    settle()
+    def locate():
+        return page.evaluate("""() => {
+          const fs = map.getSource('draw').serialize().data.features;
+          const labels = fs.filter(f => f.properties.role === 'label').map(f => ({
+            label: f.properties.label, p: map.project(f.geometry.coordinates)
+          })).filter(o => o.p.x > 120 && o.p.x < 760 && o.p.y > 80 && o.p.y < 420);
+          const pin = map.project([39.803, 47.112]);
+          return {pin: {x: pin.x, y: pin.y}, label: labels[0] || null,
+                  rendered: map.queryRenderedFeatures({layers: ['path-labels']}).length, terrain: !!map.terrain};
+        }""")
+
+    pos = locate()
+    assert pos['terrain'] and pos['label'] and pos['rendered'] >= 1, pos
+
+    def sample(shot, coords):
+        im = Image.open(io.BytesIO(shot)).convert('RGB')
+        px = im.load()
+
+        def count(x0, y0, x1, y1, pred):
+            return sum(1 for y in range(max(0, y0), min(im.height, y1))
+                       for x in range(max(0, x0), min(im.width, x1)) if pred(*px[x, y]))
+
+        pin_x, pin_y = round(coords['pin']['x']), round(coords['pin']['y'])
+        label_x, label_y = round(coords['label']['p']['x']), round(coords['label']['p']['y'])
+        magenta = count(pin_x - 12, pin_y - 12, pin_x + 13, pin_y + 13,
+                        lambda r, g, b: r > 170 and b > 170 and g < 130)
+        white = count(label_x - 24, label_y - 24, label_x + 25, label_y - 5,
+                      lambda r, g, b: min(r, g, b) > 170)
+        return magenta, white
+
+    magenta, white = sample(page.screenshot(), pos)
+    assert magenta >= 20 and white >= 12, (magenta, white, pos)
+    page.evaluate("preferences.terrain = false; syncTerrain()")
+    settle()
+    pos = locate()
+    assert not pos['terrain'], pos
+    magenta, white = sample(page.screenshot(), pos)
+    assert magenta >= 20 and white >= 12, (magenta, white, pos)
+    assert not errors, errors
+    browser.close()
+
+
 def theme_sky_cache_weather(pw, url):
     perf.mock_assets()
     browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -244,6 +320,7 @@ def main():
         with sync_playwright() as pw:
             library_safety(pw, url)
             line_divisions(pw, url)
+            terrain_points_visible(pw, url)
             theme_sky_cache_weather(pw, url)
             dry_water_and_worker(pw, url)
     finally:

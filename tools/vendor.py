@@ -26,6 +26,10 @@ def patch_globe(path):
   # to avoid independent float32 cancellation in the two matrix rows.
   (b'this._helper._nearZ=.5,this._helper._farZ=this.cameraToCenterDistance+2*e',b'this._helper._nearZ=8,this._helper._farZ=this.cameraToCenterDistance+2*e'),
   (b'if (u_projection_transition > 0.999) {return globePosition;}vec4 fallbackPosition=',b'globePosition.z=globePosition.w-16.0;if (u_projection_transition > 0.999) {return globePosition;}vec4 fallbackPosition='),
+  # Keep 2D globe layers on the same W-derived Z as the terrain and depth pass.
+  (b'globePosition.z=globeComputeClippingZ(elevatedPos)*globePosition.w;',b'globePosition.z=u_projection_transition>0.999?globePosition.w-16.0:globeComputeClippingZ(elevatedPos)*globePosition.w;'),
+  # Globe billboard circles must follow DEM elevation instead of sea level.
+  (b'gl_Position=interpolateProjection(circle_center+extrude,corner_vector,0.0);',b'gl_Position=interpolateProjection(circle_center+extrude,corner_vector,ele);'),
   # A ray pointing away from Earth only intersects behind the camera.
   (b'rayPlanetIntersection(e,i){const a=t.b5(e,i),r=',b'rayPlanetIntersection(e,i){const a=t.b5(e,i);if(a>=0)return null;const r='),
   # Draped imagery without DEM bounds must cover the elevated camera target.
