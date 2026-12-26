@@ -131,7 +131,7 @@
 }
 .editMini input::-webkit-outer-spin-button,.editMini input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .editMiniUnit{flex:none;padding-right:9px;font:9.5px var(--mono);color:var(--muted);pointer-events:none}
-.editMiniSelect{padding:0 8px;gap:0}
+.editMiniSelect{padding:0 7px 0 9px;gap:0}
 .editMiniSelect select{
  flex:1;min-width:0;width:100%;height:100%;border:0;background:transparent;outline:0;
  color:var(--text);font:11.5px var(--ui);cursor:pointer

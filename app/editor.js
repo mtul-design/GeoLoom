@@ -264,15 +264,14 @@ function editDimensions(r,box){
 }
 function editHeight(r,box){
  const wrap=document.createElement('label');wrap.className='editMini editMiniSelect';
- const tag=document.createElement('span');tag.textContent='Отсчёт';
- const select=document.createElement('select');select.setAttribute('aria-label','Отсчёт высоты');
+ const select=document.createElement('select');select.setAttribute('aria-label','Отсчёт высоты');select.title='Отсчёт высоты';
  select.add(new Option('Рельеф','terrain'));select.add(new Option('Море','sea'));select.value=r.baseMode||'terrain';
  select.onchange=()=>{
   const ground=GeoScene.elevation(Geo.center(r));
   if(ground===null){select.value=r.baseMode||'terrain';notify('Нет данных высоты для смены отсчёта');return}
   applyObject({...r,baseMode:select.value,base:(r.base||0)+(select.value==='sea'?ground:-ground)})
  };
- wrap.append(tag,select);
+ wrap.append(select);
  box.append(wrap,compactField(r.baseMode==='sea'?'Отметка':'Смещение',r.base||0,base=>applyObject({...r,base}),{id:'barBase',unit:'м',title:r.baseMode==='sea'?'Отметка, м':'Смещение, м'}))
 }
 function editMove(r,box){

@@ -237,6 +237,7 @@ def main_flow(p, ev):
     assert p.locator('#editName').input_value() == 'Участок А'
     assert p.locator('#editFavorite').get_attribute('aria-pressed') == 'true'
     assert p.locator('#editFields .editRow').count() == 4
+    assert p.locator('#editFields').get_by_text('Отсчёт', exact=True).count() == 0
     assert p.locator('#dimШирина').count() == 1 and p.locator('#dimГлубина').count() == 1
     assert p.locator('#editModes [data-tool]').count() == 3
     p.fill('#dimШирина', '2000')
