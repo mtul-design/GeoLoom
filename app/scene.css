@@ -19,6 +19,6 @@
  border:1px solid #ffffff59; border-radius:6px; padding:4px 8px; font:600 13px var(--mono,monospace)
 }
 .geo-nodes{position:absolute;inset:0;pointer-events:none;z-index:3;overflow:hidden}
-.geo-nodes button{position:absolute;top:0;left:0;pointer-events:auto;touch-action:none;width:15px;height:15px;min-width:0;padding:0;border-radius:50%;border:2px solid white;background:#1468bc;box-shadow:0 0 3px #000;cursor:grab;transition:none}
+.geo-nodes button{position:absolute;top:0;left:0;pointer-events:auto;touch-action:none;width:15px;height:15px;min-height:0;box-sizing:border-box;min-width:0;padding:0;border-radius:50%;border:2px solid white;background:#1468bc;box-shadow:0 0 3px #000;cursor:grab;transition:none}
 .geo-nodes .insert{width:11px;height:11px;background:white;border-color:#1468bc;cursor:copy}
 .geo-nodes :is(.chosen,button:hover){background:#ffa626}

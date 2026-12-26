@@ -180,7 +180,7 @@ const Palette=(()=>{
   let key='color',ak='opacity',s,v,saving=false;
   function place(){
    const rect=button.getBoundingClientRect(),width=panel.offsetWidth,height=panel.offsetHeight;
-   panel.style.left=Math.max(8,Math.min(innerWidth-width-8,rect.right+8))+'px';
+   panel.style.left=(rect.left<innerWidth/2?Math.max(8,innerWidth-width-12):12)+'px';
    panel.style.top=Math.max(8,Math.min(innerHeight-height-8,rect.bottom+8))+'px';
   }
   function finish(){

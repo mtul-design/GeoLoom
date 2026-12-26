@@ -26,6 +26,22 @@ def run(pw, url):
     for x, y in [(430, 400), (550, 300), (670, 400), (800, 340)]:
         p.mouse.click(x, y)
     assert ev('route.length') == 4, errors
+    for marker in p.locator('.geo-nodes button').all():
+        rect = marker.bounding_box()
+        assert rect['width'] == rect['height'], rect
+    panel = p.locator('#editorBar')
+    initial = panel.bounding_box()
+    assert initial['width'] <= 320
+    center = ev('map.getCenter().toArray()')
+    grip = p.locator('#editGrip')
+    grip.hover()
+    p.mouse.down()
+    p.mouse.move(150, 260, steps=4)
+    p.mouse.up()
+    assert panel.bounding_box()['y'] > initial['y'] + 50
+    assert ev('map.getCenter().toArray()') == center
+    Path('artifacts').mkdir(exist_ok=True)
+    p.screenshot(path='artifacts/nodes.png')
     for draft in (True, False):
         before = ev('activeObject().pts')
         b = p.locator('.geo-nodes button:not(.insert)').nth(1)
@@ -82,6 +98,8 @@ def run(pw, url):
     ev("map.once('idle').then(()=>true)")
     Path('artifacts').mkdir(exist_ok=True)
     p.screenshot(path='artifacts/cylinder.png')
+    p.set_viewport_size({'width': 820, 'height': 480})
+    p.wait_for_function("document.getElementById('editorBar').getBoundingClientRect().bottom<=innerHeight")
     assert not errors, errors
     print('draft, dimensions and sideways cylinder OK')
     browser.close()

@@ -1,7 +1,7 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="ui.css?v=45">
-<link rel="stylesheet" href="editor.css?v=1"><link rel="stylesheet" href="palette.css?v=2"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=1"><link rel="stylesheet" href="scene.css?v=1"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="editor.css?v=4"><link rel="stylesheet" href="palette.css?v=2"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=1"><link rel="stylesheet" href="scene.css?v=4"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='light'?'light':'dark'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -121,10 +121,13 @@
 <div id="weatherTip" role="status" hidden></div>
 <div id="editNodes" data-private></div>
 <section id="editorBar" data-private aria-label="Свойства объекта" hidden>
- <div class="editMain"><strong id="metric"></strong><div id="editModes"></div>
- <button id="byCoords">По координатам</button><button id="barColor" aria-label="Цвет"><span></span></button>
- <button id="more" aria-expanded="false">Ещё</button><button id="finish" class="on">Готово</button><button id="cancel" data-icon="cross" title="Выйти · Esc"></button></div>
- <div id="editFields"></div><div id="editMore" hidden></div><div id="editHint" role="status"></div>
+ <div class="editHead"><button id="editGrip" title="Перетащите окно или используйте стрелки" aria-label="Переместить окно"><svg width="12" height="16" viewBox="0 0 12 16" aria-hidden="true"><path d="M3 3h.1M9 3h.1M3 8h.1M9 8h.1M3 13h.1M9 13h.1" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><strong id="metric"></strong></button>
+ <button id="cancel" data-icon="cross" title="Выйти · Esc"></button></div>
+ <div id="editModes"></div><div id="editFields"></div>
+ <div id="editHint" role="status"></div><div id="editMore" hidden></div>
+ <div class="editMain"><button id="barColor" aria-label="Цвет"><span></span></button>
+ <button id="more" aria-expanded="false">Ещё</button>
+ <button id="byCoords" class="on">По координатам</button><button id="finish" class="on">Готово</button></div>
 </section>
 <div id="status" role="status">Загрузка атласа…</div>
 <dialog id="options">
@@ -213,7 +216,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=7"></script><script src="settings.js?v=32"></script><script src="atlas.js?v=34"></script><script src="menus.js?v=13"></script><script src="osm.js?v=30"></script><script src="project.js?v=2"></script><script src="geometry.js?v=1"></script><script src="catalog.js?v=1"></script><script src="library.js?v=41"></script><script src="features.js?v=1"></script><script src="exchange.js?v=1"></script><script src="navigation.js?v=28"></script><script src="ui.js?v=33"></script><script src="analysis-core.js?v=1"></script><script src="analysis.js?v=1"></script><script src="scene.js?v=2"></script><script src="drawing.js?v=2"></script><script src="palette.js?v=2"></script><script src="properties.js?v=2"></script><script src="editor.js?v=2"></script><script src="vertices.js?v=1"></script><script src="terrain.js?v=40"></script><script src="contours.js?v=32"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=28"></script><script src="water.js?v=6"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=10"></script><script src="imagery.js?v=46"></script><script>
+<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=7"></script><script src="settings.js?v=32"></script><script src="atlas.js?v=34"></script><script src="menus.js?v=13"></script><script src="osm.js?v=30"></script><script src="project.js?v=2"></script><script src="geometry.js?v=1"></script><script src="catalog.js?v=1"></script><script src="library.js?v=41"></script><script src="features.js?v=1"></script><script src="exchange.js?v=1"></script><script src="navigation.js?v=28"></script><script src="ui.js?v=33"></script><script src="analysis-core.js?v=1"></script><script src="analysis.js?v=1"></script><script src="scene.js?v=2"></script><script src="drawing.js?v=2"></script><script src="palette.js?v=4"></script><script src="properties.js?v=2"></script><script src="editor.js?v=4"></script><script src="vertices.js?v=1"></script><script src="terrain.js?v=40"></script><script src="contours.js?v=32"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=28"></script><script src="water.js?v=6"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=10"></script><script src="imagery.js?v=46"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{

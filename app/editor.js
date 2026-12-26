@@ -271,3 +271,44 @@ window.addEventListener('keydown',e=>{
  if(e.key==='Delete'&&nodeIndex>=0)deleteNode(nodeIndex);
  if(e.key==='Enter'&&mode&&!e.target.matches?.('button'))$('finish').click()
 });
+
+// Keep the inspector reachable when the tool, viewport or UI scale changes.
+(()=>{
+ const panel=$('editorBar'),grip=$('editGrip');
+ let drag=null;
+ function place(x,y){
+  if(panel.hidden)return;
+  panel.style.left=Math.max(8,Math.min(x,innerWidth-panel.offsetWidth-8))+'px';
+  panel.style.top=Math.max(8,Math.min(y,innerHeight-panel.offsetHeight-8))+'px'
+ }
+ function fit(){place(panel.offsetLeft,panel.offsetTop)}
+ new ResizeObserver(fit).observe(panel);
+ window.addEventListener('resize',fit);
+ grip.onpointerdown=e=>{
+  if(e.button||drag)return;
+  e.preventDefault();
+  drag={id:e.pointerId,x:panel.offsetLeft,y:panel.offsetTop,startX:e.clientX,startY:e.clientY};
+  grip.setPointerCapture(e.pointerId)
+ };
+ grip.onpointermove=e=>{
+  if(e.pointerId===drag?.id)place(drag.x+e.clientX-drag.startX,drag.y+e.clientY-drag.startY)
+ };
+ function stop(cancel){
+  if(!drag)return;
+  const {id,x,y}=drag;drag=null;
+  if(cancel)place(x,y);
+  if(grip.hasPointerCapture(id))grip.releasePointerCapture(id)
+ }
+ grip.onpointerup=e=>{if(e.pointerId===drag?.id)stop(false)};
+ grip.onlostpointercapture=grip.onpointercancel=()=>stop(true);
+ window.addEventListener('blur',()=>stop(true));
+ window.addEventListener('keydown',e=>{
+  if(drag&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();stop(true)}
+ },true);
+ grip.onkeydown=e=>{
+  const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if(!delta)return;
+  e.preventDefault();e.stopPropagation();
+  place(panel.offsetLeft+delta[0]*12,panel.offsetTop+delta[1]*12)
+ }
+})();
