@@ -31,7 +31,7 @@ def run(pw, url):
         assert rect['width'] == rect['height'], rect
     panel = p.locator('#editorBar')
     initial = panel.bounding_box()
-    assert initial['width'] <= 320
+    assert initial['width'] <= 400
     center = ev('map.getCenter().toArray()')
     grip = p.locator('#editGrip')
     grip.hover()

@@ -157,7 +157,7 @@ function renderLibrary(){
   else card.append(action(r.hidden?'hidden':'eye',r.hidden?'Показать':'Скрыть',()=>{
    if(r.hidden&&!$('mine').checked){$('mine').checked=true;applyLayers()}
    patch(r,{hidden:!r.hidden})
-  }),action('edit','Свойства и действия',()=>editor(r)));
+  }),action('edit','Редактировать объект',()=>startShapeEdit(r)));
   if(virtual)card.style.flex='0 0 62px';
   frag.append(card)
  }

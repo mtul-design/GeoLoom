@@ -15,6 +15,7 @@ const defaultBook=()=>({layers:[{id:'home',name:'Мои объекты'}],folder
 let book=defaultBook(), rows=[], snapshot=null, locked=false, writing=false, seq=0, colorSeq=0;
 let sizeStage='',nodeIndex=-1; let mode='', route=[], editing=null, selected='', filter='all', bin=false, alpha=false;
 let draftColor=PALETTE[0],draftStyle={},draftShape=null,editId=null,editTool='vertices',preview=null,vertexDrag=null;
+let draftName='',draftNote='',draftFavorite=false;
 const undoStack=[],redoStack=[],checkedRows=new Set();
 function nextColor(){return PALETTE[colorSeq++%PALETTE.length]}
 function rowColor(r){return validColor(r.color)?r.color:PALETTE[0]}
@@ -122,7 +123,7 @@ function isVisible(r){
  return !!l&&!l.hidden&&!l.deleted&&!r.hidden&&!r.deleted&&(!r.folderId||!!f&&!f.hidden&&!f.deleted)
 }
 function editable(r){return r&&isVisible(r)&&!layerOf(r.layerId).locked}
-function state(){return {rows,book,route,mode,selected,editId,editTool,draftColor,draftStyle,draftShape,sizeStage,nodeIndex}}
+function state(){return {rows,book,route,mode,selected,editId,editTool,draftColor,draftStyle,draftShape,sizeStage,nodeIndex,draftName,draftNote,draftFavorite}}
 function remember(stack,s){
  // Immutable row/vertex arrays are shared. Cap the conservative retained-size estimate as well as depth.
  s.cost=JSON.stringify([s.rows,s.book,s.route]).length*2;
@@ -170,7 +171,7 @@ async function replay(from,to){
  const current=state();
  if((s.rows!==rows||s.book!==book)&&!await commit(s.rows,true,false,s.book))return true;
  from.pop();remember(to,current);
- ({route,mode,selected,editId,editTool,draftColor,draftStyle,draftShape,sizeStage,nodeIndex}=s);
+ ({route,mode,selected,editId,editTool,draftColor,draftStyle,draftShape,sizeStage,nodeIndex,draftName,draftNote,draftFavorite}=s);
  refresh();
  const msg=from===undoStack?'Действие отменено':'Действие повторено';
  logEvent('info','library',msg);notify(msg);return true
@@ -183,7 +184,7 @@ window.addEventListener('storage',e=>{
   const raw=localStorage.getItem(libKey);
   if(raw===snapshot)return;
   loadProject(raw);
-  undoStack.length=redoStack.length=0;editId=preview=vertexDrag=draftShape=null;route=[];mode='';
+  undoStack.length=redoStack.length=0;editId=preview=vertexDrag=draftShape=null;route=[];mode='';draftName=draftNote='';draftFavorite=false;
   if(editing)$('edit').close();
   refresh();notify('Изменения из другого окна загружены. История сброшена.')
  }catch{locked=true;notify('Не удалось прочитать изменения. Запись отключена.')}

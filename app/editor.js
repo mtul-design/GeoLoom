@@ -3,12 +3,22 @@ const SHAPE_MODES={};
 for(const kind of Object.keys(SHAPES))SHAPE_MODES[kind]=[kind,false];
 for(const kind of Object.keys(BODIES))SHAPE_MODES[kind+'3d']=[kind,true];
 const vertexMode=kind=>['line','path','polygon'].includes(kind);
+const EDIT_TOOL_PATHS={
+ vertices:'M5 18 10 7l5 7 4-6 M3.4 18a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0 M8.4 7a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0 M17.4 15a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0',
+ move:'M12 3v18M3 12h18M12 3 9 6m3-3 3 3M12 21l-3-3m3 3 3-3M3 12l3-3m-3 3 3 3M21 12l-3-3m3 3-3 3',
+ rotate:'M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5',
+ size:'M4 20 20 4M4 14v6h6M20 10V4h-6'
+};
+const PICK_CHECK_PATH='m2.5 6.5 2.3 2.3L9.5 3.5';
+let pickerKind='', moreOpen=false, confirmEl=null;
 
 function currentDraft(){
  if(!mode)return null;
- if(draftShape)return {...draftShape,layerId:book.activeLayer,folderId:book.activeFolder,folder:folderOf(book.activeFolder)?.name||''};
+ if(draftShape)return {...draftShape,layerId:book.activeLayer,folderId:book.activeFolder,folder:folderOf(book.activeFolder)?.name||'',
+  name:draftName.trim()||draftShape.name||nextName(draftShape.kind,draftShape.threeD),note:draftNote,favorite:draftFavorite};
  const [kind,threeD]=SHAPE_MODES[mode]||[mode,false];
  return {id:'draft',kind,threeD,cube:mode==='square3d',pts:route,color:draftColor,opacity:100,...draftStyle,
+  name:draftName.trim()||nextName(kind,threeD),note:draftNote,favorite:draftFavorite,
   layerId:book.activeLayer,folderId:book.activeFolder,folder:folderOf(book.activeFolder)?.name||''}
 }
 function activeObject(){return currentDraft()||rows.find(r=>r.id===editId)}
@@ -18,7 +28,9 @@ function nextName(kind,threeD=false){
 }
 function showObjects(){if(!$('mine').checked){$('mine').checked=true;applyLayers()}}
 function resetEditor(){
- preview=draftShape=editId=null;mode=sizeStage='';route=[];draftStyle={};nodeIndex=-1;editTool='vertices'
+ preview=draftShape=editId=null;mode=sizeStage='';route=[];draftStyle={};nodeIndex=-1;editTool='vertices';
+ draftName=draftNote='';draftFavorite=false;
+ closeEditorPopups();
 }
 function choose(next){
  if(writing)return false;
@@ -71,10 +83,11 @@ async function applyObject(r){
 async function completeDraft(r){
  if(writing||!r||!canTarget(r.layerId,r.folderId))return false;
  try{
+  if(!r.name||!r.name.trim())r={...r,name:nextName(r.kind,r.threeD)};
   validateObject(r);
   if(areaRow(r)&&!GeoScene.ready(r))throw Error('Предварительный вид. Дождитесь высот рельефа')
  }catch(err){notify(err.message);return false}
- const created={...item(r.kind,r.pts,nextName(r.kind,r.threeD)),...r,id:uid()};
+ const created={...item(r.kind,r.pts,r.name.trim()),...r,id:uid(),note:(r.note||'').trim(),favorite:!!r.favorite};
  if(!await commit([created,...rows],false,false))return false;
  resetEditor();selected=created.id;editId=created.id;
  editTool=vertexMode(created.kind)?'vertices':'move';
@@ -117,99 +130,401 @@ function measureText(r){
  }
  return kindLabel(r)
 }
-function field(name,value,fn,opts={}){
- const label=document.createElement('label'),input=document.createElement('input');
- label.append(name,input);input.inputMode='decimal';input.value=Number(value.toPrecision(11));input.id=opts.id||'';
+function metricSummary(r){
+ if(vertexMode(r.kind)){
+  const polygon=r.kind==='polygon'&&r.pts.length>2;
+  return r.pts.length+' т. · '+distance(polygon?[...r.pts,r.pts[0]]:r.pts)+(polygon?' · '+Math.round(Geo.area(r.pts)).toLocaleString('ru')+' м²':'')
+ }
+ if(isShape(r)){
+  const size=r.kind==='rectangle'||r.kind==='ellipse'?fmtMeters(r.width)+' × '+fmtMeters(r.depth):
+   r.kind==='square'?fmtMeters(r.size*Math.SQRT2):'R '+fmtMeters(r.size);
+  return size+(r.threeD?' · H '+fmtMeters(r.height):'')
+ }
+ if(r.kind==='pin'){
+  const t=typeOf(r.typeId);
+  return t&&r.value!=null?r.value+' · '+t.name:''
+ }
+ return ''
+}
+
+// ---------- Compact fields ----------
+function svgPath(d,viewBox='0 0 24 24'){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox',viewBox);svg.setAttribute('aria-hidden','true');
+ svg.innerHTML='<path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="'+d+'"/>';
+ return svg
+}
+function compactField(tag,value,onCommit,opts={}){
+ const label=document.createElement('label');label.className='editMini';
+ const tagEl=document.createElement('span');tagEl.textContent=tag;
+ if(opts.axis){tagEl.className='axis-'+opts.axis;label.classList.add('axis-mini')}
+ const input=document.createElement('input');
+ input.inputMode='decimal';input.autocomplete='off';
+ const text=Number.isFinite(Number(value))?String(Number(Number(value).toPrecision(11))):String(value??'');
+ input.value=text;
+ if(opts.id)input.id=opts.id;
+ const full=opts.title||(tag+(opts.unit?' '+opts.unit:''));
+ input.title=full;input.setAttribute('aria-label',full);
+ label.append(tagEl,input);
+ if(opts.unit){const unit=document.createElement('span');unit.className='editMiniUnit';unit.textContent=opts.unit;label.append(unit)}
  input.onchange=()=>{
-  try{const n=decimal(input.value);if(opts.positive&&n<=0)throw Error('Размер должен быть положительным');fn(n)}
-  catch(e){input.value=value;notify(e.message)}
+  try{
+   const n=decimal(input.value);
+   if(opts.positive&&n<=0)throw Error('Размер должен быть положительным');
+   onCommit(n)
+  }catch(e){input.value=text;notify(e.message)}
  };
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();input.blur()}};
  return label
 }
+function scaledPath(r,targetMeters){
+ const total=lineMetrics(r.pts).total;
+ if(!(total>0)||!(targetMeters>0))throw Error('Размер должен быть положительным');
+ const factor=targetMeters/total,[lon0,lat0]=Geo.center(r),wrap=x=>((x+540)%360+360)%360-180;
+ return {...r,pts:r.pts.map(([lon,lat])=>[wrap(lon0+wrap(lon-lon0)*factor),lat0+(lat-lat0)*factor])}
+}
 function editDimensions(r,box){
- function dim(label,k,value=r[k],factor=1){
+ if(r.kind==='line'||r.kind==='path'){
+  const km=Number((lineMetrics(r.pts).total/1000).toFixed(3));
+  box.append(compactField('Длина',km,n=>applyObject(scaledPath(r,n*1000)),{id:'dimДлина',unit:'км',positive:true,title:'Длина, км'}));
+  return
+ }
+ if(r.kind==='polygon'){
+  const [w,d]=Geo.bounds(r);
+  box.append(
+   compactField('X',w,n=>applyObject(Geo.scale(r,n,d)),{id:'dimX',unit:'м',positive:true,title:'Ширина X, м'}),
+   compactField('Y',d,n=>applyObject(Geo.scale(r,w,n)),{id:'dimY',unit:'м',positive:true,title:'Глубина Y, м'})
+  );return
+ }
+ if(r.kind==='pin')return;
+ function dim(tag,k,value=r[k],factor=1,title=tag){
   const action=n=>{
    let next={...r,[k]:n*factor};
    if(r.lockRatio&&['width','depth'].includes(k)){
     const other=k==='width'?'depth':'width';next[other]=r[other]*next[k]/r[k]
    }
    if(r.cube)next.height=next.size*Math.SQRT2;
-   if(r.threeD&&editId)next.base+=Geo.pivot(r)-Geo.pivot(next);
+   if(r.threeD&&editId)next.base=(r.base??0)+Geo.pivot(r)-Geo.pivot(next);
    applyObject(next)
   };
-  box.append(field(label,value,action,{positive:true,id:'dim'+label.split(',')[0]}))
- }
- if(r.kind==='polygon'){
-  const [w,d]=Geo.bounds(r);
-  box.append(field('X, м',w,n=>applyObject(Geo.scale(r,n,d))),field('Y, м',d,n=>applyObject(Geo.scale(r,w,n))));return
+  box.append(compactField(tag,value,action,{positive:true,id:'dim'+tag.split(' ')[0],unit:'м',title}))
  }
  if(['ellipse','rectangle'].includes(r.kind)){
-  dim('Ширина X, м','width');dim('Глубина Y, м','depth');
-  const lock=control('Пропорции',()=>applyObject({...r,lockRatio:!r.lockRatio}));lock.classList.toggle('on',!!r.lockRatio);box.append(lock)
- }else if(r.kind==='square')dim('Сторона, м','size',r.size*Math.SQRT2,1/Math.SQRT2);
+  dim('Ширина','width',r.width,1,'Ширина X, м');dim('Глубина','depth',r.depth,1,'Глубина Y, м');
+  const lock=control('',()=>applyObject({...r,lockRatio:!r.lockRatio}),'Сохранять пропорции');
+  lock.className='editLock'+(r.lockRatio?' on':'');lock.append(icon('lock'));lock.setAttribute('aria-pressed',String(!!r.lockRatio));box.append(lock)
+ }else if(r.kind==='square')dim('Сторона','size',r.size*Math.SQRT2,1/Math.SQRT2,'Сторона, м');
  else{
-  dim('Радиус, м','size');
-  if(r.kind==='circle')dim('Диаметр, м','size',r.size*2,.5);
-  if(r.kind==='ngon')dim('Стороны','sides')
+  dim('Радиус','size',r.size,1,'Радиус, м');
+  if(r.kind==='circle')dim('Диаметр','size',r.size*2,.5,'Диаметр, м');
+  if(r.kind==='ngon')box.append(compactField('Стороны',r.sides,n=>applyObject({...r,sides:n}),{id:'dimСтороны',positive:true,title:'Число сторон'}))
  }
- if(r.threeD&&!r.cube)dim('Высота тела, м','height')
+ if(r.threeD&&!r.cube)dim('Высота','height',r.height,1,'Высота тела, м')
 }
 function editHeight(r,box){
+ const wrap=document.createElement('label');wrap.className='editMini editMiniSelect';
+ const tag=document.createElement('span');tag.textContent='Отсчёт';
  const select=document.createElement('select');select.setAttribute('aria-label','Отсчёт высоты');
- select.add(new Option('От рельефа','terrain'));select.add(new Option('От уровня моря','sea'));select.value=r.baseMode||'terrain';
+ select.add(new Option('Рельеф','terrain'));select.add(new Option('Море','sea'));select.value=r.baseMode||'terrain';
  select.onchange=()=>{
   const ground=GeoScene.elevation(Geo.center(r));
   if(ground===null){select.value=r.baseMode||'terrain';notify('Нет данных высоты для смены отсчёта');return}
   applyObject({...r,baseMode:select.value,base:(r.base||0)+(select.value==='sea'?ground:-ground)})
  };
- box.append(select,field(r.baseMode==='sea'?'Отметка, м':'Смещение, м',r.base||0,base=>applyObject({...r,base}),{id:'barBase'}))
+ wrap.append(tag,select);
+ box.append(wrap,compactField(r.baseMode==='sea'?'Отметка':'Смещение',r.base||0,base=>applyObject({...r,base}),{id:'barBase',unit:'м',title:r.baseMode==='sea'?'Отметка, м':'Смещение, м'}))
 }
-function editTransform(r,box){
- const turn=editTool==='rotate';
- const axes=r.threeD?['X','Y','Z']:turn?['Z']:['X','Y'];
- for(const axis of axes)box.append(field(axis+(turn?' °':' м'),0,n=>{
-  if(n)applyObject(turn?Geo.rotate(r,axis,n):Geo.move(r,axis,n))
- },{id:'axis'+axis}));
- if(turn){
-  box.append(control('Сбросить поворот',()=>applyObject(Geo.reset(r))));
-  if(!r.threeD)box.append('Угол '+Number((r.angle||0).toFixed(3))+'°')
+function editMove(r,box){
+ const axes=r.threeD?['X','Y','Z']:['X','Y'];
+ for(const axis of axes)box.append(compactField(axis,0,n=>{if(n)applyObject(Geo.move(r,axis,n))},{id:'move'+axis,unit:'м',axis,title:'Сместить по '+axis+', м'}))
+}
+function editRotate(r,box){
+ if(r.kind==='pin')return;
+ if(r.threeD){
+  for(const axis of ['X','Y','Z'])box.append(compactField(axis,0,n=>{if(n)applyObject(Geo.rotate(r,axis,n))},{id:'axis'+axis,unit:'°',axis,title:'Повернуть вокруг '+axis+' на угол, °'}))
+ }else{
+  const angle=Number((r.angle||0).toFixed(6));
+  box.append(compactField('Z',angle,n=>{const delta=n-(r.angle??0);if(Math.abs(delta)>1e-12)applyObject(Geo.rotate(r,'Z',delta))},{id:'axisZ',unit:'°',axis:'Z',title:'Угол поворота, °'}))
+ }
+ const reset=control('Сбросить',()=>applyObject(Geo.reset(r)),'Сбросить поворот');reset.className='editReset';
+ reset.disabled=r.threeD?(()=>{const q=r.q||[0,0,0,1];return q[0]===0&&q[1]===0&&q[2]===0})():Math.abs(r.angle||0)<1e-9;
+ box.append(reset)
+}
+function editRow(label,box){
+ const row=document.createElement('div');row.className='editRow';
+ const head=document.createElement('span');head.className='editRowLabel';head.textContent=label;
+ box.className='editRowFields';
+ row.append(head,box);return row
+}
+
+// ---------- Header, metadata, pickers ----------
+function metaFor(r){
+ if(!r)return null;
+ if(editId||draftShape)return r;
+ if(mode&&mode!=='pin'&&vertexMode(mode))return r;
+ return null
+}
+function closePicker(restore=false){
+ if(!pickerKind)return;
+ const kind=pickerKind,btn=kind==='folder'?$('editFolderBtn'):$('editLayerBtn'),menu=kind==='folder'?$('editFolderMenu'):$('editLayerMenu');
+ pickerKind='';menu.hidden=true;btn.setAttribute('aria-expanded','false');
+ if(restore)btn.focus()
+}
+function closeMore(restore=false){
+ if(!moreOpen)return;
+ moreOpen=false;$('editMore').hidden=true;$('more').setAttribute('aria-expanded','false');
+ if(restore)$('more').focus()
+}
+function getConfirm(){
+ if(confirmEl)return confirmEl;
+ confirmEl=document.createElement('div');confirmEl.id='editConfirm';confirmEl.className='editConfirm';confirmEl.hidden=true;
+ confirmEl.setAttribute('role','alertdialog');confirmEl.setAttribute('aria-labelledby','editConfirmTitle');
+ const ic=document.createElement('div');ic.className='editConfirmIcon';ic.append(icon('trash'));
+ const strong=document.createElement('strong');strong.id='editConfirmTitle';strong.textContent='Удалить объект?';
+ const p=document.createElement('p');p.id='editConfirmText';
+ const actions=document.createElement('div');actions.className='editConfirmActions';
+ const cancel=document.createElement('button');cancel.type='button';cancel.className='editConfirmCancel';cancel.textContent='Отмена';cancel.onclick=()=>closeConfirm(true);
+ const del=document.createElement('button');del.type='button';del.className='editConfirmDelete';del.textContent='Удалить';del.onclick=deleteActive;
+ actions.append(cancel,del);confirmEl.append(ic,strong,p,actions);$('editorBar').append(confirmEl);
+ return confirmEl
+}
+function closeConfirm(restore=true){
+ if(!confirmEl||confirmEl.hidden)return;
+ confirmEl.hidden=true;$('editorBar').classList.remove('is-confirming');$('editDelete').setAttribute('aria-expanded','false');
+ if(restore)$('editDelete').focus()
+}
+function closeEditorPopups(restore=false){
+ closePicker(false);closeMore(false);closeConfirm(false)
+}
+async function deleteActive(){
+ const r=activeObject();if(!r||!editId){closeConfirm(false);return}
+ closeConfirm(false);
+ if(!await waitWritable())return;
+ const current=rows.find(x=>x.id===r.id);if(!current)return;
+ if(await patch(current,{deleted:true}))notify('Перемещено в корзину')
+}
+function deleteSelectionFromKeyboard(){
+ if(confirmEl&&!confirmEl.hidden)return;
+ const active=preview||activeObject();
+ if(nodeIndex>=0&&editTool==='vertices'&&vertexMode(active?.kind||'')){deleteNode(nodeIndex);return}
+ const checked=[...checkedRows].map(id=>rows.find(r=>r.id===id)).filter(r=>r&&!r.deleted);
+ if(!editId&&checked.length){
+  if(writing){notify('Дождитесь сохранения');return}
+  if(checked.some(r=>layerOf(r.layerId)?.locked)){notify('Среди выбранных есть заблокированные объекты');return}
+  closeEditorPopups();
+  const message=checked.length===1?'Переместить объект «'+checked[0].name+'» в корзину?':'Переместить в корзину выбранные объекты ('+checked.length+')?';
+  if(!confirm(message+'\nОбъекты можно вернуть из корзины.'))return;
+  const ids=new Set(checked.map(r=>r.id));
+  commit(rows.map(r=>ids.has(r.id)?{...r,deleted:true}:r)).then(ok=>{if(ok)notify('Перемещено в корзину: '+checked.length)});
+  return
+ }
+ const target=editId?rows.find(r=>r.id===editId):rows.find(r=>r.id===selected);
+ if(!target||!editable(target))return;
+ if(!editId)startShapeEdit(target);
+ openConfirm()
+}
+function openConfirm(){
+ const r=activeObject();if(!r||!editId)return;
+ closePicker(false);closeMore(false);
+ const el=getConfirm();el.querySelector('#editConfirmText').textContent='Объект «'+r.name+'» будет перемещён в корзину. Его можно вернуть.';
+ el.hidden=false;$('editorBar').classList.add('is-confirming');$('editDelete').setAttribute('aria-expanded','true');
+ requestAnimationFrame(()=>el.querySelector('.editConfirmCancel')?.focus())
+}
+function pickButton(kind){return kind==='folder'?$('editFolderBtn'):$('editLayerBtn')}
+function pickMenu(kind){return kind==='folder'?$('editFolderMenu'):$('editLayerMenu')}
+function positionPickMenu(){
+ if(!pickerKind)return;
+ const btn=pickButton(pickerKind),menu=pickMenu(pickerKind);
+ if(menu.hidden)return;
+ const r=btn.getBoundingClientRect(),mw=menu.offsetWidth,mh=menu.offsetHeight;
+ menu.style.left=Math.min(Math.max(8,r.left),Math.max(8,innerWidth-mw-8))+'px';
+ let top=r.bottom+7;
+ if(top+mh>innerHeight-8)top=Math.max(8,r.top-mh-7);
+ menu.style.top=top+'px'
+}
+async function waitWritable(){
+ let attempts=0;
+ while(writing&&attempts++<200)await new Promise(resolve=>setTimeout(resolve,25));
+ if(writing){notify('Дождитесь сохранения');return false}
+ return true
+}
+function buildPickMenu(kind,r,menu){
+ menu.replaceChildren();
+ const group=document.createElement('div');group.setAttribute('role','group');
+ const options=kind==='layer'
+  ?book.layers.filter(l=>!l.deleted&&!l.analysis&&!l.hidden&&!l.locked).map(l=>({id:l.id,name:l.name,checked:l.id===r.layerId}))
+  :[{id:'',name:'Без папки',checked:!r.folderId},...book.folders.filter(f=>f.layerId===r.layerId&&!f.deleted&&!f.hidden).map(f=>({id:f.id,name:f.name,checked:f.id===r.folderId}))];
+ for(const opt of options){
+  const b=document.createElement('button');b.type='button';b.className='editPickOption';b.setAttribute('role','menuitemradio');b.setAttribute('aria-checked',String(opt.checked));
+  const check=document.createElement('span');check.className='editPickCheck';check.setAttribute('aria-hidden','true');check.append(svgPath(PICK_CHECK_PATH,'0 0 12 12'));
+  const name=document.createElement('span');name.className='editPickName';name.textContent=opt.name;
+  b.append(check,name);
+  b.onclick=()=>{closePicker(false);assignPlacement(kind,r,kind==='folder'?r.layerId:opt.id,kind==='folder'?opt.id:'')};
+  group.append(b)
+ }
+ menu.append(group);
+ const sep=document.createElement('div');sep.className='editMenuSep';sep.setAttribute('role','separator');menu.append(sep);
+ const newBtn=document.createElement('button');newBtn.type='button';newBtn.className='editMenuItem editPickNew';newBtn.setAttribute('role','menuitem');
+ newBtn.append(icon('plus'),document.createTextNode(kind==='folder'?'Новая папка…':'Новый слой…'));menu.append(newBtn);
+ const form=document.createElement('div');form.className='editPickCreate';form.hidden=true;
+ const input=document.createElement('input');input.type='text';input.maxLength=64;input.autocomplete='off';input.placeholder=kind==='folder'?'Название папки':'Название слоя';input.setAttribute('aria-label',input.placeholder);
+ const create=document.createElement('button');create.type='button';create.textContent='Создать';form.append(input,create);menu.append(form);
+ newBtn.onclick=()=>{newBtn.hidden=true;form.hidden=false;input.value='';input.removeAttribute('aria-invalid');input.focus();positionPickMenu()};
+ input.oninput=()=>input.removeAttribute('aria-invalid');
+ input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();createPickerEntry(kind,input)}};
+ create.onclick=()=>createPickerEntry(kind,input)
+}
+function openPicker(kind){
+ const r=activeObject();if(!r||!metaFor(r))return;
+ if(pickerKind)closePicker(false);closeMore(false);closeConfirm(false);
+ const menu=pickMenu(kind),btn=pickButton(kind);buildPickMenu(kind,r,menu);
+ pickerKind=kind;menu.hidden=false;btn.setAttribute('aria-expanded','true');positionPickMenu();
+ requestAnimationFrame(()=>{positionPickMenu();const current=menu.querySelector('[aria-checked=true]')||menu.querySelector('.editPickOption');current?.focus()})
+}
+function togglePicker(kind){if(pickerKind===kind)closePicker(true);else openPicker(kind)}
+async function assignPlacement(kind,r,layerId,folderId){
+ if(!await waitWritable())return false;
+ if(!canTarget(layerId,folderId,false)){notify('Слой или папка недоступны');return false}
+ const layer=layerOf(layerId),folder=folderOf(folderId),isDraft=r.id==='draft'||!editId;
+ if(isDraft){
+  if(layerId===book.activeLayer&&(folderId||'')===(book.activeFolder||'')){closePicker(true);return true}
+  closePicker(false);
+  const ok=await changeBook({activeLayer:layerId,activeFolder:folderId||''});
+  if(ok)pickButton(kind).focus();
+  return ok
+ }
+ if(r.layerId===layerId&&(r.folderId||'')===(folderId||'')){closePicker(true);return true}
+ closePicker(false);
+ const updated={...r,layerId,folderId:folderId||'',folder:folder?.name||''};
+ const ok=await commit(rows.map(x=>x.id===r.id?updated:x),false,true,{...book,activeLayer:layerId,activeFolder:folderId||''});
+ if(ok){pickButton(kind).focus();notify('Назначение изменено')}
+ return ok
+}
+async function createPickerEntry(kind,input){
+ const name=input.value.trim();
+ if(!name){input.setAttribute('aria-invalid','true');input.focus();notify(kind==='folder'?'Введите название папки':'Введите название слоя');return}
+ const r=activeObject();if(!r||!metaFor(r))return;
+ if(!await waitWritable())return;
+ if(r.id!=='draft'&&editId&&layerOf(r.layerId)?.locked)return notify('Слой заблокирован. Снимите блокировку в «Моих слоях».');
+ if(kind==='layer'){
+  if(book.layers.some(l=>!l.deleted&&l.name.trim().toLowerCase()===name.toLowerCase()))return notify('Слой с таким названием уже есть');
+  const layer={id:uid(),name};
+  closePicker(false);
+  let ok;
+  if(r.id!=='draft'&&editId){
+   const updated={...r,layerId:layer.id,folderId:'',folder:''};
+   ok=await commit(rows.map(x=>x.id===r.id?updated:x),false,true,{...book,layers:[layer,...book.layers],activeLayer:layer.id,activeFolder:''})
+  }else ok=await changeBook({layers:[layer,...book.layers],activeLayer:layer.id,activeFolder:''});
+  if(ok){notify('Слой создан');$('editLayerBtn').focus()}
+  return
+ }
+ const layerId=r.layerId,layer=layerOf(layerId);
+ if(!layer||layer.deleted||layer.locked||layer.analysis)return notify('Сначала выберите доступный слой');
+ if(book.folders.some(f=>!f.deleted&&f.layerId===layerId&&f.name.trim().toLowerCase()===name.toLowerCase()))return notify('Такая папка уже есть в этом слое');
+ const folder={id:uid(),layerId,name};
+ closePicker(false);
+ let ok;
+ if(r.id!=='draft'&&editId){
+  const updated={...r,folderId:folder.id,folder:name};
+  ok=await commit(rows.map(x=>x.id===r.id?updated:x),false,true,{...book,folders:[...book.folders,folder],activeLayer:layerId,activeFolder:folder.id})
+ }else{
+  if(!canTarget(layerId,'',false))return notify('Слой недоступен');
+  ok=await changeBook({folders:[...book.folders,folder],activeLayer:layerId,activeFolder:folder.id})
+ }
+ if(ok){notify('Папка создана');$('editFolderBtn').focus()}
+}
+function moreItem(label,iconKey,fn,opts={}){
+ const b=document.createElement('button');b.type='button';b.className='editMenuItem'+(opts.danger?' danger':'');b.setAttribute('role',opts.check!=null?'menuitemcheckbox':'menuitem');
+ if(opts.check!=null)b.setAttribute('aria-checked',String(opts.check));
+ if(opts.check!=null){const c=document.createElement('span');c.className='editMenuCheck';c.setAttribute('aria-hidden','true');c.append(svgPath(PICK_CHECK_PATH,'0 0 12 12'));b.append(c)}
+ else if(iconKey)b.append(icon(iconKey));
+ b.append(document.createTextNode(label));b.onclick=fn;return b
+}
+function renderMoreMenu(r){
+ const menu=$('editMore');menu.replaceChildren();
+ const add=(label,iconKey,fn,opts)=>menu.append(moreItem(label,iconKey,()=>{closeMore(false);fn()},opts));
+ if(r.kind==='line'||r.kind==='path')add('Показывать деления',null,()=>applyObject({...r,divisions:r.divisions===false}),{check:r.divisions!==false});
+ if(editId){
+  if(r.kind==='line')add('Преобразовать в путь','shapes',()=>applyObject({...r,kind:'path'}));
+  add('Экспорт','save',()=>exportRows([r]));
+  add('Все свойства…','edit',()=>editor(r));
+  const sep=document.createElement('div');sep.className='editMenuSep';sep.setAttribute('role','separator');menu.append(sep);
+  add('В корзину','trash',()=>openConfirm(),{danger:true})
+ }
+ const has=menu.childElementCount>0;
+ $('more').hidden=!has;if(!has)closeMore(false);
+}
+function openMore(){
+ if($('more').hidden)return;
+ closePicker(false);closeConfirm(false);
+ moreOpen=true;$('editMore').hidden=false;$('more').setAttribute('aria-expanded','true');
+ requestAnimationFrame(()=>$('editMore').querySelector('.editMenuItem')?.focus())
+}
+function setMeta(r){
+ const meta=$('editMeta'),m=metaFor(r);
+ if(!m){meta.hidden=true;closePicker(false);return}
+ meta.hidden=false;
+ const nameEl=$('editName'),noteEl=$('editNote');
+ if(document.activeElement!==nameEl)nameEl.value=m.name||'';
+ if(document.activeElement!==noteEl)noteEl.value=m.note||'';
+ nameEl.removeAttribute('aria-invalid');
+ $('editFavorite').setAttribute('aria-pressed',String(!!m.favorite));
+ $('editFavorite').title=m.favorite?'Убрать из избранного':'Добавить в избранное';
+ $('editFavorite').setAttribute('aria-label',$('editFavorite').title);
+ const layer=layerOf(m.layerId),folder=folderOf(m.folderId);
+ $('editFolderBtn').title='Папка: '+(folder?.name||'Без папки');
+ $('editFolderBtn').setAttribute('aria-label',$('editFolderBtn').title+'. Открыть список папок');
+ $('editLayerBtn').title='Слой: '+(layer?.name||'—');
+ $('editLayerBtn').setAttribute('aria-label',$('editLayerBtn').title+'. Открыть список слоёв');
+}
+function renderTools(r,canEdit){
+ const box=$('editModes');box.replaceChildren();
+ const tools=[];
+ if(vertexMode(r.kind))tools.push(['vertices','Вершины']);
+ if(canEdit)tools.push(['move','Переместить']);
+ if(canEdit&&r.kind!=='pin')tools.push(['rotate','Повернуть']);
+ if(canEdit&&areaRow(r))tools.push(['size','Размер']);
+ if(tools.length<2){box.hidden=true;return}
+ box.hidden=false;
+ for(const [key,label] of tools){
+  const b=control('',()=>{preview=null;editTool=key;nodeIndex=-1;if(draftShape)sizeStage='confirm';closeEditorPopups();syncEditUI();draw()},label);
+  b.dataset.tool=key;b.innerHTML='';b.append(svgPath(EDIT_TOOL_PATHS[key]));
+  b.classList.toggle('on',editTool===key);b.setAttribute('aria-pressed',String(editTool===key));
+  box.append(b)
+ }
+}
+function renderFields(r,canEdit){
+ const box=$('editFields');box.replaceChildren();
+ if(!canEdit)return;
+ const sizeBox=document.createElement('div');editDimensions(r,sizeBox);
+ if(sizeBox.childElementCount)box.append(editRow('Размер',sizeBox));
+ if(areaRow(r)){
+  const hBox=document.createElement('div');editHeight(r,hBox);
+  if(hBox.childElementCount)box.append(editRow('Высота',hBox))
+ }
+ const moveBox=document.createElement('div');editMove(r,moveBox);box.append(editRow('Перемещение',moveBox));
+ if(r.kind!=='pin'){
+  const rotBox=document.createElement('div');editRotate(r,rotBox);
+  if(rotBox.childElementCount)box.append(editRow('Поворот',rotBox))
  }
 }
 function syncEditUI(){
  $('undo').disabled=!undoStack.length;$('redo').disabled=!redoStack.length;
- const r=preview?.id===activeObject()?.id&&preview||activeObject();
- const bar=$('editorBar');bar.hidden=!r;
+ const live=activeObject(),r=preview?.id===live?.id&&preview||live,bar=$('editorBar');
+ bar.hidden=!r;
  for(const id of ['pin','ruler','shapes','shapeEdit'])$(id).classList.toggle('on',id==='shapeEdit'?!!editId:id==='shapes'?!!mode:mode===(id==='ruler'?'line':id));
  map.getCanvas().style.cursor=mode?'crosshair':'';
- if(!r)return;
- $('metric').textContent=measureText(r);
- const modes=$('editModes'),fields=$('editFields'),more=$('editMore');
- modes.replaceChildren();fields.replaceChildren();more.replaceChildren();
- const canEdit=!!editId||!!draftShape;
- for(const [key,text,ok] of [['vertices','Вершины',vertexMode(r.kind)],['move','Переместить',canEdit],['rotate','Повернуть',canEdit&&r.kind!=='pin'],['size','Размер',areaRow(r)&&canEdit]]){
-  if(!ok)continue;
-  const b=control(text,()=>{preview=null;editTool=key;nodeIndex=-1;if(draftShape)sizeStage='confirm';syncEditUI();draw()});
-  b.dataset.tool=key;b.classList.toggle('on',editTool===key);modes.append(b)
- }
- const pin=mode==='pin';
- $('byCoords').hidden=!pin;$('finish').hidden=pin;
- $('finish').disabled=!!mode&&(vertexMode(mode)?route.length<(mode==='polygon'?3:2):!draftShape);
- $('barColor').firstElementChild.style.background=rowColor(r);
- if(canEdit){
-  if(editTool==='size')editDimensions(r,fields);
-  if(['move','rotate'].includes(editTool))editTransform(r,fields);
-  if(areaRow(r))editHeight(r,fields)
- }
- if(r.kind==='path'||r.kind==='line')more.append(control(r.divisions===false?'Показать деления':'Скрыть деления',()=>applyObject({...r,divisions:r.divisions===false})));
- if(editId){
-  more.append(control('Свойства',()=>editor(activeObject())),control('Экспорт',()=>exportRows([r])),
-   control('В корзину',()=>patch(r,{deleted:true})));
-  if(r.kind==='line')more.append(control('Преобразовать в путь',()=>applyObject({...r,kind:'path'})))
- }else more.append(control('Сменить назначение',()=>layersOpen(true)));
+ if(!r){closeEditorPopups();return}
+ $('editKind').textContent=kindLabel(r);
+ $('metric').textContent=metricSummary(r);
+ const canEdit=!!editId||!!draftShape,pin=mode==='pin',hasExisting=!!editId;
+ $('editVisibility').hidden=!hasExisting;$('editDelete').hidden=!hasExisting;
+ $('editVisibility').title='Скрыть объект с карты';$('editVisibility').setAttribute('aria-label',$('editVisibility').title);
+ setMeta(r);
+ const fields=$('editFields');fields.replaceChildren();
+ const more=$('editMore');
  const hints=[];
  if(mode){
-  hints.push([layerOf(r.layerId)?.name,folderOf(r.folderId)?.name].filter(Boolean).join(' / '));
   hints.push(pin?'Укажите точку':mode==='line'?(route.length?'Выберите конец линии':'Выберите начало линии'):
    vertexMode(mode)?'Добавьте узел · Enter — завершить':!draftShape?'Укажите центр':sizeStage==='radius'?'Задайте размер':sizeStage==='height'?'Задайте высоту':'Подтвердите фигуру','Esc — отменить')
  }
@@ -217,19 +532,89 @@ function syncEditUI(){
   if(!GeoScene.ready(r))hints.push('Предварительно · нет данных высоты');
   else if((r.base??0)<(r.baseMode==='sea'?GeoScene.elevation(Geo.center(r))??0:0))hints.push('Возможно пересечение с рельефом')
  }
- $('editHint').textContent=hints.join(' · ')
+ $('editHint').textContent=hints.join(' · ');
+ renderTools(r,canEdit);
+ if(canEdit)renderFields(r,canEdit);
+ renderMoreMenu(r);
+ $('byCoords').hidden=!pin;$('finish').hidden=pin;
+ $('finish').disabled=!!mode&&(vertexMode(mode)?route.length<(mode==='polygon'?3:2):!draftShape);
+ $('barColor').firstElementChild.style.background=rowColor(r)
 }
 function updateMetric(){syncEditUI();draw()}
+
+// ---------- Editor events ----------
 $('byCoords').onclick=()=>createPin();
 $('ruler').onclick=()=>choose('line');$('pin').onclick=()=>choose('pin');
-$('finish').onclick=()=>mode?completeDraft(draftShape&&preview?.id==='draft'?preview:currentDraft()):stopShapeEdit();
+$('finish').onclick=()=>{closeEditorPopups();mode?completeDraft(draftShape&&preview?.id==='draft'?preview:currentDraft()):stopShapeEdit()};
 $('undo').onclick=undoLast;$('redo').onclick=redoLast;
 $('shapeEdit').onclick=()=>editId?stopShapeEdit():startShapeEdit(rows.find(r=>r.id===selected));
-$('cancel').onclick=()=>choose('');
-$('more').onclick=()=>{
- $('editMore').hidden=!$('editMore').hidden;$('more').setAttribute('aria-expanded',String(!$('editMore').hidden))
+$('cancel').onclick=()=>{closeEditorPopups();choose('')};
+$('more').onclick=()=>moreOpen?closeMore(true):openMore();
+$('barColor').onclick=()=>{closeEditorPopups();Palette.color($('barColor'),activeObject())};
+$('editFolderBtn').onclick=()=>togglePicker('folder');
+$('editLayerBtn').onclick=()=>togglePicker('layer');
+$('editVisibility').onclick=async()=>{
+ const r=activeObject();if(!r||!editId)return;
+ if(!await waitWritable())return;
+ if(await patch(r,{hidden:true}))notify('Объект скрыт')
 };
-$('barColor').onclick=()=>Palette.color($('barColor'),activeObject());
+$('editDelete').onclick=()=>{if(confirmEl&&!confirmEl.hidden)closeConfirm(true);else openConfirm()};
+$('editFavorite').onclick=async()=>{
+ const r=activeObject();if(!r)return;
+ if(r.id==='draft'){draftFavorite=!draftFavorite;syncEditUI();return}
+ if(!await waitWritable())return;
+ const current=activeObject();if(!current||current.id==='draft')return;
+ if(await patch(current,{favorite:!current.favorite}))notify(current.favorite?'Добавлено в избранное':'Убрано из избранного')
+};
+$('editName').oninput=()=>{
+ $('editName').removeAttribute('aria-invalid');
+ if(activeObject()?.id==='draft')draftName=$('editName').value
+};
+$('editName').onchange=async()=>{
+ const el=$('editName'),r=activeObject();if(!r)return;
+ const value=el.value.trim();
+ if(!value){
+  el.value=r.id==='draft'?(draftName.trim()||nextName(r.kind,r.threeD)):(r.name||'');
+  if(r.id==='draft'){draftName='';return}
+  el.setAttribute('aria-invalid','true');notify('Укажите название');return
+ }
+ if(r.id==='draft'){draftName=value;el.value=value;return}
+ if(value===r.name){el.value=value;return}
+ if(!await waitWritable()){el.value=r.name;return}
+ const current=rows.find(x=>x.id===r.id);if(!current)return;
+ const ok=await patch(current,{name:value});if(!ok)el.value=current.name
+};
+$('editNote').oninput=()=>{if(activeObject()?.id==='draft')draftNote=$('editNote').value};
+$('editNote').onchange=async()=>{
+ const el=$('editNote'),r=activeObject();if(!r)return;
+ const value=el.value.trim();
+ if(r.id==='draft'){draftNote=el.value;return}
+ if(value===(r.note||''))return;
+ if(!await waitWritable()){el.value=r.note||'';return}
+ const current=rows.find(x=>x.id===r.id);if(!current)return;
+ const ok=await patch(current,{note:value});if(!ok)el.value=current.note||''
+};
+async function commitNameOnKey(e){
+ if(e.key==='Enter'){e.preventDefault();e.target.blur()}
+}
+$('editName').onkeydown=commitNameOnKey;
+
+document.addEventListener('pointerdown',e=>{
+ if(pickerKind){
+  const btn=pickButton(pickerKind),menu=pickMenu(pickerKind);
+  if(!menu.contains(e.target)&&!btn.contains(e.target))closePicker(false)
+ }
+ if(moreOpen&&!$('editMore').contains(e.target)&&!$('more').contains(e.target))closeMore(false);
+ if(confirmEl&&!confirmEl.hidden&&!confirmEl.contains(e.target)&&!$('editDelete').contains(e.target))closeConfirm(false)
+},true);
+$('editMore').addEventListener('keydown',e=>{
+ const items=[...$('editMore').querySelectorAll('.editMenuItem')],i=items.indexOf(document.activeElement);
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+  e.preventDefault();const step=e.key==='ArrowDown'?1:-1;items[(i+step+items.length)%items.length]?.focus()
+ }else if(e.key==='Home'){e.preventDefault();items[0]?.focus()}
+ else if(e.key==='End'){e.preventDefault();items[items.length-1]?.focus()}
+ else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeMore(true)}
+});
 map.on('mousemove',e=>{
  if(!draftShape||!['radius','height'].includes(sizeStage))return;
  const ll=surface(e.point);if(!ll)return;
@@ -252,6 +637,11 @@ map.on('click',e=>{
 });
 map.on('dblclick',e=>{if(mode==='path'){e.preventDefault();$('finish').click()}});
 window.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!document.querySelector('dialog[open]')){
+  if(confirmEl&&!confirmEl.hidden){e.preventDefault();closeConfirm();return}
+  if(moreOpen){e.preventDefault();closeMore(true);return}
+  if(pickerKind){e.preventDefault();closePicker(true);return}
+ }
  if(e.defaultPrevented||document.querySelector('dialog[open]')||e.target.isContentEditable||e.target.matches?.('input,textarea,select'))return;
  if(e.ctrlKey||e.metaKey){
   if(e.code==='KeyZ'||e.code==='KeyY'||['z','y','я','н'].includes(e.key.toLowerCase())){
@@ -264,13 +654,21 @@ window.addEventListener('keydown',e=>{
   if(vertexDrag){cancelVertex();return}
   if(!$('shapeMenu').hidden){Palette.close();$('shapes').focus();return}
   if(!$('layers').hidden){layersOpen(false);return}
-  if(mode||editId){choose('');return}
+  if(mode||editId){closeEditorPopups();choose('');return}
   if($('hits').childNodes.length){$('hits').replaceChildren();$('search').blur();return}
   if(!document.body.classList.contains('fold'))toggleLibrary(false)
  }
- if(e.key==='Delete'&&nodeIndex>=0)deleteNode(nodeIndex);
+ if(e.key==='Delete'){e.preventDefault();deleteSelectionFromKeyboard();return}
  if(e.key==='Enter'&&mode&&!e.target.matches?.('button'))$('finish').click()
 });
+
+// Icons and static actions
+(()=>{
+ const addIcon=(id,key)=>$(id).append(icon(key));
+ addIcon('editVisibility','eye');addIcon('editDelete','trash');addIcon('editFavorite','star');
+ addIcon('editFolderBtn','folder');addIcon('editLayerBtn','layers');
+ $('more').replaceChildren(document.createTextNode('Ещё'),svgPath('m6 9 6 6 6-6'))
+})();
 
 // Keep the inspector reachable when the tool, viewport or UI scale changes.
 (()=>{
@@ -283,7 +681,7 @@ window.addEventListener('keydown',e=>{
  }
  function fit(){place(panel.offsetLeft,panel.offsetTop)}
  new ResizeObserver(fit).observe(panel);
- window.addEventListener('resize',fit);
+ window.addEventListener('resize',()=>{fit();positionPickMenu()});
  grip.onpointerdown=e=>{
   if(e.button||drag)return;
   e.preventDefault();

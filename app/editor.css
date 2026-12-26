@@ -1,44 +1,238 @@
 #editorBar{
- position:fixed;z-index:5;top:94px;left:12px;width:min(298px,calc(100vw - 16px));
- max-height:calc(100vh - 16px);overflow:auto;overscroll-behavior:contain;
+ position:fixed;z-index:5;top:94px;left:12px;width:min(380px,calc(100vw - 16px));
+ max-height:calc(100dvh - 16px);display:flex;flex-direction:column;overflow:hidden;
  color:var(--text);background:var(--surface);font-size:12px;
- border:1px solid var(--panel-border);border-radius:13px;box-shadow:var(--panel-shadow);
- box-sizing:border-box;scrollbar-width:thin
+ border:1px solid var(--panel-border);border-radius:16px;box-shadow:var(--panel-shadow);
+ box-sizing:border-box
 }
-#editorBar:has(#byCoords:not([hidden])){width:min(254px,calc(100vw - 16px))}
-#editorBar>div{display:flex;align-items:center;gap:4px;padding:6px 9px;flex-wrap:wrap}
-#editorBar>div:empty{display:none}
-#editorBar button{font-size:12px;min-height:28px;min-width:28px;padding:4px 7px}
-#editorBar .editHead{flex-wrap:nowrap;background:var(--bg);padding:4px 6px;border-bottom:1px solid var(--rule)}
-#editorBar #editGrip{flex:1;justify-content:start;cursor:grab;user-select:none;touch-action:none;gap:8px;min-width:0}
-#editorBar #editGrip:active{cursor:grabbing}
-#editGrip svg{flex:none;color:var(--muted)}
-#metric{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#editorBar #editModes{gap:3px}
-#editorBar #editModes button{flex:auto;padding-inline:5px}
-#editModes .on,#more[aria-expanded=true],#editFields .on{
+#editorBar[hidden]{display:none!important}
+.editHead{
+ flex:none;display:flex;align-items:center;gap:7px;padding:8px 8px 8px 4px;
+ border-bottom:1px solid var(--rule);background:var(--bg)
+}
+#editGrip{
+ flex:none;width:22px;height:30px;min-width:0;min-height:0;padding:0;display:grid;place-items:center;
+ border-radius:7px;color:var(--muted);cursor:grab;touch-action:none;user-select:none;background:transparent
+}
+#editGrip:hover{background:var(--surface);color:var(--text)}
+#editGrip:active{cursor:grabbing}
+#editGrip svg{width:11px;height:17px;color:currentColor}
+.editIdentity{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+#editKind{font-size:14px;line-height:1.15;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#metric{font:10px/1.35 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0;letter-spacing:-.015em}
+.editHeadActions{display:flex;gap:2px;flex:none}
+.editIcon{
+ width:29px;height:29px;min-width:29px;min-height:29px;padding:0;display:grid;place-items:center;
+ border-radius:8px;color:var(--muted);background:transparent
+}
+.editIcon:hover,.editIcon[aria-expanded=true]{background:var(--surface);color:var(--text)}
+.editIcon.danger{color:color-mix(in srgb,var(--danger) 62%,var(--muted))}
+.editIcon.danger:hover,.editIcon.danger[aria-expanded=true]{background:color-mix(in srgb,var(--danger) 12%,var(--surface));color:var(--danger)}
+.editIcon svg{width:16px;height:16px}
+.editBody{
+ flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+ padding:10px 12px 11px;transition:opacity .16s,filter .16s
+}
+#editorBar.is-confirming .editBody,#editorBar.is-confirming .editMain{opacity:.24;filter:saturate(.45);pointer-events:none}
+.editMeta{display:flex;flex-direction:column;gap:6px}
+.editNameRow,.editToolsRow{display:flex;align-items:center;gap:6px;min-width:0}
+#editName{
+ flex:1;min-width:0;height:36px;padding:0 11px;border:1px solid var(--rule);border-radius:10px;
+ background:var(--bg);color:var(--text);font:500 13px var(--ui);letter-spacing:-.005em;outline:0;
+ box-shadow:inset 0 1px 2px #00000012
+}
+#editName:hover,#editNote:hover{border-color:color-mix(in srgb,var(--border) 50%,var(--rule))}
+#editName:focus,#editNote:focus{
+ border-color:color-mix(in srgb,var(--water) 70%,var(--rule));background:var(--surface);
+ box-shadow:0 0 0 3px color-mix(in srgb,var(--water) 14%,transparent)
+}
+#editName[aria-invalid=true]{border-color:var(--danger);box-shadow:0 0 0 3px color-mix(in srgb,var(--danger) 12%,transparent)}
+#editName::placeholder,#editNote::placeholder{color:var(--muted);opacity:.85}
+#editFavorite,.editPickBtn{
+ flex:none;padding:0;display:grid;place-items:center;border:1px solid var(--rule);
+ background:var(--bg);color:var(--muted);box-shadow:inset 0 1px 2px #00000010
+}
+#editFavorite{width:36px;height:36px;min-width:36px;min-height:36px;border-radius:10px}
+#editFavorite:hover,.editPickBtn:hover{border-color:color-mix(in srgb,var(--border) 55%,var(--rule));color:var(--text)}
+#editFavorite svg{width:16px;height:16px}
+#editFavorite[aria-pressed=true]{
+ color:var(--warning);border-color:color-mix(in srgb,var(--warning) 45%,var(--rule));
+ background:color-mix(in srgb,var(--warning) 10%,var(--surface))
+}
+#editFavorite[aria-pressed=true] svg{fill:currentColor}
+.editPickWrap{position:relative;flex:none}
+.editPickBtn{width:33px;height:33px;min-width:33px;min-height:33px;border-radius:9px}
+.editPickBtn svg{width:15px;height:15px}
+.editPickBtn[aria-expanded=true]{
+ border-color:color-mix(in srgb,var(--water) 55%,var(--rule));color:var(--water);
+ background:color-mix(in srgb,var(--water) 12%,var(--surface))
+}
+#editNote{
+ flex:1;min-width:0;height:36px;padding:8px 10px 0;border:1px solid var(--rule);border-radius:10px;
+ background:var(--bg);color:var(--text);font:12px/1.35 var(--ui);resize:none;outline:0;display:block
+}
+#editHint{padding:0;color:var(--muted);font-size:10.5px;line-height:1.4;overflow-wrap:anywhere;margin-top:8px}
+#editHint:empty{display:none}
+#editModes{display:flex;align-items:center;gap:4px;margin-top:8px}
+#editModes[hidden],#editModes:empty{display:none}
+#editModes button{
+ width:28px;height:28px;min-width:28px;min-height:28px;padding:0;display:grid;place-items:center;
+ border-radius:8px;color:var(--muted);background:transparent
+}
+#editModes button:hover{background:var(--bg);color:var(--text)}
+#editModes button.on,#editModes button[aria-pressed=true]{
  background:color-mix(in srgb,var(--water) 12%,var(--surface));color:var(--water)
 }
-#editorBar .editMain{border-top:1px solid var(--rule);padding-block:7px}
-#barColor{border:1px solid var(--rule)}
-#barColor span{width:17px;height:17px;border-radius:5px;box-shadow:inset 0 0 0 1px #0002}
-#editorBar :is(#finish,#byCoords){margin-left:auto;padding-inline:12px}
-#cancel{color:var(--muted)}
-#editorBar #editFields{gap:5px}
-#editFields label{display:flex;flex:1 0 100%;align-items:center;justify-content:space-between;gap:4px;min-height:0;padding:0;white-space:nowrap;color:var(--muted);cursor:text}
-#editFields label:has(input[id^=axis]){flex:1 0 28%}
-#editFields label:hover{background:none}
-#editFields input,#editFields select{
- min-width:0;width:100%;padding:4px 6px;border:1px solid var(--rule);
- border-radius:6px;background:var(--bg);color:var(--text);min-height:27px;font-size:12px
+#editModes svg{width:15px;height:15px}
+#editFields{display:flex;flex-direction:column;gap:7px;margin-top:8px;padding-top:9px;border-top:1px solid var(--rule)}
+#editFields:empty{display:none;margin:0;padding:0;border:0}
+.editRow{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:7px}
+.editRowLabel{
+ font-size:9.5px;line-height:1.2;font-weight:600;letter-spacing:.065em;text-transform:uppercase;
+ color:color-mix(in srgb,var(--muted) 86%,var(--text))
 }
-#editFields input{width:100px;font:12px var(--mono)}
-#editFields input[id^=axis]{width:60px}
-#editFields label:has(#axisX){color:var(--danger)}
-#editFields label:has(#axisY){color:var(--success)}
-#editFields label:has(#axisZ){color:var(--water)}
-#editorBar #editHint{display:block;color:var(--muted);font-size:11px;line-height:1.45;overflow-wrap:anywhere}
-#editorBar #editHint:empty{display:none}
+.editRowFields{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.editMini{
+ flex:1 1 100px;min-width:0;height:33px;display:flex;align-items:center;
+ border:1px solid var(--rule);border-radius:9px;background:var(--bg);
+ box-shadow:inset 0 1px 2px #00000012;cursor:text;transition:border-color .15s,box-shadow .15s
+}
+.editMini:hover{border-color:color-mix(in srgb,var(--border) 50%,var(--rule))}
+.editMini:focus-within{
+ border-color:color-mix(in srgb,var(--water) 70%,var(--rule));background:var(--surface);
+ box-shadow:0 0 0 3px color-mix(in srgb,var(--water) 13%,transparent)
+}
+.editMini.axis-mini{flex-basis:62px}
+.editMini>span:first-child{
+ flex:none;padding-left:9px;font-size:9.5px;font-weight:600;letter-spacing:.02em;
+ color:var(--muted);white-space:nowrap
+}
+.editMini>span:first-child.axis-X{color:var(--danger)}
+.editMini>span:first-child.axis-Y{color:var(--success)}
+.editMini>span:first-child.axis-Z{color:var(--water)}
+.editMini input{
+ flex:1;min-width:0;width:100%;height:100%;padding:0 3px 0 6px;border:0;background:transparent;
+ outline:0;color:var(--text);font:12px var(--mono);font-variant-numeric:tabular-nums;
+ appearance:textfield;-moz-appearance:textfield
+}
+.editMini input::-webkit-outer-spin-button,.editMini input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.editMiniUnit{flex:none;padding-right:9px;font:9.5px var(--mono);color:var(--muted);pointer-events:none}
+.editMiniSelect{padding:0 8px;gap:0}
+.editMiniSelect select{
+ flex:1;min-width:0;width:100%;height:100%;border:0;background:transparent;outline:0;
+ color:var(--text);font:11.5px var(--ui);cursor:pointer
+}
+.editMiniSelect select:focus-visible{outline:0}
+.editMiniSelect option{background:var(--surface);color:var(--text)}
+.editLock,.editReset{
+ flex:none;height:29px;min-height:29px;padding:0 8px;border-radius:8px;
+ font-size:10.5px;font-weight:500;color:var(--muted);background:transparent;white-space:nowrap
+}
+.editLock{width:29px;padding:0;display:grid;place-items:center;border:1px solid var(--rule)}
+.editLock svg{width:13px;height:13px}
+.editLock:hover,.editReset:hover:not(:disabled){color:var(--text);background:var(--bg)}
+.editLock.on{
+ color:var(--water);border-color:color-mix(in srgb,var(--water) 48%,var(--rule));
+ background:color-mix(in srgb,var(--water) 12%,var(--surface))
+}
+.editReset:disabled{opacity:.38;cursor:default}
+.editMain{
+ flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid var(--rule);
+ background:color-mix(in srgb,var(--bg) 45%,var(--surface))
+}
+.editMain button{font-size:11.5px;min-height:32px;padding:0 9px;border-radius:9px}
+#barColor{
+ flex:none;width:32px;height:32px;min-width:32px;min-height:32px;padding:0;display:grid;place-items:center;
+ border:1px solid var(--rule);border-radius:9px;background:var(--bg)
+}
+#barColor:hover{border-color:color-mix(in srgb,var(--border) 55%,var(--rule))}
+#barColor span{width:18px;height:18px;border-radius:5px;box-shadow:inset 0 0 0 1px #0002}
+#more{display:inline-flex;align-items:center;gap:4px;padding:0 9px;color:var(--text);background:transparent}
+#more:hover,#more[aria-expanded=true]{background:var(--bg)}
+#more svg{width:12px;height:12px;color:var(--muted);transition:transform .18s ease}
+#more[aria-expanded=true] svg{transform:rotate(180deg)}
+.editSpacer{flex:1}
+#byCoords{color:var(--water);background:transparent;font-weight:600}
+#byCoords:hover{background:var(--bg)}
+#cancel{color:var(--text);background:transparent;padding:0 9px}
+#cancel:hover{background:var(--bg)}
+#finish{margin-left:0;padding:0 15px;font-weight:600;background:var(--primary);color:var(--on);border:1px solid var(--primary)}
+#finish:hover{background:color-mix(in srgb,var(--primary) 88%,var(--surface))}
+#finish:disabled{opacity:.48}
+#editMore{
+ position:absolute;z-index:20;left:10px;bottom:54px;width:220px;padding:5px;display:flex;flex-direction:column;gap:1px;
+ border:1px solid var(--panel-border,var(--rule));border-radius:12px;background:var(--surface);
+ box-shadow:var(--panel-shadow,var(--shadow))
+}
+#editMore[hidden]{display:none!important}
+.editMenuItem{
+ width:100%;min-height:32px;justify-content:flex-start;gap:8px;padding:0 8px;border-radius:8px;
+ font-size:11.5px;font-weight:500;color:var(--text);text-align:left;background:transparent
+}
+.editMenuItem:hover,.editMenuItem:focus-visible{background:var(--bg);outline:0}
+.editMenuItem svg{width:14px;height:14px;flex:none;color:var(--muted)}
+.editMenuItem.danger{color:var(--danger)}
+.editMenuItem.danger svg{color:var(--danger)}
+.editMenuSep{height:1px;margin:4px 3px;background:var(--rule)}
+.editMenuCheck{
+ width:14px;height:14px;flex:none;display:grid;place-items:center;border:1px solid var(--rule);
+ border-radius:4px;color:var(--on)
+}
+.editMenuCheck svg{width:11px;height:11px;color:inherit;opacity:0}
+.editMenuItem[aria-checked=true] .editMenuCheck{background:var(--water);border-color:var(--water)}
+.editMenuItem[aria-checked=true] .editMenuCheck svg{opacity:1}
+.editPickMenu{
+ position:fixed;z-index:30;top:0;left:0;width:228px;padding:5px;display:flex;flex-direction:column;gap:1px;
+ border:1px solid var(--panel-border,var(--rule));border-radius:12px;background:var(--surface);
+ box-shadow:var(--panel-shadow,var(--shadow))
+}
+.editPickMenu[hidden]{display:none!important}
+.editPickMenu [role=group]{display:flex;flex-direction:column;gap:1px;max-height:188px;overflow:auto;scrollbar-width:thin}
+.editPickOption{
+ width:100%;min-height:31px;justify-content:flex-start;gap:7px;padding:0 8px;border-radius:8px;
+ font-size:11.5px;font-weight:500;color:var(--text);text-align:left;background:transparent
+}
+.editPickOption:hover,.editPickOption:focus-visible{background:var(--bg);outline:0}
+.editPickCheck{width:13px;height:13px;flex:none;display:grid;place-items:center;color:var(--water)}
+.editPickCheck svg{width:12px;height:12px;opacity:0}
+.editPickOption[aria-checked=true] .editPickCheck svg{opacity:1}
+.editPickName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.editPickNew{gap:7px}
+.editPickCreate{display:flex;align-items:center;gap:5px;padding:4px 3px 3px}
+.editPickCreate input{
+ flex:1;min-width:0;height:30px;padding:0 8px;border:1px solid var(--rule);border-radius:7px;
+ background:var(--bg);color:var(--text);font:11.5px var(--ui);outline:0
+}
+.editPickCreate input:focus{border-color:color-mix(in srgb,var(--water) 70%,var(--rule));box-shadow:0 0 0 2px color-mix(in srgb,var(--water) 12%,transparent)}
+.editPickCreate input[aria-invalid=true]{border-color:var(--danger)}
+.editPickCreate button{flex:none;height:30px;min-height:30px;padding:0 9px;border-radius:7px;background:var(--water);color:var(--on);font-size:11px;font-weight:600}
+.editConfirm{
+ position:absolute;z-index:30;top:48px;right:8px;width:min(286px,calc(100% - 16px));padding:12px;border-radius:13px;
+ border:1px solid color-mix(in srgb,var(--danger) 35%,var(--rule));background:var(--surface);
+ box-shadow:var(--panel-shadow,var(--shadow))
+}
+.editConfirm[hidden]{display:none!important}
+.editConfirmIcon{
+ width:27px;height:27px;margin-bottom:8px;display:grid;place-items:center;border-radius:8px;
+ background:color-mix(in srgb,var(--danger) 12%,var(--surface));color:var(--danger)
+}
+.editConfirmIcon svg{width:15px;height:15px}
+.editConfirm strong{display:block;margin-bottom:2px;font-size:12.5px;font-weight:600}
+.editConfirm p{margin:0;font-size:11px;line-height:1.45;color:var(--muted)}
+.editConfirmActions{display:flex;justify-content:flex-end;gap:6px;margin-top:10px}
+.editConfirmActions button{height:30px;min-height:30px;padding:0 11px;border-radius:8px;font-size:11px;font-weight:600}
+.editConfirmCancel{border:1px solid var(--rule);color:var(--text);background:var(--surface)}
+.editConfirmCancel:hover{background:var(--bg)}
+.editConfirmDelete{background:var(--danger);color:var(--on)}
+@media(max-width:420px){
+ #editorBar{width:calc(100vw - 16px)}
+ .editRow{grid-template-columns:68px minmax(0,1fr);gap:6px}
+ .editRowFields{gap:5px}
+ .editPickMenu{width:216px}
+}
+@media(max-height:560px){
+ #editorBar{top:8px}
+}
 
 /* User layers and object selection */
 #dock,#library{z-index:4}
