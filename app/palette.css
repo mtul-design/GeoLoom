@@ -12,24 +12,26 @@ nav{z-index:4}
  border:1px solid var(--panel-border);border-radius:14px;box-shadow:var(--panel-shadow);
  background:var(--surface);color:var(--text);overscroll-behavior:contain
 }
-#shapeMenu{width:min(642px,calc(100vw - 24px));z-index:7;display:flex;flex-direction:column;overflow:hidden;padding:10px 6px 0}
+#shapeMenu{width:min(448px,calc(100vw - 24px));z-index:7;display:flex;flex-direction:column;overflow:hidden;padding:6px 4px 0;border-radius:12px}
 .object-tabs,.style-tabs{
  display:flex;align-items:center;background:var(--bg);border-radius:9px;padding:3px;gap:3px
 }
-.object-tabs{margin:0 4px;flex:none}
+.object-tabs{margin:0 2px;flex:none;border-radius:7px;padding:2px;gap:2px}
 .object-tabs button,.style-tabs button{flex:1;color:var(--muted);font-weight:600;gap:8px}
+.object-tabs button{min-height:26px;gap:5px;padding:2px 6px;font-size:11px;border-radius:5px}
+.object-tabs svg{width:14px;height:14px}
 .object-tabs [aria-selected=true],.style-tabs [aria-pressed=true]{
  background:var(--surface);color:var(--water);box-shadow:var(--shadow)
 }
-.object-lists{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:8px 4px}
-.object-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:1fr;gap:6px}
+.object-lists{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:6px 2px}
+.object-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:1fr;gap:4px}
 .object-tool{
  background:color-mix(in srgb,var(--text) 4%,var(--surface));border:1px solid var(--rule);
- flex-direction:column;gap:4px;font-size:12px;line-height:1.2;font-weight:500;
- padding:7px 2px;min-height:82px;border-radius:9px;overflow-wrap:anywhere
+ flex-direction:column;gap:2px;font-size:10.5px;line-height:1.15;font-weight:500;
+ padding:4px 0;min-height:54px;border-radius:7px;overflow-wrap:anywhere
 }
-#objectPanel3D .object-tool span{display:grid;place-items:center;min-height:2.4em}
-.object-tool svg{width:30px;height:30px;color:var(--water)}
+#objectPanel3D .object-tool span{display:grid;place-items:center;min-height:0}
+.object-tool svg{width:22px;height:22px;color:var(--water)}
 .object-tool:is(:hover,:focus-visible,[aria-pressed=true]){
  background:color-mix(in srgb,var(--water) 9%,var(--surface));color:var(--water)
 }
@@ -39,12 +41,12 @@ nav{z-index:4}
 #shapeMenu .side{fill:currentColor;fill-opacity:.46}
 #shapeMenu .joint{fill:var(--surface)}
 .object-help{
- flex:none;min-height:48px;margin:0 5px;padding:7px 3px;border-top:1px solid var(--rule);
- font-size:12px;line-height:1.35;color:var(--muted)
+ flex:none;min-height:26px;margin:0 2px;padding:5px 3px;border-top:1px solid var(--rule);
+ font-size:11px;line-height:1.25;color:var(--muted)
 }
 @media(max-height:510px),(max-width:620px){
- .object-tool{min-height:52px;padding-block:4px}
- .object-tool svg{width:24px;height:24px}
+ .object-tool{min-height:48px;padding-block:4px}
+ .object-tool svg{width:20px;height:20px}
 }
 
 @media(max-width:620px){.object-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}

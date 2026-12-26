@@ -28,7 +28,9 @@ def tools(page, artifacts, theme):
     assert not button.get_attribute('title')
     assert panel.get_by_role('tab').count() == 2
     assert panel.locator('[data-shape-mode]:visible').count() == 10
-    assert panel.bounding_box()['y'] >= button.bounding_box()['y'] + button.bounding_box()['height']
+    box = panel.bounding_box()
+    assert box['width'] <= 450 and box['height'] <= 210, box
+    assert box['y'] >= button.bounding_box()['y'] + button.bounding_box()['height']
     page.keyboard.press('Tab')
     assert page.evaluate('document.activeElement.dataset.shapeMode') == 'pin'
     page.locator('[data-shape-mode=polygon]').hover()
