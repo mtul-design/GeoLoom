@@ -165,7 +165,14 @@ function addTerrainSource(){
  map.getSource('heightmap').calculateTileZoom=(zoom,distance,height,centerDistance)=>{
   const tilt=Math.max(0,1-height/centerDistance/.55),cosP=Math.max(0,Math.min(1,height/centerDistance));
   const steep=cosP<.62?1:0;
-  return detailLod(zoom,distance,height,centerDistance)-tilt*(options.graphicsQuality==='high'?.35:1.65)-steep-(steep&&zoom<12?1:0)
+  const level=detailLod(zoom,distance,height,centerDistance)-tilt*(options.graphicsQuality==='high'?.35:1.65)-steep-(steep&&zoom<12?1:0);
+  // Terrain render textures inherit DEM resolution. Avoid losing several
+  // imagery levels in the focus area, tapering the floor toward the horizon.
+  if(steep&&zoom>=7&&zoom<12&&preferences.base==='satellite'&&satelliteMode()==='esri'&&options.graphicsQuality!=='low'){
+   const rho=distance/centerDistance;
+   if(rho<1.6)return Math.max(level,zoom-.4-Math.max(0,rho-1.05)*5)
+  }
+  return level
  };
  map.setTerrain({source:'heightmap',exaggeration:1});
  // Limit the terrain grid subdivisions per edge according to graphics quality.

@@ -547,11 +547,14 @@ def ring_lod_flow(pw, url):
     page.wait_for_function('!ringMoving')
     page.wait_for_function('reserve.size > 0', timeout=10000)
     page.evaluate("setSatelliteMode('esri')")
-    page.wait_for_function("map.getSource('hd') && hdReserve.size > 0", timeout=10000)
+    # Visible transfers now populate the reserve before the old layer retires.
+    page.wait_for_function("map.getSource('hd') && hdReserve.size > 0 && !map.getSource('satellite')", timeout=10000)
+    assert page.evaluate("!!map.getSource('hdBase')")
     hd = page.evaluate("({tiles: map.getSource('hd').tiles, hd: hdReserve.size, sat: !!map.getSource('satellite')})")
     assert hd['tiles'] == ['hd://{z}/{x}/{y}'] and hd['hd'] > 0 and not hd['sat'], hd
     page.evaluate("setSatelliteMode('sentinel')")
     page.wait_for_function("map.getSource('satellite') && !map.getSource('hd')")
+    assert page.evaluate("!map.getSource('hdBase')")
     during = page.evaluate("() => { setSatelliteMode('esri'); return {sat: !!map.getSource('satellite'), hd: !!map.getSource('hd')}; }")
     assert during == {'sat': True, 'hd': True}, during
     page.wait_for_function("!map.getSource('satellite') && map.getSource('hd')", timeout=10000)
