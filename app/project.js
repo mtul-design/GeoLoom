@@ -6,8 +6,8 @@ const validColor=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c);
 const PALETTE=['#a8390b','#df5b39','#efa822','#65a30d','#059669','#0891b2','#2563eb',
  '#7c3aed','#db2777','#704631','#64748b','#15281f','#f5e8bc','#ffffff'];
 const SHAPES={circle:'Круг',square:'Квадрат',pentagon:'Пятиугольник',rectangle:'Прямоугольник',ellipse:'Эллипс',ngon:'N-угольник'};
-const BODIES={circle:'Цилиндр',square:'Квадратная призма',pentagon:'Пятиугольная призма',rectangle:'Прямоугольная призма',ngon:'N-угольная призма'};
-const isShape=r=>Object.hasOwn(SHAPES,r.kind);
+const BODIES={circle:'Цилиндр',square:'Квадратная призма',pentagon:'Пятиугольная призма',rectangle:'Прямоугольная призма',ngon:'N-угольная призма',sphere:'Шар'};
+const isShape=r=>Object.hasOwn(SHAPES,r.kind)||Object.hasOwn(BODIES,r.kind);
 const areaRow=r=>isShape(r)||r.kind==='polygon';
 const uid=()=>crypto.randomUUID();
 const defaultBook=()=>({layers:[{id:'home',name:'Мои объекты'}],folders:[],activeLayer:'home',activeFolder:'',
@@ -29,7 +29,7 @@ function item(kind,pts,name){
 }
 function makeShape(kind,threeD,pos,name=nextName(kind,threeD)){
  return {...item(kind,[pos],name),shape:kind,threeD,size:500,width:1000,depth:600,sides:kind==='pentagon'?5:6,
-  height:threeD?200:0,base:0,baseMode:threeD&&!map.terrain?'sea':'terrain',angle:0,q:[0,0,0,1]}
+  height:threeD?(kind==='sphere'?1000:200):0,base:0,baseMode:threeD&&!map.terrain?'sea':'terrain',angle:0,q:[0,0,0,1]}
 }
 function migrate(old){
  if(!Array.isArray(old.marks)||!Array.isArray(old.route)||![...old.marks,...old.route].every(valid))throw Error();

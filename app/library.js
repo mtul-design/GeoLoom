@@ -26,7 +26,7 @@ function shapeRing(r){return Geo.ring(r)}
 function shapeSummary(r){
  const size=r.kind==='rectangle'||r.kind==='ellipse'?fmtMeters(r.width)+' × '+fmtMeters(r.depth):
   r.kind==='square'?fmtMeters(r.size*Math.SQRT2):'R '+fmtMeters(r.size);
- return kindLabel(r)+' · '+size+(r.threeD?' · H '+fmtMeters(r.height):'')
+ return kindLabel(r)+' · '+size+(r.threeD&&r.kind!=='sphere'?' · H '+fmtMeters(r.height):'')
 }
 function arcPoint(a,b,t){
  const rad=Math.PI/180;

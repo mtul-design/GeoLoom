@@ -121,14 +121,37 @@ const Geo=(()=>{
  }
  function rise(r){
   if(!r.threeD)return 0;
+  if(r.kind==='sphere')return positive(r.size);
   const q=orientation(r),z=transform(q,[0,0,1])[2];
   const half=positive(r.height)*Math.abs(z)/2;
   // Cylinder's support is analytic, independent of the number of segments.
   if(r.kind==='circle')return half+positive(r.size)*Math.hypot(transform(q,[1,0,0])[2],transform(q,[0,1,0])[2]);
   return half-Math.min(...profile(r).map(([x,y])=>transform(q,[x,y,0])[2]))
  }
+ function sphere(r){
+  const radius=positive(r.size),lat=10,lon=20;
+  const pts=[[0,0,radius]],faces=[];
+  for(let i=1;i<lat;i++){
+   const phi=-Math.PI/2+Math.PI*i/lat,ring=radius*Math.cos(phi),z=radius*Math.sin(phi);
+   for(let j=0;j<lon;j++){
+    const a=2*Math.PI*j/lon;
+    pts.push([ring*Math.cos(a),ring*Math.sin(a),z])
+   }
+  }
+  pts.push([0,0,-radius]);
+  const south=pts.length-1,at=(i,j)=>1+(i-1)*lon+(j%lon);
+  for(let j=0;j<lon;j++){
+   faces.push([at(lat-1,j),at(lat-1,j+1),0],[at(1,j),south,at(1,j+1)]);
+   for(let i=1;i<lat-1;i++){
+    const a=at(i,j),b=at(i,j+1),c=at(i+1,j+1),d=at(i+1,j);
+    faces.push([a,b,c],[a,c,d])
+   }
+  }
+  return {pts,faces}
+ }
  function pivot(r){return (r.base??0)+rise(r)}
  function solid(r){
+  if(r.kind==='sphere')return sphere(r).pts;
   const q=orientation(r),base=profile(r),h=positive(r.height)/2;
   // Eliminate roundoff at quarter turns before projecting front and rear
   // vertices. Otherwise export can contain coincident neighbouring points.
@@ -216,6 +239,6 @@ const Geo=(()=>{
   }
   return out
  }
- return {ring,rotate,move,reset,scale,center,bounds,validatePolygon,area,orient,pivot,solid,cross,triangles};
+ return {ring,rotate,move,reset,scale,center,bounds,validatePolygon,area,orient,pivot,solid,sphere,cross,triangles};
 })();
 if(typeof module!=='undefined')module.exports=Geo;

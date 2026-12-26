@@ -102,6 +102,16 @@ def run(p):
         GeoScene.update([cylinder],null,'move')""", 'cylinder')
     assert p.evaluate('Math.abs(cylinder.base-30)<1e-8')
     assert p.evaluate('GeoScene.hit({x:400,y:300})') is None
+    frame("""map.jumpTo({center:[37,56],zoom:16.5,pitch:45,bearing:30});
+        window.sphereRow={id:'sphere',kind:'sphere',pts:[[37,56]],threeD:true,size:30,height:60,
+          base:10,baseMode:'sea',q:[0,0,0,1],color:'#3399ff'};
+        GeoScene.update([sphereRow],null,'size')""", 'sphere')
+    assert p.evaluate('GeoScene.hit({x:400,y:300})') == 'sphere'
+    assert abs(p.evaluate('Geo.pivot(sphereRow)') - 40) < 1e-8
+    assert p.evaluate('Geo.sphere(sphereRow).faces.length') > 0
+    assert p.locator('.geo-gizmo [data-axis]').count() == 1
+    px = Image.open(io.BytesIO(p.screenshot())).getpixel((400, 300))
+    assert px[2] > px[0] and px[2] > 90, px
     # Constant Terrarium DEM at 100 m. Empty tiles must not masquerade as zero.
     dem = io.BytesIO()
     Image.new('RGB', (256, 256), (128, 100, 0)).save(dem, format='PNG')

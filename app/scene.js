@@ -62,6 +62,11 @@ const GeoScene=(()=>{
  }
  function mesh(r){
   if(meshCache.has(r))return meshCache.get(r);
+  if(r.threeD&&r.kind==='sphere'){
+   const {pts,faces}=Geo.sphere(r),result={pts,faces,edges:[]};
+   meshCache.set(r,result);
+   return result
+  }
   const faces=[],edges=[],pts=r.threeD?Geo.solid(r):Geo.ring(r).slice(0,-1);
   const n=r.threeD?pts.length/2:pts.length;
   for(let i=0;i<n;i++){
@@ -113,12 +118,19 @@ const GeoScene=(()=>{
    if(r.threeD&&det(sub(q.screen,p.screen),sub(s.screen,p.screen))>=0)continue;
    visible.add(a);visible.add(b);visible.add(c);
    if(fill[3]===0)continue;
-   let light=1;
-   if(r.threeD){
-    const normal=Geo.cross(sub(pts[b],pts[a]),sub(pts[c],pts[a]));
-    light=.75+.28*dot(normal,[-.5,.4,.75])/(norm(normal)||1)
+   if(r.kind==='sphere'){
+    for(const [point,index] of [[p,a],[q,b],[s,c]]){
+     const normal=pts[index],light=.75+.28*dot(normal,[-.5,.4,.75])/(norm(normal)||1);
+     data.push(...point.clip,light*fill[0],light*fill[1],light*fill[2],fill[3])
+    }
+   }else{
+    let light=1;
+    if(r.threeD){
+     const normal=Geo.cross(sub(pts[b],pts[a]),sub(pts[c],pts[a]));
+     light=.75+.28*dot(normal,[-.5,.4,.75])/(norm(normal)||1)
+    }
+    for(const point of [p,q,s])data.push(...point.clip,light*fill[0],light*fill[1],light*fill[2],fill[3]);
    }
-   for(const point of [p,q,s])data.push(...point.clip,light*fill[0],light*fill[1],light*fill[2],fill[3]);
    if(!r.locked)hits.push({p,q,s,id:r.id})
   }
   if(stroke[3])for(const [a,b] of edges){
@@ -271,7 +283,8 @@ const GeoScene=(()=>{
   const root=element(svg,'g',{transform:'translate('+x+','+y+')'});
   const strokes=element(root,'g',{}),labels=element(root,'g',{});
   const indices=r.threeD?[0,1,2]:turn?[2]:[0,1];
-  if(size&&['circle','pentagon','ngon','square'].includes(r.kind)){
+  if(size&&r.kind==='sphere')indices.splice(1);
+  else if(size&&['circle','pentagon','ngon','square'].includes(r.kind)){
    indices.splice(1,1);
    if(r.cube)indices.pop()
   }
@@ -327,7 +340,7 @@ const GeoScene=(()=>{
    else next[i?'depth':'width']=2*value
   }else{
    next.size=r.kind==='square'?value*Math.SQRT2:value;
-   if(r.cube)next.height=2*value
+   if(r.cube||r.kind==='sphere')next.height=2*value
   }
   if(r.threeD)next.base=(r.base??0)+Geo.pivot(r)-Geo.pivot(next);
   return next

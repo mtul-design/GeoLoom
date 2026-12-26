@@ -30,6 +30,7 @@ function validateObject(r){
   if(r.threeD)dims.push(r.height);
   if(dims.some(n=>!Number.isFinite(n)||n<=0||n>500000))throw Error('Размер должен быть больше 0 и не более 500 000 м');
   if(r.kind==='ngon'&&(!Number.isInteger(r.sides)||r.sides<3||r.sides>64))throw Error('Число сторон от 3 до 64');
+  if(r.kind==='sphere'&&Math.abs(r.height-2*r.size)>1e-6)throw Error('Диаметр шара равен двум радиусам');
   if(r.threeD&&(!BODIES[r.kind]||!Array.isArray(r.q)||r.q.length!==4||!r.q.every(Number.isFinite)||Math.abs(Math.hypot(...r.q)-1)>1e-6))throw Error('Недопустимая ориентация тела')
  }
  if(areaRow(r)&&(!Number.isFinite(r.base??0)||Math.abs(r.base??0)>1e7))throw Error('Проверьте отметку высоты');
@@ -85,7 +86,11 @@ function parseImport(data){
     for(const key of shapeFields)if(p[key]!=null)r[key]=decimal(p[key]);
     if(r.threeD&&p.q!=null)r.q=p.q;
     r.cube=p.cube===true&&kind==='square'&&r.threeD;r.lockRatio=p.lockRatio===true;
-    if(r.cube&&Math.abs(r.height-r.size*Math.SQRT2)>1e-6)throw Error('Рёбра куба должны быть равны')
+    if(r.cube&&Math.abs(r.height-r.size*Math.SQRT2)>1e-6)throw Error('Рёбра куба должны быть равны');
+    if(r.kind==='sphere'){
+     if(p.height!=null&&Math.abs(r.height-r.size*2)>1e-6)throw Error('Диаметр шара равен двум радиусам');
+     r.height=r.size*2
+    }
    }else{
     r=item(pin?'pin':poly?'polygon':kind==='line'?'line':'path',pts,name);
     if(pin)Object.assign(r,measurement(p.value,p.type));

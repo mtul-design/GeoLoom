@@ -29,7 +29,7 @@ def tools(page, artifacts, theme):
     assert panel.get_by_role('tab').count() == 2
     assert panel.locator('[data-shape-mode]:visible').count() == 10
     box = panel.bounding_box()
-    assert box['width'] <= 450 and box['height'] <= 210, box
+    assert box['width'] <= 350 and box['height'] <= 270, box
     assert box['y'] >= button.bounding_box()['y'] + button.bounding_box()['height']
     page.keyboard.press('Tab')
     assert page.evaluate('document.activeElement.dataset.shapeMode') == 'pin'
@@ -48,7 +48,10 @@ def tools(page, artifacts, theme):
     assert panel.is_hidden() and button.evaluate('el=>document.activeElement===el')
     page.keyboard.press('Enter')
     page.keyboard.press('ArrowRight')
-    assert panel.locator('[data-shape-mode]:visible').count() == 5
+    assert panel.locator('[data-shape-mode]:visible').count() == 6
+    assert panel.locator('[data-shape-mode=sphere3d]').is_visible()
+    assert panel.evaluate('''el=>new Set([...el.querySelectorAll('#objectPanel3D button')]
+        .map(b=>b.offsetWidth+'x'+b.offsetHeight)).size===1''')
     panel.screenshot(path=artifacts / f'{theme}-3d.png')
     page.keyboard.press('Tab')
     page.keyboard.press('Enter')
@@ -176,6 +179,23 @@ def editor_colors(browser, port, artifacts):
     page.evaluate('atlasReady')
     assert page.evaluate('rows.map(r=>r.opacity)') == [0, 50, 100]
     assert page.evaluate('rows.every(r=>r.color==="#335577")')
+    page.evaluate("choose('sphere3d');stepShape([40,50]);stepShape([40.0005,50])")
+    page.wait_for_function("rows.some(r=>r.kind==='sphere')")
+    sphere = page.evaluate("""() => {
+      const r=rows.find(x=>x.kind==='sphere');
+      return {threeD:r.threeD,radius:r.size,diameter:r.height,faces:Geo.sphere(r).faces.length,
+        label:kindLabel(r),mode:!!SHAPE_MODES.sphere3d}
+    }""")
+    assert sphere['threeD'] and sphere['label'] == 'Шар' and sphere['mode'], sphere
+    assert abs(sphere['diameter'] - 2*sphere['radius']) < 1e-6 and sphere['faces'] > 0, sphere
+    page.evaluate("startShapeEdit(rows.find(r=>r.kind==='sphere'))")
+    assert page.locator('#dimРадиус').count() == 1 and page.locator('#dimДиаметр').count() == 1
+    assert page.locator('#dimВысота').count() == 0
+    page.fill('#dimРадиус', '120')
+    page.locator('#dimРадиус').press('Enter')
+    page.wait_for_function("(()=>{const r=rows.find(x=>x.kind==='sphere');return Math.abs(r.size-120)<1e-6&&Math.abs(r.height-240)<1e-6})()")
+    page.locator('#editModes [data-tool=size]').click()
+    assert page.locator('.geo-gizmo [data-axis]').count() == 1
     assert not errors, errors
     ctx.close()
 

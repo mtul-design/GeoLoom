@@ -113,7 +113,7 @@ function stepShape(pos){
   sizeStage='radius';editTool='size';syncEditUI();draw();return
  }
  const next=sizedAt(pos);
- if(sizeStage==='radius'&&draftShape.threeD&&!draftShape.cube){
+ if(sizeStage==='radius'&&draftShape.threeD&&!draftShape.cube&&draftShape.kind!=='sphere'){
   pushUndo();draftShape=next;sizeStage='height';preview=null;syncEditUI();draw()
  }else completeDraft(next)
 }
@@ -124,7 +124,7 @@ function sizedAt(pos){
  if(['rectangle','ellipse'].includes(r.kind)){
   const [x,y]=r.pts[0];return {...r,width:2*meters([x,y],[pos[0],y]),depth:2*meters([x,y],[x,pos[1]])}
  }
- return {...r,size:d,height:r.cube?d*Math.SQRT2:r.height}
+ return {...r,size:d,height:r.cube?d*Math.SQRT2:r.kind==='sphere'?d*2:r.height}
 }
 function measureText(r){
  if(vertexMode(r.kind)){
@@ -141,7 +141,7 @@ function metricSummary(r){
  if(isShape(r)){
   const size=r.kind==='rectangle'||r.kind==='ellipse'?fmtMeters(r.width)+' × '+fmtMeters(r.depth):
    r.kind==='square'?fmtMeters(r.size*Math.SQRT2):'R '+fmtMeters(r.size);
-  return size+(r.threeD?' · H '+fmtMeters(r.height):'')
+  return size+(r.threeD&&r.kind!=='sphere'?' · H '+fmtMeters(r.height):'')
  }
  if(r.kind==='pin'){
   const t=typeOf(r.typeId);
@@ -245,6 +245,7 @@ function editDimensions(r,box){
     const other=k==='width'?'depth':'width';next[other]=r[other]*next[k]/r[k]
    }
    if(r.cube)next.height=next.size*Math.SQRT2;
+   if(r.kind==='sphere')next.height=next.size*2;
    if(r.threeD&&editId)next.base=(r.base??0)+Geo.pivot(r)-Geo.pivot(next);
    applyObject(next)
   };
@@ -257,10 +258,10 @@ function editDimensions(r,box){
  }else if(r.kind==='square')dim('Сторона','size',r.size*Math.SQRT2,1/Math.SQRT2,'Сторона, м');
  else{
   dim('Радиус','size',r.size,1,'Радиус, м');
-  if(r.kind==='circle')dim('Диаметр','size',r.size*2,.5,'Диаметр, м');
+  if(r.kind==='circle'||r.kind==='sphere')dim('Диаметр','size',r.size*2,.5,'Диаметр, м');
   if(r.kind==='ngon')box.append(compactField('Стороны',r.sides,n=>applyObject({...r,sides:n}),{id:'dimСтороны',positive:true,title:'Число сторон'}))
  }
- if(r.threeD&&!r.cube)dim('Высота','height',r.height,1,'Высота тела, м')
+ if(r.threeD&&!r.cube&&r.kind!=='sphere')dim('Высота','height',r.height,1,'Высота тела, м')
 }
 function editHeight(r,box){
  const wrap=document.createElement('label');wrap.className='editMini editMiniSelect';

@@ -19,7 +19,8 @@ const Palette=(()=>{
   ['square3d','Куб','Укажите центр основания и длину ребра.'],
   ['rectangle3d','Прямоугольная призма','Укажите основание, затем ширину, глубину и высоту.'],
   ['ngon3d','N-угольная призма','Выберите число сторон основания и высоту.'],
-  ['pentagon3d','Пятиугольная призма','Призма с правильным пятиугольником в основании.']
+  ['pentagon3d','Пятиугольная призма','Призма с правильным пятиугольником в основании.'],
+  ['sphere3d','Шар','Укажите центр и радиус шара.']
  ];
  const dots=points=>points.map(([x,y])=>'<circle class="joint" cx="'+x+'" cy="'+y+'" r="2.1"/>').join('');
  const svg=shapes=>'<svg aria-hidden="true" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+shapes+'</svg>';
@@ -41,7 +42,8 @@ const Palette=(()=>{
   square3d:prism('M5 10 18 3 31 10 18 17Z','M5 10 18 17V33L5 26Z','M18 17 31 10V26L18 33Z'),
   rectangle3d:prism('M2 12 13 6 34 15 23 21Z','M2 12 23 21V31L2 22Z','M23 21 34 15V25L23 31Z'),
   ngon3d:prism('M4 10 11 4H25L32 10 25 16H11Z','M4 10V25L11 31H25V16H11ZM11 16V31','M25 16 32 10V25L25 31Z'),
-  pentagon3d:prism('M3 9 18 3 33 9 27 16H9Z','M3 9V24L9 31H27V16H9ZM9 16V31','M27 16 33 9V24L27 31Z')
+  pentagon3d:prism('M3 9 18 3 33 9 27 16H9Z','M3 9V24L9 31H27V16H9ZM9 16V31','M27 16 33 9V24L27 31Z'),
+  sphere3d:'<circle class="top" cx="18" cy="18" r="13"/><path class="front" d="M18 5a13 13 0 0 1 9.2 22.2A10 9 0 0 0 18 5Z"/><path d="M11.5 12.5a9 9 0 0 1 4.5-4.2"/>'
  };
  const make=(tag,cls,parent,text)=>{
   const el=document.createElement(tag);el.className=cls;
