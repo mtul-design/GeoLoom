@@ -618,6 +618,57 @@ def ocean_and_place_height_flow(pw, url):
     print('ocean surface toggle and place height OK', flush=True)
 
 
+def smooth_pan_flow(pw, url):
+    """LMB drag panning freezes reference elevation, then settles smoothly; other controls stay live."""
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(), library=[],
+        layers={'space': False, 'terrain': True, 'contours': False},
+        options={'graphicsQuality': 'low', 'startup': 'don'}, viewport=(1100, 680))
+    page.evaluate('atlasReady')
+    page.evaluate("map.jumpTo({center:[40.2,50.7],zoom:16,pitch:65,bearing:0})")
+    page.wait_for_function('terrainActive && map.terrain', timeout=12000)
+    page.wait_for_timeout(900)
+    page.evaluate("""() => {
+      window.__panMoves=[]; window.__panStart=null;
+      map.once('movestart',()=>{window.__panStart=map.unproject(new maplibregl.Point(550,340)).wrap().toArray()});
+      map.on('move',()=>{const p=map.project(maplibregl.LngLat.convert(window.__panStart));
+        window.__panMoves.push([map.transform.elevation,p.y,map.getZoom()])});
+    }""")
+    page.mouse.move(550, 340)
+    page.mouse.down()
+    for i in range(1, 41):
+        page.mouse.move(550 + i*5, 340, steps=1)
+        page.wait_for_timeout(16)
+    during = page.evaluate("""(() => { const m=window.__panMoves; return {n:m.length,
+      el:[Math.min(...m.map(x=>x[0])),Math.max(...m.map(x=>x[0]))],
+      y:[Math.min(...m.map(x=>x[1])),Math.max(...m.map(x=>x[1]))],
+      zoom:m.map(x=>x[2])}; })()""")
+    assert during['n'] > 25 and during['el'][1] - during['el'][0] < .01, during
+    assert during['y'][1] - during['y'][0] < .25, during
+    assert max(during['zoom']) - min(during['zoom']) < 1e-6, during
+    page.mouse.up()
+    page.wait_for_function('!map.isMoving() && !panSettle && panElevation === null', timeout=8000)
+    settled = page.evaluate('({el:map.transform.elevation,floor:globeElevation(map.transform)})')
+    assert abs(settled['el'] - settled['floor']) < .5, settled
+    page.mouse.move(550, 300)
+    page.mouse.wheel(0, 300)
+    page.wait_for_function('map.getZoom()<15.95 && Math.abs(map.transform.elevation-globeElevation(map.transform))<.5 && !map.isMoving()', timeout=8000)
+    zoomed = page.evaluate('map.getZoom()')
+    assert zoomed < 15.95, zoomed
+    page.mouse.move(550, 340)
+    page.mouse.down(button='middle')
+    page.mouse.move(610, 330, steps=5)
+    page.mouse.up(button='middle')
+    page.wait_for_timeout(500)
+    orb = page.evaluate("({bearing:map.getBearing(),pitch:map.getPitch(),el:map.transform.elevation,floor:globeElevation(map.transform),pan:panElevation,settle:panSettle})")
+    assert abs(orb['bearing']) > .5 and abs(orb['pitch'] - 65) > .5, orb
+    assert orb['pan'] is None and orb['settle'] is None and abs(orb['el'] - orb['floor']) < 1, orb
+    assert not errors, errors
+    ctx.close()
+    browser.close()
+    print('smooth LMB panning OK', flush=True)
+
+
 def main():
     perf.mock_assets()
     places_catalog()
@@ -634,6 +685,7 @@ def main():
             update_flow(pw, url)
             ring_lod_flow(pw, url)
             ocean_and_place_height_flow(pw, url)
+            smooth_pan_flow(pw, url)
     finally:
         srv.shutdown()
     print('Robustness regressions OK')

@@ -389,12 +389,68 @@ function cameraFloor(tr){
  return {elevation:Math.max(0,clearance,target-height*.5),clearance}
 }
 function globeElevation(tr){return cameraFloor(tr).elevation}
+// LMB panning keeps the reference elevation captured at drag start, so terrain
+// under the moving center cannot bob the camera or shift the grabbed point.
+let panElevation=null,panMoved=false,panSettle=null;
+function cancelPanMotion(){
+ panMoved=false;panElevation=null;panSettle=null
+}
+function finishPanMotion(){
+ if(panElevation===null)return;
+ const from=panElevation;
+ panElevation=null;panMoved=false;
+ const target=globeElevation(map.transform);
+ if(Math.abs(target-from)>.5){
+  panSettle={from,to:target,current:from,start:performance.now(),duration:220};
+  map.transform.setElevation(from);
+  map.triggerRepaint()
+ }else map.transform.setElevation(target)
+}
+{
+ const target=map.getCanvas();
+ target.addEventListener('pointerdown',e=>{
+  if(e.button===0&&!e.ctrlKey&&!(typeof mapLocked!=='undefined'&&mapLocked)){
+   panElevation=map.transform.elevation;panMoved=false;panSettle=null
+  }else cancelPanMotion()
+ },true);
+ const release=()=>{
+  if(!panMoved&&panElevation!==null){panElevation=null;map.triggerRepaint()}
+ };
+ window.addEventListener('pointerup',release,true);
+ window.addEventListener('pointercancel',release,true);
+ window.addEventListener('wheel',()=>{if(panElevation!==null||panSettle)cancelPanMotion()},true);
+ window.addEventListener('keydown',e=>{
+  if(!panElevation&&!panSettle)return;
+  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-','_','PageUp','PageDown'].includes(e.key))cancelPanMotion()
+ },true);
+ window.addEventListener('blur',()=>{if(panElevation!==null)finishPanMotion()});
+}
+map.on('dragstart',()=>{
+ if(panElevation===null)panElevation=map.transform.elevation;
+ panMoved=true;panSettle=null
+});
+map.on('moveend',()=>{if(!map.dragPan?.isActive?.())finishPanMotion()});
 // A Ctrl+drag rotates about an existing eye. Its reference sphere is
 // determined by the look solver, not by the terrain at the new target.
-map.transformCameraUpdate=tr=>({elevation:look?tr.elevation:globeElevation(tr)});
+map.transformCameraUpdate=tr=>{
+ if(look)return {elevation:tr.elevation};
+ if(panElevation!==null)return {elevation:panElevation};
+ if(panSettle)return {elevation:panSettle.current};
+ return {elevation:globeElevation(tr)}
+};
+function stepPanSettle(){
+ if(!panSettle)return;
+ const p=Math.min(1,(performance.now()-panSettle.start)/panSettle.duration),e=p*p*(3-2*p);
+ panSettle.current=panSettle.from+(panSettle.to-panSettle.from)*e;
+ map.transform.setElevation(panSettle.current);
+ if(p>=1)panSettle=null;
+ map.triggerRepaint()
+}
 // DEM tiles can arrive after the camera stops moving.
 map.on('render',()=>{
  if(!terrainActive||!map.terrain||look||skyLook)return;
+ if(panElevation!==null)return;
+ if(panSettle){stepPanSettle();return}
  const t=map.transform,h=globeElevation(t);
  if(Number.isFinite(h)&&Math.abs(h-t.elevation)>.5){
   t.setElevation(h);map.triggerRepaint()
