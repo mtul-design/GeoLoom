@@ -327,14 +327,17 @@
       cancelCapture=cancel;
       try{
         map.once('render',finish);
-        timer=setTimeout(finish,800);
+        timer=setTimeout(cancel,800);
         map.triggerRepaint();
-      }catch{finish()}
+      }catch{cancel()}
     });
   }
   async function refreshView(waitShort){
     buildDom();
     const token=++viewSeq;
+    snapshot=null;
+    dom.download.disabled=true;
+    renderPreview();
     if(cancelCapture)cancelCapture();
     setLoading(true,'Захват вида…');
     setStatus('Захват вида…',true);
@@ -344,17 +347,17 @@
       if(token!==viewSeq)return;
       const snap=await captureMap();
       if(token!==viewSeq)return;
-      if(snap)snapshot=snap;
+      if(snap)snapshot={...snap,token};
     }finally{
       if(token===viewSeq){
         setLoading(false);
         setStatus(snapshot?'Готово':'Снимок недоступен',false);
-        if(dom){dom.refresh.disabled=false;renderPreview();updateMeta()}
+        if(dom){dom.refresh.disabled=false;dom.download.disabled=exportBusy||!snapshot;renderPreview();updateMeta()}
       }
     }
   }
   function onDialogClose(){
-    viewSeq++;
+    viewSeq++;snapshot=null;
     if(cancelCapture){cancelCapture();cancelCapture=null}
     if(!dom)return;
     setLoading(false);
@@ -362,7 +365,7 @@
     dom.preview.width=0;
     dom.preview.height=0;
     if(!exportBusy){
-      dom.download.disabled=false;
+      dom.download.disabled=true;
       setStatus('Готово',false);
     }
   }
@@ -949,20 +952,16 @@
     if(!ctx)return;
     drawPage(ctx,cw,ch,w,h,cfg,snapshot);
   }
-  async function exportBlob(){
-    if(!snapshot){
-      await waitMapIdle(400);
-      const snap=await captureMap();
-      if(snap)snapshot=snap;
-    }
-    const cfg={...settings};
+  async function exportBlob(cfg={...settings}){
+    const frame=snapshot;
+    if(!frame||frame.token!==viewSeq)throw new Error('Дождитесь снимка карты или обновите вид');
     const {w,h,pxW,pxH}=exportDims(cfg);
     const canvas=document.createElement('canvas');
     canvas.width=pxW;
     canvas.height=pxH;
     const ctx=canvas.getContext('2d');
     if(!ctx)throw new Error('Canvas 2D недоступен');
-    drawPage(ctx,pxW,pxH,w,h,cfg,snapshot);
+    drawPage(ctx,pxW,pxH,w,h,cfg,frame);
     return await new Promise((resolve,reject)=>{
       try{
         canvas.toBlob(blob=>{
@@ -972,37 +971,40 @@
       }catch(err){reject(err)}
     });
   }
-  function fileName(){
-    const fmt=pick(settings.format,Object.keys(PAPER),'A4').replace(/[^A-Za-z0-9_-]/g,'')||'A4';
-    const orientation=settings.orientation==='landscape'?'landscape':'portrait';
+  function fileName(cfg){
+    const fmt=pick(cfg.format,Object.keys(PAPER),'A4').replace(/[^A-Za-z0-9_-]/g,'')||'A4';
+    const orientation=cfg.orientation==='landscape'?'landscape':'portrait';
     return ('geoloom-map-'+fmt+'-'+orientation+'.png').replace(/[^A-Za-z0-9_.-]/g,'');
   }
   async function downloadPng(){
-    if(exportBusy)return;
+    if(exportBusy||!snapshot)return;
+    const token=viewSeq,cfg={...settings};
     exportBusy=true;
     buildDom();
     dom.download.disabled=true;
     setStatus('Рендер PNG…',true);
     try{
       await new Promise(r=>setTimeout(r,40));
-      const blob=await exportBlob();
+      if(token!==viewSeq)return;
+      const blob=await exportBlob(cfg);
+      if(token!==viewSeq)return;
       const url=URL.createObjectURL(blob);
       const a=document.createElement('a');
       a.href=url;
-      a.download=fileName();
+      a.download=fileName(cfg);
       a.style.display='none';
       document.body.append(a);
       a.click();
       a.remove();
       setTimeout(()=>URL.revokeObjectURL(url),4000);
-      setStatus('PNG сохранён',false);
+      setStatus('PNG передан для сохранения',false);
     }catch(err){
       setStatus('Ошибка экспорта',false);
       try{if(typeof notify==='function')notify('Не удалось сохранить PNG: '+(err&&err.message?err.message:'ошибка'))}catch{}
     }finally{
       exportBusy=false;
       if(dom){
-        dom.download.disabled=false;
+        dom.download.disabled=!snapshot;
         if(!dom.dialog.open)setStatus('Готово',false);
       }
     }
@@ -1035,7 +1037,6 @@
       }catch{d.dialog.setAttribute('open','')}
     }
     syncControls();
-    renderPreview();
     return refreshView(true);
   }
   function close(){
@@ -1049,5 +1050,5 @@
   }
 
   buildDom();
-  window.MapExport={open,close,state:()=>({...settings}),renderPreview,exportBlob,snapshotInfo};
+  window.MapExport={open,close,state:()=>({...settings}),renderPreview,exportBlob:()=>exportBlob(),snapshotInfo};
 })();

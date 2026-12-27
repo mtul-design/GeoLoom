@@ -313,6 +313,18 @@ def run(pw, url):
         page.wait_for_function(
             "(id)=>map.getLayoutProperty('user-image-layer-'+id,'visibility')==='visible'", arg=rid)
 
+        # A failed transaction must leave the image available for retry.
+        page.evaluate('ImageOverlay.flush()')
+        assert page.evaluate('''async id=>{
+          const old=IDBObjectStore.prototype.delete;
+          IDBObjectStore.prototype.delete=function(key){
+            if(this.name==='images'){this.transaction.abort();return}
+            return old.call(this,key)
+          };
+          try{return !await ImageOverlay.remove(id) && !!map.getLayer('user-image-layer-'+id)
+            && ImageOverlay.list().some(r=>r.id===id)}
+          finally{IDBObjectStore.prototype.delete=old}
+        }''',rid)
         # Удаление убирает слой, источник и запись.
         page.click('#imageOverlayList .io-del')
         page.wait_for_function(

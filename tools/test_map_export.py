@@ -216,6 +216,22 @@ def run(pw, port):
     p.locator('#mapExportDialog[open]').wait_for(state='visible')
     wait_preview(p)
     assert stats(p)['colors'] >= 20
+    # A new capture invalidates the previous frame synchronously.
+    assert p.evaluate('''async () => {
+      const loaded=map.loaded, get=map.getCanvas;
+      map.loaded=()=>false;
+      const task=MapExport.open();
+      const pending=!MapExport.snapshotInfo().ready && $('mapExportDownload').disabled;
+      const blocked=await MapExport.exportBlob().then(()=>false,()=>true);
+      map.loaded=loaded;
+      await task;
+      map.getCanvas=()=>null;
+      try{await MapExport.open()}finally{map.getCanvas=get}
+      return pending && blocked && !MapExport.snapshotInfo().ready &&
+        $('mapExportDownload').disabled && await MapExport.exportBlob().then(()=>false,()=>true)
+    }''')
+    p.evaluate('MapExport.open()')
+    wait_preview(p)
     # Narrow viewport stacks settings above preview without overlap.
     p.set_viewport_size({'width': 640, 'height': 800})
     p.wait_for_timeout(80)

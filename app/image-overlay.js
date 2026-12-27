@@ -13,6 +13,7 @@
   const state={records:[],selectedId:null,db:null,memoryWarned:false,mapUsable:false,mapBound:false};
   let els=null, bootPromise=null, idSeq=0, opacityTimer=0, opacityTarget=null;
   let drag=null, hoverApplied=false, hoverSavedCursor='', suppressClickUntil=0;
+  const storedIds=new Set(), deleting=new Set();
   let persistChain=Promise.resolve();
   let addQueue=Promise.resolve();
 
@@ -168,17 +169,20 @@
     const data=clone(rec);
     return queueWrite(async()=>{
       const db=state.db;
-      if(!db||!byId(data.id))return;
-      try{await idbWrite(db,'readwrite',store=>store.put(data))}
+      if(!db||!byId(data.id)||deleting.has(data.id))return;
+      try{await idbWrite(db,'readwrite',store=>store.put(data));storedIds.add(data.id)}
       catch{storageFailed('save')}
     })
   }
   function deleteStored(id){
     return queueWrite(async()=>{
-      const db=state.db;
-      if(!db)return;
-      try{await idbWrite(db,'readwrite',store=>store.delete(id))}
-      catch{storageFailed('save')}
+      if(!storedIds.has(id))return true;
+      if(!state.db)return false;
+      try{
+        await idbWrite(state.db,'readwrite',store=>store.delete(id));
+        storedIds.delete(id);
+        return true
+      }catch{return false}
     })
   }
 
@@ -257,7 +261,7 @@
     const head=elem('h3','io-heading','Свои изображения');
     const bar=elem('div','io-bar');
     const add=elem('button','io-btn io-add','Добавить изображение…');
-    add.type='button';add.id='imageOverlayAdd';
+    add.disabled=true;add.type='button';add.id='imageOverlayAdd';
     const file=elem('input','io-file');
     file.type='file';file.id='imageOverlayFile';file.hidden=true;file.tabIndex=-1;file.multiple=true;
     file.setAttribute('accept','image/png,image/jpeg,image/webp');
@@ -461,6 +465,7 @@
     return true
   }
   async function fitToView(id){
+    await api.ready;
     const rec=typeof id==='string'?byId(id):resolveRecord(id)||selectedRecord();
     if(!rec)return null;
     if(!fitGeometryToView(rec)){notifyUser('Карта ещё не готова.');return null}
@@ -469,6 +474,7 @@
     return clone(rec)
   }
   async function centerOnMap(id){
+    await api.ready;
     const rec=typeof id==='string'?byId(id):resolveRecord(id)||selectedRecord();
     if(!rec)return null;
     const m=getMap();
@@ -494,6 +500,7 @@
     return rec?clone(rec):null
   }
   async function update(id,patch){
+    await api.ready;
     const rec=byId(id);
     if(!rec)return null;
     if(!patch||typeof patch!=='object')return clone(rec);
@@ -524,15 +531,20 @@
     return clone(rec)
   }
   async function remove(id){
-    const i=state.records.findIndex(r=>r.id===id);
-    if(i<0)return false;
-    const [rec]=state.records.splice(i,1);
-    removeMapRecord(rec.id);
-    if(state.selectedId===rec.id){state.selectedId=null;restoreCursor()}
-    renderList();
-    syncEditor();
-    await deleteStored(rec.id);
-    return true
+    await api.ready;
+    if(!byId(id)||deleting.has(id))return false;
+    deleting.add(id);
+    try{
+      if(!await deleteStored(id)){
+        notifyUser('Не удалось удалить изображение из хранилища. Повторите попытку.');
+        return false
+      }
+      state.records=state.records.filter(r=>r.id!==id);
+      removeMapRecord(id);
+      if(state.selectedId===id){state.selectedId=null;restoreCursor()}
+      renderList();syncEditor();
+      return true
+    }finally{deleting.delete(id)}
   }
 
   function decodeFile(file){
@@ -611,7 +623,7 @@
     }
   }
   function addFile(file){
-    const job=addQueue.then(()=>doAddFile(file));
+    const job=addQueue.then(()=>api.ready).then(()=>doAddFile(file));
     addQueue=job.catch(()=>null);
     return job
   }
@@ -796,7 +808,7 @@
       for(const raw of rows){
         const rec=sanitizeStored(raw);
         if(!rec||seen.has(rec.id))continue;
-        seen.add(rec.id);
+        seen.add(rec.id);storedIds.add(rec.id);
         out.push(rec);
         if(out.length>=MAX_FILES)break
       }
@@ -811,6 +823,7 @@
   async function boot(){
     buildUi();
     await Promise.all([loadInitial(),whenMapReady()]);
+    if(els)els.add.disabled=false;
     if(getMap()){
       state.mapUsable=true;
       renderAllLayers();
@@ -845,7 +858,7 @@
   };
   api.fitToView=fitToView;
   api.centerOnMap=centerOnMap;
-  api.flush=function(){return persistChain};
+  api.flush=async function(){await addQueue;await persistChain};
 
   window.ImageOverlay=api;
   api.ready=api.init()
