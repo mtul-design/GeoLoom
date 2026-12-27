@@ -114,7 +114,49 @@ const globeProjection=['interpolate',['linear'],['zoom'],0,'vertical-perspective
 const map=new maplibregl.Map({container:'map',style:{version:8,projection:{type:globeProjection},sources,layers},...initialCamera(home),minZoom:-1.6,maxZoom:16,maxPitch:85,cancelPendingTileRequestsWhileZooming:true,centerClampedToGround:false,localFontFamily:'IBM Plex Sans',attributionControl:false,renderWorldCopies:false});
 // The map can finish before the parser reaches imagery.js.
 const mapReady=map.once('load');
-const scaleBar=new maplibregl.ScaleControl({unit:options.units});
+// ScaleControl samples two screen points on every move. With terrain each
+// sample synchronously reads the GPU. Use the globe for the moving preview
+// and sample actual heights once the last movement has been rendered.
+class TerrainScaleControl extends maplibregl.ScaleControl{
+ onAdd(host){
+  let preview=false,timer;
+  const view=Object.create(host);
+  view.on=host.on.bind(host);
+  view.off=host.off.bind(host);
+  view.unproject=point=>preview
+   ?host.transform.screenPointToLocation(maplibregl.Point.convert(point))
+   :host.unproject(point);
+  view.project=location=>preview
+   ?host.transform.locationToScreenPoint(location)
+   :host.project(location);
+  const moving=()=>{
+   clearTimeout(timer);
+   preview=!!host.terrain
+  };
+  const stopped=()=>{
+   if(!preview)return;
+   // Orbit emits repeated jumpTo/moveend pairs.
+   clearTimeout(timer);
+   timer=setTimeout(()=>{
+    preview=false;
+    this.setUnit(this.options.unit)
+   },150)
+  };
+  host.on('move',moving);
+  host.on('moveend',stopped);
+  this.cleanup=()=>{
+   clearTimeout(timer);
+   host.off('move',moving);
+   host.off('moveend',stopped)
+  };
+  return super.onAdd(view)
+ }
+ onRemove(){
+  this.cleanup();
+  super.onRemove()
+ }
+}
+const scaleBar=new TerrainScaleControl({unit:options.units});
 map.addControl(new maplibregl.AttributionControl({compact:false})).addControl(scaleBar,'bottom-left');
 const bottomLeft=map.getContainer().querySelector('.maplibregl-ctrl-bottom-left');
 if(bottomLeft)bottomLeft.append(document.querySelector('footer'));

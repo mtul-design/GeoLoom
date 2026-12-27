@@ -42,8 +42,14 @@ internal static class Program
             if (core == null || !pageLoaded) { lock (hostLogQueue) hostLogQueue.Add(script); return; }
             try { _ = core.ExecuteScriptAsync(script); } catch { }
         }
-        var archiveDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "GeoLoom", qa ? "DesktopTests" : "Desktop", "Logs");
+#if RENDER_LAB
+        var folder = Path.Combine(AppContext.BaseDirectory, "profiles", Guid.NewGuid().ToString("N"));
+        form.Text += " · Тест рельефа";
+#else
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "GeoLoom", qa ? "DesktopTests" : "Desktop");
+#endif
+        var archiveDir = Path.Combine(folder, "Logs");
         using var archive = new SessionArchive(archiveDir, message => {
             if (form.IsHandleCreated && !form.IsDisposed)
                 form.BeginInvoke(new Action(() => HostLog("warn", "Ошибка архива журнала", new { message })));
@@ -144,7 +150,6 @@ internal static class Program
         form.Activated += (_,_) => { lowTimer.Stop(); if (form.WindowState != FormWindowState.Minimized) SetLowMemory(false); };
         form.Shown += async (_,_) => {
             try {
-                var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GeoLoom",qa?"DesktopTests":"Desktop");
                 HostLog("info", "Инициализация WebView2", new { profile = folder, appDir = Path.Combine(AppContext.BaseDirectory, "app") });
                 // The browser cache covers every HTTP layer, including vector tiles and DEM.
                 // Keep one quarter of the budget for offline imagery and forecast fields.

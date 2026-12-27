@@ -750,8 +750,14 @@ def smooth_pan_flow(pw, url):
         options={'graphicsQuality': 'low', 'startup': 'don'}, viewport=(1100, 680))
     page.evaluate('atlasReady')
     page.evaluate("map.jumpTo({center:[40.2,50.7],zoom:16,pitch:65,bearing:0})")
-    page.wait_for_function('terrainActive && map.terrain', timeout=12000)
-    page.wait_for_timeout(900)
+    # Start on a rendered DEM, not on the temporary sea-level surface.
+    page.wait_for_function("""terrainActive && map.terrain && demReady &&
+        map.isSourceLoaded('heightmap') &&
+        Math.abs(map.transform.elevation-globeElevation(map.transform)) < .5""", timeout=15000)
+    page.evaluate("""() => new Promise(resolve => {
+      map.once('render', () => resolve(true));
+      map.triggerRepaint();
+    })""")
     page.evaluate("""() => {
       window.__panMoves=[]; window.__panStart=null;
       map.once('movestart',()=>{window.__panStart=map.unproject(new maplibregl.Point(550,340)).wrap().toArray()});

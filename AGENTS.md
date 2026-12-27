@@ -24,3 +24,11 @@
 - desktop/ содержит хост и адаптеры Exchange. Проверяй источник сообщения, размеры, CRS и геометрию до записи. Сборка из корня через dotnet publish desktop/GeoLoom.csproj -c Release -o GeoLoom, запуск .\GeoLoom\GeoLoom.exe --qa в DesktopTests.
 - tests/ и tools/ содержат проверки. Node 24, Python 3.12 с Pillow, Playwright и Edge. Запускай по очереди python tools/test_editor.py, test_gestures.py, test_palette.py, test_geometry.py, test_analysis.py, test_exchange.py, test_review.py, test_regressions.py и test_startup.py из tools/. Дополнительно node --test tests/analysis.test.js tests/geometry.test.cjs и dotnet run --project tests/exchange после создания примеров test_exchange.py. QGIS нужен только для tools/test_exchange_qgis.py. Проверяй синтаксис через node --check и git diff --check.
 - Ветки реализации отдельные. Слияние в main и выпуск выполняй только по явному поручению пользователя. Сборку, профиль и artifacts/ не коммитить.
+
+## Проверка рельефа
+
+`rtk bypass python tools/perf_terrain.py --runs 5 --seconds 20` запускает локальный сценарий Edge с тестовыми данными. Проверять отдельно от других графических тестов. События карты не измеряют показ кадров дисплеем.
+
+Для парного сравнения штатной и новой линейки используйте `rtk bypass python tools/perf_terrain.py --runs 5 --seconds 5 --compare --check-scale`. Флаг `--check-scale` выбирает режим full и проверяет точность после завершения движения. Проверка метрик — `rtk bypass python tools/test_perf_terrain.py`.
+
+Тестовую сборку создавайте через `dotnet publish desktop/GeoLoom.csproj -c Release -r win-x64 --self-contained true -p:RenderLab=true -o artifacts/render-lab/host`. Только для этой сборки каждый запуск получает отдельный подкаталог `profiles/<guid>` рядом с EXE, включая журналы. Не распространять этот каталог. Профили остаются локально. Штатные пути Desktop и DesktopTests действуют в обычной публикации.
