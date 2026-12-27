@@ -31,7 +31,7 @@ function syncOSM(){
  const theme=preferences.osmTheme??'auto';
  $('osmTheme').value=theme;
  const dark=theme==='auto'?street&&document.documentElement.dataset.theme==='dark':theme==='dark';
- const contrast=dark||(!street&&theme==='auto');
+ const contrast=!street||dark;
  $('osmOpacity').value=preferences.osmOpacity??100;
  $('layerBase').textContent=baseNames[base];
  for(const group of osmGroups){
@@ -74,18 +74,20 @@ function buildOSM(street,dark,contrast){
   attribution:'<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>'});
  function add(group,source,type,minzoom,paint,extra={},factor=1){
   const id='osm-'+group+'-'+osmLayers.length;
-  map.addLayer({id,type,source:'osm','source-layer':source,minzoom,paint,...extra},['base','showRivers','showLakes'].includes(group)?'overview':'cities');
+  const anchor=group==='base'||street&&['showRivers','showLakes'].includes(group)?'overview':
+   ['showRivers','showLakes'].includes(group)?'borders':'cities';
+  map.addLayer({id,type,source:'osm','source-layer':source,minzoom,paint,...extra},anchor);
   const prop=osmGroups.includes(group)?(type==='symbol'?'text':type)+'-opacity':null;
   osmLayers.push({id,group,prop,factor})
  }
- const water=dark?'#112331':'#aad4e5';
+ const water=street&&dark?'#112331':'#aad4e5';
  if(street){
   add('base','ocean','fill',0,{'fill-color':water});
   add('base','land','fill',5,{'fill-color':dark?'#263f39':'#d5e7c7'},
    {filter:['in','kind','forest','wood','park','grass','meadow','nature_reserve']});
-  add('showLakes','water_polygons','fill',0,{'fill-color':water});
-  add('showRivers','water_lines','line',8,{'line-color':dark?'#386383':'#84bdd7','line-width':1.4})
  }
+ add('showLakes','water_polygons','fill',0,{'fill-color':water});
+ add('showRivers','water_lines','line',8,{'line-color':street&&dark?'#386383':'#84bdd7','line-width':1.4});
  add('buildings','buildings','fill',13,{'fill-color':street?(dark?'#52616d':'#cfc4b7'):'#f5dfb2',
   'fill-outline-color':dark?'#728290':'#a3988e'}, {},street ? .94 : .48);
  const rail=['rail','light_rail','tram','subway','narrow_gauge'];
@@ -106,7 +108,7 @@ function buildOSM(street,dark,contrast){
    {layout:{'text-field':['get','name'],'text-font':['Arial Regular'],'text-size':line?11:13,
     'symbol-placement':line?'line':'point','text-padding':5}})
  }
- if(street)label('city','place_labels',7,false);
+ label('city','place_labels',7,false);
  label('names','street_labels',12,true)
 }
 for(const group of osmGroups){
