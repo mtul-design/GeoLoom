@@ -169,11 +169,11 @@ const syncAtmosphere=(()=>{
   onAdd(){terrainPass=null},
   onRemove(_,gpu){if(terrainPass)gpu.deleteProgram(terrainPass.program);terrainPass=null},
   render(gpu){
-   if(typeof lookSkyBasis==='function'&&lookSkyBasis())return;
    const depth=depthTexture();
    if(usingDepth!==!!depth){usingDepth=!!depth;dirty=true}
    if(!depth)return;
-   const cam=skyCamera();
+   // Native rays match the terrain depth buffer even while the look canvas is shifted.
+   const cam=typeof nativeSkyCamera==='function'?nativeSkyCamera():skyCamera();
    if(!cam)return;
    if(!terrainPass){terrainPass=compileAir(gpu);dirty=true}
    const {program,uniforms:u}=terrainPass;
@@ -207,8 +207,12 @@ const syncAtmosphere=(()=>{
   const cam=(level||mode!=='off')&&skyCamera();
   const eye=cam&&map.transform.cameraPosition;
   const km=eye?cameraAltitude()/1000:0;
+  // Terrain pixels are composited inside MapLibre; only the exposed top band is DOM sky.
+  const band=virtual&&level&&depthTexture()&&typeof lookShiftPx==='function'?lookShiftPx():null;
+  if(band!==null&&band<=0){canvas.hidden=true;canvas.style.clipPath='';return}
   canvas.hidden=!cam||(!level&&km<=cloudFloorKm)||!!(!virtual&&terrainPass&&depthTexture());
-  if(canvas.hidden)return;
+  if(canvas.hidden){canvas.style.clipPath='';return}
+  canvas.style.clipPath=band===null?'':`inset(0 0 calc(100% - ${band}px) 0)`;
   if(!ctx)init();
   if(!ctx)return;
   if(mode!=='off'&&!loaded&&!request&&!refresh&&km>cloudFloorKm)load(mode);

@@ -256,6 +256,48 @@ def globe_backside_occlusion(pw, url):
     browser.close()
 
 
+def virtual_look_atmosphere(pw, url):
+    """Atmosphere must not paint over higher terrain in the upward look mode."""
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    layers = {'base': 'satellite', 'satelliteMode': 'sentinel', 'space': True, 'terrain': True,
+              'contours': False, 'city': False, 'line': False, 'water': False,
+              'mine': True, 'osmEnabled': False, 'oceanSurface': False, 'cloudMode': 'off'}
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(), layers=layers,
+        options={'airQuality': '2', 'startup': 'last', 'visibilityKm': '50', 'graphicsQuality': 'low'},
+        viewport=(960, 540))
+    page.evaluate('atlasReady')
+    page.evaluate("map.jumpTo({center:[40.2,43.75],zoom:13,pitch:85,bearing:0})")
+    page.wait_for_function("terrainActive && demReady && map.terrain && map.terrain._fboDepthTexture", timeout=30000)
+    page.wait_for_timeout(1200)
+    page.evaluate("map.triggerRepaint()")
+    page.wait_for_timeout(600)
+    state = page.evaluate("""() => {
+      clearSkyLook();
+      const el=document.querySelector('#map'),box=el.getBoundingClientRect();
+      const mx=box.left+box.width/2,my=box.top+box.height/2;
+      const ev=(type,y,buttons)=>el.dispatchEvent(new PointerEvent(type,{
+        pointerId:9,button:0,buttons,ctrlKey:true,clientX:mx,clientY:y,bubbles:true,cancelable:true}));
+      ev('pointerdown',my,1);ev('pointermove',my+45,1);flushCameraInput();ev('pointerup',my+45,0);
+      return {sky:!!skyLook,viewEl:skyLook?.viewEl,shift:lookShiftPx(),
+        clip:document.getElementById('air').style.clipPath,terrain:terrainActive};
+    }""")
+    assert state['sky'] and state['terrain'] and 8 < state['viewEl'] < 16, state
+    assert state['shift'] and state['shift'] > 100, state
+    page.wait_for_timeout(700)
+    clip = page.evaluate("document.getElementById('air').style.clipPath")
+    assert 'inset' in clip, clip
+    png = page.screenshot()
+    im = Image.open(io.BytesIO(png)).convert('RGB')
+    bottom = list(im.crop((0, 400, 960, 530)).getdata())
+    terrain = sum(1 for r, g, b in bottom if g > r and g > b * .85)
+    assert terrain > 15000, terrain
+    top = list(im.crop((100, 60, 860, 240)).getdata())
+    blue = sum(1 for r, g, b in top if b > r + 40 and b > 150)
+    assert blue > 50000, blue
+    assert not errors, errors
+    browser.close()
+
+
 def cache_and_library(pw, url):
     perf.mock_assets()
     browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -867,6 +909,7 @@ def main():
             sky_look_seam(pw, url)
             satellite_osm_overlay(pw, url)
             globe_backside_occlusion(pw, url)
+            virtual_look_atmosphere(pw, url)
             cache_and_library(pw, url)
             contours_flow(pw, url)
             contour_settings_flow(pw, url)
