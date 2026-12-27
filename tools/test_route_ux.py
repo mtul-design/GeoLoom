@@ -33,7 +33,7 @@ def run(pw, port):
                 d = haversine(a, mid) + haversine(mid, b)
                 legs.append({'distance': d, 'duration': d / 12})
             coords.append(pts[-1])
-            total = sum(l['distance'] for l in legs)
+            total = sum(l['distance'] for l in legs) * 1.15  # provider distance differs from geometry
             body = {'code': 'Ok', 'routes': [{
                 'geometry': {'type': 'LineString', 'coordinates': coords},
                 'distance': total, 'duration': total / 12, 'legs': legs}]}
@@ -63,7 +63,12 @@ def run(pw, port):
           segs:[...document.querySelectorAll('.routeLabel.segment')].map(e=>e.textContent),
           progress:[...document.querySelectorAll('.routeLabel.progress')].map(e=>e.textContent)});""")
         assert len(labels['total']) == 1 and 'км' in labels['total'][0] and 'мин' in labels['total'][0], labels
-        assert len(labels['progress']) >= 1, labels
+        assert len(labels['progress']) >= 1
+        assert labels['total'][0] == ev("$('routeSummary').textContent")
+        assert ev('''()=>{
+          const rects=[...document.querySelectorAll('.routeLabel:not([hidden])')].map(e=>e.getBoundingClientRect());
+          return rects.every((a,i)=>rects.slice(i+1).every(b=>a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top))
+        }'''), labels
         # Marker classes must survive className updates: pills stay compact and anchored to the line.
         geom = ev("""()=>{const el=document.querySelector('.routeLabel.total'),r=el.getBoundingClientRect(),c=getComputedStyle(el);return {pos:c.position,w:r.width,h:r.height,cls:el.className}}""")
         assert geom['pos'] == 'absolute' and 20 < geom['w'] < 360 and geom['h'] < 40 and 'maplibregl-marker' in geom['cls'], geom

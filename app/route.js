@@ -47,13 +47,14 @@ const Route=(()=>{
   el.dataset.role=role;
   return role
  }
- function lineMeters(coords){
+ function lineMeters(coords,lengths){
   let total=0;
   for(let i=1;i<coords.length;i++){
    const [lon1,lat1]=coords[i-1],[lon2,lat2]=coords[i];
    const dLat=(lat2-lat1)*Math.PI/180,dLon=(lon2-lon1)*Math.PI/180;
    const a=Math.sin(dLat/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
-   total+=2*6371008.8*Math.asin(Math.min(1,Math.sqrt(a)))
+   const d=2*6371008.8*Math.asin(Math.min(1,Math.sqrt(a)));
+   lengths?.push(d);total+=d
   }
   return total
  }
@@ -115,13 +116,7 @@ const Route=(()=>{
  function routeGeometry(){
   const route=state.route;if(!route)return null;
   if(routeGeoCache.has(route))return routeGeoCache.get(route);
-  const coords=route.geometry.coordinates,segLen=[];let total=0;
-  for(let i=1;i<coords.length;i++){
-   const a=coords[i-1],b=coords[i],dLat=(b[1]-a[1])*Math.PI/180,dLon=(b[0]-a[0])*Math.PI/180;
-   const h=Math.sin(dLat/2)**2+Math.cos(a[1]*Math.PI/180)*Math.cos(b[1]*Math.PI/180)*Math.sin(dLon/2)**2;
-   const d=2*6371008.8*Math.asin(Math.min(1,Math.sqrt(h)));
-   segLen.push(d);total+=d
-  }
+  const coords=route.geometry.coordinates,segLen=[],total=lineMeters(coords,segLen);
   const geo={coords,segLen,total};routeGeoCache.set(route,geo);return geo
  }
  function pointAlong(geo,distance){
@@ -138,27 +133,20 @@ const Route=(()=>{
   }
   return coords.at(-1).slice()
  }
- function lineLength(coords){
-  let total=0;
-  for(let i=1;i<coords.length;i++){
-   const a=coords[i-1],b=coords[i],dLat=(b[1]-a[1])*Math.PI/180,dLon=(b[0]-a[0])*Math.PI/180;
-   const h=Math.sin(dLat/2)**2+Math.cos(a[1]*Math.PI/180)*Math.cos(b[1]*Math.PI/180)*Math.sin(dLon/2)**2;
-   total+=2*6371008.8*Math.asin(Math.min(1,Math.sqrt(h)))
-  }
-  return total
+ function overlaps(a,b){
+  return Math.abs(a.x-b.x)<(a.w+b.w)/2+5&&Math.abs(a.y-b.y)<(a.h+b.h)/2+4
  }
  function buildRouteLabels(){
   const route=state.route,geo=routeGeometry();
   if(!route||!geo||geo.coords.length<2||!(geo.total>0))return [];
-  const zoom=map.getZoom(),labels=[],closeMeters=24;
+  const zoom=map.getZoom(),labels=[];
   const push=(kind,text,pos,opts={})=>{
    if(!pos)return;
-   if(labels.some(l=>lineMeters([l.pos,pos])<closeMeters))return;
    labels.push({kind,text,pos,...opts})
   };
   const total=geo.total;
   const showTime=zoom>=10&&Number.isFinite(route.duration)&&route.duration>0;
-  push('total',fmtDistance(total)+(showTime?' · '+fmtDuration(route.duration):''),pointAlong(geo,total/2));
+  push('total',fmtDistance(route.distance)+(showTime?' · '+fmtDuration(route.duration):''),pointAlong(geo,total/2));
   if(zoom>=10&&Array.isArray(route.legs)&&route.legs.length>1){
    const sum=route.legs.reduce((s,l)=>s+(Number(l.distance)||0),0)||total;
    let acc=0;
@@ -173,15 +161,9 @@ const Route=(()=>{
    const segs=(Array.isArray(route.segments)&&route.segments.length>1)?route.segments:[];
    for(const seg of segs){
     const c=seg?.coordinates;if(!Array.isArray(c)||c.length<2)continue;
-    const len=lineLength(c);if(!(len>0))continue;
+    const segLen=[],len=lineMeters(c,segLen);if(!(len>0))continue;
     if(segs.length>3&&len<total*.04)continue;
-    // Use the segment's own midpoint along its geometry.
-    let half=len/2,done=0,pos=c[0];
-    for(let i=1;i<c.length;i++){
-     const d=lineMeters([c[i-1],c[i]]);
-     if(done+d>=half){const t=d>0?(half-done)/d:0,a=c[i-1],b=c[i];let dl=b[0]-a[0];if(dl>180)dl-=360;else if(dl<-180)dl+=360;pos=[((a[0]+dl*t+540)%360+360)%360-180,a[1]+(b[1]-a[1])*t];break}
-     done+=d
-    }
+    const pos=pointAlong({coords:c,segLen,total:len},len/2);
     const title=seg.walk?(route.offroad?'Без дорог':'Пешком'):(route.profile==='transit'?'Транспорт':state.profile==='bike'?'Велосипед':state.profile==='foot'?'Пешком':'Дорога');
     push('segment',title+' · '+fmtDistance(len),pos)
    }
@@ -189,7 +171,7 @@ const Route=(()=>{
     const step=Math.max(total/4,100);
     for(let d=step;d<total*.9;d+=step){
      if(Math.abs(d-total/2)<total*.12)continue;
-     push('progress','→ '+fmtDistance(d),pointAlong(geo,d),{muted:true})
+     push('progress','→ '+fmtDistance(route.distance*d/total),pointAlong(geo,d),{muted:true})
     }
    }
   }
@@ -207,9 +189,23 @@ const Route=(()=>{
     item={el,marker:new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(label.pos).addTo(map)};
     state.labels.push(item)
    }
-   item.el.className='maplibregl-marker maplibregl-marker-anchor-center routeLabel '+label.kind+(label.muted?' muted':'');
+   item.el.classList.remove('total','leg','progress','segment','muted');
+   item.el.classList.add('routeLabel',label.kind);
+   item.el.classList.toggle('muted',!!label.muted);
+   item.el.hidden=false;
    item.el.textContent=label.text;
    item.marker.setLngLat(label.pos)
+  });
+  // Measure after all DOM writes. Total comes first and wins collisions.
+  const boxes=state.labels.map(({el},i)=>{
+   const {x,y}=map.project(wanted[i].pos);
+   return {x,y,w:el.offsetWidth,h:el.offsetHeight}
+  });
+  const used=[];
+  boxes.forEach((box,i)=>{
+   const hidden=used.some(other=>overlaps(box,other));
+   state.labels[i].el.hidden=hidden;
+   if(!hidden)used.push(box)
   })
  }
  function clonePoints(points=state.points){return points.map(p=>[p[0],p[1]])}
@@ -747,6 +743,17 @@ const Route=(()=>{
   if(coordinates.length<2)throw Error('bad');
   return {coordinates,distance,duration,legs,segments,fallback,direct}
  }
+ function reusable(result){return !!result&&!result.fallback&&!result.direct}
+ function cacheRoute(key,result){
+  if(!reusable(result))return;
+  routeCache.set(key,result);
+  let count=0;
+  for(const entry of routeCache.values())count+=entry.coordinates.length;
+  while(routeCache.size>40||count>400000){
+   const oldest=routeCache.keys().next().value;
+   count-=routeCache.get(oldest).coordinates.length;routeCache.delete(oldest)
+  }
+ }
  async function fetchRoute(serial,fit){
   state.timer=0;
   if(serial!==state.serial||!state.open)return;
@@ -766,7 +773,6 @@ const Route=(()=>{
   const cached=routeCache.get(cacheKey);
   if(cached){
    routeCache.delete(cacheKey);routeCache.set(cacheKey,cached);
-   if(cached.coordinates.length>200000){routeCache.delete(cacheKey);return}
    applyResult(cached);return
   }
   const ctrl=new AbortController();state.controller=ctrl;
@@ -783,8 +789,7 @@ const Route=(()=>{
    }
    if(serial!==state.serial||!state.open)return;
    if(result.coordinates.length>200000)throw Error('bad');
-   routeCache.set(cacheKey,result);
-   if(routeCache.size>40)routeCache.delete(routeCache.keys().next().value);
+   cacheRoute(cacheKey,result);
    applyResult(result)
   }catch(err){
    if(serial!==state.serial||!state.open)return;
@@ -804,7 +809,9 @@ const Route=(()=>{
   if(!state.route)return;
   const coords=state.route.geometry.coordinates;
   let minLon=Infinity,minLat=Infinity,maxLon=-Infinity,maxLat=-Infinity;
-  for(const [lon,lat] of coords){
+  let lon=coords[0][0];
+  for(const [rawLon,lat] of coords){
+   lon+=tpWrapLon(rawLon-lon);
    if(lon<minLon)minLon=lon;if(lon>maxLon)maxLon=lon;
    if(lat<minLat)minLat=lat;if(lat>maxLat)maxLat=lat
   }
@@ -920,7 +927,7 @@ const Route=(()=>{
   if(!state.open)return false;
   if(state.points.length<2){notify('Укажите минимум две точки маршрута');return false}
   const key=currentRouteKey();
-  if(state.route&&state.routeKey===key&&!state.loading){
+  if(reusable(state.route)&&state.routeKey===key&&!state.loading){
    fitRoute();notify('Маршрут применён');return true
   }
   requestRoute(true,true);notify('Строим маршрут…');return true
@@ -942,7 +949,6 @@ const Route=(()=>{
    paint:{'line-color':'#1857c4','line-opacity':1,'line-width':['interpolate',['linear'],['zoom'],5,3.5,14,6.5],'line-dasharray':[1.4,1.6]}
   },before);
   state.layerReady=true;syncStyle();
-  map.on('zoomend',renderRouteLabels);
   map.on('moveend',renderRouteLabels);
   document.addEventListener('pointermove',e=>{
    if(!state.open||!state.layerReady||e.pointerType==='touch')return;
