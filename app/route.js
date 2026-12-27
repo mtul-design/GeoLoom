@@ -10,8 +10,12 @@ const Route=(()=>{
  const summaryEl=$('routeSummary'),hintEl=$('routeHint'),errorEl=$('routeError'),legsEl=$('routeLegs');
  const state={open:false,profile:'car',points:[],ids:[],pointSeq:0,markers:new Map(),rowEls:new Map(),route:null,loading:false,error:'',
   controller:null,timer:0,serial:0,dragging:false,suppressClick:0,layerReady:false,adding:false,lastHover:null,profileOn:false,
-  undoStack:[],redoStack:[]};
+  color:'',opacity:100,previewColor:null,previewOpacity:null,undoStack:[],redoStack:[]};
  try{const saved=localStorage.getItem('geo.routeProfile');if(PROFILES[saved])state.profile=saved}catch{}
+ try{
+  const c=localStorage.getItem('geo.routeColor');if(typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c))state.color=c;
+  const o=Number(localStorage.getItem('geo.routeOpacity'));if(localStorage.getItem('geo.routeOpacity')!==null&&Number.isFinite(o)&&o>=0&&o<=100)state.opacity=o
+ }catch{}
  const previewEl=document.createElement('div');
  previewEl.className='routeMarker preview';previewEl.hidden=true;previewEl.setAttribute('aria-hidden','true');
  let previewMarker=null;
@@ -73,13 +77,26 @@ const Route=(()=>{
   const source=map.getSource('route');
   if(source)source.setData({type:'FeatureCollection',features:[]})
  }
+ function routeColor(){
+  const css=getComputedStyle(document.documentElement);
+  return state.previewColor||state.color||css.getPropertyValue('--water').trim()||'#1857c4'
+ }
+ function routeOpacity(){return Math.max(0,Math.min(1,Number(state.previewOpacity??state.opacity??100)/100))}
+ function updateColorButton(){
+  const btn=$('routeColor'),sw=btn&&btn.firstElementChild;
+  if(!sw)return;
+  sw.style.background=routeColor();sw.style.opacity=String(Math.max(.25,routeOpacity()))
+ }
  function syncStyle(){
+  updateColorButton();
   if(!state.layerReady||!map.getLayer('route-line'))return;
   const css=getComputedStyle(document.documentElement);
-  const water=css.getPropertyValue('--water').trim()||'#1857c4';
+  const color=routeColor(),alpha=routeOpacity();
   const bg=css.getPropertyValue('--bg').trim()||'#eef1ec';
-  for(const id of ['route-line','route-line-walk'])if(map.getLayer(id))map.setPaintProperty(id,'line-color',water);
-  if(map.getLayer('route-halo'))map.setPaintProperty('route-halo','line-color',bg)
+  for(const id of ['route-line','route-line-walk'])if(map.getLayer(id)){
+   map.setPaintProperty(id,'line-color',color);map.setPaintProperty(id,'line-opacity',alpha)
+  }
+  if(map.getLayer('route-halo')){map.setPaintProperty('route-halo','line-color',bg);map.setPaintProperty('route-halo','line-opacity',.9*alpha)}
  }
  function drawRoute(){
   const source=map.getSource('route');
@@ -747,7 +764,7 @@ const Route=(()=>{
    if(!q||Math.abs(p[0]-q[0])>1e-9||Math.abs(p[1]-q[1])>1e-9)clean.push([p[0],p[1]])
   }
   if(clean.length<2)clean.push(coords.at(-1));
-  const r={...item('path',clean,nextRouteName()),color:'#2563eb',opacity:100,divisions:true};
+  const r={...item('path',clean,nextRouteName()),color:state.color||'#2563eb',opacity:state.opacity,divisions:true};
   const keepProfile=state.profileOn;
   try{
    if(await completeDraft(r)){
@@ -809,6 +826,25 @@ const Route=(()=>{
  $('routeClear').onclick=clearPoints;
  $('routeAddPoint').onclick=toggleAdding;
  $('routeSave').onclick=saveRoute;
+ const colorBtn=$('routeColor');
+ if(colorBtn){
+  colorBtn.onclick=()=>{
+   if(typeof Palette==='undefined')return;
+   Palette.color(colorBtn,{color:routeColor(),opacity:state.previewOpacity??state.opacity},{
+    preview:draft=>{
+     if(draft){state.previewColor=draft.color;state.previewOpacity=draft.opacity}
+     else{state.previewColor=null;state.previewOpacity=null}
+     syncStyle()
+    },
+    apply:async draft=>{
+     state.color=draft.color;state.opacity=draft.opacity;state.previewColor=null;state.previewOpacity=null;
+     try{localStorage.setItem('geo.routeColor',state.color);localStorage.setItem('geo.routeOpacity',String(state.opacity))}catch{}
+     syncStyle();return true
+    }
+   })
+  }
+ }
+ updateColorButton();
  $('routeProfileToggle').onchange=()=>{
   const toggle=$('routeProfileToggle');
   if(toggle.checked){
