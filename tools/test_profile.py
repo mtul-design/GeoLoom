@@ -133,7 +133,20 @@ def route_flow(pw, port):
         page.wait_for_function("!$('profileTip').hidden && $('profileTip').textContent.includes('%') && $('profileTip').textContent.includes('°')", timeout=5000)
         tip = page.locator('#profileTip').inner_text()
         assert 'м' in tip and '%' in tip and '°' in tip, tip
+        # A synced marker slides along the route geometry on the map while hovering the profile.
+        map_marker = page.locator('.profileMapMarker')
+        assert map_marker.count() == 1 and map_marker.is_visible()
+        pos1 = map_marker.bounding_box()
+        assert pos1 is not None, pos1
+        page.wait_for_timeout(150)
+        page.screenshot(path=str(art / 'route-profile-map-marker.png'))
+        page.mouse.move(box['x'] + box['width'] * 0.8, box['y'] + box['height'] * 0.5)
+        page.wait_for_function("$('profileTip').textContent.includes('км') || $('profileTip').textContent.includes('м')", timeout=5000)
+        page.wait_for_timeout(120)
+        pos2 = map_marker.bounding_box()
+        assert pos2 is not None and (abs(pos2['x'] - pos1['x']) > 1 or abs(pos2['y'] - pos1['y']) > 1), (pos1, pos2)
         page.mouse.move(10, 10)
+        page.wait_for_function("$('profileTip').hidden && document.querySelector('.profileMapMarker').hidden", timeout=5000)
 
         # Export menu: PNG, SVG, HTML, presets and custom ratio.
         page.click('#profileExport')

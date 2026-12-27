@@ -231,7 +231,7 @@ const Profile=(()=>{
   }));
   if(signal&&signal.aborted)throw new DOMException('Aborted','AbortError');
   const tileMap=new Map(fetched);
-  const samples=positions.map(p=>({d:p.d,h:heightAt(tileMap.get(p.tileKey),p.fx,p.fy)}));
+  const samples=positions.map(p=>({d:p.d,h:heightAt(tileMap.get(p.tileKey),p.fx,p.fy),lon:p.lon,lat:p.lat}));
   for(let i=0;i<samples.length;i++){
    let ratio=0;
    if(samples.length>1){
@@ -376,14 +376,27 @@ const Profile=(()=>{
   return buildSvg({width,height,mode:state.mode,samples:state.samples,stats:state.stats,colors,isExport:false})
  }
  function buildPanelChart(){
-  if(!state.stats||!state.samples){chartEl.replaceChildren();state.layout=null;return}
+  if(!state.stats||!state.samples){chartEl.replaceChildren();state.layout=null;hideMapMarker();return}
   const savedHover=state.hover;
   chartEl.innerHTML=panelSvg()+'<div id="profileTip" class="profileTip" role="status" hidden></div>';
   const width=Math.max(260,Math.round(chartEl.clientWidth||720)),height=Math.max(116,Math.round(chartEl.clientHeight||158));
   const L=getLayout({width,height,mode:state.mode,stats:state.stats,isExport:false});
   const range=state.mode==='slope'?niceRange(state.stats.minSlope,state.stats.maxSlope,4,true):niceRange(state.stats.minH,state.stats.maxH,4,false);
   state.layout={L,range,width,height};
-  if(savedHover>=0&&savedHover<state.samples.length)setHover(savedHover);else state.hover=-1
+  if(savedHover>=0&&savedHover<state.samples.length)setHover(savedHover);else{state.hover=-1;hideMapMarker()}
+ }
+ let mapMarker=null,mapMarkerEl=null;
+ function hideMapMarker(){if(mapMarkerEl)mapMarkerEl.hidden=true}
+ function showMapMarker(sample){
+  if(!sample||!Number.isFinite(sample.lon)||!Number.isFinite(sample.lat)||typeof maplibregl==='undefined'||typeof map==='undefined'||!map){hideMapMarker();return}
+  if(!mapMarkerEl){
+   mapMarkerEl=document.createElement('div');
+   mapMarkerEl.className='profileMapMarker';mapMarkerEl.hidden=true;mapMarkerEl.setAttribute('aria-hidden','true');
+   mapMarker=new maplibregl.Marker({element:mapMarkerEl,anchor:'center'}).setLngLat([sample.lon,sample.lat]).addTo(map)
+  }
+  if(mapMarkerEl.parentNode!==map.getContainer())mapMarker.addTo(map);
+  mapMarkerEl.hidden=false;
+  mapMarker.setLngLat([sample.lon,sample.lat])
  }
  function mapValue(v){
   const {L,range}=state.layout;
@@ -410,14 +423,16 @@ const Profile=(()=>{
    tip.style.left=clamp(x,78,width-78)+'px';
    tip.style.top=clamp(y-10,28,height-6)+'px'
   }
-  chartEl.setAttribute('aria-label',fmtDist(s.d)+', высота '+Math.round(s.h)+' м, уклон '+fmtPct(s.slopePct)+' ('+fmtDeg(s.slopeDeg)+')')
+  chartEl.setAttribute('aria-label',fmtDist(s.d)+', высота '+Math.round(s.h)+' м, уклон '+fmtPct(s.slopePct)+' ('+fmtDeg(s.slopeDeg)+')');
+  showMapMarker(s)
  }
  function clearHover(){
   state.hover=-1;
   const cross=chartEl.querySelector('#profileCross'),dot=chartEl.querySelector('#profileCrossDot'),tip=chartEl.querySelector('#profileTip');
   if(cross)cross.setAttribute('visibility','hidden');
   if(dot)dot.setAttribute('visibility','hidden');
-  if(tip)tip.hidden=true
+  if(tip)tip.hidden=true;
+  hideMapMarker()
  }
  function renderHeader(){
   titleEl.textContent=state.title||'Профиль';
@@ -449,7 +464,7 @@ const Profile=(()=>{
  }
  function renderAll(){
   renderHeader();renderSummary();renderStatus();
-  if(state.stats)buildPanelChart();else{chartEl.replaceChildren();state.layout=null}
+  if(state.stats)buildPanelChart();else{chartEl.replaceChildren();state.layout=null;hideMapMarker()}
   renderModeRatios()
  }
  function cancelRequest(){
@@ -460,7 +475,7 @@ const Profile=(()=>{
   cancelRequest();
   const serial=++state.serial,ctrl=new AbortController();
   state.controller=ctrl;state.loading=true;state.awaitingData=false;state.error='';state.statusText='Загрузка высот рельефа…';
-  state.samples=null;state.stats=null;state.hover=-1;
+  state.samples=null;state.stats=null;state.hover=-1;hideMapMarker();
   renderAll();
   computeProfile(state.coords,ctrl.signal,(done,total)=>{
    if(serial!==state.serial)return;
@@ -518,7 +533,7 @@ const Profile=(()=>{
   if(!state.visible||state.source!==source||state.key!==String(key))return false;
   cancelRequest();state.serial++;
   state.loading=true;state.awaitingData=true;state.error='';state.statusText=title||'Загрузка высот рельефа…';
-  state.samples=null;state.stats=null;state.hover=-1;
+  state.samples=null;state.stats=null;state.hover=-1;hideMapMarker();
   renderHeader();renderSummary();renderStatus();chartEl.replaceChildren();state.layout=null;renderModeRatios();
   return true
  }
