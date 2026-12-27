@@ -207,7 +207,7 @@ const Route=(()=>{
     item={el,marker:new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(label.pos).addTo(map)};
     state.labels.push(item)
    }
-   item.el.className='routeLabel '+label.kind+(label.muted?' muted':'');
+   item.el.className='maplibregl-marker maplibregl-marker-anchor-center routeLabel '+label.kind+(label.muted?' muted':'');
    item.el.textContent=label.text;
    item.marker.setLngLat(label.pos)
   })

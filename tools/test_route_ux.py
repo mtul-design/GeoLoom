@@ -64,6 +64,9 @@ def run(pw, port):
           progress:[...document.querySelectorAll('.routeLabel.progress')].map(e=>e.textContent)});""")
         assert len(labels['total']) == 1 and 'км' in labels['total'][0] and 'мин' in labels['total'][0], labels
         assert len(labels['progress']) >= 1, labels
+        # Marker classes must survive className updates: pills stay compact and anchored to the line.
+        geom = ev("""()=>{const el=document.querySelector('.routeLabel.total'),r=el.getBoundingClientRect(),c=getComputedStyle(el);return {pos:c.position,w:r.width,h:r.height,cls:el.className}}""")
+        assert geom['pos'] == 'absolute' and 20 < geom['w'] < 360 and geom['h'] < 40 and 'maplibregl-marker' in geom['cls'], geom
         # Zoom out: only the general total distance remains.
         ev("map.jumpTo({center:[40,50],zoom:8,pitch:0,bearing:0})")
         page.wait_for_function("document.querySelectorAll('.routeLabel.total').length===1 && document.querySelectorAll('.routeLabel.progress,.routeLabel.leg,.routeLabel.segment').length===0")
