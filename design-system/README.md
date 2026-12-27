@@ -1,33 +1,14 @@
-# Дизайн-система: design reference
+# Дизайн-система GeoLoom
 
-This is a design mockup created in a visual design tool, exported as a
-standalone page. Treat it as a REFERENCE MOCKUP, not production code:
-the markup and inline styles carry the design's precise values — colors,
-font sizes, spacing, radii, shadows, layout — which an implementation
-should replicate faithfully in its own components and styling system
-rather than copy wholesale.
+Откройте [`DesignSystem.dc.html`](DesignSystem.dc.html) в браузере (Edge/Chrome). Для локальных шрифтов IBM Plex используется `../app/fonts/plex.css`, поэтому файл должен лежать в папке `design-system/` проекта. Если открываете через `file://` и шрифты не подгрузились, запустите из корня проекта `python -m http.server` и откройте `http://localhost:8000/design-system/DesignSystem.dc.html`.
 
-## Contents
+Что внутри:
 
-- `DesignSystem.dc.html` — the artboard (a Design Component: an `<x-dc>`
-  template + a small logic class). The values to replicate live in its
-  inline `style="…"` attributes and the `<helmet><style>` block.
-- `support.js`, `vendor/` — what the page needs to run in a browser; not part
-  of the design.
+1. **Правила дизайна** — 12 принципов: карта главная, цвет несёт смысл, типографика, ритм и форма, стекло и слои, единая карточка без вкладок, запрет дублей перемещения/поворота, координаты и высота точки, подтверждения и обратная связь, доступность, две темы, библиотека и списки. Отдельно — правила карточки объекта и список антипаттернов.
+2. **Типографика, ритм и токены** — шкала 28/20/16/14/12, отступы, радиусы, зоны нажатия, семантические цвета светлой и тёмной тем, образцы кнопок, полей, статусов и ASCII-шкал.
+3. **Компоненты приложения** — единая карточка объекта `#editorBar` в четырёх вариантах (точка, линия, прямоугольник, 3D-цилиндр) в тёмной и светлой темах, подтверждение удаления, меню выбора папки/слоя, мини-поля и иконки, строка объекта библиотеки, а также таблица анатомии и размеров.
+4. **Чек-лист перед сдачей компонента** — токены, состояния, доступность, поведение.
 
-## Google Fonts
+`logo-variants/` — отдельный референс с пятью вариантами логотипа GeoLoom.
 
-Loaded from Google while online only (offline, text in them uses a fallback
-font): IBM Plex Mono, IBM Plex Sans.
-
-## Viewing
-
-Extract the .zip, then double-click `DesignSystem.dc.html`. What it links on the web
-loads only while online. Files ending in .jsx need a compiler from the web, so
-parts of the page built from them work only while online.
-
-Opened that way, the page shows the design as it was exported. If part of it
-stays blank, it may load module scripts, a script over 2 MB, or files of its
-own. To see those, or your own edits to these files, open it through a local
-web server: for example, run `python3 -I -m http.server --bind localhost` in
-this folder, open http://localhost:8000 and click `DesignSystem.dc.html`.
+Технически страница остаётся статичным артефактом (`<x-dc>` + `support.js`/`vendor` из исходного экспорта); компоненты свёрстаны на токенах `app/tokens.css` и паттернах `app/editor.css` / `app/ui.css`.

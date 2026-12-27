@@ -2,7 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>Дизайн-система Geoloom</title>
+<title>Дизайн-система GeoLoom</title>
+<link rel="icon" href="data:,">
 <script src="./vendor/open-from-disk.js" data-key="53e435d7-6803-4f82-86a9-cbc26733cd4e" data-page="DesignSystem.dc.html" onerror="if(location.protocol==='file:')document.addEventListener('DOMContentLoaded',function(){document.body.textContent='This page needs the files beside it. Extract the whole .zip file first, then open the page from the extracted folder.'})"></script>
 <script src="./vendor/react.js"></script>
 <script src="./vendor/react-dom.js"></script>
@@ -11,35 +12,673 @@
 <body>
 <x-dc>
 <helmet>
+<link rel="stylesheet" href="../app/fonts/plex.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
-<style>body{margin:0}</style>
+<style>
+body{margin:0;background:#fbfcfa}
+.ds,.ds *{box-sizing:border-box}
+.ds{width:1440px;min-height:1100px;padding-bottom:56px;background:#fbfcfa;color:#16261f;font:14px/1.45 'IBM Plex Sans','Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
+.ds [data-theme="light"]{
+ --bg:#eef1ec;--surface:#fbfcfa;--text:#16261f;--muted:#4d5f55;--border:#728279;--primary:#16261f;--on:#fbfcfa;--water:#1857c4;--accent:#a8390b;--success:#2f6b3f;--warning:#7a5200;--danger:#a3241d;
+ --rule:color-mix(in srgb,var(--border) 32%,var(--surface));--panel-border:color-mix(in srgb,var(--border) 26%,var(--surface));--panel-shadow:0 18px 48px #07110c2b,0 2px 8px #07110c14;--glass:color-mix(in srgb,var(--surface) 92%,transparent);--shadow:0 1px 5px #101a1525,0 3px 14px #101a1512;
+}
+.ds [data-theme="dark"]{
+ --bg:#101a15;--surface:#17241e;--text:#e8efe6;--muted:#a7b8ac;--border:#708479;--primary:#e8efe6;--on:#101a15;--water:#86b4ff;--accent:#ff9a6b;--success:#86cf98;--warning:#e6b85c;--danger:#ff948c;
+ --rule:color-mix(in srgb,var(--border) 32%,var(--surface));--panel-border:color-mix(in srgb,var(--border) 26%,var(--surface));--panel-shadow:0 20px 56px #0009,0 2px 8px #0005;--glass:color-mix(in srgb,var(--surface) 92%,transparent);--shadow:0 1px 6px #0005;
+}
+.ds-head{padding:32px 32px 26px;display:flex;flex-direction:column;gap:12px;border-bottom:1px solid #d9e0d8}
+.eyebrow{font:600 11px 'IBM Plex Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:#1857c4}
+.ds-head h1{margin:0;font-size:32px;line-height:1.1;letter-spacing:-.02em;font-weight:600}
+.ds-head .lead{margin:0;max-width:920px;font-size:15px;color:#4d5f55}
+.principles-strip{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
+.principles-strip span{padding:4px 10px;border:1px solid #d0dad0;border-radius:99px;font-size:12px;color:#263a31;background:#f4f7f3}
+.ds-section{padding:30px 32px 4px;display:flex;flex-direction:column;gap:16px}
+.ds-section-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.ds-section-head h2{margin:0;font-size:21px;font-weight:600;letter-spacing:-.01em}
+.ds-section-head p{margin:0;color:#4d5f55;font-size:13px}
+.ds-num{font:600 11px 'IBM Plex Mono',monospace;color:#1857c4;background:#e8eefb;border:1px solid #cfdcf5;border-radius:6px;padding:2px 7px}
+.rules-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.rule{border:1px solid #d7dfd6;border-radius:12px;background:#f7f9f6;padding:14px 15px;display:flex;flex-direction:column;gap:5px;min-height:128px}
+.rule .r-top{display:flex;align-items:center;gap:8px}
+.rule .r-num{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;background:#16261f;color:#fbfcfa;font:600 10px 'IBM Plex Mono',monospace;flex:none}
+.rule h3{margin:0;font-size:13px;font-weight:600}
+.rule p{margin:0;color:#4d5f55;font-size:12px;line-height:1.5}
+.rule code,.dont code,.spec-table code{font:11px 'IBM Plex Mono',monospace;background:#e9eee8;padding:1px 4px;border-radius:4px;color:#263a31}
+.rules-split{display:grid;grid-template-columns:1.25fr 1fr;gap:12px}
+.dont-box{border:1px solid #e5c9c4;border-radius:12px;background:#fcf4f2;padding:14px 16px;display:flex;flex-direction:column;gap:7px}
+.dont-box h3{margin:0;font-size:13px;color:#a3241d;font-weight:600}
+.dont-box ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;color:#5a3732;font-size:12px;line-height:1.45}
+.card-rules{border:1px solid #d7dfd6;border-radius:12px;background:#f7f9f6;padding:14px 16px;display:grid;grid-template-columns:1fr 1fr;gap:5px 22px}
+.card-rules h3{grid-column:1/-1;margin:0 0 2px;font-size:13px;font-weight:600}
+.card-rules span{display:flex;gap:7px;font-size:12px;line-height:1.45;color:#364a41}
+.card-rules span:before{content:'✓';color:#2f6b3f;font-weight:600;font-size:11px;margin-top:1px}
+
+.type-strip{display:flex;align-items:baseline;gap:30px;flex-wrap:wrap;padding:16px 18px;border:1px solid #d7dfd6;border-radius:12px;background:#f7f9f6}
+.type-strip span{line-height:1.2}
+.type-strip small{display:block;font:10px 'IBM Plex Mono',monospace;color:#6a7c72;margin-bottom:3px}
+.token-chips{display:flex;flex-wrap:wrap;gap:7px}
+.token-chip{display:flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #d7dfd6;border-radius:8px;background:#f7f9f6;font:11px 'IBM Plex Mono',monospace;color:#364a41}
+.token-chip b{font-weight:600;color:#16261f}
+.token-chip i{width:12px;height:12px;border-radius:4px;background:#16261f;display:block}
+
+.theme-grid{display:grid;grid-template-columns:1fr 1fr;border:1px solid #d7dfd6;border-radius:14px;overflow:hidden}
+.theme-panel{padding:22px 24px 24px;display:flex;flex-direction:column;gap:16px;background:var(--bg);color:var(--text)}
+.theme-panel h3{margin:0;font-size:17px;font-weight:600}
+.swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.swatch{display:flex;align-items:center;gap:8px;font-size:12px;line-height:1.25;min-width:0}
+.swatch i{width:26px;height:26px;flex:none;border-radius:6px;border:1px solid var(--border)}
+.swatch span{min-width:0;display:flex;flex-direction:column}
+.swatch small{font:10px 'IBM Plex Mono',monospace;color:var(--muted)}
+.sample-panel{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{height:38px;padding:0 14px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:500 12.5px 'IBM Plex Sans',sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on)}
+.btn.accent{color:var(--accent);border-color:var(--accent);background:var(--surface)}
+.btn:disabled,.btn.disabled{background:var(--bg);color:var(--muted);cursor:default}
+.sample-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text)}
+.sample-field input{height:38px;padding:0 11px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:13px 'IBM Plex Mono',monospace}
+.sample-check{display:flex;align-items:center;gap:8px;font-size:12.5px}
+.sample-check input{width:15px;height:15px;margin:0;accent-color:var(--water)}
+.sample-panel pre{margin:0;font:12px/1.55 'IBM Plex Mono',monospace;color:var(--text)}
+.status{padding:7px 11px;border-radius:7px;border:1px solid currentColor;background:transparent;font-size:12px;line-height:1.3}
+.status.ok{color:var(--success)}.status.warn{color:var(--warning)}.status.err{color:var(--danger)}
+
+.comp-intro{border:1px solid #d7dfd6;border-radius:12px;background:#f7f9f6;padding:14px 16px;font-size:12.5px;color:#364a41;line-height:1.55}
+.comp-intro b{color:#16261f}
+.subhead{display:flex;align-items:center;gap:9px;margin-top:10px}
+.subhead h3{margin:0;font-size:15px;font-weight:600}
+.subhead small{font:11px 'IBM Plex Mono',monospace;color:#6a7c72}
+.specimen{border-radius:14px;overflow:hidden;border:1px solid #d7dfd6}
+.specimen[data-theme="dark"]{background:#17241e;color:#e8efe6;border-color:#2a3b32}
+.specimen[data-theme="light"]{background:#eef1ec;color:#16261f}
+.specimen-bar{display:flex;align-items:center;gap:8px;padding:8px 14px;font:600 10px 'IBM Plex Mono',monospace;letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid #ffffff14;color:inherit;opacity:.78}
+.specimen[data-theme="light"] .specimen-bar{border-color:#00000012}
+.specimen-bar i{width:7px;height:7px;border-radius:50%;background:var(--water);display:block}
+.specimen-surface{padding:22px;display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;background:
+ radial-gradient(420px 260px at 12% 18%,#ffffff0e,transparent 70%),
+ repeating-linear-gradient(28deg,#2f4d3a 0 46px,#33523e 46px 92px),
+ repeating-linear-gradient(-34deg,#00000012 0 30px,transparent 30px 84px)}
+.specimen[data-theme="light"] .specimen-surface{background:
+ radial-gradient(420px 260px at 12% 18%,#ffffff70,transparent 70%),
+ repeating-linear-gradient(28deg,#dce6d9 0 46px,#e6eee2 46px 92px),
+ repeating-linear-gradient(-34deg,#00000008 0 30px,transparent 30px 84px)}
+.specimen-surface.flat{background:var(--bg);padding:18px}
+.cards-grid{display:grid;grid-template-columns:repeat(2,380px);gap:18px}
+.small-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;width:100%}
+.small-cell{display:flex;flex-direction:column;gap:7px}
+.small-cell>span{font:600 10px 'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#a7b8ac}
+.specimen[data-theme="light"] .small-cell>span{color:#4d5f55}
+
+/* Unified object card */
+.obj-card{width:380px;max-width:100%;display:flex;flex-direction:column;overflow:hidden;border-radius:16px;border:1px solid var(--panel-border);background:var(--glass);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);box-shadow:var(--panel-shadow);color:var(--text);font:12px/1.4 'IBM Plex Sans',sans-serif;text-align:left}
+.obj-head{flex:none;display:flex;align-items:center;gap:7px;padding:8px 8px 8px 4px;border-bottom:1px solid var(--rule);background:color-mix(in srgb,var(--bg) 58%,transparent)}
+.obj-grip{width:22px;height:30px;display:grid;place-items:center;color:var(--muted);flex:none}
+.obj-grip svg{width:11px;height:17px}
+.obj-identity{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.obj-kind{font-size:14px;line-height:1.15;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.obj-metric-row{display:flex;align-items:center;gap:6px;min-height:19px}
+.obj-metric{font:10px/1.35 'IBM Plex Mono',monospace;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.015em}
+.area-pill{height:19px;padding:0 6px;display:inline-flex;align-items:center;border:1px solid var(--rule);border-radius:5px;background:var(--bg);color:var(--text);font:500 9.5px/1 'IBM Plex Mono',monospace;white-space:nowrap}
+.obj-head-actions{display:flex;gap:2px;flex:none}
+.ic-btn{width:29px;height:29px;display:grid;place-items:center;padding:0;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer}
+.ic-btn svg{width:16px;height:16px}
+.ic-btn.danger{color:color-mix(in srgb,var(--danger) 62%,var(--muted))}
+.coord-bar{display:flex;align-items:center;gap:3px;height:20px;min-width:0}
+.coord-field{flex:1 1 0;min-width:0;height:20px;display:flex;align-items:center;border:1px solid transparent;border-radius:5px;background:transparent}
+.coord-field span{flex:none;font-size:9px;font-weight:600;color:var(--muted);padding-left:4px;letter-spacing:0}
+.coord-field b{flex:1;min-width:0;padding:0 3px;font:10px 'IBM Plex Mono',monospace;color:var(--text);letter-spacing:-.02em;font-weight:400;white-space:nowrap}
+.coord-sep{font:10px 'IBM Plex Mono',monospace;color:var(--muted);opacity:.65}
+.coord-btn{width:20px;height:20px;flex:none;display:grid;place-items:center;padding:0;border:0;border-radius:5px;background:transparent;color:var(--muted)}
+.coord-btn svg{width:12px;height:12px}
+.obj-body{flex:1;min-height:0;padding:10px 12px 11px;display:flex;flex-direction:column;transition:.16s}
+.obj-meta{display:flex;flex-direction:column;gap:6px}
+.obj-name-row,.obj-tools-row{display:flex;align-items:center;gap:6px;min-width:0}
+.obj-name{flex:1;min-width:0;height:36px;padding:0 11px;display:flex;align-items:center;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--text);font:500 13px 'IBM Plex Sans',sans-serif;letter-spacing:-.005em;box-shadow:inset 0 1px 2px #00000012;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.obj-fav{flex:none;width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--muted)}
+.obj-fav.on{color:var(--warning);border-color:color-mix(in srgb,var(--warning) 45%,var(--rule));background:color-mix(in srgb,var(--warning) 10%,var(--surface))}
+.obj-fav svg{width:16px;height:16px}.obj-fav.on svg{fill:currentColor}
+.obj-pick{flex:none;width:33px;height:33px;display:grid;place-items:center;border:1px solid var(--rule);border-radius:9px;background:var(--bg);color:var(--muted);box-shadow:inset 0 1px 2px #00000010}
+.obj-pick svg{width:15px;height:15px}
+.obj-note{flex:1;min-width:0;height:36px;padding:8px 10px 0;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--muted);font:12px/1.35 'IBM Plex Sans',sans-serif;overflow:hidden;white-space:nowrap}
+.obj-hint{margin-top:8px;font-size:10.5px;line-height:1.4;color:var(--muted)}
+.obj-tools{display:flex;align-items:center;gap:4px;margin-top:8px}
+.tool-btn{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;color:var(--muted);background:transparent}
+.tool-btn svg{width:15px;height:15px}
+.tool-btn.on{background:color-mix(in srgb,var(--water) 12%,var(--surface));color:var(--water)}
+.obj-fields{display:flex;flex-direction:column;gap:6px;margin-top:6px;padding-top:7px;border-top:1px solid var(--rule)}
+.obj-row{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:6px}
+.obj-row.wide{grid-template-columns:76px minmax(0,1fr);gap:7px}
+.obj-row-label{font-size:9px;line-height:1.2;font-weight:600;letter-spacing:.045em;text-transform:uppercase;color:color-mix(in srgb,var(--muted) 86%,var(--text))}
+.obj-row.wide .obj-row-label{font-size:9.5px;letter-spacing:.065em}
+.obj-row-fields{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.mini{flex:1 1 100px;min-width:0;height:33px;display:flex;align-items:center;border:1px solid var(--rule);border-radius:9px;background:var(--bg);box-shadow:inset 0 1px 2px #00000012;color:var(--text);overflow:hidden}
+.mini.compact{height:30px;border-radius:8px}
+.mini>span:first-child{flex:none;padding-left:9px;font-size:9.5px;font-weight:600;letter-spacing:.02em;color:var(--muted);white-space:nowrap}
+.mini.compact>span:first-child{padding-left:7px;font-size:9px}
+.mini b{flex:1;min-width:0;padding:0 3px 0 6px;font:12px 'IBM Plex Mono',monospace;color:var(--text);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini.compact b{font-size:11px}
+.mini u{flex:none;padding-right:9px;font:9.5px 'IBM Plex Mono',monospace;color:var(--muted);text-decoration:none}
+.mini.axis-x>span{color:var(--danger)} .mini.axis-y>span{color:var(--success)} .mini.axis-z>span{color:var(--water)}
+.mini.select{padding:0 7px 0 9px}
+.mini.select b{font:11.5px 'IBM Plex Sans',sans-serif;font-weight:400}
+.mini.value{flex:0 0 82px;padding:0 8px}
+.mini.value b{padding:0;font-weight:400}
+.mini.type{flex:1 1 140px}
+.mini.type>span:first-child{display:contents}
+.mini.type .type-ic{flex:none;padding-left:7px;font-size:11px;color:var(--muted);width:18px}
+.mini.type b{padding:0 7px 0 2px;font:11.5px 'IBM Plex Sans',sans-serif}
+.mini.elev b{font-weight:400}
+.mini.lock{flex:none;width:29px;height:29px;padding:0;display:grid;place-items:center;color:var(--muted)}
+.mini.lock svg{width:13px;height:13px}
+.settings-btn{flex:none;width:30px;height:30px;display:grid;place-items:center;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--muted)}
+.settings-btn svg{width:14px;height:14px}
+.obj-foot{flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid var(--rule);background:color-mix(in srgb,var(--bg) 40%,transparent)}
+.obj-foot button,.obj-foot span.btnlike{min-height:32px;padding:0 9px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;gap:4px;font:600 11.5px 'IBM Plex Sans',sans-serif;border:0;background:transparent;color:var(--text)}
+.obj-foot .color-btn{width:32px;min-width:32px;height:32px;min-height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--rule);border-radius:9px;background:var(--bg)}
+.obj-foot .color-btn i{width:18px;height:18px;border-radius:5px;display:block;box-shadow:inset 0 0 0 1px #0002}
+.obj-foot .more,.obj-foot .cancel,.obj-foot .done,.obj-foot .btnlike{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:32px;height:32px;padding:0 9px;border-radius:9px;font:600 11.5px 'IBM Plex Sans',sans-serif;white-space:nowrap}
+.obj-foot .more{color:var(--text);background:transparent}
+.obj-foot .more svg{width:12px;height:12px;color:var(--muted)}
+.obj-foot .spacer{flex:1}
+.obj-foot .cancel{color:var(--text);background:transparent}
+.obj-foot .done{background:var(--primary);color:var(--on);padding:0 15px;border:1px solid var(--primary)}
+.obj-card.is-pin .obj-metric-row{display:none}
+
+/* Confirmation and picker popovers */
+.confirm-card{width:286px;padding:12px;border-radius:13px;border:1px solid color-mix(in srgb,var(--danger) 35%,var(--rule));background:var(--surface);box-shadow:var(--panel-shadow);color:var(--text)}
+.confirm-ico{width:27px;height:27px;margin-bottom:8px;display:grid;place-items:center;border-radius:8px;background:color-mix(in srgb,var(--danger) 12%,var(--surface));color:var(--danger)}
+.confirm-ico svg{width:15px;height:15px}
+.confirm-card strong{display:block;margin-bottom:2px;font-size:12.5px;font-weight:600}
+.confirm-card p{margin:0;font-size:11px;line-height:1.45;color:var(--muted)}
+.confirm-actions{display:flex;justify-content:flex-end;gap:6px;margin-top:10px}
+.confirm-actions button{height:30px;padding:0 11px;border-radius:8px;font:600 11px 'IBM Plex Sans',sans-serif;border:1px solid var(--rule);background:var(--surface);color:var(--text)}
+.confirm-actions .danger{background:var(--danger);border-color:var(--danger);color:var(--on)}
+.confirm-actions .danger.hover{background:color-mix(in srgb,var(--danger) 86%,var(--surface));color:var(--on)}
+.pick-menu{width:228px;padding:5px;display:flex;flex-direction:column;gap:1px;border:1px solid var(--panel-border);border-radius:12px;background:var(--surface);box-shadow:var(--panel-shadow);color:var(--text)}
+.pick-item{width:100%;min-height:31px;display:flex;align-items:center;gap:7px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--text);font:500 11.5px 'IBM Plex Sans',sans-serif;text-align:left}
+.pick-item.on{background:var(--bg)}
+.pick-check{width:13px;height:13px;display:grid;place-items:center;color:var(--water);flex:none}
+.pick-check svg{width:12px;height:12px;opacity:0}
+.pick-item.on .pick-check svg{opacity:1}
+.pick-sep{height:1px;margin:4px 3px;background:var(--rule)}
+.pick-new{gap:7px}
+.pick-new svg{width:14px;height:14px;color:var(--muted)}
+.pick-create{display:flex;align-items:center;gap:5px;padding:4px 3px 3px}
+.pick-create div{flex:1;min-width:0;height:30px;padding:0 8px;display:flex;align-items:center;border:1px solid var(--rule);border-radius:7px;background:var(--bg);color:var(--muted);font:11.5px 'IBM Plex Sans',sans-serif}
+.pick-create button{flex:none;height:30px;padding:0 9px;border-radius:7px;background:var(--water);color:var(--on);font:600 11px 'IBM Plex Sans',sans-serif}
+/* Library row (from app) */
+.lib-mini{width:352px;max-width:100%;padding:10px 12px;display:flex;flex-direction:column;gap:6px;border:1px solid var(--panel-border);border-radius:16px;background:var(--glass);backdrop-filter:blur(4px);box-shadow:var(--panel-shadow);color:var(--text)}
+.lib-row{display:flex;align-items:center;gap:4px;padding:5px 5px 5px 7px;border:1px solid transparent;border-radius:12px}
+.lib-row.sel{background:color-mix(in srgb,var(--water) 9%,var(--surface));border-color:color-mix(in srgb,var(--water) 32%,var(--rule))}
+.lib-row input{width:15px;height:15px;margin:0 3px 0 1px;accent-color:var(--water);flex:none}
+.lib-row .row-main{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:5px 6px;background:transparent;border:0;text-align:left;color:var(--text)}
+.lib-row .row-ic{width:30px;height:30px;flex:none;display:grid;place-items:center;border-radius:9px;background:color-mix(in srgb,var(--water) 11%,var(--surface));color:var(--water)}
+.lib-row .row-ic svg{width:16px;height:16px}
+.lib-row .row-text{min-width:0;display:flex;flex-direction:column;gap:2px}
+.lib-row strong{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib-row small{font:10.5px 'IBM Plex Mono',monospace;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib-row .row-btn{width:30px;height:30px;flex:none;display:grid;place-items:center;padding:0;border:0;border-radius:8px;background:transparent;color:var(--muted)}
+.lib-row .row-btn svg{width:15px;height:15px}
+/* Mini elements board */
+.el-grid{width:100%;display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.el-cell{border:1px solid var(--rule);border-radius:12px;padding:12px;background:color-mix(in srgb,var(--surface) 72%,transparent);display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.el-cell small{font:10px 'IBM Plex Mono',monospace;color:var(--muted)}
+.el-cell .el-fill{width:100%}
+.icon-size-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.icon-size-row .ic-btn{border:1px solid var(--rule);background:var(--bg)}
+.star-on{color:var(--warning)!important}
+.tool-row{display:flex;gap:4px}
+.tool-row .tool-btn{width:32px;height:32px;border-radius:9px}
+.tool-row .tool-btn.on{border:1px solid color-mix(in srgb,var(--water) 30%,transparent)}
+.obj-foot.demo{width:100%;border-top:0;border:1px solid var(--rule);border-radius:11px;background:var(--bg)}
+/* Specs table */
+.spec-table{width:100%;border-collapse:collapse;border:1px solid #d7dfd6;border-radius:12px;overflow:hidden;background:#f7f9f6;font-size:12px}
+.spec-table th,.spec-table td{padding:9px 12px;text-align:left;border-bottom:1px solid #e0e7df;vertical-align:top;line-height:1.45}
+.spec-table th{font:600 10px 'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#5f7268;background:#eff3ee}
+.spec-table tr:last-child td{border-bottom:0}
+.spec-table td:first-child{font-weight:600;white-space:nowrap;color:#16261f}
+.spec-table td{color:#3d5147}
+.ds-footer{padding:22px 32px 0;display:flex;justify-content:space-between;gap:20px;border-top:1px solid #d9e0d8;margin-top:30px;font:11px 'IBM Plex Mono',monospace;color:#6a7c72}
+.ic{width:16px;height:16px;display:block;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+</style>
 </helmet>
-<div style="width:1440px;height:1100px;box-sizing:border-box;background:#fbfcfa;color:#16261f;font:14px 'IBM Plex Sans',sans-serif">
-<header style="padding:32px;display:flex;flex-direction:column;gap:12px">
-<h1 style="margin:0;font-size:28px">Дизайн-система Geoloom</h1>
-<p style="margin:0">Карта главная, интерфейс спокойный. Цвет несёт смысл. ASCII только в графиках, статусах и знаке, не в длинном тексте.</p>
-<div style="display:flex;align-items:baseline;gap:32px"><span style="font-size:28px">Заголовок 28</span><span style="font-size:20px">Раздел 20</span><span style="font-size:16px">Крупный 16</span><span style="font-size:14px">Основной 14</span><span style="font-size:12px">Подпись 12</span></div>
-<span style="font-family:'IBM Plex Mono',monospace">IBM Plex Sans: интерфейс. IBM Plex Mono: числа и координаты. Отступы 4 8 12 16 24 32. Радиусы 6 и 10. Элементы от 44 px.</span>
+
+<div class="ds">
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+ <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/></symbol>
+ <symbol id="i-hidden" viewBox="0 0 24 24"><path d="M3 3l18 18M2 12q3-5 5-5M10 5q7-1 12 7l-3 4M2 12q6 9 14 6"/></symbol>
+ <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7"/></symbol>
+ <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17.1 6.6 20l1-6.1L3.2 9.6l6.1-.9Z"/></symbol>
+ <symbol id="i-folder" viewBox="0 0 24 24"><path d="M2 6V4h7l3 3h10v13H2z"/></symbol>
+ <symbol id="i-layers" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+ <symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 8h12v12H8zM4 16V4h12"/></symbol>
+ <symbol id="i-paste" viewBox="0 0 24 24"><path d="M9 3h6v3H9zM9 4.5H6V21h12V4.5h-3M12 10v7M9.5 14.5 12 17l2.5-2.5"/></symbol>
+ <symbol id="i-grip" viewBox="0 0 12 16"><path d="M3 3h.1M9 3h.1M3 8h.1M9 8h.1M3 13h.1M9 13h.1" stroke-width="3"/></symbol>
+ <symbol id="i-lock" viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15v3"/></symbol>
+ <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 5a2 2 0 1 0 0 4 2 2 0 1 0 0-4M8 15a2 2 0 1 0 0 4 2 2 0 1 0 0-4"/></symbol>
+ <symbol id="i-vertices" viewBox="0 0 24 24"><path d="M5 18 10 7l5 7 4-6M3.4 18a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0M8.4 7a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0M17.4 15a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0"/></symbol>
+ <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3 9 6m3-3 3 3M12 21l-3-3m3 3 3-3M3 12l3-3m-3 3 3 3M21 12l-3-3m3 3-3 3"/></symbol>
+ <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></symbol>
+ <symbol id="i-size" viewBox="0 0 24 24"><path d="M4 20 20 4M4 14v6h6M20 10V4h-6"/></symbol>
+ <symbol id="i-pin" viewBox="0 0 24 24"><path d="M19 10Q19 15 12 22Q5 15 5 10a7 7 0 1 1 14 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></symbol>
+ <symbol id="i-line" viewBox="0 0 24 24"><path d="M3 18 21 6M3 18h.01M21 6h.01"/></symbol>
+ <symbol id="i-polygon" viewBox="0 0 24 24"><path d="M5 7 15 3 21 9 17 20 6 21 3 13Z"/></symbol>
+ <symbol id="i-path" viewBox="0 0 24 24"><path d="M3 17 8 8 14 14 21 4"/></symbol>
+ <symbol id="i-rect" viewBox="0 0 24 24"><path d="M3 7h18v10H3z"/></symbol>
+ <symbol id="i-body" viewBox="0 0 24 24"><path d="M6 8a6 3 0 0 1 12 0v8a6 3 0 0 1-12 0ZM6 8a6 3 0 0 0 12 0"/></symbol>
+ <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 16 17 3l4 4L8 20l-5 1ZM14 6l4 4"/></symbol>
+ <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 8 4 4 8-8"/></symbol>
+ <symbol id="i-plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+ <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+ <symbol id="i-more" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+</svg>
+
+<header class="ds-head">
+ <div class="eyebrow">GeoLoom · Design System · v1.1</div>
+ <h1>Дизайн-система GeoLoom</h1>
+ <p class="lead">Карта — главный экран, интерфейс спокойный. Цвет несёт смысл. Токены, типографика, состояния и компоненты редактора собраны здесь как единый источник правды для интерфейса GeoLoom.</p>
+ <div class="principles-strip">
+  <span>Карта главная</span><span>Цвет = смысл</span><span>IBM Plex Sans + Mono</span><span>Стекло --glass + blur(4px)</span><span>Правила и состояния</span><span>Светлая и тёмная темы</span>
+ </div>
 </header>
-<div style="display:grid;grid-template-columns:1fr 1fr"><section style="background:#eef1ec;color:#16261f;padding:32px;display:flex;flex-direction:column;gap:24px">
-<h2 style="margin:0;font-size:20px">Светлая тема</h2>
-<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px"><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#eef1ec;border:1px solid #728279"></i><span>Фон<br><span style="font:12px 'IBM Plex Mono',monospace;color:#4d5f55">#eef1ec</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#fbfcfa;border:1px solid #728279"></i><span>Панель<br><span style="font:12px 'IBM Plex Mono',monospace;color:#4d5f55">#fbfcfa</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#16261f;border:1px solid #728279"></i><span>Текст<br><span style="font:12px 'IBM Plex Mono',monospace;color:#4d5f55">#16261f</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#4d5f55;border:1px solid #728279"></i><span>Вторичный<br><span style="font:12px 'IBM Plex Mono',monospace;color:#4d5f55">#4d5f55</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#728279;border:1px solid #728279"></i><span>Граница<br><span style="font:12px 'IBM Plex Mono',monospace;color:#4d5f55">#728279</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#16261f;border:1px solid #728279"></i><span>Действие<br><span style="font:12px 'IBM Plex Mono',monospace;color:#4d5f55">#16261f</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#fbfcfa;border:1px solid #728279"></i><span>На действии<br><span style="font:12px 'IBM Plex Mono',monospace;color:#4d5f55">#fbfcfa</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#1857c4;border:1px solid #728279"></i><span>Вода, ссылки<br><span style="font:12px 'IBM Plex Mono',monospace;color:#4d5f55">#1857c4</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#a8390b;border:1px solid #728279"></i><span>Бассейн, Pro<br><span style="font:12px 'IBM Plex Mono',monospace;color:#4d5f55">#a8390b</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#2f6b3f;border:1px solid #728279"></i><span>Успех<br><span style="font:12px 'IBM Plex Mono',monospace;color:#4d5f55">#2f6b3f</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#7a5200;border:1px solid #728279"></i><span>Внимание<br><span style="font:12px 'IBM Plex Mono',monospace;color:#4d5f55">#7a5200</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#a3241d;border:1px solid #728279"></i><span>Ошибка<br><span style="font:12px 'IBM Plex Mono',monospace;color:#4d5f55">#a3241d</span></span></div></div>
-<div style="background:#fbfcfa;border:1px solid #728279;border-radius:10px;padding:24px;display:flex;flex-direction:column;gap:16px">
-<div style="display:flex;gap:8px;flex-wrap:wrap"><button style="height:44px;padding:0 16px;border-radius:6px;border:1px solid #16261f;background:#16261f;color:#fbfcfa;font:500 14px 'IBM Plex Sans',sans-serif">Рассчитать</button><button style="height:44px;padding:0 16px;border-radius:6px;border:1px solid #728279;background:#fbfcfa;color:#16261f;font:500 14px 'IBM Plex Sans',sans-serif">Экспорт</button><button style="height:44px;padding:0 16px;border-radius:6px;border:1px solid #a8390b;background:#fbfcfa;color:#a8390b;font:500 14px 'IBM Plex Sans',sans-serif">Открыть Pro</button><button disabled="" style="height:44px;padding:0 16px;border-radius:6px;border:1px solid #728279;background:#eef1ec;color:#4d5f55;font:500 14px 'IBM Plex Sans',sans-serif">Недоступно</button></div>
-<label style="display:flex;flex-direction:column;gap:4px">Координаты<input value="48.30, 40.26" style="height:44px;padding:0 12px;border-radius:6px;border:1px solid #728279;background:#eef1ec;color:#16261f;font:14px 'IBM Plex Mono',monospace"></label>
-<label style="display:flex;align-items:center;gap:8px;min-height:44px"><input type="checkbox" checked="" style="accent-color:#1857c4">Речная сеть</label>
-<pre style="margin:0;font:14px/1.6 'IBM Plex Mono',monospace">лес   ███░░░░░░░
+
+<section class="ds-section" id="rules">
+ <div class="ds-section-head"><span class="ds-num">01</span><h2>Правила дизайна</h2><p>Обязательные принципы для всех экранов и новых компонентов.</p></div>
+ <div class="rules-grid">
+  <article class="rule"><div class="r-top"><span class="r-num">01</span><h3>Карта — главный экран</h3></div><p>Интерфейс не спорит с картой: плавающие панели компактны, стеклянные, с мягкой тенью и скруглением 14–18 px. Контент карты остаётся видимым и кликабельным вокруг панелей.</p></article>
+  <article class="rule"><div class="r-top"><span class="r-num">02</span><h3>Цвет несёт смысл</h3></div><p>Синий <code>--water</code> — действие, ссылка, выделение и выбранный инструмент. Оранжевый <code>--accent/Pro</code> — Pro/бассейн. Зелёный/жёлтый/красный — только статусы. Цвет объекта не заменяет системный акцент.</p></article>
+  <article class="rule"><div class="r-top"><span class="r-num">03</span><h3>Типографика</h3></div><p>IBM Plex Sans — интерфейс и заголовки. IBM Plex Mono — числа, координаты, метрики и служебные подписи. Шкала 28 / 20 / 16 / 14 / 12. ASCII-графика допустима только в графиках, статусах и знаке.</p></article>
+  <article class="rule"><div class="r-top"><span class="r-num">04</span><h3>Ритм и форма</h3></div><p>Отступы кратны 4: 4 / 8 / 12 / 16 / 24 / 32. Базовые радиусы 6 и 10; панели и карточки — 12–18; вложенные поля — 8–10. Основные элементы ≥44 px, компактные поля карточки — 30–36 px.</p></article>
+  <article class="rule"><div class="r-top"><span class="r-num">05</span><h3>Стекло и слои</h3></div><p>Плавающие панели и карточки используют <code>--glass</code> + <code>backdrop-filter: blur(4px)</code>, <code>--panel-border</code> и <code>--panel-shadow</code>. Меню и поповеры выносятся из blur-контейнера, чтобы <code>position:fixed</code> не ломался.</p></article>
+  <article class="rule"><div class="r-top"><span class="r-num">06</span><h3>Одна карточка, без вкладок</h3></div><p>Все свойства объекта — в единой карточке: метаданные сверху, поля одновременно, вкладок нет. Скрытие объекта глазом не закрывает карточку и не блокирует правки; закрывают только «Отмена» и «Готово».</p></article>
+  <article class="rule"><div class="r-top"><span class="r-num">07</span><h3>Никаких дублей управления</h3></div><p>Перемещение и поворот выполняются иконками инструментов на карте и кольцами осей. Числовые строки «Перемещение» и «Поворот» в карточку не добавляются. Оси перемещения X/Y у точки отключены.</p></article>
+  <article class="rule"><div class="r-top"><span class="r-num">08</span><h3>Точка: координаты и высота</h3></div><p>Координаты — в шапке карточки в стиле строки метрики, с иконками вставки из буфера и копирования. В теле — «Высота» над уровнем моря по DEM и компактное «Измерение» в одну строку: значение, тип, настройка типов.</p></article>
+  <article class="rule"><div class="r-top"><span class="r-num">09</span><h3>Обратная связь и подтверждения</h3></div><p>Удаление — только после подтверждения; пакетное удаление — после общего вопроса. Опасное действие сохраняет читаемый контраст при hover. Ошибки ввода — <code>aria-invalid</code> + тост, без потери введённых данных.</p></article>
+  <article class="rule"><div class="r-top"><span class="r-num">10</span><h3>Доступность и иконки</h3></div><p>Иконка без подписи обязана иметь <code>title</code> и <code>aria-label</code>. Фокус — 2 px <code>--water</code>. Кнопки-иконки ≥28 px в плотных панелях и ≥32 px в основных. Все действия доступны с клавиатуры, Escape закрывает только верхний слой.</p></article>
+  <article class="rule"><div class="r-top"><span class="r-num">11</span><h3>Две темы и контраст</h3></div><p>Каждый компонент проверяется в светлой и тёмной темах. Контраст основного текста ≥ 4.5:1. Скрытые/неактивные объекты приглушаются прозрачностью и зачёркиванием, а не удаляются из списка.</p></article>
+  <article class="rule"><div class="r-top"><span class="r-num">12</span><h3>Библиотека и списки</h3></div><p>Поиск, вкладки типа, фильтр папок и сортировка работают вместе. Действия строки — справа, чекбокс — слева, метаданные — моношрифтом. Массовые операции появляются только при выбранных объектах. Списки &gt;100 строк виртуализируются.</p></article>
+ </div>
+ <div class="rules-split">
+  <div class="card-rules">
+   <h3>Правила карточки объекта</h3>
+   <span>Метаданные (название, звезда, папка, слой, заметка) — всегда вверху.</span>
+   <span>Папка и слой выбираются иконками; создание новой записи — внутри меню.</span>
+   <span>«Размер» и «Высота» видны одновременно; «Высота» — для площадных и 3D-объектов.</span>
+   <span>Для 2D-фигур в шапке показывается площадь; клик циклически меняет м² → га → км² → сотки → акры.</span>
+   <span>Палитра цвета открывается рядом с карточкой: слева, затем справа, ниже или выше.</span>
+   <span>Черновик получает имя, заметку и избранное до сохранения; они входят в undo.</span>
+   <span>Поля ввода используют <code>aria-invalid</code> и подсказку в placeholder, без внешних подписей.</span>
+   <span>В «Ещё» — только деления, преобразование в путь, экспорт и корзина.</span>
+  </div>
+  <div class="dont-box">
+   <h3>Чего не делаем</h3>
+   <ul>
+    <li>Не добавляем вкладки и отдельные модалки для свойств объекта.</li>
+    <li>Не дублируем перемещение/поворот числовыми полями.</li>
+    <li>Не используем цвет вне семантики (декоративные акценты, градиенты в тексте).</li>
+    <li>Не ставим иконку без подписи/подсказки и не уменьшаем зону нажатия ниже 28 px.</li>
+    <li>Не кладём ASCII в длинные абзацы и не используем эмодзи как системные иконки.</li>
+    <li>Не закрываем карточку при скрытии глаза или выборе другого инструмента карты.</li>
+   </ul>
+  </div>
+ </div>
+</section>
+
+<section class="ds-section" id="foundations">
+ <div class="ds-section-head"><span class="ds-num">02</span><h2>Типографика, ритм и токены</h2><p>Базовая шкала и семантические цвета для светлой и тёмной тем.</p></div>
+ <div class="type-strip">
+  <span style="font-size:28px;font-weight:600">Заголовок 28</span>
+  <span style="font-size:20px;font-weight:600">Раздел 20</span>
+  <span style="font-size:16px;font-weight:600">Крупный 16</span>
+  <span style="font-size:14px">Основной 14</span>
+  <span style="font-size:12px;color:#4d5f55">Подпись 12</span>
+  <span style="font:600 12px 'IBM Plex Mono',monospace;color:#1857c4">55.751244, 37.618423</span>
+ </div>
+ <div class="token-chips">
+  <span class="token-chip"><b>Отступы</b> 4 · 8 · 12 · 16 · 24 · 32</span>
+  <span class="token-chip"><b>Радиусы</b> 6 · 10 · 12 · 14 · 16 · 18</span>
+  <span class="token-chip"><b>Зона нажатия</b> 44 px основной · 28–36 px компактный</span>
+  <span class="token-chip"><b>Стекло</b> --glass + blur(4px)</span>
+  <span class="token-chip"><b>Тень</b> --panel-shadow</span>
+  <span class="token-chip"><b>Шрифты</b> IBM Plex Sans / IBM Plex Mono</span>
+  <span class="token-chip"><b>Фокус</b> 2 px --water</span>
+ </div>
+ <div class="theme-grid">
+  <div class="theme-panel" data-theme="light">
+   <h3>Светлая тема</h3>
+   <div class="swatches">
+    <div class="swatch"><i style="background:var(--bg)"></i><span>Фон<small>#eef1ec</small></span></div>
+    <div class="swatch"><i style="background:var(--surface)"></i><span>Панель<small>#fbfcfa</small></span></div>
+    <div class="swatch"><i style="background:var(--text)"></i><span>Текст<small>#16261f</small></span></div>
+    <div class="swatch"><i style="background:var(--muted)"></i><span>Вторичный<small>#4d5f55</small></span></div>
+    <div class="swatch"><i style="background:var(--border)"></i><span>Граница<small>#728279</small></span></div>
+    <div class="swatch"><i style="background:var(--primary)"></i><span>Действие<small>#16261f</small></span></div>
+    <div class="swatch"><i style="background:var(--on)"></i><span>На действии<small>#fbfcfa</small></span></div>
+    <div class="swatch"><i style="background:var(--water)"></i><span>Вода, ссылки<small>#1857c4</small></span></div>
+    <div class="swatch"><i style="background:var(--accent)"></i><span>Бассейн, Pro<small>#a8390b</small></span></div>
+    <div class="swatch"><i style="background:var(--success)"></i><span>Успех<small>#2f6b3f</small></span></div>
+    <div class="swatch"><i style="background:var(--warning)"></i><span>Внимание<small>#7a5200</small></span></div>
+    <div class="swatch"><i style="background:var(--danger)"></i><span>Ошибка<small>#a3241d</small></span></div>
+   </div>
+   <div class="sample-panel">
+    <div class="btn-row"><button class="btn primary">Рассчитать</button><button class="btn">Экспорт</button><button class="btn accent">Открыть Pro</button><button class="btn disabled" disabled>Недоступно</button></div>
+    <label class="sample-field">Координаты<input value="48.30, 40.26" readonly></label>
+    <label class="sample-check"><input type="checkbox" checked>Речная сеть</label>
+    <pre>лес   ███░░░░░░░
 пашня ████████░░</pre>
-<div style="padding:8px 12px;border:1px solid #2f6b3f;border-radius:6px;color:#2f6b3f">[✓] Бассейн рассчитан</div><div style="padding:8px 12px;border:1px solid #7a5200;border-radius:6px;color:#7a5200">[!] Равнина: проверьте водораздел</div><div style="padding:8px 12px;border:1px solid #a3241d;border-radius:6px;color:#a3241d">[×] Река не найдена. Приблизьте карту</div></div></section><section style="background:#101a15;color:#e8efe6;padding:32px;display:flex;flex-direction:column;gap:24px">
-<h2 style="margin:0;font-size:20px">Тёмная тема</h2>
-<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px"><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#101a15;border:1px solid #708479"></i><span>Фон<br><span style="font:12px 'IBM Plex Mono',monospace;color:#a7b8ac">#101a15</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#17241e;border:1px solid #708479"></i><span>Панель<br><span style="font:12px 'IBM Plex Mono',monospace;color:#a7b8ac">#17241e</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#e8efe6;border:1px solid #708479"></i><span>Текст<br><span style="font:12px 'IBM Plex Mono',monospace;color:#a7b8ac">#e8efe6</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#a7b8ac;border:1px solid #708479"></i><span>Вторичный<br><span style="font:12px 'IBM Plex Mono',monospace;color:#a7b8ac">#a7b8ac</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#708479;border:1px solid #708479"></i><span>Граница<br><span style="font:12px 'IBM Plex Mono',monospace;color:#a7b8ac">#708479</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#e8efe6;border:1px solid #708479"></i><span>Действие<br><span style="font:12px 'IBM Plex Mono',monospace;color:#a7b8ac">#e8efe6</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#101a15;border:1px solid #708479"></i><span>На действии<br><span style="font:12px 'IBM Plex Mono',monospace;color:#a7b8ac">#101a15</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#86b4ff;border:1px solid #708479"></i><span>Вода, ссылки<br><span style="font:12px 'IBM Plex Mono',monospace;color:#a7b8ac">#86b4ff</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#ff9a6b;border:1px solid #708479"></i><span>Бассейн, Pro<br><span style="font:12px 'IBM Plex Mono',monospace;color:#a7b8ac">#ff9a6b</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#86cf98;border:1px solid #708479"></i><span>Успех<br><span style="font:12px 'IBM Plex Mono',monospace;color:#a7b8ac">#86cf98</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#e6b85c;border:1px solid #708479"></i><span>Внимание<br><span style="font:12px 'IBM Plex Mono',monospace;color:#a7b8ac">#e6b85c</span></span></div><div style="display:flex;align-items:center;gap:8px"><i style="width:28px;height:28px;border-radius:6px;background:#ff948c;border:1px solid #708479"></i><span>Ошибка<br><span style="font:12px 'IBM Plex Mono',monospace;color:#a7b8ac">#ff948c</span></span></div></div>
-<div style="background:#17241e;border:1px solid #708479;border-radius:10px;padding:24px;display:flex;flex-direction:column;gap:16px">
-<div style="display:flex;gap:8px;flex-wrap:wrap"><button style="height:44px;padding:0 16px;border-radius:6px;border:1px solid #e8efe6;background:#e8efe6;color:#101a15;font:500 14px 'IBM Plex Sans',sans-serif">Рассчитать</button><button style="height:44px;padding:0 16px;border-radius:6px;border:1px solid #708479;background:#17241e;color:#e8efe6;font:500 14px 'IBM Plex Sans',sans-serif">Экспорт</button><button style="height:44px;padding:0 16px;border-radius:6px;border:1px solid #ff9a6b;background:#17241e;color:#ff9a6b;font:500 14px 'IBM Plex Sans',sans-serif">Открыть Pro</button><button disabled="" style="height:44px;padding:0 16px;border-radius:6px;border:1px solid #708479;background:#101a15;color:#a7b8ac;font:500 14px 'IBM Plex Sans',sans-serif">Недоступно</button></div>
-<label style="display:flex;flex-direction:column;gap:4px">Координаты<input value="48.30, 40.26" style="height:44px;padding:0 12px;border-radius:6px;border:1px solid #708479;background:#101a15;color:#e8efe6;font:14px 'IBM Plex Mono',monospace"></label>
-<label style="display:flex;align-items:center;gap:8px;min-height:44px"><input type="checkbox" checked="" style="accent-color:#86b4ff">Речная сеть</label>
-<pre style="margin:0;font:14px/1.6 'IBM Plex Mono',monospace">лес   ███░░░░░░░
+    <div class="status ok">[✓] Бассейн рассчитан</div>
+    <div class="status warn">[!] Равнина: проверьте водораздел</div>
+    <div class="status err">[×] Река не найдена. Приблизьте карту</div>
+   </div>
+  </div>
+  <div class="theme-panel" data-theme="dark">
+   <h3>Тёмная тема</h3>
+   <div class="swatches">
+    <div class="swatch"><i style="background:var(--bg)"></i><span>Фон<small>#101a15</small></span></div>
+    <div class="swatch"><i style="background:var(--surface)"></i><span>Панель<small>#17241e</small></span></div>
+    <div class="swatch"><i style="background:var(--text)"></i><span>Текст<small>#e8efe6</small></span></div>
+    <div class="swatch"><i style="background:var(--muted)"></i><span>Вторичный<small>#a7b8ac</small></span></div>
+    <div class="swatch"><i style="background:var(--border)"></i><span>Граница<small>#708479</small></span></div>
+    <div class="swatch"><i style="background:var(--primary)"></i><span>Действие<small>#e8efe6</small></span></div>
+    <div class="swatch"><i style="background:var(--on)"></i><span>На действии<small>#101a15</small></span></div>
+    <div class="swatch"><i style="background:var(--water)"></i><span>Вода, ссылки<small>#86b4ff</small></span></div>
+    <div class="swatch"><i style="background:var(--accent)"></i><span>Бассейн, Pro<small>#ff9a6b</small></span></div>
+    <div class="swatch"><i style="background:var(--success)"></i><span>Успех<small>#86cf98</small></span></div>
+    <div class="swatch"><i style="background:var(--warning)"></i><span>Внимание<small>#e6b85c</small></span></div>
+    <div class="swatch"><i style="background:var(--danger)"></i><span>Ошибка<small>#ff948c</small></span></div>
+   </div>
+   <div class="sample-panel">
+    <div class="btn-row"><button class="btn primary">Рассчитать</button><button class="btn">Экспорт</button><button class="btn accent">Открыть Pro</button><button class="btn disabled" disabled>Недоступно</button></div>
+    <label class="sample-field">Координаты<input value="48.30, 40.26" readonly></label>
+    <label class="sample-check"><input type="checkbox" checked>Речная сеть</label>
+    <pre>лес   ███░░░░░░░
 пашня ████████░░</pre>
-<div style="padding:8px 12px;border:1px solid #86cf98;border-radius:6px;color:#86cf98">[✓] Бассейн рассчитан</div><div style="padding:8px 12px;border:1px solid #e6b85c;border-radius:6px;color:#e6b85c">[!] Равнина: проверьте водораздел</div><div style="padding:8px 12px;border:1px solid #ff948c;border-radius:6px;color:#ff948c">[×] Река не найдена. Приблизьте карту</div></div></section></div>
+    <div class="status ok">[✓] Бассейн рассчитан</div>
+    <div class="status warn">[!] Равнина: проверьте водораздел</div>
+    <div class="status err">[×] Река не найдена. Приблизьте карту</div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="ds-section" id="components">
+ <div class="ds-section-head"><span class="ds-num">03</span><h2>Компоненты приложения</h2><p>Актуальные паттерны единой карточки объекта, поповеров и строки библиотеки.</p></div>
+ <div class="comp-intro"><b>Карточка объекта (#editorBar)</b> — единая панель шириной 380 px (до 400 px), фон <code>--glass</code> + <code>blur(4px)</code>, радиус 16 px. Шапка: ручка перетаскивания, тип, метрика или координаты (для точки), глаз и корзина. Тело: название со звездой, папка и слой иконками, заметка, при необходимости подсказка, инструменты карты, поля. Футер: цвет, «Ещё», «Отмена», «Готово». Вкладок нет, все поля видны одновременно.</div>
+
+ <div class="subhead"><h3>Карточка объекта · Тёмная тема</h3><small>4 варианта: точка · линия · фигура · 3D-тело</small></div>
+ <div class="specimen" data-theme="dark">
+  <div class="specimen-bar"><i></i> specimen · #editorBar · 380 px</div>
+  <div class="specimen-surface">
+   <div class="cards-grid">
+
+    <div class="obj-card is-pin">
+     <div class="obj-head">
+      <span class="obj-grip"><svg class="ic"><use href="#i-grip"/></svg></span>
+      <div class="obj-identity">
+       <strong class="obj-kind">Точка</strong>
+       <div class="obj-metric-row"><span class="obj-metric"></span></div>
+       <div class="coord-bar">
+        <span class="coord-field"><span>Широта</span><b>55,751244</b></span>
+        <span class="coord-sep">·</span>
+        <span class="coord-field"><span>Долгота</span><b>37,618423</b></span>
+        <button class="coord-btn" title="Вставить координаты из буфера" aria-label="Вставить координаты из буфера"><svg class="ic"><use href="#i-paste"/></svg></button>
+        <button class="coord-btn" title="Копировать координаты" aria-label="Копировать координаты"><svg class="ic"><use href="#i-copy"/></svg></button>
+       </div>
+      </div>
+      <div class="obj-head-actions">
+       <button class="ic-btn" title="Скрыть объект с карты" aria-label="Скрыть объект с карты"><svg class="ic"><use href="#i-eye"/></svg></button>
+       <button class="ic-btn danger" title="Удалить объект" aria-label="Удалить объект"><svg class="ic"><use href="#i-trash"/></svg></button>
+      </div>
+     </div>
+     <div class="obj-body">
+      <div class="obj-meta">
+       <div class="obj-name-row"><div class="obj-name">Точка 4</div><span class="obj-fav on"><svg class="ic"><use href="#i-star"/></svg></span></div>
+       <div class="obj-tools-row">
+        <span class="obj-pick"><svg class="ic"><use href="#i-folder"/></svg></span>
+        <span class="obj-pick"><svg class="ic"><use href="#i-layers"/></svg></span>
+        <div class="obj-note">Вода у берега</div>
+       </div>
+      </div>
+      <div class="obj-fields">
+       <div class="obj-row">
+        <span class="obj-row-label">Высота</span>
+        <div class="obj-row-fields"><div class="mini compact elev"><b>215</b><u>м</u></div></div>
+       </div>
+       <div class="obj-row">
+        <span class="obj-row-label">Измерение</span>
+        <div class="obj-row-fields">
+         <div class="mini compact value"><b>12,5</b></div>
+         <div class="mini compact type"><span><span class="type-ic">🌡</span><b>Температура, °C</b></span></div>
+         <span class="settings-btn"><svg class="ic"><use href="#i-sliders"/></svg></span>
+        </div>
+       </div>
+      </div>
+     </div>
+     <div class="obj-foot">
+      <span class="color-btn"><i style="background:#2563eb"></i></span><span class="more">Ещё <svg class="ic"><use href="#i-more"/></svg></span><span class="spacer"></span><span class="cancel">Отмена</span><span class="done">Готово</span>
+     </div>
+    </div>
+
+    <div class="obj-card">
+     <div class="obj-head">
+      <span class="obj-grip"><svg class="ic"><use href="#i-grip"/></svg></span>
+      <div class="obj-identity"><strong class="obj-kind">Линия</strong><div class="obj-metric-row"><span class="obj-metric">2 т. · 23,14 км</span></div></div>
+      <div class="obj-head-actions"><button class="ic-btn"><svg class="ic"><use href="#i-eye"/></svg></button><button class="ic-btn danger"><svg class="ic"><use href="#i-trash"/></svg></button></div>
+     </div>
+     <div class="obj-body">
+      <div class="obj-meta">
+       <div class="obj-name-row"><div class="obj-name">Линия 9</div><span class="obj-fav"><svg class="ic"><use href="#i-star"/></svg></span></div>
+       <div class="obj-tools-row"><span class="obj-pick"><svg class="ic"><use href="#i-folder"/></svg></span><span class="obj-pick"><svg class="ic"><use href="#i-layers"/></svg></span><div class="obj-note" style="color:var(--muted)">Добавьте описание…</div></div>
+      </div>
+      <div class="obj-tools"><span class="tool-btn on"><svg class="ic"><use href="#i-vertices"/></svg></span><span class="tool-btn"><svg class="ic"><use href="#i-move"/></svg></span><span class="tool-btn"><svg class="ic"><use href="#i-rotate"/></svg></span></div>
+      <div class="obj-fields">
+       <div class="obj-row wide"><span class="obj-row-label">Размер</span><div class="obj-row-fields"><div class="mini"><span>Длина</span><b>23.14</b><u>км</u></div></div></div>
+      </div>
+     </div>
+     <div class="obj-foot"><span class="color-btn"><i style="background:#e6b85c"></i></span><span class="more">Ещё <svg class="ic"><use href="#i-more"/></svg></span><span class="spacer"></span><span class="cancel">Отмена</span><span class="done">Готово</span></div>
+    </div>
+
+    <div class="obj-card">
+     <div class="obj-head">
+      <span class="obj-grip"><svg class="ic"><use href="#i-grip"/></svg></span>
+      <div class="obj-identity"><strong class="obj-kind">Прямоугольник</strong><div class="obj-metric-row"><span class="obj-metric">1,42 км × 1,71 км</span><span class="area-pill">243,3 га</span></div></div>
+      <div class="obj-head-actions"><button class="ic-btn"><svg class="ic"><use href="#i-eye"/></svg></button><button class="ic-btn danger"><svg class="ic"><use href="#i-trash"/></svg></button></div>
+     </div>
+     <div class="obj-body">
+      <div class="obj-meta">
+       <div class="obj-name-row"><div class="obj-name">Прямоугольник 2</div><span class="obj-fav on"><svg class="ic"><use href="#i-star"/></svg></span></div>
+       <div class="obj-tools-row"><span class="obj-pick"><svg class="ic"><use href="#i-folder"/></svg></span><span class="obj-pick"><svg class="ic"><use href="#i-layers"/></svg></span><div class="obj-note" style="color:var(--muted)">Добавьте описание…</div></div>
+      </div>
+      <div class="obj-tools"><span class="tool-btn"><svg class="ic"><use href="#i-move"/></svg></span><span class="tool-btn"><svg class="ic"><use href="#i-rotate"/></svg></span><span class="tool-btn on"><svg class="ic"><use href="#i-size"/></svg></span></div>
+      <div class="obj-fields">
+       <div class="obj-row wide">
+        <span class="obj-row-label">Размер</span>
+        <div class="obj-row-fields">
+         <div class="mini" style="flex:1 1 92px"><span>Ширина</span><b>1420</b><u>м</u></div>
+         <div class="mini" style="flex:1 1 92px"><span>Глубина</span><b>1710</b><u>м</u></div>
+         <span class="mini lock"><svg class="ic"><use href="#i-lock"/></svg></span>
+        </div>
+       </div>
+       <div class="obj-row wide">
+        <span class="obj-row-label">Высота</span>
+        <div class="obj-row-fields">
+         <div class="mini select"><b>Рельеф</b></div>
+         <div class="mini"><span>Смещение</span><b>50</b><u>м</u></div>
+        </div>
+       </div>
+      </div>
+     </div>
+     <div class="obj-foot"><span class="color-btn"><i style="background:#f59e0b"></i></span><span class="more">Ещё <svg class="ic"><use href="#i-more"/></svg></span><span class="spacer"></span><span class="cancel">Отмена</span><span class="done">Готово</span></div>
+    </div>
+
+    <div class="obj-card">
+     <div class="obj-head">
+      <span class="obj-grip"><svg class="ic"><use href="#i-grip"/></svg></span>
+      <div class="obj-identity"><strong class="obj-kind">Цилиндр</strong><div class="obj-metric-row"><span class="obj-metric">R 200 м · H 50 м</span></div></div>
+      <div class="obj-head-actions"><button class="ic-btn"><svg class="ic"><use href="#i-eye"/></svg></button><button class="ic-btn danger"><svg class="ic"><use href="#i-trash"/></svg></button></div>
+     </div>
+     <div class="obj-body">
+      <div class="obj-meta">
+       <div class="obj-name-row"><div class="obj-name">Цилиндр 1</div><span class="obj-fav"><svg class="ic"><use href="#i-star"/></svg></span></div>
+       <div class="obj-tools-row"><span class="obj-pick"><svg class="ic"><use href="#i-folder"/></svg></span><span class="obj-pick"><svg class="ic"><use href="#i-layers"/></svg></span><div class="obj-note" style="color:var(--muted)">Добавьте описание…</div></div>
+      </div>
+      <div class="obj-tools"><span class="tool-btn"><svg class="ic"><use href="#i-move"/></svg></span><span class="tool-btn"><svg class="ic"><use href="#i-rotate"/></svg></span><span class="tool-btn on"><svg class="ic"><use href="#i-size"/></svg></span></div>
+      <div class="obj-fields">
+       <div class="obj-row wide">
+        <span class="obj-row-label">Размер</span>
+        <div class="obj-row-fields">
+         <div class="mini"><span>Радиус</span><b>200</b><u>м</u></div>
+         <div class="mini"><span>Диаметр</span><b>400</b><u>м</u></div>
+         <div class="mini"><span>Высота</span><b>50</b><u>м</u></div>
+        </div>
+       </div>
+       <div class="obj-row wide">
+        <span class="obj-row-label">Высота</span>
+        <div class="obj-row-fields"><div class="mini select"><b>Рельеф</b></div><div class="mini"><span>Смещение</span><b>0</b><u>м</u></div></div>
+       </div>
+      </div>
+     </div>
+     <div class="obj-foot"><span class="color-btn"><i style="background:#0891b2"></i></span><span class="more">Ещё <svg class="ic"><use href="#i-more"/></svg></span><span class="spacer"></span><span class="cancel">Отмена</span><span class="done">Готово</span></div>
+    </div>
+
+   </div>
+  </div>
+ </div>
+
+ <div class="subhead"><h3>Карточка объекта · Светлая тема</h3><small>те же токены и структура</small></div>
+ <div class="specimen" data-theme="light">
+  <div class="specimen-bar"><i></i> specimen · light theme</div>
+  <div class="specimen-surface">
+   <div class="cards-grid">
+    <div class="obj-card is-pin">
+     <div class="obj-head">
+      <span class="obj-grip"><svg class="ic"><use href="#i-grip"/></svg></span>
+      <div class="obj-identity"><strong class="obj-kind">Точка</strong><div class="coord-bar"><span class="coord-field"><span>Широта</span><b>55,751244</b></span><span class="coord-sep">·</span><span class="coord-field"><span>Долгота</span><b>37,618423</b></span><button class="coord-btn"><svg class="ic"><use href="#i-paste"/></svg></button><button class="coord-btn"><svg class="ic"><use href="#i-copy"/></svg></button></div></div>
+      <div class="obj-head-actions"><button class="ic-btn"><svg class="ic"><use href="#i-eye"/></svg></button><button class="ic-btn danger"><svg class="ic"><use href="#i-trash"/></svg></button></div>
+     </div>
+     <div class="obj-body">
+      <div class="obj-meta"><div class="obj-name-row"><div class="obj-name">Точка 4</div><span class="obj-fav on"><svg class="ic"><use href="#i-star"/></svg></span></div><div class="obj-tools-row"><span class="obj-pick"><svg class="ic"><use href="#i-folder"/></svg></span><span class="obj-pick"><svg class="ic"><use href="#i-layers"/></svg></span><div class="obj-note">Вода у берега</div></div></div>
+      <div class="obj-fields">
+       <div class="obj-row"><span class="obj-row-label">Высота</span><div class="obj-row-fields"><div class="mini compact elev"><b>215</b><u>м</u></div></div></div>
+       <div class="obj-row"><span class="obj-row-label">Измерение</span><div class="obj-row-fields"><div class="mini compact value"><b>12,5</b></div><div class="mini compact type"><span><span class="type-ic">🌡</span><b>Температура, °C</b></span></div><span class="settings-btn"><svg class="ic"><use href="#i-sliders"/></svg></span></div></div>
+      </div>
+     </div>
+     <div class="obj-foot"><span class="color-btn"><i style="background:#2563eb"></i></span><span class="more">Ещё <svg class="ic"><use href="#i-more"/></svg></span><span class="spacer"></span><span class="cancel">Отмена</span><span class="done">Готово</span></div>
+    </div>
+    <div class="obj-card">
+     <div class="obj-head"><span class="obj-grip"><svg class="ic"><use href="#i-grip"/></svg></span><div class="obj-identity"><strong class="obj-kind">Прямоугольник</strong><div class="obj-metric-row"><span class="obj-metric">1,42 км × 1,71 км</span><span class="area-pill">243,3 га</span></div></div><div class="obj-head-actions"><button class="ic-btn"><svg class="ic"><use href="#i-eye"/></svg></button><button class="ic-btn danger"><svg class="ic"><use href="#i-trash"/></svg></button></div></div>
+     <div class="obj-body">
+      <div class="obj-meta"><div class="obj-name-row"><div class="obj-name">Прямоугольник 2</div><span class="obj-fav on"><svg class="ic"><use href="#i-star"/></svg></span></div><div class="obj-tools-row"><span class="obj-pick"><svg class="ic"><use href="#i-folder"/></svg></span><span class="obj-pick"><svg class="ic"><use href="#i-layers"/></svg></span><div class="obj-note" style="color:var(--muted)">Добавьте описание…</div></div></div>
+      <div class="obj-tools"><span class="tool-btn"><svg class="ic"><use href="#i-move"/></svg></span><span class="tool-btn"><svg class="ic"><use href="#i-rotate"/></svg></span><span class="tool-btn on"><svg class="ic"><use href="#i-size"/></svg></span></div>
+      <div class="obj-fields">
+       <div class="obj-row wide"><span class="obj-row-label">Размер</span><div class="obj-row-fields"><div class="mini" style="flex:1 1 92px"><span>Ширина</span><b>1420</b><u>м</u></div><div class="mini" style="flex:1 1 92px"><span>Глубина</span><b>1710</b><u>м</u></div><span class="mini lock"><svg class="ic"><use href="#i-lock"/></svg></span></div></div>
+       <div class="obj-row wide"><span class="obj-row-label">Высота</span><div class="obj-row-fields"><div class="mini select"><b>Море</b></div><div class="mini"><span>Отметка</span><b>50</b><u>м</u></div></div></div>
+      </div>
+     </div>
+     <div class="obj-foot"><span class="color-btn"><i style="background:#f59e0b"></i></span><span class="more">Ещё <svg class="ic"><use href="#i-more"/></svg></span><span class="spacer"></span><span class="cancel">Отмена</span><span class="done">Готово</span></div>
+    </div>
+   </div>
+  </div>
+ </div>
+
+ <div class="subhead"><h3>Поповеры и элементы карточки</h3><small>подтверждение · выбор папки · мини-поля</small></div>
+ <div class="specimen" data-theme="dark">
+  <div class="specimen-bar"><i></i> specimen · overlays & fields</div>
+  <div class="specimen-surface flat">
+   <div class="small-grid">
+    <div class="small-cell">
+     <span>Подтверждение удаления</span>
+     <div class="confirm-card">
+      <div class="confirm-ico"><svg class="ic"><use href="#i-trash"/></svg></div>
+      <strong>Удалить объект?</strong>
+      <p>Объект «Точка 4» будет перемещён в корзину. Его можно вернуть.</p>
+      <div class="confirm-actions"><button>Отмена</button><button class="danger hover">Удалить</button></div>
+     </div>
+    </div>
+    <div class="small-cell">
+     <span>Меню выбора папки / слоя</span>
+     <div class="pick-menu">
+      <button class="pick-item on"><span class="pick-check"><svg class="ic"><use href="#i-check"/></svg></span>Экспедиция</button>
+      <button class="pick-item"><span class="pick-check"><svg class="ic"><use href="#i-check"/></svg></span>Склад</button>
+      <button class="pick-item"><span class="pick-check"><svg class="ic"><use href="#i-check"/></svg></span>Без папки</button>
+      <div class="pick-sep"></div>
+      <button class="pick-item pick-new"><svg class="ic"><use href="#i-plus"/></svg>Новая папка…</button>
+      <div class="pick-create"><div>Название папки</div><button>Создать</button></div>
+     </div>
+    </div>
+    <div class="small-cell">
+     <span>Мини-поля · 30–33 px</span>
+     <div class="el-grid" style="grid-template-columns:1fr 1fr">
+      <div class="mini"><span>Длина</span><b>23.14</b><u>км</u></div>
+      <div class="mini compact elev"><b>215</b><u>м</u></div>
+      <div class="mini compact value"><b>12,5</b></div>
+      <div class="mini compact type"><span><span class="type-ic">🌡</span><b>Температура, °C</b></span></div>
+     </div>
+    </div>
+    <div class="small-cell">
+     <span>Кнопки-иконки и состояния</span>
+     <div class="icon-size-row">
+      <span class="ic-btn" style="border:1px solid var(--rule);background:var(--bg)"><svg class="ic"><use href="#i-eye"/></svg></span>
+      <span class="ic-btn danger" style="border:1px solid var(--rule);background:var(--bg)"><svg class="ic"><use href="#i-trash"/></svg></span>
+      <span class="ic-btn star-on" style="border:1px solid var(--rule);background:var(--bg)"><svg class="ic" style="fill:currentColor"><use href="#i-star"/></svg></span>
+      <span class="obj-pick"><svg class="ic"><use href="#i-folder"/></svg></span>
+      <span class="obj-pick"><svg class="ic"><use href="#i-layers"/></svg></span>
+      <span class="coord-btn" style="border:1px solid var(--rule);background:var(--bg)"><svg class="ic"><use href="#i-paste"/></svg></span>
+      <span class="coord-btn" style="border:1px solid var(--rule);background:var(--bg)"><svg class="ic"><use href="#i-copy"/></svg></span>
+     </div>
+    </div>
+   </div>
+  </div>
+ </div>
+
+ <div class="subhead"><h3>Строка объекта в библиотеке</h3><small>состояния: обычная · выбрана · скрыта</small></div>
+ <div class="specimen" data-theme="dark">
+  <div class="specimen-bar"><i></i> specimen · library row</div>
+  <div class="specimen-surface">
+   <div class="lib-mini">
+    <div class="lib-row sel"><input type="checkbox"><span class="row-main"><span class="row-ic"><svg class="ic"><use href="#i-pin"/></svg></span><span class="row-text"><strong>Точка 4</strong><small>Точка · 215 м над у.м.</small></span></span><button class="row-btn"><svg class="ic"><use href="#i-eye"/></svg></button><button class="row-btn"><svg class="ic"><use href="#i-edit"/></svg></button></div>
+    <div class="lib-row"><input type="checkbox"><span class="row-main"><span class="row-ic"><svg class="ic"><use href="#i-polygon"/></svg></span><span class="row-text"><strong>Полигон 2</strong><small>Полигон · 7,59 км · 51 т. · 243,3 га</small></span></span><button class="row-btn"><svg class="ic"><use href="#i-eye"/></svg></button><button class="row-btn"><svg class="ic"><use href="#i-edit"/></svg></button></div>
+    <div class="lib-row" style="opacity:.55"><input type="checkbox"><span class="row-main"><span class="row-ic"><svg class="ic"><use href="#i-line"/></svg></span><span class="row-text"><strong style="text-decoration:line-through">Линия 9</strong><small>Линия · 23,14 км · 2 т.</small></span></span><button class="row-btn" style="color:var(--water)"><svg class="ic"><use href="#i-hidden"/></svg></button><button class="row-btn"><svg class="ic"><use href="#i-edit"/></svg></button></div>
+   </div>
+   <div class="lib-mini" data-theme="light">
+    <div class="lib-row sel"><input type="checkbox" checked><span class="row-main"><span class="row-ic"><svg class="ic"><use href="#i-pin"/></svg></span><span class="row-text"><strong>Точка 4</strong><small>Точка · 215 м над у.м.</small></span></span><button class="row-btn"><svg class="ic"><use href="#i-eye"/></svg></button><button class="row-btn"><svg class="ic"><use href="#i-edit"/></svg></button></div>
+    <div class="lib-row"><input type="checkbox"><span class="row-main"><span class="row-ic"><svg class="ic"><use href="#i-rect"/></svg></span><span class="row-text"><strong>Прямоугольник 2</strong><small>Прямоугольник · 1,42×1,71 км</small></span></span><button class="row-btn"><svg class="ic"><use href="#i-eye"/></svg></button><button class="row-btn"><svg class="ic"><use href="#i-edit"/></svg></button></div>
+   </div>
+  </div>
+ </div>
+
+ <div class="subhead"><h3>Анатомия и размеры</h3><small>спецификация для вёрстки</small></div>
+ <table class="spec-table">
+  <thead><tr><th>Элемент</th><th>Размеры и токены</th><th>Правила и состояния</th></tr></thead>
+  <tbody>
+   <tr><td>Карточка #editorBar</td><td>380 px (до 400), radius 16, padding тела 10/12/11, фон <code>--glass</code> + blur(4px), border <code>--panel-border</code>, shadow <code>--panel-shadow</code></td><td>Одна на объект; draggable за ручку; при подтверждении удаления тело и футер приглушаются.</td></tr>
+   <tr><td>Шапка</td><td>padding 8/8/8/4, тип 14/600, метрика 10 px mono, min-height 19; area pill 19 px, radius 5</td><td>Глаз скрывает только объект; корзина открывает подтверждение; для точки метрика скрыта, вместо неё строка координат.</td></tr>
+   <tr><td>Координаты точки</td><td>строка 20 px, подписи 9 px, значения 10 px mono, иконки 20×20 без рамок, gap 3</td><td>Вставка из буфера: lat, lon с запятой/точкой/разделителями. Копирование: «широта, долгота». Ошибка — <code>aria-invalid</code>.</td></tr>
+   <tr><td>Высота и измерение точки</td><td>строки 30 px, radius 8; значение 82 px; тип flex; кнопка настройки 30×30</td><td>Высота над уровнем моря по DEM обновляется при смене координат; без данных «—». Измерение — значение + тип в одну строку.</td></tr>
+   <tr><td>Поля «Размер» / «Высота»</td><td>сетка 76 px + 1fr, gap 7; поля 33 px, radius 9, подписи 9.5 px, значения mono 12 px</td><td>Видны одновременно. Единицы — mono 9.5 px. У прямоугольника/эллипса — кнопка сохранения пропорций. У «Высоты» — выбор «Рельеф/Море».</td></tr>
+   <tr><td>Инструменты карты</td><td>кнопки 28×28, radius 8, иконки 15 px, gap 4</td><td>Только переключают инструмент карты; активная — <code>water</code> 12% + иконка water. Строка скрыта, если инструмент один.</td></tr>
+   <tr><td>Футер</td><td>padding 8/10, кнопки min-height 32, radius 9, шрифт 11.5/600; primary padding 0 15</td><td>Цвет 32×32 слева; «Ещё» только при наличии действий; «Отмена» и «Готово» справа. Опасное — только в подтверждении/меню.</td></tr>
+   <tr><td>Подтверждение удаления</td><td>ширина 286, padding 12, radius 13; кнопки 30 px, radius 8</td><td>Заголовок, описание с возможностью вернуть, «Отмена» / «Удалить». Hover «Удалить»: danger 86% + <code>--on</code>.</td></tr>
+   <tr><td>Меню папки/слоя</td><td>ширина 228, padding 5, radius 12; опции 31 px, radius 8; создание — поле 30 + кнопка 30</td><td>Вынесено в body, fixed-позиционирование; Escape закрывает только меню; создание новой записи сразу выбирает её.</td></tr>
+   <tr><td>Строка библиотеки</td><td>padding 5/5/5/7, radius 12, чекбокс 15 px, иконка 30×30, кнопки 30×30</td><td>Выбранная — water 9% + border water 32%; скрытая — opacity .55 и зачёркнутое имя; действия справа.</td></tr>
+  </tbody>
+ </table>
+</section>
+
+<section class="ds-section" id="checklist">
+ <div class="ds-section-head"><span class="ds-num">04</span><h2>Чек-лист перед сдачей компонента</h2><p>Короткая проверка для дизайнера и разработчика.</p></div>
+ <div class="rules-grid" style="grid-template-columns:repeat(4,1fr)">
+  <article class="rule" style="min-height:104px"><div class="r-top"><span class="r-num">1</span><h3>Токены</h3></div><p>Только переменные из темы; нет случайных hex и px вне шкалы. Работает в light и dark.</p></article>
+  <article class="rule" style="min-height:104px"><div class="r-top"><span class="r-num">2</span><h3>Состояния</h3></div><p>hover, focus-visible, active, disabled, selected, hidden, invalid — заданы и читаемы.</p></article>
+  <article class="rule" style="min-height:104px"><div class="r-top"><span class="r-num">3</span><h3>Доступность</h3></div><p>Роли, aria-label, управление с клавиатуры, контраст ≥ 4.5:1, зоны нажатия.</p></article>
+  <article class="rule" style="min-height:104px"><div class="r-top"><span class="r-num">4</span><h3>Поведение</h3></div><p>Подтверждения, тосты, фокус, Escape, закрытие верхнего слоя и отсутствие дублей управления.</p></article>
+ </div>
+</section>
+
+<footer class="ds-footer">
+ <span>GeoLoom Design System · v1.1 · обновлено 27.12.2026</span>
+ <span>Источник правил: app/editor.css · app/ui.css · app/tokens.css · prototypes/my-objects.html</span>
+</footer>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
