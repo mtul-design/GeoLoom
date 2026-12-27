@@ -38,6 +38,7 @@ const symbols={
  profileHeight:'M3 19h18M3 19V5M6 15l4-6 4 4 4-7',
  profileSlope:'M3 19h18M3 19V5M5 17l4-6 3 5 4-9 3 4M17 7h4v4',
  profileMono:'M3 19h18M3 19V5M5 15c3-1 4-6 7-6s4 4 7 1',
+ palette:'M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 0-4H12a2 2 0 0 1 0-4h4a5 5 0 0 0 5-5c0-3-4-5-9-5ZM7.5 10.5h.01M10 7h.01M14 7h.01M16.5 10h.01',
  plus:'M4 12H20M12 4V20',minus:'M4 12H20',
  chevron:'m6 9 6 6 6-6',dots:'M12 5v.01M12 12v.01M12 19v.01',
  grip:'M8 6h.01M16 6h.01M8 12h.01M16 12h.01M8 18h.01M16 18h.01',

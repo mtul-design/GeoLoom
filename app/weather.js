@@ -280,23 +280,33 @@ function ensureWeatherLayer(id,data,key){
 }
 function fillWeatherDetails(id){
  const cfg=WEATHER_LAYERS[id],el=$('weatherLegend');if(!cfg||!el)return;
- el.style.background='linear-gradient(90deg,'+WEATHER_PALETTES[cfg.palette].map(([t,c])=>c+' '+Math.round(t*100)+'%').join(',')+')';
+ el.style.background='linear-gradient(90deg,'+weatherPaletteStops(cfg.palette).map(s=>s.color+' '+Math.round(Number(s.pos)*100)+'%').join(',')+')';
  const w=ensureWeatherPrefs(),entry=[...weatherLayerCache.entries()].find(([k])=>k.startsWith(w.model+'|'+w.step+'|'))?.[1];
  const meta=entry?.run?'Запуск '+formatRun(entry.run,w.step)+'. ':'Данные загрузятся при включении слоя. ';
  $('weatherMeta').textContent='Шкала: '+cfg.range[0]+'…'+cfg.range[1]+' '+cfg.unit+'. '+meta+'Источник: ECMWF Open Data (IFS/AIFS), CC BY 4.0.'
 }
+function refreshWeatherColors(){
+ WIND_RGB=buildWindRgb();
+ for(const [id,added] of [...weatherAdded]){
+  const data=activeWeather.get(id);
+  if(data&&added){removeWeatherLayer(id);ensureWeatherLayer(id,data,added.key)}
+ }
+}
+window.addEventListener('colorlibrarychange',refreshWeatherColors);
 
 // --- Wind particle overlay -------------------------------------------------------
 const windCanvas=$('wind'),windCtx=windCanvas.getContext('2d');
-const WIND_RGB=(()=>{
- const stops=WEATHER_PALETTES.wind.map(([t,c])=>[t,hexRgb(c)]),lut=[];
+function buildWindRgb(){
+ const stops=weatherPaletteStops('wind').map(s=>[Number(s.pos),hexRgb(String(s.color).slice(0,7))]).sort((a,b)=>a[0]-b[0]),lut=[];
+ if(!stops.length)return lut;
  for(let i=0;i<256;i++){
   const t=i/255;let k=0;while(k<stops.length-2&&t>stops[k+1][0])k++;
-  const [t0,c0]=stops[k],[t1,c1]=stops[k+1],f=Math.max(0,Math.min(1,(t-t0)/(t1-t0||1)));
+  const [t0,c0]=stops[k],[t1,c1]=stops[Math.min(stops.length-1,k+1)],f=Math.max(0,Math.min(1,(t-t0)/(t1-t0||1)));
   lut.push([Math.round(c0[0]+(c1[0]-c0[0])*f),Math.round(c0[1]+(c1[1]-c0[1])*f),Math.round(c0[2]+(c1[2]-c0[2])*f)])
  }
  return lut
-})();
+}
+let WIND_RGB=buildWindRgb();
 let windId=null,windData=null,windFrame=0,windLast=0,windParticles=[],windW=0,windH=0,windDpr=1;
 function sizeWindCanvas(){
  windDpr=Math.min(devicePixelRatio||1,2);windW=innerWidth;windH=innerHeight;

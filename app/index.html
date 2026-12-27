@@ -1,7 +1,7 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="ui.css?v=52">
-<link rel="stylesheet" href="editor.css?v=13"><link rel="stylesheet" href="palette.css?v=5"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=1"><link rel="stylesheet" href="scene.css?v=4"><link rel="stylesheet" href="route.css?v=3"><link rel="stylesheet" href="profile.css?v=3"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="editor.css?v=13"><link rel="stylesheet" href="palette.css?v=5"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=1"><link rel="stylesheet" href="scene.css?v=4"><link rel="stylesheet" href="route.css?v=3"><link rel="stylesheet" href="profile.css?v=3"><link rel="stylesheet" href="color-library.css?v=1"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='light'?'light':'dark'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -228,10 +228,11 @@
   </div>
   <div class="profileModes" role="group" aria-label="Вид профиля">
    <button type="button" data-profile-mode="height" aria-pressed="true" title="Высота · градиент и максимум" aria-label="Высота · градиент и максимум"></button>
-   <button type="button" data-profile-mode="slope" aria-pressed="false" title="Уклоны · градиент и экстремумы" aria-label="Уклоны · градиент и экстремумы"></button>
+   <button type="button" data-profile-mode="slope" aria-pressed="false" title="Уклоны · раскраска профиля по крутизне" aria-label="Уклоны · раскраска профиля по крутизне"></button>
    <button type="button" data-profile-mode="mono" aria-pressed="false" title="Моно · линия одним цветом" aria-label="Моно · линия одним цветом"></button>
   </div>
   <div class="profileActions">
+   <button type="button" id="profileColors" class="profileIconBtn" title="Цвета и градиенты" aria-label="Цвета и градиенты"></button>
    <button type="button" id="profileExport" class="profileIconBtn" title="Экспорт профиля" aria-label="Экспорт профиля" aria-haspopup="dialog" aria-expanded="false" disabled></button>
    <button type="button" id="profileClose" class="profileIconBtn" title="Скрыть профиль" aria-label="Скрыть профиль"></button>
   </div>
@@ -290,6 +291,8 @@
 <h3>Единицы и форматы</h3>
 <label>Координаты<select id="notation"><option value="decimal">Десятичные градусы</option><option value="dms">Градусы, минуты, секунды</option></select></label>
 <label>Расстояния<select id="units"><option value="metric">Метры и километры</option><option value="imperial">Футы и мили</option><option value="nautical">Морские мили</option></select></label>
+<h3>Цвета и градиенты</h3>
+<label><span>Библиотека градиентов и цветов</span><button type="button" id="openColorLibrary">Открыть…</button></label>
 </div>
 <div id="controlPrefs">
 <h3>Камера</h3>
@@ -376,4 +379,4 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=4"></script><script src="logs.js?v=8"></script><script src="settings.js?v=33"></script><script src="atlas.js?v=34"></script><script src="menus.js?v=16"></script><script src="osm.js?v=31"></script><script src="project.js?v=5"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=2"></script><script src="library.js?v=52"></script><script src="features.js?v=3"></script><script src="exchange.js?v=1"></script><script src="navigation.js?v=31"></script><script src="ui.js?v=36"></script><script src="analysis-core.js?v=1"></script><script src="analysis.js?v=1"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=5"></script><script src="palette.js?v=7"></script><script src="properties.js?v=9"></script><script src="editor.js?v=15"></script><script src="vertices.js?v=3"></script><script src="terrain.js?v=46"></script><script src="profile.js?v=3"></script><script src="contours.js?v=36"></script><script src="atmosphere.js?v=29"></script><script src="sky.js?v=28"></script><script src="water.js?v=7"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=10"></script><script src="imagery.js?v=72"></script><script src="route.js?v=7"></script><script src="update.js?v=3"></script></body></html>
+<script src="vendor/maplibre-gl.js?v=4"></script><script src="logs.js?v=8"></script><script src="settings.js?v=33"></script><script src="atlas.js?v=34"></script><script src="menus.js?v=16"></script><script src="osm.js?v=31"></script><script src="project.js?v=5"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=2"></script><script src="library.js?v=52"></script><script src="features.js?v=3"></script><script src="exchange.js?v=1"></script><script src="navigation.js?v=31"></script><script src="ui.js?v=37"></script><script src="color-library.js?v=1"></script><script src="analysis-core.js?v=3"></script><script src="analysis.js?v=3"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=5"></script><script src="palette.js?v=7"></script><script src="properties.js?v=9"></script><script src="editor.js?v=15"></script><script src="vertices.js?v=3"></script><script src="terrain.js?v=46"></script><script src="profile.js?v=4"></script><script src="contours.js?v=36"></script><script src="atmosphere.js?v=29"></script><script src="sky.js?v=28"></script><script src="water.js?v=7"></script><script src="weather-core.js?v=2"></script><script src="weather.js?v=11"></script><script src="imagery.js?v=72"></script><script src="route.js?v=7"></script><script src="update.js?v=3"></script></body></html>

@@ -7,6 +7,11 @@ const IDW = (() => {
   ocean:['#e0f6ea','#64c7bf','#3387bb','#183674'],
   forest:['#472e70','#25648c','#299877','#9bcf54','#f4e058']
  };
+ function paletteOf(settings){
+  const custom=settings&&settings.paletteColors;
+  if(Array.isArray(custom)&&custom.length>=2&&custom.length<=64&&custom.every(c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)))return custom.map(c=>c.toLowerCase());
+  return settings&&Object.hasOwn(palettes,settings.palette)?palettes[settings.palette]:null
+ }
  const finite=Number.isFinite;
  function checkSelection(selection,folder){
   if(!folder?.id||folder.deleted)throw Error('Для анализа выберите существующую папку.');
@@ -85,8 +90,8 @@ const IDW = (() => {
  }
  function plan(points,settings){
   const d=domain(points);
-  const {step,interval,mode,palette,opacity}=settings;
-  if(!['color','lines','both'].includes(mode)||!Object.hasOwn(palettes,palette)||!finite(opacity)||opacity<0||opacity>100)
+  const {step,interval,mode,opacity}=settings;
+  if(!['color','lines','both'].includes(mode)||!paletteOf(settings)||!finite(opacity)||opacity<0||opacity>100)
    throw Error('Проверьте оформление и непрозрачность (0–100 %).');
   if(!finite(step)||step<=0||!finite(interval)||interval<=0)throw Error('Шаг сетки и изолиний должен быть положительным.');
   const width=Math.max(2,Math.ceil(d.dx/step)),height=Math.max(2,Math.ceil(d.dy/step));
@@ -200,7 +205,7 @@ const IDW = (() => {
   const d=plan(points,settings),{width:w,height:h,min,max}=d;
   const grid=new Float64Array((w+1)*(h+1)),ys=[];
   const pixels=settings.mode==='lines'&&min!==max?null:new Uint8ClampedArray(w*h*4);
-  const colors=palettes[settings.palette].map(c=>c.slice(1).match(/../g).map(s=>parseInt(s,16)));
+  const colors=paletteOf(settings).map(c=>c.slice(1).match(/../g).map(s=>parseInt(s,16)));
   const merc=y=>Math.asinh(Math.tan(y*rad)),top=merc(d.north),bottom=merc(d.south);
   let count=0;
   // Sample rows at the Y positions of MapLibre canvas pixels. IDW itself
