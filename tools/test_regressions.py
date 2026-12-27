@@ -226,6 +226,36 @@ def satellite_osm_overlay(pw, url):
     browser.close()
 
 
+def globe_backside_occlusion(pw, url):
+    """Personal points on the far side of the globe must be occluded, not drawn through."""
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    row = {
+        'id': 'pin-far', 'kind': 'pin', 'pts': [[40.0, 55.0]], 'name': 'Дальняя точка',
+        'folder': '', 'note': '', 'favorite': False, 'hidden': False, 'deleted': False,
+        'time': 1766500000000, 'color': '#ff00ff', 'opacity': 100,
+    }
+    layers = {'base': 'satellite', 'satelliteMode': 'sentinel', 'space': False, 'terrain': False,
+              'contours': False, 'city': False, 'line': False, 'water': False,
+              'mine': True, 'osmEnabled': False}
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(), library=[row], layers=layers,
+        options={'airQuality': 0, 'startup': 'last'}, viewport=(1280, 720))
+    page.evaluate('atlasReady')
+    page.evaluate("map.jumpTo({center:[-150,0],zoom:1.8,pitch:0,bearing:0})")
+    page.wait_for_timeout(700)
+    far = page.screenshot()
+    far_pixels = sum(1 for r, g, b in Image.open(io.BytesIO(far)).convert('RGB').getdata()
+                     if r > 180 and b > 180 and g < 90)
+    assert far_pixels == 0, far_pixels
+    page.evaluate("map.jumpTo({center:[40,55],zoom:1.8,pitch:0,bearing:0})")
+    page.wait_for_timeout(700)
+    near = page.screenshot()
+    near_pixels = sum(1 for r, g, b in Image.open(io.BytesIO(near)).convert('RGB').getdata()
+                      if r > 180 and b > 180 and g < 90)
+    assert near_pixels > 20, near_pixels
+    assert not errors, errors
+    browser.close()
+
+
 def cache_and_library(pw, url):
     perf.mock_assets()
     browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -836,6 +866,7 @@ def main():
             horizon_look(pw, url)
             sky_look_seam(pw, url)
             satellite_osm_overlay(pw, url)
+            globe_backside_occlusion(pw, url)
             cache_and_library(pw, url)
             contours_flow(pw, url)
             contour_settings_flow(pw, url)
