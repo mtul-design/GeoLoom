@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GeoLoom · Мои объекты — кликабельный прототип</title>
+<title>GeoLoom · Мои объекты — UX-прототип</title>
 <link rel="icon" href="data:,">
 <style>
 @import url("../app/fonts/plex.css");
@@ -17,9 +17,8 @@
  --panel-border:color-mix(in srgb,var(--border) 24%,var(--surface));
  --panel-shadow:0 18px 48px #07110c2e,0 2px 8px #07110c16;
  --glass:color-mix(in srgb,var(--surface) 91%,transparent);
- --card-hover:color-mix(in srgb,var(--water) 5%,var(--surface));
- --selected:color-mix(in srgb,var(--water) 10%,var(--surface));
- --selected-border:color-mix(in srgb,var(--water) 40%,var(--rule));
+ --shadow:0 1px 5px #101a1525,0 3px 14px #101a1512;
+ --library-w:min(368px,100vw);
  color-scheme:light;
 }
 :root[data-theme=dark]{
@@ -28,17 +27,18 @@
  --success:#86cf98;--warning:#e6b85c;--danger:#ff948c;
  --panel-shadow:0 20px 56px #000a,0 2px 8px #0006;
  --glass:color-mix(in srgb,var(--surface) 88%,transparent);
+ --shadow:0 1px 6px #0005;
  color-scheme:dark;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{overflow:hidden;font:13px/1.4 var(--ui);color:var(--text);background:#1b2d23}
 button,input,select,textarea{font:inherit;color:inherit;border:0;background:transparent}
-button{min-height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 8px;border-radius:8px;cursor:pointer;font-weight:500}
+button{min-height:30px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 8px;border-radius:8px;cursor:pointer;font-weight:500}
 button:hover{background:var(--bg)}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--water);outline-offset:1px}
-svg{flex:none}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.search-box:focus-within{outline:2px solid var(--water);outline-offset:1px}
 [hidden]{display:none!important}
+.ic{width:16px;height:16px;display:block;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
 
 /* Map context */
 .map-bg{position:fixed;inset:0;z-index:0;background:#274332;overflow:hidden}
@@ -53,181 +53,232 @@ svg{flex:none}
 
 /* App chrome */
 .menubar{position:fixed;inset:0 0 auto;height:31px;z-index:10;display:flex;align-items:center;gap:2px;padding:0 8px;background:color-mix(in srgb,var(--surface) 94%,transparent);border-bottom:1px solid var(--rule);box-shadow:0 1px 5px #0002;backdrop-filter:blur(8px)}
-.menubar span{padding:4px 9px;font-size:12px;font-weight:600;border-radius:6px}
-.menubar span:hover{background:var(--bg)}
+.menubar span.menu-item{padding:4px 9px;font-size:12px;font-weight:600;border-radius:6px}
+.menubar span.menu-item:hover{background:var(--bg)}
 .proto-tag{margin-left:auto;display:flex;align-items:center;gap:6px;font:600 10px var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--water);background:color-mix(in srgb,var(--water) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--water) 32%,var(--rule));padding:3px 8px;border-radius:99px}
-.theme-btn{margin-left:8px;height:24px;min-height:24px;padding:0 8px;border:1px solid var(--rule);border-radius:7px;background:var(--surface);font-size:11px;color:var(--muted)}
-.theme-btn:hover{color:var(--text);background:var(--bg)}
-
-.topbar{position:fixed;top:42px;left:12px;z-index:6;width:min(368px,calc(100vw - 24px));height:44px;display:flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--panel-border);border-radius:14px;background:var(--glass);backdrop-filter:blur(10px);box-shadow:var(--panel-shadow)}
+.theme-btn,.help-top{height:24px;min-height:24px;padding:0 8px;border:1px solid var(--rule);border-radius:7px;background:var(--surface);font-size:11px;color:var(--muted)}
+.theme-btn{margin-left:8px}.help-top{width:24px;padding:0;margin-left:4px}
+.theme-btn:hover,.help-top:hover{color:var(--text);background:var(--bg)}
+.topbar{position:fixed;top:42px;left:12px;z-index:5;width:min(368px,calc(100vw - 24px));height:44px;display:flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--panel-border);border-radius:14px;background:var(--glass);backdrop-filter:blur(10px);box-shadow:var(--panel-shadow)}
 .topbar button{height:36px;padding:0 12px;border-radius:10px;font-size:13px;font-weight:600;color:var(--muted)}
 .topbar button.on{background:var(--bg);color:var(--water)}
 .topbar .top-search{margin-left:auto;padding-right:10px;color:var(--muted)}
 .topbar .top-search:hover{background:transparent;color:var(--water)}
-.reopen{position:fixed;top:42px;left:12px;z-index:6;height:44px;padding:0 14px;border:1px solid var(--panel-border);border-radius:14px;background:var(--glass);backdrop-filter:blur(10px);box-shadow:var(--panel-shadow);color:var(--text);font-weight:600;gap:8px}
-.reopen svg{color:var(--water)}
 
-/* Library panel */
+/* Left drawer */
 .library{
- position:fixed;top:96px;left:12px;z-index:5;width:min(368px,calc(100vw - 24px));
- max-height:calc(100vh - 116px);display:flex;flex-direction:column;overflow:hidden;
- background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
- border:1px solid var(--panel-border);border-radius:18px;box-shadow:var(--panel-shadow);
- transition:transform .2s ease,opacity .2s ease;
+ position:fixed;left:0;top:31px;bottom:0;z-index:8;width:var(--library-w);max-height:none;
+ display:flex;flex-direction:column;overflow:hidden;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+ border-right:1px solid var(--panel-border);box-shadow:14px 0 42px #0006;color:var(--text);
+ transition:transform .22s cubic-bezier(.2,.7,.2,1),opacity .2s;
 }
-.library.off{transform:translateY(-6px) scale(.985);opacity:0;pointer-events:none}
-.lib-head{display:grid;gap:9px;padding:12px 12px 10px;border-bottom:1px solid var(--rule);background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 88%,var(--water) 5%),transparent);z-index:4}
-.head-row{display:flex;align-items:center;gap:8px;min-height:34px}
-.title-group{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
-.title-icon{width:28px;height:28px;display:grid;place-items:center;border-radius:9px;color:var(--water);background:color-mix(in srgb,var(--water) 11%,var(--surface));border:1px solid color-mix(in srgb,var(--water) 22%,var(--rule))}
-.title-icon svg{width:15px;height:15px}
-h2{margin:0;font-size:17px;line-height:1.2;font-weight:600;letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.count-pill{flex:none;min-width:22px;height:20px;padding:0 6px;display:inline-grid;place-items:center;border-radius:99px;background:var(--bg);border:1px solid var(--rule);color:var(--muted);font:600 10.5px var(--mono)}
-.head-actions{display:flex;align-items:center;gap:2px;margin-left:auto}
-.icon-btn{width:30px;height:30px;min-width:30px;min-height:30px;padding:0;border-radius:9px;color:var(--muted);background:transparent}
+.library.off{transform:translateX(-101%);opacity:.5;pointer-events:none}
+#listView,.card-view{display:flex;flex-direction:column;flex:1;min-height:0}
+.card-view{background:var(--glass)}
+.drawer-head{flex:none;display:flex;flex-direction:column;gap:8px;padding:12px 12px 10px;border-bottom:1px solid var(--rule);background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 92%,var(--water) 5%),transparent)}
+.search-row{display:flex;align-items:center;gap:6px;min-width:0}
+.search-box{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:36px;padding:0 9px;border:1px solid var(--rule);border-radius:10px;background:color-mix(in srgb,var(--bg) 78%,var(--surface));color:var(--muted);transition:border-color .15s,box-shadow .15s}
+.search-box:focus-within{border-color:color-mix(in srgb,var(--water) 65%,var(--rule));box-shadow:0 0 0 3px color-mix(in srgb,var(--water) 13%,transparent)}
+.search-box>svg{width:15px;height:15px;color:var(--muted);flex:none}
+.search-box input{flex:1;min-width:0;height:100%;outline:0;font-size:12.5px;color:var(--text)}
+.search-box input::placeholder{color:var(--muted);opacity:.86}
+.search-clear{width:22px;height:22px;min-width:22px;min-height:22px;padding:0;border-radius:6px;color:var(--muted);flex:none}
+.search-clear svg{width:12px;height:12px}
+.search-clear:hover{background:var(--surface);color:var(--text)}
+.icon-btn{width:30px;height:30px;min-width:30px;min-height:30px;padding:0;border-radius:9px;color:var(--muted);background:transparent;flex:none}
 .icon-btn:hover{background:var(--bg);color:var(--text)}
 .icon-btn svg{width:15px;height:15px}
-.search-box{display:flex;align-items:center;gap:8px;height:36px;padding:0 9px;border:1px solid var(--rule);border-radius:10px;background:color-mix(in srgb,var(--bg) 78%,var(--surface));transition:border-color .15s,box-shadow .15s}
-.search-box:focus-within{border-color:color-mix(in srgb,var(--water) 65%,var(--rule));box-shadow:0 0 0 3px color-mix(in srgb,var(--water) 14%,transparent)}
-.search-box>svg{width:15px;height:15px;color:var(--muted)}
-.search-box input{flex:1;min-width:0;outline:0;font-size:12.5px;color:var(--text);height:100%}
-.search-box input::placeholder{color:var(--muted);opacity:.86}
-.search-box kbd{flex:none;font:500 10px var(--mono);color:var(--muted);border:1px solid var(--rule);border-radius:5px;padding:1px 5px;background:var(--surface)}
-.search-clear{width:22px;height:22px;min-height:22px;min-width:22px;padding:0;border-radius:6px;color:var(--muted)}
-.search-clear svg{width:12px;height:12px}
+.icon-btn.danger{color:color-mix(in srgb,var(--danger) 70%,var(--muted))}
+.icon-btn.danger:hover{background:color-mix(in srgb,var(--danger) 12%,var(--surface));color:var(--danger)}
+#collapseBtn{width:36px;height:36px;min-width:36px;min-height:36px;border:1px solid var(--rule);background:color-mix(in srgb,var(--surface) 55%,transparent)}
+.title-row{display:flex;align-items:center;gap:8px;min-width:0;min-height:28px}
+.title-icon{width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:8px;color:var(--water);background:color-mix(in srgb,var(--water) 11%,var(--surface));border:1px solid color-mix(in srgb,var(--water) 22%,var(--rule))}
+.title-icon svg{width:13px;height:13px}
+h2{margin:0;font-size:15.5px;line-height:1.2;font-weight:600;letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.count-pill{flex:none;min-width:22px;height:20px;padding:0 6px;display:inline-grid;place-items:center;border-radius:99px;background:var(--bg);border:1px solid var(--rule);color:var(--muted);font:600 10.5px var(--mono)}
+.select-btn{margin-left:auto;height:27px;min-height:27px;padding:0 8px;border-radius:7px;border:1px solid var(--rule);background:color-mix(in srgb,var(--surface) 55%,transparent);font-size:11px;font-weight:600;color:var(--muted);gap:5px;white-space:nowrap}
+.select-btn:hover{background:var(--bg);color:var(--text)}
+.select-btn svg{width:13px;height:13px}
+.select-btn.on{color:var(--water);border-color:color-mix(in srgb,var(--water) 36%,var(--rule));background:color-mix(in srgb,var(--water) 10%,var(--surface))}
 .tabs{display:flex;align-items:center;gap:2px;padding:3px;border-radius:10px;background:color-mix(in srgb,var(--bg) 84%,var(--surface))}
-.tabs button{flex:1;min-width:0;min-height:29px;height:29px;padding:0 4px;gap:5px;border-radius:7px;font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap}
+.tabs button{flex:1;min-width:0;height:29px;min-height:29px;padding:0 5px;gap:5px;border-radius:7px;font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap;background:transparent}
 .tabs button:hover{color:var(--text);background:color-mix(in srgb,var(--surface) 55%,transparent)}
-.tabs button.on{background:var(--surface);color:var(--water);box-shadow:var(--shadow,0 1px 4px #0002)}
-.tabs .n{font:600 9.5px var(--mono);color:var(--muted);background:color-mix(in srgb,var(--text) 7%,transparent);border-radius:99px;padding:1px 4px;line-height:1.25}
+.tabs button.on{background:var(--surface);color:var(--water);box-shadow:var(--shadow)}
+.tabs button svg{width:14px;height:14px}
+.tabs button .n{font:600 9.5px var(--mono);color:var(--muted);background:color-mix(in srgb,var(--text) 7%,transparent);border-radius:99px;padding:1px 4px;line-height:1.25}
 .tabs button.on .n{color:var(--water);background:color-mix(in srgb,var(--water) 13%,transparent)}
-.filter-row{display:flex;align-items:center;gap:5px;position:relative}
+.filters{display:flex;align-items:center;gap:5px;position:relative;min-width:0}
+.folder-filter{position:relative;flex:1;min-width:0}
 .filter-btn{height:31px;min-height:31px;padding:0 9px;gap:6px;border:1px solid var(--rule);border-radius:8px;background:color-mix(in srgb,var(--surface) 55%,transparent);font-size:11.5px;font-weight:500;color:var(--text);white-space:nowrap}
 .filter-btn:hover{background:var(--bg);border-color:color-mix(in srgb,var(--border) 42%,var(--rule))}
-.filter-btn svg{width:13px;height:13px;color:var(--muted)}
-.filter-btn.on{color:var(--water);border-color:color-mix(in srgb,var(--water) 36%,var(--rule));background:color-mix(in srgb,var(--water) 10%,var(--surface))}
-.filter-btn.on svg{color:var(--water)}
-.filter-btn .chevron{margin-left:2px;opacity:.75;transition:transform .15s}
-.filter-btn[aria-expanded=true] .chevron{transform:rotate(180deg)}
-#folderBtn{flex:1;min-width:0;justify-content:flex-start;overflow:hidden;text-overflow:ellipsis}
-#folderBtn span{overflow:hidden;text-overflow:ellipsis}
+.filter-btn svg{width:13px;height:13px;color:var(--muted);flex:none}
+.filter-btn[aria-expanded=true],.filter-btn.on{color:var(--water);border-color:color-mix(in srgb,var(--water) 36%,var(--rule));background:color-mix(in srgb,var(--water) 10%,var(--surface))}
+.filter-btn[aria-expanded=true] svg,.filter-btn.on svg{color:var(--water)}
+#folderBtn{width:100%;justify-content:flex-start}
+#folderBtn span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.chev{transition:transform .15s}
+#folderBtn[aria-expanded=true] .chev{transform:rotate(180deg)}
 #sortBtn{flex:none}
-.filter-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:50;width:224px;padding:5px;display:flex;flex-direction:column;gap:1px;border:1px solid var(--panel-border);border-radius:12px;background:var(--surface);box-shadow:var(--panel-shadow)}
-.filter-pop button{width:100%;min-height:32px;justify-content:flex-start;gap:8px;padding:0 9px;border-radius:8px;font-size:12px;text-align:left}
+#mapToggle{flex:none;width:31px;padding:0}
+.filter-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:50;width:224px;max-height:min(280px,48vh);overflow:auto;overscroll-behavior:contain;padding:5px;display:flex;flex-direction:column;gap:1px;border:1px solid var(--panel-border);border-radius:12px;background:var(--surface);box-shadow:var(--panel-shadow)}
+.filter-pop button{width:100%;min-height:31px;justify-content:flex-start;gap:8px;padding:0 9px;border-radius:8px;font-size:12px;text-align:left;background:transparent;color:var(--text)}
+.filter-pop button:hover{background:var(--bg)}
 .filter-pop button.on{color:var(--water);background:color-mix(in srgb,var(--water) 10%,var(--surface));font-weight:600}
-.filter-pop .pop-check{width:13px;height:13px;color:var(--water);opacity:0}
+.pop-check{width:13px;height:13px;color:var(--water);opacity:0;flex:none}
 .filter-pop button.on .pop-check{opacity:1}
-.filter-pop .pop-count{margin-left:auto;font:10px var(--mono);color:var(--muted)}
-
-.selection-bar{display:flex;align-items:center;gap:6px;padding:7px 10px 7px 12px;border-bottom:1px solid var(--rule);background:color-mix(in srgb,var(--water) 10%,var(--surface));font-size:11.5px}
+.pop-count{margin-left:auto;font:10px var(--mono);color:var(--muted)}
+.selection-bar{display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:7px 8px 7px 10px;border-radius:10px;background:color-mix(in srgb,var(--water) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--water) 25%,var(--rule));font-size:11.5px}
 .selection-bar strong{font-weight:600;color:var(--water);white-space:nowrap}
-.selection-bar .sel-spacer{flex:1}
-.selection-bar button{height:27px;min-height:27px;padding:0 8px;border-radius:7px;font-size:11px;border:1px solid var(--rule);background:var(--surface);color:var(--text)}
+.selection-bar .spacer{flex:1}
+.selection-bar button{height:26px;min-height:26px;padding:0 7px;border-radius:7px;font-size:10.5px;border:1px solid var(--rule);background:var(--surface);color:var(--text)}
 .selection-bar button:hover{background:var(--bg)}
-.selection-bar .danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 35%,var(--rule))}
-.selection-bar .link{color:var(--water);border-color:transparent;background:transparent;padding:0 5px}
-
+.selection-bar button.danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 35%,var(--rule))}
+.selection-bar button:disabled{opacity:.4;cursor:default}
+.selection-bar .folder-pick{position:relative}
+.selection-bar .folder-pick .filter-pop{left:0;width:190px}
 .list-scroll{flex:1;min-height:120px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:4px 6px 8px}
-.group{margin-top:5px}
-.group:first-child{margin-top:0}
-.group-head{position:sticky;top:-4px;z-index:2;display:flex;align-items:center;gap:6px;width:100%;height:29px;min-height:29px;padding:0 6px;margin-bottom:2px;border-radius:7px;background:color-mix(in srgb,var(--surface) 86%,transparent);backdrop-filter:blur(8px);color:var(--muted);font-size:9.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;justify-content:flex-start;text-align:left}
+.empty{padding:34px 18px 30px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;color:var(--muted)}
+.empty-ico{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:var(--bg);border:1px solid var(--rule);color:var(--water);margin-bottom:2px}
+.empty strong{font-size:13px;color:var(--text);font-weight:600}
+.empty p{margin:0;font-size:11.5px;line-height:1.5;max-width:240px}
+.empty button{margin-top:8px;height:32px;min-height:32px;padding:0 12px;border-radius:9px;border:1px solid color-mix(in srgb,var(--water) 35%,var(--rule));color:var(--water);background:color-mix(in srgb,var(--water) 9%,var(--surface));font-size:11.5px;font-weight:600}
+.group{margin-top:5px}.group:first-child{margin-top:0}
+.group-head{position:sticky;top:-4px;z-index:2;width:100%;height:29px;min-height:29px;padding:0 6px;margin-bottom:2px;border-radius:7px;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(8px);color:var(--muted);font-size:9.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;justify-content:flex-start;text-align:left;gap:6px}
 .group-head:hover{background:var(--bg);color:var(--text)}
 .group-head .caret{width:11px;height:11px;transition:transform .15s;color:var(--water)}
 .group.collapsed .caret{transform:rotate(-90deg)}
 .group-head .g-count{margin-left:auto;font:500 9.5px var(--mono);letter-spacing:0;color:var(--muted);background:var(--bg);border-radius:99px;padding:1px 5px}
 .group-items{display:flex;flex-direction:column;gap:3px}
 .group.collapsed .group-items{display:none}
-
-.obj{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 7px;border:1px solid transparent;border-radius:11px;background:transparent;transition:background .14s,border-color .14s,opacity .16s;cursor:pointer}
-.obj:hover{background:var(--card-hover);border-color:color-mix(in srgb,var(--rule) 70%,transparent)}
-.obj.selected{background:var(--selected);border-color:var(--selected-border);box-shadow:0 2px 10px #00000012}
-.obj.is-hidden .obj-main,.obj.is-hidden .obj-icon,.obj.is-hidden .obj-check{opacity:.5}
+.obj{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 7px;border:1px solid transparent;border-radius:11px;transition:background .14s,border-color .14s,opacity .16s;cursor:pointer}
+.obj:hover{background:color-mix(in srgb,var(--water) 5%,var(--surface));border-color:color-mix(in srgb,var(--rule) 70%,transparent)}
+.obj.selected{background:color-mix(in srgb,var(--water) 10%,var(--surface));border-color:color-mix(in srgb,var(--water) 40%,var(--rule));box-shadow:0 2px 10px #00000012}
+.obj.is-hidden .obj-icon,.obj.is-hidden .obj-info,.obj.is-hidden .obj-check{opacity:.48}
 .obj.is-hidden .obj-name{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 55%,transparent)}
-.obj-check{width:15px;height:15px;min-width:15px;flex:none;margin:0 1px 0 1px;accent-color:var(--water);cursor:pointer}
+.obj-check{width:15px;height:15px;min-width:15px;flex:none;margin:0 2px;accent-color:var(--water);cursor:pointer}
 .obj-icon{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:10px;color:var(--c,var(--water));background:color-mix(in srgb,var(--c,var(--water)) 15%,var(--surface));border:1px solid color-mix(in srgb,var(--c,var(--water)) 28%,var(--rule))}
 .obj-icon svg{width:17px;height:17px}
-.obj-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.obj-name-row{display:flex;align-items:center;gap:4px;min-width:0}
+.obj-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.obj-name-line{display:flex;align-items:center;gap:3px;min-width:0}
 .obj-name{font-size:12.5px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.005em}
-.obj-star{flex:none;width:17px;height:17px;min-height:17px;min-width:17px;padding:0;border-radius:4px;color:var(--muted);opacity:.42}
+.obj-star{flex:none;width:18px;height:18px;min-height:18px;min-width:18px;padding:0;border-radius:4px;color:var(--muted);opacity:.45;background:transparent}
 .obj-star svg{width:12px;height:12px}
 .obj-star:hover,.obj-star.on{opacity:1;color:var(--warning);background:transparent}
 .obj-star.on svg{fill:currentColor}
 .obj-meta{font:10px var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.015em}
 .obj-actions{display:flex;align-items:center;gap:1px;flex:none}
-.obj-actions button{width:27px;height:27px;min-width:27px;min-height:27px;padding:0;border-radius:8px;color:var(--muted);background:transparent;opacity:.78}
+.obj-actions button{width:27px;height:27px;min-width:27px;min-height:27px;padding:0;border-radius:8px;color:var(--muted);background:transparent;opacity:.6}
 .obj-actions button:hover{background:var(--surface);color:var(--text);opacity:1}
 .obj-actions .eye.off{color:var(--water);opacity:1}
-.obj-actions .edit{opacity:.55}
-.obj:hover .obj-actions .edit,.obj.selected .obj-actions .edit{opacity:1}
-.obj-actions button:focus-visible{opacity:1}
-
-.empty{padding:34px 18px 30px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;color:var(--muted)}
-.empty-ico{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:var(--bg);border:1px solid var(--rule);color:var(--water);margin-bottom:2px}
-.empty strong{font-size:13px;color:var(--text);font-weight:600}
-.empty p{margin:0;font-size:11.5px;line-height:1.5;max-width:240px}
-.empty button{margin-top:8px;height:32px;min-height:32px;padding:0 12px;border-radius:9px;border:1px solid color-mix(in srgb,var(--water) 35%,var(--rule));color:var(--water);background:color-mix(in srgb,var(--water) 9%,var(--surface));font-size:11.5px;font-weight:600}
-
-.lib-foot{flex:none;border-top:1px solid var(--rule);padding:9px 10px 10px;display:grid;gap:7px;background:color-mix(in srgb,var(--surface) 55%,transparent)}
-.foot-top{display:flex;align-items:center;gap:8px}
-.trash-btn{height:29px;min-height:29px;padding:0 8px;gap:6px;border-radius:8px;font-size:11.5px;color:var(--muted);background:transparent}
+.obj:hover .obj-actions button,.obj.selected .obj-actions button{opacity:1}
+.drawer-foot{flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid var(--rule);background:color-mix(in srgb,var(--surface) 55%,transparent)}
+.drawer-foot .spacer{flex:1}
+.trash-btn{height:31px;min-height:31px;padding:0 8px;gap:6px;border-radius:8px;font-size:11.5px;color:var(--muted);background:transparent;white-space:nowrap}
 .trash-btn:hover{background:var(--bg);color:var(--text)}
 .trash-btn.active{color:var(--water);background:color-mix(in srgb,var(--water) 11%,var(--surface))}
 .trash-btn svg{width:14px;height:14px}
 .trash-btn .n{font:600 10px var(--mono);color:var(--muted)}
-.storage{margin-left:auto;display:flex;align-items:center;gap:5px;font-size:10px;color:var(--muted);white-space:nowrap}
-.storage i{width:6px;height:6px;border-radius:50%;background:var(--success);display:block}
-.foot-actions{display:flex;gap:6px}
-.foot-actions button{flex:1;height:33px;min-height:33px;border:1px solid var(--rule);border-radius:9px;background:color-mix(in srgb,var(--surface) 62%,transparent);font-size:11.5px;font-weight:600;color:var(--text);gap:6px}
-.foot-actions button:hover{background:var(--bg);border-color:color-mix(in srgb,var(--border) 42%,var(--rule))}
-.foot-actions button svg{width:14px;height:14px;color:var(--muted)}
-.foot-actions .primary{color:var(--water);border-color:color-mix(in srgb,var(--water) 30%,var(--rule));background:color-mix(in srgb,var(--water) 8%,var(--surface))}
-.foot-actions .primary:hover{background:color-mix(in srgb,var(--water) 14%,var(--surface))}
-.foot-actions .primary svg{color:var(--water)}
+.foot-action{height:31px;min-height:31px;padding:0 9px;border:1px solid var(--rule);border-radius:8px;background:color-mix(in srgb,var(--surface) 55%,transparent);font-size:11px;font-weight:600;color:var(--text);gap:5px;white-space:nowrap}
+.foot-action:hover{background:var(--bg)}
+.foot-action svg{width:13px;height:13px;color:var(--muted)}
+.foot-action.primary{color:var(--water);border-color:color-mix(in srgb,var(--water) 30%,var(--rule));background:color-mix(in srgb,var(--water) 8%,var(--surface))}
+.foot-action.primary svg{color:var(--water)}
 
-/* Toast and modals */
-#toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,10px);z-index:90;max-width:calc(100vw - 24px);padding:8px 13px;border-radius:10px;background:var(--surface);border:1px solid var(--panel-border);box-shadow:var(--panel-shadow);font-size:12px;font-weight:500;color:var(--text);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
+/* Object card inside drawer */
+.card-head{display:flex;align-items:center;gap:6px;padding:10px 8px 8px 8px;border-bottom:1px solid var(--rule);background:color-mix(in srgb,var(--bg) 58%,transparent);flex:none}
+.card-back{width:30px;height:30px;min-width:30px;min-height:30px;padding:0;border-radius:9px;border:1px solid var(--rule);background:color-mix(in srgb,var(--surface) 55%,transparent)}
+.card-identity{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.card-kind-row{display:flex;align-items:center;gap:6px;min-width:0}
+.card-kind{font-size:14px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.area-pill{flex:none;height:19px;padding:0 6px;display:inline-flex;align-items:center;border:1px solid var(--rule);border-radius:5px;background:var(--bg);color:var(--text);font:500 9.5px/1 var(--mono);white-space:nowrap}
+.card-metric{font:10px/1.35 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.015em}
+.coord-bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:8px 10px 9px;border-bottom:1px solid var(--rule);background:color-mix(in srgb,var(--bg) 38%,transparent);flex:none}
+.coord-field{flex:1 1 110px;min-width:0;height:30px;display:flex;align-items:center;border:1px solid var(--rule);border-radius:8px;background:var(--bg);padding:0 4px 0 8px}
+.coord-field span{flex:none;font-size:9px;font-weight:600;color:var(--muted);margin-right:4px}
+.coord-field input{flex:1;min-width:0;width:100%;height:100%;outline:0;background:transparent;font:11px var(--mono);color:var(--text)}
+.coord-sep{font:10px var(--mono);color:var(--muted);opacity:.6}
+.coord-btn{width:26px;height:30px;min-width:26px;min-height:30px;padding:0;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--muted);flex:none}
+.coord-btn:hover{color:var(--water);border-color:color-mix(in srgb,var(--water) 45%,var(--rule))}
+.coord-btn svg{width:13px;height:13px}
+.card-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:10px 12px 11px;display:flex;flex-direction:column;gap:8px}
+.card-meta{display:flex;flex-direction:column;gap:6px}
+.name-row,.tools-row{display:flex;align-items:center;gap:6px;min-width:0}
+.name-input{flex:1;min-width:0;height:36px;padding:0 11px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--text);font:500 13px var(--ui);letter-spacing:-.005em;outline:0;box-shadow:inset 0 1px 2px #00000012}
+.name-input:focus,.note-input:focus{border-color:color-mix(in srgb,var(--water) 65%,var(--rule));background:var(--surface);box-shadow:0 0 0 3px color-mix(in srgb,var(--water) 12%,transparent)}
+.name-input::placeholder,.note-input::placeholder{color:var(--muted);opacity:.85}
+.fav-btn{flex:none;width:36px;height:36px;min-width:36px;min-height:36px;display:grid;place-items:center;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--muted)}
+.fav-btn.on{color:var(--warning);border-color:color-mix(in srgb,var(--warning) 45%,var(--rule));background:color-mix(in srgb,var(--warning) 10%,var(--surface))}
+.fav-btn.on svg{fill:currentColor}
+.pick-wrap{position:relative;flex:none}
+.pick-btn{width:33px;height:33px;min-width:33px;min-height:33px;display:grid;place-items:center;padding:0;border:1px solid var(--rule);border-radius:9px;background:var(--bg);color:var(--muted)}
+.pick-btn:hover{color:var(--text);border-color:color-mix(in srgb,var(--border) 55%,var(--rule))}
+.pick-btn[aria-expanded=true]{color:var(--water);border-color:color-mix(in srgb,var(--water) 55%,var(--rule));background:color-mix(in srgb,var(--water) 12%,var(--surface))}
+.pick-btn svg{width:15px;height:15px}
+.note-input{flex:1;min-width:0;height:36px;padding:8px 10px 0;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--text);font:12px/1.35 var(--ui);resize:none;outline:0;display:block}
+.card-hint{margin-top:0;font-size:10.5px;line-height:1.4;color:var(--muted)}
+.card-tools{display:flex;align-items:center;gap:4px;margin-top:0}
+.tool-btn{width:28px;height:28px;min-width:28px;min-height:28px;display:grid;place-items:center;border-radius:8px;color:var(--muted);background:transparent}
+.tool-btn svg{width:15px;height:15px}
+.tool-btn.on{background:color-mix(in srgb,var(--water) 12%,var(--surface));color:var(--water)}
+.card-fields{display:flex;flex-direction:column;gap:6px;margin-top:2px;padding-top:8px;border-top:1px solid var(--rule)}
+.cf-row{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:6px}
+.cf-label{font-size:9px;line-height:1.2;font-weight:600;letter-spacing:.045em;text-transform:uppercase;color:color-mix(in srgb,var(--muted) 86%,var(--text))}
+.cf-fields{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.mini{flex:1 1 100px;min-width:0;height:30px;display:flex;align-items:center;border:1px solid var(--rule);border-radius:8px;background:var(--bg);box-shadow:inset 0 1px 2px #00000012;overflow:hidden}
+.mini>span:first-child{flex:none;padding-left:7px;font-size:9px;font-weight:600;letter-spacing:.02em;color:var(--muted);white-space:nowrap}
+.mini input{flex:1;min-width:0;width:100%;height:100%;padding:0 3px 0 5px;border:0;background:transparent;outline:0;font:11px var(--mono);color:var(--text)}
+.mini u{flex:none;padding-right:8px;font:9.5px var(--mono);color:var(--muted);text-decoration:none}
+.mini.select{padding:0 7px 0 8px}
+.mini.select b{flex:1;font:11.5px var(--ui);font-weight:400;color:var(--text);white-space:nowrap}
+.mini.select svg{width:12px;height:12px;color:var(--muted)}
+.mini.value{flex:0 0 82px}
+.mini.value input{padding:0 8px}
+.mini.type{flex:1 1 140px}
+.mini.type .type-ic{flex:none;padding-left:7px;width:18px;font-size:11px;color:var(--muted);display:grid;place-items:center}
+.mini.lock{flex:none;width:29px;height:29px;padding:0;display:grid;place-items:center;color:var(--muted)}
+.settings-btn{flex:none;width:30px;height:30px;min-width:30px;min-height:30px;display:grid;place-items:center;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--muted)}
+.settings-btn svg{width:14px;height:14px}
+.card-foot{flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid var(--rule);background:color-mix(in srgb,var(--bg) 40%,transparent)}
+.card-foot .spacer{flex:1}
+.card-foot button{min-height:32px;height:32px;padding:0 9px;border-radius:9px;font-size:11.5px;font-weight:600;background:transparent;color:var(--text);border:0}
+.card-foot button:hover{background:var(--bg)}
+.card-color{width:32px;min-width:32px;padding:0;border:1px solid var(--rule);background:var(--bg)}
+.card-color i{width:18px;height:18px;border-radius:5px;display:block;box-shadow:inset 0 0 0 1px #0002}
+.card-more{position:relative}
+.card-more-menu{position:absolute;bottom:calc(100% + 6px);left:0;z-index:20;width:180px;padding:5px;display:flex;flex-direction:column;gap:1px;border:1px solid var(--panel-border);border-radius:11px;background:var(--surface);box-shadow:var(--panel-shadow)}
+.card-more-menu button{width:100%;justify-content:flex-start;gap:7px;border-radius:8px;padding:0 8px;font-weight:500;font-size:11.5px}
+.card-more-menu button.danger{color:var(--danger)}
+.card-foot .cancel{color:var(--text)}
+.card-foot .done{background:var(--primary);color:var(--on);padding:0 15px;border:1px solid var(--primary)}
+.card-foot .done:hover{background:color-mix(in srgb,var(--primary) 88%,var(--surface))}
+.card-confirm{position:absolute;z-index:30;top:48px;right:8px;width:min(286px,calc(100% - 16px));padding:12px;border-radius:13px;border:1px solid color-mix(in srgb,var(--danger) 35%,var(--rule));background:var(--surface);box-shadow:var(--panel-shadow)}
+.card-confirm .ci{width:27px;height:27px;margin-bottom:8px;display:grid;place-items:center;border-radius:8px;background:color-mix(in srgb,var(--danger) 12%,var(--surface));color:var(--danger)}
+.card-confirm strong{display:block;margin-bottom:2px;font-size:12.5px;font-weight:600}
+.card-confirm p{margin:0;font-size:11px;line-height:1.45;color:var(--muted)}
+.confirm-actions{display:flex;justify-content:flex-end;gap:6px;margin-top:10px}
+.confirm-actions button{height:30px;min-height:30px;padding:0 11px;border-radius:8px;border:1px solid var(--rule);background:var(--surface);color:var(--text);font-size:11px;font-weight:600}
+.confirm-actions .delete{background:var(--danger);border-color:var(--danger);color:var(--on)}
+.confirm-actions .delete:hover{background:color-mix(in srgb,var(--danger) 86%,var(--surface));color:var(--on)}
+.card-view{position:relative}
+
+/* Toast and modal */
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,10px);z-index:99;max-width:calc(100vw - 24px);padding:8px 13px;border-radius:10px;background:var(--surface);border:1px solid var(--panel-border);box-shadow:var(--panel-shadow);font-size:12px;font-weight:500;color:var(--text);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 .modal{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:18px;background:#06100bc0;backdrop-filter:blur(3px)}
-.modal-card{width:min(430px,100%);max-height:min(680px,calc(100vh - 36px));overflow:auto;background:var(--glass);backdrop-filter:blur(14px);border:1px solid var(--panel-border);border-radius:17px;box-shadow:var(--panel-shadow);scrollbar-width:thin}
-.card-head{display:flex;align-items:center;gap:8px;padding:11px 10px 11px 14px;border-bottom:1px solid var(--rule);background:color-mix(in srgb,var(--surface) 86%,transparent)}
-.card-head h3{margin:0;font-size:14px;font-weight:600;letter-spacing:-.01em;flex:1}
-.card-body{padding:12px;display:grid;gap:8px}
-.field{display:grid;gap:4px;font-size:10.5px;color:var(--muted);font-weight:600;letter-spacing:.02em}
-.field input,.field select,.field textarea{width:100%;min-height:34px;padding:6px 9px;border:1px solid var(--rule);border-radius:9px;background:var(--bg);color:var(--text);font:12.5px var(--ui);outline:0}
-.field textarea{resize:vertical;min-height:58px;line-height:1.4}
-.field input:focus,.field select:focus,.field textarea:focus{border-color:color-mix(in srgb,var(--water) 65%,var(--rule));background:var(--surface);box-shadow:0 0 0 3px color-mix(in srgb,var(--water) 12%,transparent)}
-.field-row{display:flex;gap:8px}
-.field-row .field{flex:1;min-width:0}
-.metrics-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.metric-box{padding:7px 9px;border:1px solid var(--rule);border-radius:9px;background:color-mix(in srgb,var(--bg) 70%,var(--surface))}
-.metric-box span{display:block;font-size:9px;font-weight:600;letter-spacing:.045em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
-.metric-box strong{font:600 11px var(--mono);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
-.card-foot{display:flex;align-items:center;gap:6px;padding:10px 12px 12px;border-top:1px solid var(--rule)}
-.card-foot .spacer{flex:1}
-.btn-outline{height:33px;min-height:33px;padding:0 12px;border:1px solid var(--rule);border-radius:9px;font-size:12px;font-weight:600;background:transparent}
-.btn-outline:hover{background:var(--bg)}
-.btn-primary{height:33px;min-height:33px;padding:0 14px;border:1px solid var(--primary);border-radius:9px;background:var(--primary);color:var(--on);font-size:12px;font-weight:600}
-.btn-primary:hover{background:color-mix(in srgb,var(--primary) 86%,var(--surface))}
-.btn-danger{height:33px;min-height:33px;padding:0 9px;border-radius:9px;font-size:11.5px;font-weight:500;color:var(--danger);background:transparent}
-.btn-danger:hover{background:color-mix(in srgb,var(--danger) 11%,var(--surface))}
-.help-list{display:grid;gap:7px;font-size:12px;line-height:1.45;color:var(--text)}
-.help-item{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border:1px solid var(--rule);border-radius:9px;background:color-mix(in srgb,var(--bg) 65%,var(--surface))}
-.help-item b{font-weight:600}
+.modal-card{width:min(440px,100%);max-height:min(680px,calc(100vh - 36px));overflow:auto;background:var(--glass);backdrop-filter:blur(14px);border:1px solid var(--panel-border);border-radius:17px;box-shadow:var(--panel-shadow);scrollbar-width:thin}
+.card-head-modal{display:flex;align-items:center;gap:8px;padding:11px 10px 11px 14px;border-bottom:1px solid var(--rule)}
+.card-head-modal h3{margin:0;font-size:14px;font-weight:600;flex:1}
+.modal-body{padding:12px;display:grid;gap:7px}
+.help-item{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border:1px solid var(--rule);border-radius:9px;background:color-mix(in srgb,var(--bg) 65%,var(--surface));font-size:12px;line-height:1.45}
 .help-item svg{width:14px;height:14px;color:var(--water);margin-top:2px}
-.help-note{font-size:11px;line-height:1.5;color:var(--muted);margin:2px 0 0}
+.modal-foot{display:flex;justify-content:flex-end;padding:10px 12px 12px;border-top:1px solid var(--rule)}
+.modal-foot button{height:33px;min-height:33px;padding:0 14px;border:1px solid var(--primary);border-radius:9px;background:var(--primary);color:var(--on);font-size:12px;font-weight:600}
 
 @media(max-width:620px){
- .topbar,.library{left:8px;width:calc(100vw - 16px)}
- .library{top:92px;max-height:calc(100vh - 108px)}
- .topbar{top:40px}
+ .topbar{left:8px;width:calc(100vw - 24px)}
  .proto-tag{display:none}
  .theme-btn{margin-left:auto}
-}
-@media(max-height:600px){
- .library{max-height:calc(100vh - 100px);top:88px}
- .lib-head{padding-top:9px;gap:7px}
- .tabs{display:none}
+ .card-head{padding:8px}
 }
 </style>
 </head>
@@ -235,12 +286,8 @@ h2{margin:0;font-size:17px;line-height:1.2;font-weight:600;letter-spacing:-.015e
 <div class="map-bg" aria-hidden="true">
  <svg id="map" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
   <defs>
-   <linearGradient id="land" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#42694b"/><stop offset=".45" stop-color="#365a40"/><stop offset="1" stop-color="#284633"/>
-   </linearGradient>
-   <radialGradient id="sun" cx=".68" cy=".4" r=".65">
-    <stop offset="0" stop-color="#c8de9a" stop-opacity=".2"/><stop offset="1" stop-color="#000" stop-opacity="0"/>
-   </radialGradient>
+   <linearGradient id="land" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#42694b"/><stop offset=".45" stop-color="#365a40"/><stop offset="1" stop-color="#284633"/></linearGradient>
+   <radialGradient id="sun" cx=".68" cy=".4" r=".65"><stop offset="0" stop-color="#c8de9a" stop-opacity=".2"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
   </defs>
   <rect width="1440" height="900" fill="url(#land)"/>
   <rect width="1440" height="900" fill="url(#sun)"/>
@@ -250,169 +297,103 @@ h2{margin:0;font-size:17px;line-height:1.2;font-weight:600;letter-spacing:-.015e
 </div>
 
 <header class="menubar" aria-label="Меню приложения">
- <span>Файл</span><span>Данные</span><span>Вид</span><span>Параметры</span>
- <span class="proto-tag">Прототип · кликабельный</span>
+ <span class="menu-item">Файл</span><span class="menu-item">Данные</span><span class="menu-item">Вид</span><span class="menu-item">Параметры</span>
+ <span class="proto-tag">Прототип · UX-меню</span>
+ <button class="help-top" id="helpBtn" type="button" title="Что умеет прототип" aria-label="Помощь по прототипу">?</button>
  <button class="theme-btn" id="themeBtn" type="button" title="Переключить тему">Светлая тема</button>
 </header>
 
-<nav class="topbar" aria-label="Библиотека и поиск">
+<nav class="topbar" id="topbar" aria-label="Библиотека и поиск">
  <button class="on" type="button" id="objectsTab">
-  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v5H4zM13 14h7v5h-7z"/></svg>
+  <svg class="ic" viewBox="0 0 24 24"><path d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v5H4zM13 14h7v5h-7z"/></svg>
   Объекты
  </button>
  <button type="button" id="mapSearchTab" title="Поиск на карте (заглушка)">Поиск на карте</button>
  <button class="top-search" type="button" title="Поиск на карте" aria-label="Поиск на карте">
-  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+  <svg class="ic" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
  </button>
 </nav>
 
-<button class="reopen" id="reopenBtn" type="button" hidden>
- <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v5H4zM13 14h7v5h-7z"/></svg>
- Мои объекты
-</button>
-
 <aside class="library" id="library" aria-label="Мои объекты">
- <div class="lib-head">
-  <div class="head-row">
-   <div class="title-group">
-    <span class="title-icon" aria-hidden="true">
-     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
-    </span>
+ <div id="listView">
+  <div class="drawer-head">
+   <div class="search-row">
+    <label class="search-box">
+     <svg class="ic" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+     <input id="search" type="search" autocomplete="off" placeholder="Найти объект, папку или тип" aria-label="Поиск по объектам">
+     <button class="search-clear" id="clearSearch" type="button" hidden aria-label="Очистить поиск" title="Очистить"><svg class="ic" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+    </label>
+    <button class="icon-btn" id="collapseBtn" type="button" title="Свернуть панель" aria-label="Свернуть панель"><svg class="ic" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+   </div>
+   <div class="title-row">
+    <span class="title-icon" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg></span>
     <h2 id="panelTitle">Мои объекты</h2>
     <span class="count-pill" id="countPill">8</span>
-   </div>
-   <div class="head-actions">
-    <button class="icon-btn" id="helpBtn" type="button" title="Что умеет прототип" aria-label="Помощь по прототипу">
-     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.7 9.2a2.4 2.4 0 1 1 3.6 2.1c-.8.5-1.3 1-1.3 1.9M12 17.1h.01"/></svg>
-    </button>
-    <button class="icon-btn" id="collapseBtn" type="button" title="Свернуть панель" aria-label="Свернуть панель">
-     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></svg>
+    <button class="select-btn" id="selectModeBtn" type="button" title="Режим выбора нескольких объектов">
+     <svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 2.5 2.5L16 9"/></svg>
+     <span id="selectModeLabel">Выбрать</span>
     </button>
    </div>
+   <div class="tabs" id="typeTabs" role="tablist" aria-label="Тип объектов">
+    <button type="button" role="tab" data-type="all" class="on" title="Все объекты" aria-label="Все объекты"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v5H4zM13 14h7v5h-7z"/></svg><span class="n" data-count="all">8</span></button>
+    <button type="button" role="tab" data-type="pin" title="Точки" aria-label="Точки"><svg class="ic" viewBox="0 0 24 24"><path d="M19 10Q19 15 12 22 5 15 5 10a7 7 0 1 1 14 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg><span class="n" data-count="pin">2</span></button>
+    <button type="button" role="tab" data-type="shape" title="Фигуры" aria-label="Фигуры"><svg class="ic" viewBox="0 0 24 24"><path d="M5 7 15 3 21 9 17 20 6 21 3 13Z"/></svg><span class="n" data-count="shape">6</span></button>
+    <button type="button" role="tab" data-type="favorite" title="Избранное" aria-label="Избранное"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17.1 6.6 20l1-6.1L3.2 9.6l6.1-.9Z"/></svg><span class="n" data-count="favorite">3</span></button>
+   </div>
+   <div class="filters" id="filterRow">
+    <div class="folder-filter">
+     <button class="filter-btn" id="folderBtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="folderPop">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M2 6V4h9l3 3h8v13H2z"/></svg>
+      <span id="folderBtnLabel">Все папки</span>
+      <svg class="ic chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+     </button>
+     <div class="filter-pop" id="folderPop" role="listbox" aria-label="Папка" hidden></div>
+    </div>
+    <button class="filter-btn" id="sortBtn" type="button" title="Порядок сортировки">
+     <svg class="ic" viewBox="0 0 24 24"><path d="M7 4v16M7 4 4 8M7 4l3 4M17 20V4M17 20l-3-4M17 20l3-4"/></svg>
+     <span id="sortLabel">Новые</span>
+    </button>
+    <button class="filter-btn on" id="mapToggle" type="button" aria-pressed="true" title="Показывать объекты на карте" aria-label="Показывать объекты на карте">
+     <svg class="ic" viewBox="0 0 24 24"><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
+   </div>
+   <div class="selection-bar" id="selectionBar" hidden></div>
   </div>
-
-  <label class="search-box">
-   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
-   <input id="search" type="search" autocomplete="off" placeholder="Найти объект, папку или тип" aria-label="Поиск по объектам">
-   <kbd id="slashHint">/</kbd>
-   <button class="search-clear" id="clearSearch" type="button" hidden aria-label="Очистить поиск" title="Очистить">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></svg>
-   </button>
-  </label>
-
-  <div class="tabs" id="typeTabs" role="tablist" aria-label="Тип объектов">
-   <button type="button" role="tab" data-type="all" class="on">Все <span class="n" data-count="all">8</span></button>
-   <button type="button" role="tab" data-type="pin">Точки <span class="n" data-count="pin">2</span></button>
-   <button type="button" role="tab" data-type="shape">Фигуры <span class="n" data-count="shape">6</span></button>
-   <button type="button" role="tab" data-type="favorite">Избранное <span class="n" data-count="favorite">3</span></button>
-  </div>
-
-  <div class="filter-row" id="filterRow">
-   <button class="filter-btn" id="folderBtn" type="button" aria-haspopup="listbox" aria-expanded="false">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2 6V4h7l3 3h10v13H2z"/></svg>
-    <span id="folderBtnLabel">Все папки</span>
-    <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-   </button>
-   <button class="filter-btn" id="sortBtn" type="button" title="Порядок сортировки">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 4 4 8M7 4l3 4M17 20V4M17 20l-3-4M17 20l3-4"/></svg>
-    <span id="sortLabel">Новые</span>
-   </button>
-   <button class="filter-btn on" id="mapToggle" type="button" aria-pressed="true" title="Показывать объекты на карте">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/></svg>
-   </button>
-   <div class="filter-pop" id="folderPop" role="listbox" aria-label="Папка" hidden></div>
-  </div>
+  <div class="list-scroll" id="list"></div>
+  <div class="drawer-foot" id="drawerFoot"></div>
  </div>
-
- <div class="selection-bar" id="selectionBar" hidden></div>
- <div class="list-scroll" id="list"></div>
-
- <div class="lib-foot">
-  <div class="foot-top" id="footTop"></div>
-  <div class="foot-actions" id="footActions"></div>
- </div>
+ <div class="card-view" id="cardView" hidden></div>
 </aside>
 
 <div id="toast" role="status" aria-live="polite"></div>
 
 <div class="modal" id="helpModal" hidden>
  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
-  <div class="card-head">
-   <h3 id="helpTitle">Мои объекты — прототип редизайна</h3>
-   <button class="icon-btn" type="button" data-close-modal="helpModal" aria-label="Закрыть">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></svg>
-   </button>
+  <div class="card-head-modal">
+   <h3 id="helpTitle">«Мои объекты» — UX-прототип</h3>
+   <button class="icon-btn" type="button" data-close-modal="helpModal" aria-label="Закрыть"><svg class="ic" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
   </div>
-  <div class="card-body">
-   <div class="help-list">
-    <div class="help-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg><span><b>Поиск и фильтры.</b> Вкладки «Все / Точки / Фигуры / Избранное», папка-попап и сортировка работают вместе. Клавиша <b>/</b> фокусирует поиск.</span></div>
-    <div class="help-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span><b>Группы по папкам.</b> Объекты собраны в сворачиваемые группы «Экспедиция», «Склад», «Без папки» — меньше визуального шума, структура видна сразу.</span></div>
-    <div class="help-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.2l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17.1 6.6 20l1-6.1L3.2 9.6l6.1-.9Z"/></svg><span><b>Звезда, глаз, карандаш.</b> Звезда добавляет в избранное, глаз скрывает объект на карте (не в списке), карандаш открывает карточку для правки названия, папки и заметки.</span></div>
-    <div class="help-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span><b>Выбор и пакетные действия.</b> Отметьте чекбоксы — появится панель «Выбрано», откуда можно экспортировать или перенести в корзину. Корзина внизу открывает удалённые объекты с восстановлением.</span></div>
-    <div class="help-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg><span><b>Карта рядом.</b> Кликните объект на карте или в списке — он подсветится в обеих областях. Кнопка с глазом в фильтрах скрывает все объекты с карты, оставляя список.</span></div>
-   </div>
-   <p class="help-note">Это только кликабельный прототип панели: данные и карта демонстрационные, приложение не изменено. Переключатель темы и кнопка «?» — в шапке.</p>
+  <div class="modal-body">
+   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg><span><b>Поиск и фильтры.</b> Поиск сверху, иконки-вкладки «Все / Точки / Фигуры / ★» со счётчиками, поповер папок, сортировка и компактный переключатель карты.</span></div>
+   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span><b>Группы по папкам.</b> Список собран в сворачиваемые группы «Экспедиция», «Склад», «Без папки»; счётчики и метрики — моношрифтом.</span></div>
+   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><path d="M19 10Q19 15 12 22 5 15 5 10a7 7 0 1 1 14 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg><span><b>Клик по строке</b> подсвечивает объект и центрирует его на карте — drawer остаётся открытым. <b>Двойной клик</b> или карандаш открывает карточку внутри того же drawer с кнопкой «Назад».</span></div>
+   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 2.5 2.5L16 9"/></svg><span><b>Выбор нескольких.</b> Кнопка «Выбрать» или Ctrl-клик включает чекбоксы и панель «Выбрано N»: в папку, скрыть, экспорт, в корзину, снять.</span></div>
+   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3"/></svg><span><b>Карточка и корзина.</b> В карточке правятся название, папка, заметка, звезда, видимость и измерения; для точки координаты и высота над уровнем моря. Корзина открывается в этом же drawer.</span></div>
   </div>
-  <div class="card-foot"><span class="spacer"></span><button class="btn-primary" type="button" data-close-modal="helpModal">Понятно</button></div>
- </div>
-</div>
-
-<div class="modal" id="inspectorModal" hidden>
- <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="inspectorTitle">
-  <div class="card-head">
-   <span class="title-icon" id="inspectorIcon" aria-hidden="true"></span>
-   <h3 id="inspectorTitle">Объект</h3>
-   <button class="icon-btn" type="button" data-close-modal="inspectorModal" aria-label="Закрыть">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></svg>
-   </button>
-  </div>
-  <form class="card-body" id="inspectorForm" autocomplete="off">
-   <div class="field-row">
-    <label class="field" style="flex:1">Название
-     <input id="insName" maxlength="100">
-    </label>
-    <button class="icon-btn" id="insFavorite" type="button" style="align-self:end;width:34px;height:34px;min-width:34px;min-height:34px;border:1px solid var(--rule)" title="В избранное" aria-label="В избранное" aria-pressed="false">
-     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3.2l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17.1 6.6 20l1-6.1L3.2 9.6l6.1-.9Z"/></svg>
-    </button>
-   </div>
-   <div class="field-row">
-    <label class="field">Папка
-     <select id="insFolder">
-      <option value="exp">Экспедиция</option>
-      <option value="warehouse">Склад</option>
-      <option value="home">Без папки</option>
-     </select>
-    </label>
-    <label class="field">Тип
-     <input id="insKind" disabled>
-    </label>
-   </div>
-   <div class="metrics-grid" id="insMetrics"></div>
-   <label class="field">Заметка
-    <textarea id="insNote" maxlength="500" placeholder="Добавьте описание…"></textarea>
-   </label>
-  </form>
-  <div class="card-foot">
-   <button class="btn-danger" id="insDelete" type="button">В корзину</button>
-   <span class="spacer"></span>
-   <button class="btn-outline" type="button" data-close-modal="inspectorModal">Отмена</button>
-   <button class="btn-primary" id="insSave" type="button">Готово</button>
-  </div>
+  <div class="modal-foot"><button type="button" data-close-modal="helpModal">Понятно</button></div>
  </div>
 </div>
 
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const FOLDERS={exp:'Экспедиция',warehouse:'Склад',home:'Без папки'};
 const ICONS={
  objects:'M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v5H4zM13 14h7v5h-7z',
- pin:'M19 10Q19 15 12 22Q5 15 5 10a7 7 0 1 1 14 0 M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ pin:'M19 10Q19 15 12 22Q5 15 5 10a7 7 0 1 1 14 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  line:'M3 18 21 6M3 18h.01M21 6h.01',
  polygon:'M5 7 15 3 21 9 17 20 6 21 3 13Z',
  circle:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
  rectangle:'M3 7h18v10H3z',
- square:'M5 5h14v14H5z',
  path:'M3 17 8 8 14 14 21 4',
  body:'M6 8a6 3 0 0 1 12 0v8a6 3 0 0 1-12 0ZM6 8a6 3 0 0 0 12 0',
  star:'M12 3.2l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17.1 6.6 20l1-6.1L3.2 9.6l6.1-.9Z',
@@ -421,61 +402,63 @@ const ICONS={
  edit:'M4 16 17 3l4 4L8 20l-5 1ZM14 6l4 4',
  trash:'M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7',
  restore:'M3 4v6h6M3 10a9 9 0 1 1 2 8',
- sort:'M7 4v16M7 4 4 8M7 4l3 4M17 20V4M17 20l-3-4M17 20l3-4',
- folder:'M2 6V4h7l3 3h10v13H2z',
+ folder:'M2 6V4h9l3 3h8v13H2z',
+ layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
  chevron:'m6 9 6 6 6-6',
  check:'m4 8 4 4 8-8',
  upload:'M12 16V2M6 8l6-6 6 6M3 16v5h18v-5',
  download:'M12 2v14M6 10l6 6 6-6M3 16v5h18v-5',
- search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6'
+ sliders:'M4 7h10M18 7h2M4 17h2M10 17h10M16 5a2 2 0 1 0 0 4 2 2 0 1 0 0-4M8 15a2 2 0 1 0 0 4 2 2 0 1 0 0-4',
+ lock:'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15v3',
+ copy:'M8 8h12v12H8zM4 16V4h12',
+ paste:'M9 3h6v3H9zM9 4.5H6V21h12V4.5h-3M12 10v7M9.5 14.5 12 17l2.5-2.5',
+ vertices:'M5 18 10 7l5 7 4-6M3.4 18a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0M8.4 7a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0M17.4 15a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0',
+ move:'M12 3v18M3 12h18M12 3 9 6m3-3 3 3M12 21l-3-3m3 3 3-3M3 12l3-3m-3 3 3 3M21 12l-3-3m3 3-3 3',
+ rotate:'M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5',
+ size:'M4 20 20 4M4 14v6h6M20 10V4h-6',
+ plus:'M4 12h16M12 4v16',
+ left:'M15 5l-7 7 7 7'
 };
-function svg(key,size=16){const p=document.createElementNS('http://www.w3.org/2000/svg','svg');p.setAttribute('viewBox','0 0 24 24');p.setAttribute('width',size);p.setAttribute('height',size);p.setAttribute('fill','none');p.setAttribute('stroke','currentColor');p.setAttribute('stroke-width','1.75');p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');p.innerHTML=`<path d="${ICONS[key]||ICONS.objects}"/>`;return p.outerHTML}
-const iconSvg=(key,size=16)=>svg(key,size);
-
+const icon=(key,size=16)=>`<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24"><path d="${ICONS[key]||ICONS.objects}"/></svg>`;
+const FOLDERS={exp:'Экспедиция',warehouse:'Склад',home:'Без папки'};
+const COLORS=['#86b4ff','#ff9a6b','#e6b85c','#86cf98','#c4b5fd','#f472b6','#67e8f9','#fbbf24','#2563eb','#0891b2'];
+let uidSeq=1;
 const initial=[
- {id:'pin4',kind:'pin',kindLabel:'Точка',typeLabel:'Точка',name:'Точка 4',folder:'exp',favorite:false,hidden:false,color:'#86b4ff',
-  meta:'Точка · 215 м над у.м.',time:8,coords:'55,751244 · 37,618423',elevation:'215 м',value:'12,5 °C',note:'Вода у берега',x:777,y:356},
- {id:'poly2',kind:'polygon',kindLabel:'Полигон',typeLabel:'Полигон',name:'Полигон 2',folder:'exp',favorite:true,hidden:false,color:'#ff9a6b',
-  meta:'Полигон · 7,59 км · 51 т. · 243,3 га',time:7,coords:'55,742 · 37,602',elevation:'—',value:'Площадь 243,3 га',note:'Участок у реки',x:620,y:545},
- {id:'line9',kind:'line',kindLabel:'Линия',typeLabel:'Линия',name:'Линия 9',folder:'exp',favorite:false,hidden:false,color:'#e6b85c',
-  meta:'Линия · 23,14 км · 2 т.',time:6,coords:'55,768 · 37,655',elevation:'—',value:'Длина 23,14 км',note:'',x:900,y:300},
- {id:'route1',kind:'path',kindLabel:'Путь',typeLabel:'Путь',name:'Маршрут экспедиции',folder:'exp',favorite:true,hidden:false,color:'#f472b6',
-  meta:'Путь · 14,8 км · 9 т.',time:5,coords:'55,730 · 37,640',elevation:'—',value:'Длина 14,8 км',note:'Полевой выезд',x:740,y:670},
- {id:'rect2',kind:'rectangle',kindLabel:'Прямоугольник',typeLabel:'Прямоугольник',name:'Прямоугольник 2',folder:'warehouse',favorite:true,hidden:false,color:'#86cf98',
-  meta:'Прямоугольник · 1,42×1,71 км',time:4,coords:'55,710 · 37,700',elevation:'—',value:'243,3 га',note:'Складская зона',x:1080,y:540},
- {id:'circle1',kind:'circle',kindLabel:'Круг',typeLabel:'Круг',name:'Круг 1',folder:'warehouse',favorite:false,hidden:true,color:'#c4b5fd',
-  meta:'Круг · R 500 м · 78,5 га',time:3,coords:'55,775 · 37,720',elevation:'—',value:'78,5 га',note:'',x:1160,y:330},
- {id:'cyl1',kind:'circle3d',kindLabel:'Цилиндр',typeLabel:'Цилиндр',name:'Цилиндр 1',folder:'home',favorite:false,hidden:false,color:'#67e8f9',
-  meta:'Цилиндр · R 200 м · H 50 м',time:2,coords:'55,790 · 37,680',elevation:'—',value:'3D · h 50 м',note:'',x:930,y:170},
- {id:'sample',kind:'pin',kindLabel:'Точка',typeLabel:'Точка',name:'Проба №3',folder:'home',favorite:false,hidden:false,color:'#fbbf24',
-  meta:'Точка · 12,5 °C',time:1,coords:'55,760 · 37,635',elevation:'198 м',value:'12,5 · Температура, °C',note:'Температура воды',x:670,y:300}
+ {id:'pin4',kind:'pin',kindLabel:'Точка',name:'Точка 4',folder:'exp',favorite:false,hidden:false,color:'#86b4ff',
+  meta:'Точка · 215 м над у.м.',time:8,lat:'55,751244',lon:'37,618423',elevation:'215',measureValue:'12,5',measureType:'Температура, °C',note:'Вода у берега',x:777,y:356},
+ {id:'poly2',kind:'polygon',kindLabel:'Полигон',name:'Полигон 2',folder:'exp',favorite:true,hidden:false,color:'#ff9a6b',
+  meta:'Полигон · 7,59 км · 51 т. · 243,3 га',area:'243,3 га',time:7,dims:[['X','1,25 км'],['Y','1,44 км']],note:'Участок у реки',x:620,y:545},
+ {id:'line9',kind:'line',kindLabel:'Линия',name:'Линия 9',folder:'exp',favorite:false,hidden:false,color:'#e6b85c',
+  meta:'Линия · 23,14 км · 2 т.',time:6,length:'23.14',note:'',x:900,y:300},
+ {id:'route1',kind:'path',kindLabel:'Путь',name:'Маршрут экспедиции',folder:'exp',favorite:true,hidden:false,color:'#f472b6',
+  meta:'Путь · 14,8 км · 9 т.',time:5,length:'14.8',note:'Полевой выезд',x:740,y:670},
+ {id:'rect2',kind:'rectangle',kindLabel:'Прямоугольник',name:'Прямоугольник 2',folder:'warehouse',favorite:true,hidden:false,color:'#86cf98',
+  meta:'Прямоугольник · 1,42×1,71 км',area:'243,3 га',time:4,width:'1420',depth:'1710',baseMode:'terrain',base:'50',note:'Складская зона',x:1080,y:540},
+ {id:'circle1',kind:'circle',kindLabel:'Круг',name:'Круг 1',folder:'warehouse',favorite:false,hidden:true,color:'#c4b5fd',
+  meta:'Круг · R 500 м · 78,5 га',area:'78,5 га',time:3,radius:'500',note:'',x:1160,y:330},
+ {id:'cyl1',kind:'circle3d',kindLabel:'Цилиндр',name:'Цилиндр 1',folder:'home',favorite:false,hidden:false,color:'#67e8f9',
+  meta:'Цилиндр · R 200 м · H 50 м',time:2,radius:'200',diameter:'400',height:'50',baseMode:'terrain',base:'0',note:'',x:930,y:170},
+ {id:'sample',kind:'pin',kindLabel:'Точка',name:'Проба №3',folder:'home',favorite:false,hidden:false,color:'#fbbf24',
+  meta:'Точка · 12,5 °C',time:1,lat:'55,760',lon:'37,635',elevation:'198',measureValue:'12,5',measureType:'Температура, °C',note:'Температура воды',x:670,y:300}
 ];
 const initialTrash=[
- {id:'old1',kind:'polygon',kindLabel:'Полигон',typeLabel:'Полигон',name:'Полигон 1',folder:'home',favorite:false,hidden:false,color:'#94a3b8',meta:'Полигон · 2,1 га · удалён вчера',time:-1,note:'Старая версия',coords:'55,70 · 37,60'},
- {id:'old2',kind:'pin',kindLabel:'Точка',typeLabel:'Точка',name:'Старая точка',folder:'home',favorite:false,hidden:false,color:'#94a3b8',meta:'Точка · удалена 24 дек',time:-2,note:'',coords:'55,72 · 37,61'},
- {id:'old3',kind:'path',kindLabel:'Путь',typeLabel:'Путь',name:'Черновой путь',folder:'warehouse',favorite:false,hidden:false,color:'#94a3b8',meta:'Путь · 3,2 км · удалён 20 дек',time:-3,note:'',coords:'55,73 · 37,63'}
+ {id:'old1',kind:'polygon',kindLabel:'Полигон',name:'Полигон 1',folder:'home',favorite:false,hidden:false,color:'#94a3b8',meta:'Полигон · 2,1 га · удалён вчера',time:-1,note:'Старая версия',x:640,y:500},
+ {id:'old2',kind:'pin',kindLabel:'Точка',name:'Старая точка',folder:'home',favorite:false,hidden:false,color:'#94a3b8',meta:'Точка · удалена 24 дек',time:-2,note:'',x:700,y:380},
+ {id:'old3',kind:'path',kindLabel:'Путь',name:'Черновой путь',folder:'warehouse',favorite:false,hidden:false,color:'#94a3b8',meta:'Путь · 3,2 км · удалён 20 дек',time:-3,note:'',x:820,y:600}
 ];
 const state={
  theme:'dark',query:'',type:'all',folder:'',sort:'new',mapVisible:true,bin:false,
- selected:null,checked:new Set(),collapsed:new Set(),objs:structuredClone(initial),trash:structuredClone(initialTrash),inspecting:null
+ drawerOpen:true,selected:null,selecting:false,checked:new Set(),collapsed:new Set(),editing:null,cardTool:'move',
+ objs:structuredClone(initial),trash:structuredClone(initialTrash)
 };
-const toastEl=$('toast');let toastTimer=0;
-function toast(text){clearTimeout(toastTimer);toastEl.textContent=text;toastEl.classList.add('show');toastTimer=setTimeout(()=>toastEl.classList.remove('show'),2200)}
-
-function iconKey(o){
- if(o.kind==='pin')return 'pin';
- if(o.kind==='line')return 'line';
- if(o.kind==='path')return 'path';
- if(o.kind==='polygon')return 'polygon';
- if(o.kind==='circle')return 'circle';
- if(o.kind==='rectangle')return 'rectangle';
- if(o.kind==='square')return 'square';
- return 'body';
-}
+let toastTimer=0;
+function toast(text){clearTimeout(toastTimer);const el=$('toast');el.textContent=text;el.classList.add('show');toastTimer=setTimeout(()=>el.classList.remove('show'),2200)}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function folderName(id){return FOLDERS[id]||'Без папки'}
+function iconKey(o){return o.kind==='pin'?'pin':o.kind==='line'?'line':o.kind==='path'?'path':o.kind==='polygon'?'polygon':o.kind==='circle'?'circle':o.kind==='rectangle'?'rectangle':o.kind==='square'?'rectangle':'body'}
 function matches(o){
  const q=state.query.trim().toLowerCase();
- if(q&&![o.name,o.kindLabel,o.meta,folderName(o.folder),o.note].join(' ').toLowerCase().includes(q))return false;
+ if(q&&![o.name,o.kindLabel,o.meta,folderName(o.folder),o.note,folderName(o.folder)].join(' ').toLowerCase().includes(q))return false;
  if(state.bin)return true;
  if(state.type==='pin'&&o.kind!=='pin')return false;
  if(state.type==='shape'&&o.kind==='pin')return false;
@@ -483,20 +466,15 @@ function matches(o){
  if(state.folder&&o.folder!==state.folder)return false;
  return true;
 }
-function visiblePool(){return state.bin?state.trash:state.objs}
+function pool(){return state.bin?state.trash:state.objs}
 function filtered(){
- const arr=visiblePool().filter(matches);
+ const arr=pool().filter(matches);
  if(!state.bin)arr.sort((a,b)=>state.sort==='name'?a.name.localeCompare(b.name,'ru',{numeric:true}):b.time-a.time);
  return arr;
 }
 function counts(){
- const objs=state.objs;
- return {
-  all:objs.length,
-  pin:objs.filter(o=>o.kind==='pin').length,
-  shape:objs.filter(o=>o.kind!=='pin').length,
-  favorite:objs.filter(o=>o.favorite).length
- };
+ const o=state.objs;
+ return {all:o.length,pin:o.filter(x=>x.kind==='pin').length,shape:o.filter(x=>x.kind!=='pin').length,favorite:o.filter(x=>x.favorite).length};
 }
 
 function renderHeader(){
@@ -504,56 +482,61 @@ function renderHeader(){
  $('panelTitle').textContent=state.bin?'Корзина':'Мои объекты';
  $('countPill').textContent=state.bin?state.trash.length:c.all;
  for(const [k,v] of Object.entries(c)){const el=document.querySelector(`[data-count="${k}"]`);if(el)el.textContent=v}
- document.querySelectorAll('#typeTabs [data-type]').forEach(b=>{
-  const on=b.dataset.type===state.type;b.classList.toggle('on',on);b.setAttribute('aria-selected',String(on));
- });
+ document.querySelectorAll('#typeTabs [data-type]').forEach(b=>{const on=b.dataset.type===state.type;b.classList.toggle('on',on);b.setAttribute('aria-selected',String(on))});
  $('typeTabs').hidden=state.bin;
  $('filterRow').hidden=state.bin;
+ $('selectModeBtn').hidden=state.bin;
+ $('selectModeBtn').classList.toggle('on',state.selecting);
+ $('selectModeLabel').textContent=state.selecting?'Готово':'Выбрать';
  $('folderBtnLabel').textContent=state.folder?folderName(state.folder):'Все папки';
- $('sortLabel').textContent=state.sort==='name'?'По названию':'Новые';
  $('folderBtn').classList.toggle('on',!!state.folder);
+ $('sortLabel').textContent=state.sort==='name'?'А–Я':'Новые';
  $('mapToggle').classList.toggle('on',state.mapVisible);
  $('mapToggle').setAttribute('aria-pressed',String(state.mapVisible));
+ $('mapToggle').innerHTML=icon(state.mapVisible?'eye':'hidden',14);
+ $('mapToggle').title=state.mapVisible?'Показать объекты на карте':'Скрыть объекты с карты';
+ $('mapToggle').setAttribute('aria-label',$('mapToggle').title);
  $('clearSearch').hidden=!state.query;
- $('slashHint').hidden=!!state.query;
 }
 
 function renderSelection(){
  const bar=$('selectionBar');
- if(state.bin||!state.checked.size){bar.hidden=true;return}
+ if(!state.selecting||state.bin){bar.hidden=true;return}
  bar.hidden=false;
- bar.innerHTML=`<strong>Выбрано ${state.checked.size}</strong><span class="sel-spacer"></span>
-  <button type="button" id="selExport">Экспорт</button>
-  <button type="button" class="danger" id="selTrash">В корзину</button>
-  <button type="button" class="link" id="selClear">Снять</button>`;
- $('selExport').onclick=()=>toast(`Экспортировано объектов: ${state.checked.size}`);
- $('selClear').onclick=()=>{state.checked.clear();render()};
+ const n=state.checked.size,dis=n?'':'disabled';
+ bar.innerHTML=`<strong>Выбрано ${n}</strong><span class="spacer"></span>
+  <span class="folder-pick"><button type="button" id="selFolder" ${dis} title="Переместить в папку">${icon('folder',12)} В папку</button><div class="filter-pop" id="selFolderPop" hidden></div></span>
+  <button type="button" id="selHide" ${dis}>Скрыть</button>
+  <button type="button" id="selExport" ${dis}>Экспорт</button>
+  <button type="button" class="danger" id="selTrash" ${dis}>В корзину</button>
+  <button type="button" id="selClear">Снять</button>`;
+ $('selClear').onclick=()=>{state.selecting=false;state.checked.clear();render()};
+ if(!n)return;
+ $('selExport').onclick=()=>toast(`Экспортировано объектов: ${n}`);
+ $('selHide').onclick=()=>{for(const id of state.checked){const o=state.objs.find(x=>x.id===id);if(o)o.hidden=true}const k=n;state.checked.clear();state.selecting=false;render();toast(`Скрыто на карте: ${k}`)};
  $('selTrash').onclick=()=>{
-  const n=state.checked.size;
   const moved=state.objs.filter(o=>state.checked.has(o.id));
   state.objs=state.objs.filter(o=>!state.checked.has(o.id));
-  state.trash=[...moved.map(o=>({...o,time:o.time})),...state.trash];
-  state.checked.clear();
+  state.trash=[...moved,...state.trash];
+  state.checked.clear();state.selecting=false;
   if(state.selected&&!state.objs.some(o=>o.id===state.selected))state.selected=null;
-  render();toast(`Перенесено в корзину: ${n}`);
+  render();toast(`Перенесено в корзину: ${moved.length}`);
  };
+ $('selFolder').onclick=e=>{e.stopPropagation();const p=$('selFolderPop');if(!p.hidden){p.hidden=true;return}buildFolderPop(p,id=>{
+  for(const oid of state.checked){const o=state.objs.find(x=>x.id===oid);if(o)o.folder=id}
+  const k=n;state.checked.clear();state.selecting=false;p.hidden=true;render();toast(`Перемещено в папку «${folderName(id)}»: ${k}`);
+ });p.hidden=false};
 }
 
-function groupKey(o){return state.folder?state.folder:(o.folder||'home')}
-function groupOrder(a,b){
- const order=['exp','warehouse','home'];
- return order.indexOf(a)-order.indexOf(b);
-}
 function renderList(){
  const list=$('list');const items=filtered();
  if(!items.length){
-  const clearFilters=()=>{state.query='';$('search').value='';state.type='all';state.folder='';render()};
   const box=document.createElement('div');box.className='empty';
-  box.innerHTML=`<span class="empty-ico">${iconSvg(state.bin?'trash':'search',20)}</span>
+  box.innerHTML=`<span class="empty-ico">${icon(state.bin?'trash':'search',20)}</span>
    <strong>${state.bin?'Корзина пуста':'Ничего не найдено'}</strong>
    <p>${state.bin?'Удалённые объекты появятся здесь — их можно восстановить.':'Попробуйте изменить запрос или сбросить фильтры.'}</p>`;
   const b=document.createElement('button');b.type='button';b.textContent=state.bin?'К объектам':'Сбросить фильтры';
-  b.onclick=()=>{if(state.bin){state.bin=false}else clearFilters();render()};
+  b.onclick=()=>{if(state.bin){state.bin=false}else{state.query='';$('search').value='';state.type='all';state.folder='';state.selecting=false;state.checked.clear()}render()};
   box.append(b);list.replaceChildren(box);return;
  }
  const frag=document.createDocumentFragment();
@@ -563,12 +546,11 @@ function renderList(){
   frag.append(wrap);
  }else{
   const groups=new Map();
-  for(const o of items){const k=groupKey(o);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o)}
-  const keys=[...groups.keys()].sort(groupOrder);
-  for(const key of keys){
+  for(const o of items){const k=o.folder||'home';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o)}
+  for(const key of [...groups.keys()].sort((a,b)=>['exp','warehouse','home'].indexOf(a)-['exp','warehouse','home'].indexOf(b))){
    const group=document.createElement('section');group.className='group'+(state.collapsed.has(key)?' collapsed':'');
    const head=document.createElement('button');head.type='button';head.className='group-head';head.setAttribute('aria-expanded',String(!state.collapsed.has(key)));
-   head.innerHTML=`<span class="caret">${iconSvg('chevron',11)}</span><span>${folderName(key)}</span><span class="g-count">${groups.get(key).length}</span>`;
+   head.innerHTML=`<span class="caret">${icon('chevron',11)}</span><span>${esc(folderName(key))}</span><span class="g-count">${groups.get(key).length}</span>`;
    head.onclick=()=>{state.collapsed.has(key)?state.collapsed.delete(key):state.collapsed.add(key);renderList()};
    const itemsEl=document.createElement('div');itemsEl.className='group-items';
    for(const o of groups.get(key))itemsEl.append(rowEl(o));
@@ -581,86 +563,271 @@ function renderList(){
 function rowEl(o){
  const card=document.createElement('div');
  card.className='obj'+(state.selected===o.id?' selected':'')+(o.hidden?' is-hidden':'');
- card.dataset.id=o.id;card.tabIndex=0;card.setAttribute('role','button');
- card.setAttribute('aria-label',`${o.name}. ${o.meta}`);
+ card.dataset.id=o.id;card.tabIndex=0;card.setAttribute('role','button');card.setAttribute('aria-label',`${o.name}. ${o.meta}`);
  card.style.setProperty('--c',o.color);
- const check=document.createElement('input');check.type='checkbox';check.className='obj-check';check.checked=state.checked.has(o.id);check.setAttribute('aria-label','Выделить '+o.name);
- check.hidden=state.bin;
- check.onclick=e=>e.stopPropagation();
- check.onchange=()=>{check.checked?state.checked.add(o.id):state.checked.delete(o.id);renderSelection()};
- const icon=document.createElement('span');icon.className='obj-icon';icon.innerHTML=iconSvg(iconKey(o),17);
- const main=document.createElement('div');main.className='obj-main';
- const nameRow=document.createElement('div');nameRow.className='obj-name-row';
- const name=document.createElement('span');name.className='obj-name';name.textContent=o.name;
- const star=document.createElement('button');star.type='button';star.className='obj-star'+(o.favorite?' on':'');star.title=o.favorite?'Убрать из избранного':'В избранное';star.setAttribute('aria-label',star.title);star.setAttribute('aria-pressed',String(o.favorite));star.innerHTML=iconSvg('star',12);
- star.onclick=e=>{e.stopPropagation();if(state.bin)return;o.favorite=!o.favorite;render();toast(o.favorite?'Добавлено в избранное':'Убрано из избранного')};
- nameRow.append(name);
- if(!state.bin)nameRow.append(star);
- const meta=document.createElement('span');meta.className='obj-meta';meta.textContent=o.meta;
- main.append(nameRow,meta);
- card.append(check,icon,main);
- const actions=document.createElement('div');actions.className='obj-actions';
- if(state.bin){
-  const restore=document.createElement('button');restore.type='button';restore.title='Восстановить';restore.setAttribute('aria-label','Восстановить '+o.name);restore.innerHTML=iconSvg('restore',15);
-  restore.onclick=e=>{e.stopPropagation();state.trash=state.trash.filter(x=>x!==o);state.objs.push({...o});render();toast(`Восстановлено: ${o.name}`)};
-  const del=document.createElement('button');del.type='button';del.title='Удалить навсегда';del.setAttribute('aria-label','Удалить навсегда '+o.name);del.innerHTML=iconSvg('trash',15);
-  del.onclick=e=>{e.stopPropagation();state.trash=state.trash.filter(x=>x!==o);render();toast(`Удалено навсегда: ${o.name}`)};
-  actions.append(restore,del);
- }else{
-  const eye=document.createElement('button');eye.type='button';eye.className='eye'+(o.hidden?' off':'');eye.title=o.hidden?'Показать на карте':'Скрыть с карты';eye.setAttribute('aria-label',eye.title);eye.setAttribute('aria-pressed',String(!o.hidden));eye.innerHTML=iconSvg(o.hidden?'hidden':'eye',15);
-  eye.onclick=e=>{e.stopPropagation();o.hidden=!o.hidden;render();toast(o.hidden?`Скрыто на карте: ${o.name}`:`Показано на карте: ${o.name}`)};
-  const edit=document.createElement('button');edit.type='button';edit.className='edit';edit.title='Открыть карточку';edit.setAttribute('aria-label','Редактировать '+o.name);edit.innerHTML=iconSvg('edit',15);
-  edit.onclick=e=>{e.stopPropagation();openInspector(o)};
-  actions.append(eye,edit);
- }
- card.append(actions);
- const select=()=>{if(state.bin)return;if(state.selected===o.id){state.selected=null}else{state.selected=o.id}render();if(state.selected)requestAnimationFrame(()=>card.scrollIntoView({block:'nearest',behavior:'smooth'}))};
- card.onclick=select;
- card.onkeydown=e=>{if(e.target!==card)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();select()}};
+ const html=[];
+ if(state.selecting&&!state.bin)html.push(`<input type="checkbox" class="obj-check" ${state.checked.has(o.id)?'checked':''} aria-label="Выделить ${esc(o.name)}">`);
+ html.push(`<span class="obj-icon">${icon(iconKey(o),17)}</span>`);
+ html.push(`<div class="obj-info"><div class="obj-name-line"><strong class="obj-name">${esc(o.name)}</strong>${state.bin?'':`<button type="button" class="obj-star${o.favorite?' on':''}" title="${o.favorite?'Убрать из избранного':'В избранное'}" aria-label="${o.favorite?'Убрать из избранного':'В избранное'}" aria-pressed="${o.favorite}">${icon('star',12)}</button>`}</div><span class="obj-meta">${esc(o.meta)}</span></div>`);
+ if(state.bin)html.push(`<div class="obj-actions"><button type="button" class="row-btn" data-act="restore" title="Восстановить" aria-label="Восстановить ${esc(o.name)}">${icon('restore',15)}</button><button type="button" class="row-btn" data-act="purge" title="Удалить навсегда" aria-label="Удалить навсегда ${esc(o.name)}">${icon('trash',15)}</button></div>`);
+ else html.push(`<div class="obj-actions"><button type="button" class="row-btn eye${o.hidden?' off':''}" data-act="eye" title="${o.hidden?'Показать на карте':'Скрыть с карты'}" aria-label="${o.hidden?'Показать на карте':'Скрыть с карты'}" aria-pressed="${!o.hidden}">${icon(o.hidden?'hidden':'eye',15)}</button><button type="button" class="row-btn edit" data-act="edit" title="Открыть карточку" aria-label="Редактировать ${esc(o.name)}">${icon('edit',15)}</button></div>`);
+ card.innerHTML=html.join('');
+ const check=card.querySelector('.obj-check');
+ if(check)check.onclick=e=>{e.stopPropagation();check.checked?state.checked.add(o.id):state.checked.delete(o.id);renderSelection()};
+ const star=card.querySelector('.obj-star');
+ if(star)star.onclick=e=>{e.stopPropagation();o.favorite=!o.favorite;render();toast(o.favorite?'Добавлено в избранное':'Убрано из избранного')};
+ card.onclick=e=>{
+  const act=e.target.closest('[data-act]')?.dataset.act;
+  if(act==='restore'){state.trash=state.trash.filter(x=>x!==o);o.time=Math.max(...state.objs.map(x=>x.time),0)+1;state.objs.push(o);render();toast(`Восстановлено: ${o.name}`);return}
+  if(act==='purge'){state.trash=state.trash.filter(x=>x!==o);render();toast(`Удалено навсегда: ${o.name}`);return}
+  if(act==='eye'){o.hidden=!o.hidden;render();toast(o.hidden?`Скрыто на карте: ${o.name}`:`Показано на карте: ${o.name}`);return}
+  if(act==='edit'){openCard(o);return}
+  if(state.bin)return;
+  if(state.selecting||e.ctrlKey||e.metaKey||e.shiftKey){
+   if(!state.selecting){state.selecting=true;render()}
+   if(state.checked.has(o.id))state.checked.delete(o.id);else state.checked.add(o.id);
+   renderList();renderSelection();renderHeader();
+   return;
+  }
+  if(state.selected!==o.id){state.selected=o.id;render();focusMapOnSelected()}else focusMapOnSelected();
+ };
+ card.ondblclick=e=>{if(e.target.closest('[data-act],.obj-check,.obj-star'))return;if(state.bin)return;if(state.selecting){state.selecting=false;state.checked.clear()}openCard(o)};
+ card.onkeydown=e=>{if(e.target!==card)return;if(e.key==='Enter'){e.preventDefault();state.selected=o.id;render();focusMapOnSelected()}if(e.key===' '){e.preventDefault();rowElClickCheck(card)} };
+ function rowElClickCheck(){if(state.bin)return;state.selecting=true;state.checked.add(o.id);render()}
  return card;
 }
 
-function renderFooter(){
- const top=$('footTop'),act=$('footActions');
- top.innerHTML='';
+function renderFoot(){
+ const foot=$('drawerFoot');
  if(state.bin){
-  const back=document.createElement('button');back.type='button';back.className='trash-btn active';back.innerHTML=`<span style="display:inline-flex;transform:rotate(90deg)">${iconSvg('chevron',14)}</span> К объектам`;
-  back.onclick=()=>{state.bin=false;render()};
-  const clear=document.createElement('button');clear.type='button';clear.className='trash-btn';clear.style.marginLeft='auto';clear.textContent='Очистить корзину';
-  clear.onclick=()=>{if(!state.trash.length)return;const n=state.trash.length;state.trash=[];render();toast(`Корзина очищена: ${n}`)};
-  top.append(back,clear);
-  $('footActions').innerHTML='';$('footActions').hidden=true;
+  foot.innerHTML=`<button class="trash-btn active" id="backBtn" type="button">${icon('left',14)} К объектам</button><span class="spacer"></span><button class="trash-btn" id="clearTrash" type="button">Очистить корзину</button>`;
+  $('backBtn').onclick=()=>{state.bin=false;state.selecting=false;state.checked.clear();render()};
+  $('clearTrash').onclick=()=>{if(!state.trash.length)return;const n=state.trash.length;state.trash=[];render();toast(`Корзина очищена: ${n}`)};
   return;
  }
- const trash=document.createElement('button');trash.type='button';trash.className='trash-btn';
- trash.innerHTML=`${iconSvg('trash',14)} Корзина <span class="n">${state.trash.length}</span>`;
- trash.onclick=()=>{state.bin=true;state.checked.clear();state.selected=null;render()};
- const storage=document.createElement('span');storage.className='storage';storage.innerHTML='<i></i> На устройстве';
- top.append(trash,storage);
- act.hidden=false;act.innerHTML='';
- const imp=document.createElement('button');imp.type='button';imp.innerHTML=`${iconSvg('upload',14)} Импорт`;imp.onclick=()=>toast('Импорт — заглушка прототипа');
- const exp=document.createElement('button');exp.type='button';exp.className='primary';exp.innerHTML=`${iconSvg('download',14)} Экспорт`;exp.onclick=()=>toast(`Экспортировано объектов: ${state.objs.length}`);
- act.append(imp,exp);
+ foot.innerHTML=`<button class="trash-btn" id="trashBtn" type="button" title="Открыть корзину">${icon('trash',14)} Корзина <span class="n">${state.trash.length}</span></button><span class="spacer"></span>
+  <button class="foot-action" id="importBtn" type="button">${icon('upload',13)} Импорт</button>
+  <button class="foot-action primary" id="exportBtn" type="button">${icon('download',13)} Экспорт</button>`;
+ $('trashBtn').onclick=()=>{state.bin=true;state.selecting=false;state.checked.clear();render()};
+ $('importBtn').onclick=()=>toast('Импорт — заглушка прототипа');
+ $('exportBtn').onclick=()=>toast(`Экспортировано объектов: ${state.objs.length}`);
 }
 
+function renderFolderPop(){
+ const pop=$('folderPop');
+ const options=[['','Все папки'],['exp','Экспедиция'],['warehouse','Склад'],['home','Без папки']];
+ pop.innerHTML='';
+ for(const [id,name] of options){
+  const count=id?state.objs.filter(o=>o.folder===id).length:state.objs.length;
+  const b=document.createElement('button');b.type='button';b.setAttribute('role','option');b.setAttribute('aria-selected',String(state.folder===id));b.className=state.folder===id?'on':'';
+  b.innerHTML=`<span class="pop-check">${icon('check',13)}</span><span>${esc(name)}</span><span class="pop-count">${count}</span>`;
+  b.onclick=()=>{state.folder=id;closeFolderPop();render()};pop.append(b);
+ }
+}
+function buildFolderPop(pop,cb,current){
+ pop.innerHTML='';
+ for(const [id,name] of [['exp','Экспедиция'],['warehouse','Склад'],['home','Без папки']]){
+  const b=document.createElement('button');b.type='button';b.className=id===current?'on':'';
+  b.innerHTML=`<span class="pop-check">${icon('check',13)}</span><span>${esc(name)}</span>`;
+  b.onclick=e=>{e.stopPropagation();cb(id)};pop.append(b);
+ }
+}
+function openFolderPop(){renderFolderPop();$('folderPop').hidden=false;$('folderBtn').setAttribute('aria-expanded','true')}
+function closeFolderPop(){$('folderPop').hidden=true;$('folderBtn').setAttribute('aria-expanded','false')}
+
+/* Card state inside the drawer */
+function openCard(o){
+ state.selecting=false;state.checked.clear();state.editing=structuredClone(o);
+ state.cardTool=o.kind==='pin'?'move':'move';
+ $('listView').hidden=true;$('cardView').hidden=false;
+ renderCard();
+ focusMapOnSelected();
+}
+function backToList(){state.editing=null;$('cardView').hidden=true;$('listView').hidden=false;render();focusMapOnSelected()}
+function renderCard(){
+ const d=state.editing;if(!d)return;
+ const kind=d.kindLabel;
+ const isPin=d.kind==='pin';
+ const area=d.area?`<span class="area-pill">${esc(d.area)}</span>`:'';
+ const metric=isPin?`${esc(d.elevation)} м над у.м.`:'';
+ let coords='';
+ if(isPin)coords=`<div class="coord-bar">
+  <span class="coord-field"><span>Широта</span><input id="cardLat" inputmode="decimal" value="${esc(d.lat||'')}" aria-label="Широта"></span>
+  <span class="coord-sep">·</span>
+  <span class="coord-field"><span>Долгота</span><input id="cardLon" inputmode="decimal" value="${esc(d.lon||'')}" aria-label="Долгота"></span>
+  <button class="coord-btn" id="cardPaste" type="button" title="Вставить координаты из буфера" aria-label="Вставить координаты из буфера">${icon('paste',13)}</button>
+  <button class="coord-btn" id="cardCopy" type="button" title="Копировать координаты" aria-label="Копировать координаты">${icon('copy',13)}</button>
+ </div>`;
+ let tools='';
+ if(!isPin){
+  const list=[];
+  if(['line','path','polygon'].includes(d.kind))list.push(['vertices','Вершины']);
+  list.push(['move','Переместить']);list.push(['rotate','Повернуть']);
+  if(['circle','rectangle','square','circle3d'].includes(d.kind))list.push(['size','Размер']);
+  tools=`<div class="card-tools">${list.map(([k,t])=>`<button type="button" class="tool-btn${state.cardTool===k?' on':''}" data-tool="${k}" title="${t}" aria-label="${t}" aria-pressed="${state.cardTool===k}">${icon(k,15)}</button>`).join('')}</div>`;
+ }
+ let fields='';
+ const row=(label,inner)=>`<div class="cf-row"><span class="cf-label">${label}</span><div class="cf-fields">${inner}</div></div>`;
+ if(isPin){
+  fields+=row('Высота',`<div class="mini value"><input id="cardElevation" value="${esc(d.elevation||'—')}" aria-label="Высота над уровнем моря"><u>м</u></div>`);
+  fields+=row('Измерение',`<div class="mini value"><input id="cardMeasureValue" value="${esc(d.measureValue||'')}" aria-label="Значение"></div><div class="mini type"><span class="type-ic">🌡</span><input id="cardMeasureType" value="${esc(d.measureType||'')}" aria-label="Тип измерения" placeholder="Тип измерения"></div><button type="button" class="settings-btn" id="cardTypeSettings" title="Настроить типы…" aria-label="Настроить типы…">${icon('sliders',14)}</button>`);
+ }else if(d.kind==='line'||d.kind==='path'){
+  fields+=row('Размер',`<div class="mini"><span>Длина</span><input id="cardLength" value="${esc(d.length||'')}" aria-label="Длина"><u>км</u></div>`);
+ }else if(d.kind==='polygon'){
+  fields+=row('Размер',(d.dims||[['X',''],['Y','']]).map(([k,v])=>`<div class="mini"><span>${k}</span><input value="${esc(v)}" aria-label="Размер ${k}"></div>`).join(''));
+ }else if(d.kind==='rectangle'||d.kind==='square'){
+  fields+=row('Размер',`<div class="mini"><span>Ширина</span><input id="cardWidth" value="${esc(d.width||'')}" aria-label="Ширина"><u>м</u></div><div class="mini"><span>Глубина</span><input id="cardDepth" value="${esc(d.depth||'')}" aria-label="Глубина"><u>м</u></div><span class="mini lock" title="Сохранять пропорции">${icon('lock',13)}</span>`);
+  fields+=row('Высота',`<div class="mini select"><b>${d.baseMode==='sea'?'Море':'Рельеф'}</b>${icon('chevron',12)}</div><div class="mini"><span>${d.baseMode==='sea'?'Отметка':'Смещение'}</span><input value="${esc(d.base||'0')}" aria-label="Отметка высоты"><u>м</u></div>`);
+ }else if(d.kind==='circle'){
+  fields+=row('Размер',`<div class="mini"><span>Радиус</span><input value="${esc(d.radius||'')}" aria-label="Радиус"><u>м</u></div><div class="mini"><span>Диаметр</span><input value="${esc(Number(d.radius||0)*2||'')}" aria-label="Диаметр"><u>м</u></div>`);
+ }else{
+  fields+=row('Размер',`<div class="mini"><span>Радиус</span><input value="${esc(d.radius||'')}" aria-label="Радиус"><u>м</u></div><div class="mini"><span>Диаметр</span><input value="${esc(d.diameter||'')}" aria-label="Диаметр"><u>м</u></div><div class="mini"><span>Высота</span><input value="${esc(d.height||'')}" aria-label="Высота"><u>м</u></div>`);
+  fields+=row('Высота',`<div class="mini select"><b>${d.baseMode==='sea'?'Море':'Рельеф'}</b>${icon('chevron',12)}</div><div class="mini"><span>Смещение</span><input value="${esc(d.base||'0')}" aria-label="Смещение"><u>м</u></div>`);
+ }
+ $('cardView').innerHTML=`
+ <div class="card-head">
+  <button class="card-back" id="cardBack" type="button" title="Назад к списку" aria-label="Назад к списку">${icon('left',15)}</button>
+  <div class="card-identity">
+   <div class="card-kind-row"><span class="title-icon" style="color:${d.color};background:color-mix(in srgb,${d.color} 15%,var(--surface));border-color:color-mix(in srgb,${d.color} 28%,var(--rule))">${icon(iconKey(d),13)}</span><strong class="card-kind">${esc(kind)}</strong>${area}</div>
+   ${metric?`<span class="card-metric">${metric}</span>`:''}
+  </div>
+  <button class="icon-btn" id="cardEye" type="button" title="${d.hidden?'Показать на карте':'Скрыть с карты'}" aria-label="${d.hidden?'Показать на карте':'Скрыть с карты'}">${icon(d.hidden?'hidden':'eye',15)}</button>
+  <button class="icon-btn danger" id="cardDelete" type="button" title="Удалить объект" aria-label="Удалить объект">${icon('trash',15)}</button>
+ </div>
+ ${coords}
+ <div class="card-body">
+  <div class="card-meta">
+   <div class="name-row"><input class="name-input" id="cardName" maxlength="100" value="${esc(d.name)}" placeholder="Название объекта" aria-label="Название"><button class="fav-btn${d.favorite?' on':''}" id="cardFavorite" type="button" title="${d.favorite?'Убрать из избранного':'В избранное'}" aria-label="${d.favorite?'Убрать из избранного':'В избранное'}" aria-pressed="${d.favorite}">${icon('star',16)}</button></div>
+   <div class="tools-row">
+    <span class="pick-wrap"><button class="pick-btn" id="cardFolderBtn" type="button" title="Папка: ${esc(folderName(d.folder))}" aria-haspopup="listbox" aria-expanded="false">${icon('folder',15)}</button><div class="filter-pop" id="cardFolderPop" hidden></div></span>
+    <button class="pick-btn" id="cardLayerBtn" type="button" title="Слой: Мои объекты" aria-label="Слой: Мои объекты">${icon('layers',15)}</button>
+    <textarea class="note-input" id="cardNote" rows="1" maxlength="500" placeholder="Добавьте описание…" aria-label="Заметка">${esc(d.note||'')}</textarea>
+   </div>
+  </div>
+  ${tools}
+  <div class="card-fields">${fields}</div>
+ </div>
+ <div class="card-foot">
+  <button class="card-color" id="cardColor" title="Цвет" aria-label="Цвет"><i style="background:${d.color}"></i></button>
+  <span class="card-more"><button id="cardMore" type="button" aria-expanded="false">Ещё ${icon('chevron',12)}</button><div class="card-more-menu" id="cardMoreMenu" hidden></div></span>
+  <span class="spacer"></span>
+  <button class="cancel" id="cardCancel" type="button">Отмена</button>
+  <button class="done" id="cardDone" type="button">Готово</button>
+ </div>
+ <div class="card-confirm" id="cardConfirm" hidden>
+  <div class="ci">${icon('trash',15)}</div>
+  <strong>Удалить объект?</strong>
+  <p>Объект «${esc(d.name)}» будет перемещён в корзину. Его можно вернуть.</p>
+  <div class="confirm-actions"><button type="button" id="confirmCancel">Отмена</button><button type="button" class="delete" id="confirmDelete">Удалить</button></div>
+ </div>`;
+ $('cardBack').onclick=backToList;
+ $('cardCancel').onclick=backToList;
+ $('cardDone').onclick=saveCard;
+ $('cardName').oninput=()=>{state.editing.name=$('cardName').value};
+ $('cardNote').oninput=()=>{state.editing.note=$('cardNote').value};
+ $('cardFavorite').onclick=()=>{state.editing.favorite=!state.editing.favorite;renderCard()};
+ $('cardEye').onclick=()=>{state.editing.hidden=!state.editing.hidden;renderCard()};
+ $('cardDelete').onclick=()=>{$('cardConfirm').hidden=false};
+ $('confirmCancel').onclick=()=>{$('cardConfirm').hidden=true};
+ $('confirmDelete').onclick=()=>{
+  const o=state.editing;
+  state.objs=state.objs.filter(x=>x.id!==o.id);
+  state.trash.unshift({...o,time:Math.min(...state.trash.map(x=>x.time),0)-1});
+  state.editing=null;state.selected=null;state.checked.delete(o.id);
+  $('cardView').hidden=true;$('listView').hidden=false;
+  render();toast(`Перенесено в корзину: ${o.name}`);focusMapOnSelected();
+ };
+ $('cardFolderBtn').onclick=e=>{e.stopPropagation();const p=$('cardFolderPop');if(!p.hidden){p.hidden=true;$('cardFolderBtn').setAttribute('aria-expanded','false');return}buildFolderPop(p,id=>{state.editing.folder=id;p.hidden=true;$('cardFolderBtn').setAttribute('aria-expanded','false');$('cardFolderBtn').title='Папка: '+folderName(id)},state.editing.folder);p.hidden=false;$('cardFolderBtn').setAttribute('aria-expanded','true')};
+ $('cardLayerBtn').onclick=()=>toast('Слой: «Мои объекты» — заглушка прототипа');
+ $('cardColor').onclick=()=>{const i=COLORS.indexOf(state.editing.color);state.editing.color=COLORS[(i+1)%COLORS.length];renderCard()};
+ $('cardMore').onclick=e=>{e.stopPropagation();const m=$('cardMoreMenu');if(!m.hidden){m.hidden=true;return}m.innerHTML=`<button type="button" id="moreExport">${icon('download',14)} Экспорт</button><button type="button" class="danger" id="moreTrash">${icon('trash',14)} В корзину</button>`;m.hidden=false;$('moreExport').onclick=()=>{m.hidden=true;toast('Экспорт — заглушка прототипа')};$('moreTrash').onclick=()=>{m.hidden=true;$('cardConfirm').hidden=false}};
+ if(isPin){
+  $('cardPaste').onclick=()=>{$('cardLat').value='55,751244';$('cardLon').value='37,618423';state.editing.lat='55,751244';state.editing.lon='37,618423';toast('Координаты вставлены')};
+  $('cardCopy').onclick=async()=>{const text=`${$('cardLat').value}, ${$('cardLon').value}`;try{await navigator.clipboard.writeText(text);toast('Координаты скопированы')}catch{toast('Координаты: '+text)}};
+  $('cardLat').oninput=()=>{state.editing.lat=$('cardLat').value};
+  $('cardLon').oninput=()=>{state.editing.lon=$('cardLon').value};
+  $('cardTypeSettings').onclick=()=>toast('Настройка типов — заглушка прототипа');
+ }
+ $('cardMeasureValue')?.addEventListener('input',()=>{state.editing.measureValue=$('cardMeasureValue').value});
+ $('cardMeasureType')?.addEventListener('input',()=>{state.editing.measureType=$('cardMeasureType').value});
+ $('cardElevation')?.addEventListener('input',()=>{state.editing.elevation=$('cardElevation').value});
+ $('cardLength')?.addEventListener('input',()=>{state.editing.length=$('cardLength').value});
+ $('cardWidth')?.addEventListener('input',()=>{state.editing.width=$('cardWidth').value});
+ $('cardDepth')?.addEventListener('input',()=>{state.editing.depth=$('cardDepth').value});
+ for(const b of $('cardView').querySelectorAll('[data-tool]'))b.onclick=()=>{state.cardTool=b.dataset.tool;for(const x of $('cardView').querySelectorAll('[data-tool]')){const on=x.dataset.tool===state.cardTool;x.classList.toggle('on',on);x.setAttribute('aria-pressed',String(on))}};
+}
+function saveCard(){
+ const d=state.editing;if(!d)return;
+ if(!d.name.trim()){const el=$('cardName');el.focus();toast('Укажите название объекта');return}
+ d.name=d.name.trim();
+ const o=state.objs.find(x=>x.id===d.id);if(o)Object.assign(o,d);
+ state.editing=null;$('cardView').hidden=true;$('listView').hidden=false;
+ render();toast('Сохранено');focusMapOnSelected();
+}
+
+/* Map */
+let currentView={x:0,y:0,w:1440,h:900},viewAnim=0;
+function targetView(){
+ if(!state.selected||!state.drawerOpen)return {x:0,y:0,w:1440,h:900};
+ const o=state.objs.find(x=>x.id===state.selected);if(!o||typeof o.x!=='number')return {x:0,y:0,w:1440,h:900};
+ const vw=1000,vh=625;
+ const drawer=Math.min(368,innerWidth);
+ const frac=state.drawerOpen?(drawer+innerWidth)/2/innerWidth:.5;
+ return {x:Math.max(0,Math.min(1440-vw,o.x-frac*vw)),y:Math.max(0,Math.min(900-vh,o.y-.5*vh)),w:vw,h:vh};
+}
+function focusMapOnSelected(){
+ const t=targetView();if(viewAnim)cancelAnimationFrame(viewAnim);
+ const from={...currentView},start=performance.now();
+ const step=now=>{
+  const p=Math.min(1,(now-start)/280),e=1-Math.pow(1-p,3);
+  currentView={x:from.x+(t.x-from.x)*e,y:from.y+(t.y-from.y)*e,w:from.w+(t.w-from.w)*e,h:from.h+(t.h-from.h)*e};
+  $('map').setAttribute('viewBox',`${currentView.x} ${currentView.y} ${currentView.w} ${currentView.h}`);
+  if(p<1)viewAnim=requestAnimationFrame(step)
+ };
+ viewAnim=requestAnimationFrame(step)
+}
+function renderTerrain(){
+ if(renderTerrain.done)return;renderTerrain.done=true;
+ const g=$('terrainBg');let html='';
+ html+=`<path d="M0 550C240 430 430 470 600 560S950 760 1440 640V900H0Z" fill="#2c4b37" opacity=".65"/>`;
+ html+=`<path d="M520 0C650 120 840 110 1020 30S1320 18 1440 90V0Z" fill="#2f5438" opacity=".55"/>`;
+ html+=`<ellipse cx="1060" cy="470" rx="520" ry="330" fill="#4b6f45" opacity=".36"/>`;
+ html+=`<ellipse cx="600" cy="730" rx="330" ry="190" fill="#25422f" opacity=".55"/>`;
+ for(const [cx,cy,rx,ry,n] of [[1040,470,400,285,14],[1160,230,195,145,9],[545,795,245,150,8],[750,230,250,170,10]]){
+  for(let i=1;i<=n;i++){
+   const t=i/n;let d='';
+   for(let k=0;k<=56;k++){
+    const a=k/56*Math.PI*2,wob=1+.075*Math.sin(a*3+cx*.01)+.045*Math.sin(a*5+cy*.01);
+    const x=cx+Math.cos(a)*rx*t*wob,y=cy+Math.sin(a)*ry*t*wob;
+    d+=(k?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);
+   }
+   html+=`<path d="${d}Z" fill="none" stroke="rgba(222,192,132,${i%5===0?.32:.19})" stroke-width="${i%5===0?1.35:.8}"/>`;
+  }
+ }
+ html+=`<path d="M718-20C752 120 690 240 762 356S930 515 868 640 742 770 800 930" fill="none" stroke="#65a9d6" stroke-width="16" opacity=".58" stroke-linecap="round"/>`;
+ html+=`<path d="M718-20C752 120 690 240 762 356S930 515 868 640 742 770 800 930" fill="none" stroke="#a9d6ee" stroke-width="5" opacity=".35" stroke-linecap="round"/>`;
+ html+=`<path d="M320 250C520 310 720 240 900 320S1210 420 1480 340" fill="none" stroke="#e2d3ad" stroke-width="6" opacity=".62" stroke-linecap="round"/>`;
+ html+=`<path d="M320 250C520 310 720 240 900 320S1210 420 1480 340" fill="none" stroke="#ffffff" stroke-width="1.5" opacity=".26" stroke-linecap="round"/>`;
+ html+=`<path d="M500 930C560 760 700 640 870 640S1120 590 1240 430 1420 340 1440 300" fill="none" stroke="#d8c59e" stroke-width="4.5" opacity=".55" stroke-linecap="round"/>`;
+ html+=`<path d="M960 0C980 120 1080 160 1180 200S1300 290 1440 290" fill="none" stroke="#d8c59e" stroke-width="4" opacity=".45" stroke-linecap="round"/>`;
+ html+=`<path d="M430 520C520 480 600 500 660 590S760 620 820 560" fill="none" stroke="#c9d3b6" stroke-width="2" stroke-dasharray="2 7" opacity=".42" stroke-linecap="round"/>`;
+ for(const [x,y,t] of [[650,540,'ЭКСПЕДИЦИЯ'],[1040,690,'СКЛАД'],[760,720,'СТАРЫЙ ПЛЁС'],[1150,150,'СЕВЕРНЫЙ СКЛОН'],[930,860,'р. Тихая']]){
+  html+=`<text x="${x}" y="${y}" fill="#e8efe6" opacity=".28" font-family="IBM Plex Sans,Segoe UI,sans-serif" font-size="${t.startsWith('р.')?15:11}" font-weight="600" letter-spacing="${t.startsWith('р.')?0.5:1.6}" font-style="${t.startsWith('р.')?'italic':'normal'}" text-anchor="middle">${t}</text>`;
+ }
+ g.innerHTML=html;
+}
 function renderMap(){
  renderTerrain();
  const g=$('mapObjects');g.innerHTML='';
  if(!state.mapVisible)return;
  for(const o of state.objs.filter(o=>!o.hidden&&typeof o.x==='number')){
   const wrap=document.createElementNS('http://www.w3.org/2000/svg','g');
-  wrap.setAttribute('class','map-obj'+(state.selected===o.id?' selected':''));wrap.dataset.id=o.id;wrap.style.setProperty('--c',o.color);
+  wrap.setAttribute('class','map-obj'+(state.selected===o.id?' selected':''));wrap.dataset.id=o.id;
   const c=o.color;let body='';
   if(o.kind==='pin'){
-   body=`<circle cx="${o.x}" cy="${o.y}" r="24" fill="${c}" opacity=".16"/>
-    <g transform="translate(${o.x} ${o.y})">
-     <path d="M0 15C-8 4-12-3-12-9A12 12 0 1 1 12-9C12-3 8 4 0 15Z" fill="${c}" stroke="#f4f8f3" stroke-width="2.5"/>
-     <circle cy="-9" r="4.4" fill="#17241e"/>
-    </g>`;
+   body=`<circle cx="${o.x}" cy="${o.y}" r="24" fill="${c}" opacity=".16"/><g transform="translate(${o.x} ${o.y})"><path d="M0 15C-8 4-12-3-12-9A12 12 0 1 1 12-9C12-3 8 4 0 15Z" fill="${c}" stroke="#f4f8f3" stroke-width="2.5"/><circle cy="-9" r="4.4" fill="#17241e"/></g>`;
   }else if(o.kind==='line'){
-   body=`<path d="M${o.x-140} ${o.y+60}L${o.x+140} ${o.y-58}" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" opacity=".9"/>
-    <circle cx="${o.x-140}" cy="${o.y+60}" r="6" fill="${c}" stroke="#f4f8f3" stroke-width="2.5"/>
-    <circle cx="${o.x+140}" cy="${o.y-58}" r="6" fill="${c}" stroke="#f4f8f3" stroke-width="2.5"/>`;
+   body=`<path d="M${o.x-140} ${o.y+60}L${o.x+140} ${o.y-58}" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" opacity=".9"/><circle cx="${o.x-140}" cy="${o.y+60}" r="6" fill="${c}" stroke="#f4f8f3" stroke-width="2.5"/><circle cx="${o.x+140}" cy="${o.y-58}" r="6" fill="${c}" stroke="#f4f8f3" stroke-width="2.5"/>`;
   }else if(o.kind==='path'){
    body=`<path d="M${o.x-150} ${o.y+40}C${o.x-80} ${o.y-60},${o.x-20} ${o.y+70},${o.x+40} ${o.y+10}S${o.x+110} ${o.y-50},${o.x+165} ${o.y-15}" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 9" opacity=".95"/>`;
   }else if(o.kind==='polygon'){
@@ -670,167 +837,72 @@ function renderMap(){
    body=`<circle cx="${o.x}" cy="${o.y}" r="50" fill="${c}" fill-opacity=".2" stroke="${c}" stroke-width="3"/>`;
   }else if(o.kind==='rectangle'){
    body=`<rect x="${o.x-105}" y="${o.y-65}" width="210" height="130" rx="8" fill="${c}" fill-opacity=".22" stroke="${c}" stroke-width="3"/>`;
-  }else if(o.kind==='square'){
-   body=`<rect x="${o.x-65}" y="${o.y-65}" width="130" height="130" rx="8" fill="${c}" fill-opacity=".22" stroke="${c}" stroke-width="3"/>`;
   }else{
-   body=`<ellipse cx="${o.x}" cy="${o.y+18}" rx="46" ry="17" fill="${c}" fill-opacity=".26" stroke="${c}" stroke-width="2.5"/>
-    <path d="M${o.x-46} ${o.y+18}V${o.y-22}A46 17 0 0 1 ${o.x+46} ${o.y-22}V${o.y+18}" fill="${c}" fill-opacity=".12" stroke="${c}" stroke-width="2.5"/>
-    <ellipse cx="${o.x}" cy="${o.y-22}" rx="46" ry="17" fill="${c}" fill-opacity=".35" stroke="${c}" stroke-width="2.5"/>`;
+   body=`<ellipse cx="${o.x}" cy="${o.y+18}" rx="46" ry="17" fill="${c}" fill-opacity=".26" stroke="${c}" stroke-width="2.5"/><path d="M${o.x-46} ${o.y+18}V${o.y-22}A46 17 0 0 1 ${o.x+46} ${o.y-22}V${o.y+18}" fill="${c}" fill-opacity=".12" stroke="${c}" stroke-width="2.5"/><ellipse cx="${o.x}" cy="${o.y-22}" rx="46" ry="17" fill="${c}" fill-opacity=".35" stroke="${c}" stroke-width="2.5"/>`;
   }
   wrap.innerHTML=body;
   wrap.onclick=()=>{
-   if(state.bin){toast('Объект находится в корзине');return}
+   if($('cardView').hidden===false)return;
+   if(state.bin){toast('Объект в корзине');return}
    if(state.selected!==o.id){
     state.selected=o.id;
     if(!filtered().some(x=>x.id===o.id)){state.query='';$('search').value='';state.type='all';state.folder='';state.collapsed.delete(o.folder||'home')}
     state.collapsed.delete(o.folder||'home');
-    render();
-    const card=document.querySelector(`.obj[data-id="${o.id}"]`);
-    card?.scrollIntoView({block:'nearest',behavior:'smooth'});
+    render();focusMapOnSelected();
+    document.querySelector(`.obj[data-id="${o.id}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'});
    }
   };
   g.append(wrap);
  }
  const sel=state.objs.find(o=>o.id===state.selected&&!o.hidden&&typeof o.x==='number');
- if(sel){
+ if(sel&&state.mapVisible){
   const cap=document.createElementNS('http://www.w3.org/2000/svg','g');cap.setAttribute('class','map-caption');
   const w=Math.max(84,sel.name.length*7.4+24);const cx=Math.max(w/2+8,Math.min(1440-w/2-8,sel.x)),cy=Math.max(48,sel.y-96);
-  cap.innerHTML=`<rect x="${cx-w/2}" y="${cy-18}" width="${w}" height="27" rx="8"/><text x="${cx}" y="${cy}" text-anchor="middle">${sel.name}</text>`;
+  cap.innerHTML=`<rect x="${cx-w/2}" y="${cy-18}" width="${w}" height="27" rx="8"/><text x="${cx}" y="${cy}" text-anchor="middle">${esc(sel.name)}</text>`;
   g.append(cap);
  }
 }
-
-function renderTerrain(){
- if(renderTerrain.done)return;renderTerrain.done=true;
- const g=$('terrainBg');let html='';
- // soft terrain masses
- html+=`<path d="M0 550C240 430 430 470 600 560S950 760 1440 640V900H0Z" fill="#2c4b37" opacity=".65"/>`;
- html+=`<path d="M520 0C650 120 840 110 1020 30S1320 18 1440 90V0Z" fill="#2f5438" opacity=".55"/>`;
- html+=`<ellipse cx="1060" cy="470" rx="520" ry="330" fill="#4b6f45" opacity=".36"/>`;
- html+=`<ellipse cx="600" cy="730" rx="330" ry="190" fill="#25422f" opacity=".55"/>`;
- // contour rings
- const hills=[[1040,470,400,285,14],[1160,230,195,145,9],[545,795,245,150,8],[750,230,250,170,10]];
- for(const [cx,cy,rx,ry,n] of hills){
-  for(let i=1;i<=n;i++){
-   const t=i/n;let d='';
-   for(let k=0;k<=56;k++){
-    const a=k/56*Math.PI*2;
-    const wob=1+.075*Math.sin(a*3+cx*.01)+.045*Math.sin(a*5+cy*.01);
-    const x=cx+Math.cos(a)*rx*t*wob,y=cy+Math.sin(a)*ry*t*wob;
-    d+=(k?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);
-   }
-   html+=`<path d="${d}Z" fill="none" stroke="rgba(222,192,132,${i%5===0?.32:.19})" stroke-width="${i%5===0?1.35:.8}"/>`;
-  }
- }
- // river
- html+=`<path d="M718-20C752 120 690 240 762 356S930 515 868 640 742 770 800 930" fill="none" stroke="#65a9d6" stroke-width="16" opacity=".58" stroke-linecap="round"/>`;
- html+=`<path d="M718-20C752 120 690 240 762 356S930 515 868 640 742 770 800 930" fill="none" stroke="#a9d6ee" stroke-width="5" opacity=".35" stroke-linecap="round"/>`;
- // roads
- html+=`<path d="M320 250C520 310 720 240 900 320S1210 420 1480 340" fill="none" stroke="#e2d3ad" stroke-width="6" opacity=".62" stroke-linecap="round"/>`;
- html+=`<path d="M320 250C520 310 720 240 900 320S1210 420 1480 340" fill="none" stroke="#ffffff" stroke-width="1.5" opacity=".26" stroke-linecap="round"/>`;
- html+=`<path d="M500 930C560 760 700 640 870 640S1120 590 1240 430 1420 340 1440 300" fill="none" stroke="#d8c59e" stroke-width="4.5" opacity=".55" stroke-linecap="round"/>`;
- html+=`<path d="M960 0C980 120 1080 160 1180 200S1300 290 1440 290" fill="none" stroke="#d8c59e" stroke-width="4" opacity=".45" stroke-linecap="round"/>`;
- html+=`<path d="M430 520C520 480 600 500 660 590S760 620 820 560" fill="none" stroke="#c9d3b6" stroke-width="2" stroke-dasharray="2 7" opacity=".42" stroke-linecap="round"/>`;
- // labels
- const labels=[[650,540,'ЭКСПЕДИЦИЯ'],[1040,690,'СКЛАД'],[760,720,'СТАРЫЙ ПЛЁС'],[1150,150,'СЕВЕРНЫЙ СКЛОН'],[930,860,'р. Тихая']];
- for(const [x,y,t] of labels){
-  html+=`<text x="${x}" y="${y}" fill="#e8efe6" opacity=".28" font-family="IBM Plex Sans,Segoe UI,sans-serif" font-size="${t.startsWith('р.')?15:11}" font-weight="600" letter-spacing="${t.startsWith('р.')?0.5:1.6}" font-style="${t.startsWith('р.')?'italic':'normal'}" text-anchor="middle">${t}</text>`;
- }
- g.innerHTML=html;
-}
-
 function render(){
- renderHeader();renderSelection();renderList();renderFooter();renderMap();
+ renderHeader();renderSelection();renderList();renderFoot();renderMap();
 }
 
-// Filters and inputs
-function renderFolderPop(){
- const pop=$('folderPop');
- const options=[['','Все папки'],['exp','Экспедиция'],['warehouse','Склад'],['home','Без папки']];
- pop.innerHTML='';
- for(const [id,name] of options){
-  const count=id?state.objs.filter(o=>o.folder===id).length:state.objs.length;
-  const b=document.createElement('button');b.type='button';b.setAttribute('role','option');b.setAttribute('aria-selected',String(state.folder===id));b.className=state.folder===id?'on':'';
-  b.innerHTML=`<span class="pop-check">${iconSvg('check',13)}</span><span>${name}</span><span class="pop-count">${count}</span>`;
-  b.onclick=()=>{state.folder=id;closeFolderPop();render()};pop.append(b);
- }
-}
-function openFolderPop(){renderFolderPop();$('folderPop').hidden=false;$('folderBtn').setAttribute('aria-expanded','true')}
-function closeFolderPop(){$('folderPop').hidden=true;$('folderBtn').setAttribute('aria-expanded','false')}
-$('folderBtn').onclick=e=>{e.stopPropagation();if($('folderPop').hidden)openFolderPop();else closeFolderPop()};
-document.addEventListener('pointerdown',e=>{
- if(!$('folderPop').hidden&&!$('folderPop').contains(e.target)&&!$('folderBtn').contains(e.target))closeFolderPop();
-},true);
+/* Events */
 $('search').oninput=()=>{state.query=$('search').value;render()};
 $('clearSearch').onclick=()=>{$('search').value='';state.query='';$('search').focus();render()};
 document.querySelectorAll('#typeTabs [data-type]').forEach(b=>b.onclick=()=>{state.type=b.dataset.type;render()});
 $('sortBtn').onclick=()=>{state.sort=state.sort==='new'?'name':'new';render()};
 $('mapToggle').onclick=()=>{state.mapVisible=!state.mapVisible;render();toast(state.mapVisible?'Объекты показаны на карте':'Объекты скрыты с карты')};
-$('collapseBtn').onclick=()=>{$('library').classList.add('off');$('reopenBtn').hidden=false};
-$('reopenBtn').onclick=()=>{$('library').classList.remove('off');$('reopenBtn').hidden=true};
-$('themeBtn').onclick=()=>{
- state.theme=state.theme==='dark'?'light':'dark';
- document.documentElement.dataset.theme=state.theme;
- $('themeBtn').textContent=state.theme==='dark'?'Светлая тема':'Тёмная тема';
- render();
+$('folderBtn').onclick=e=>{e.stopPropagation();if($('folderPop').hidden)openFolderPop();else closeFolderPop()};
+$('selectModeBtn').onclick=()=>{
+ if(state.selecting){state.selecting=false;state.checked.clear()}else{state.selecting=true;state.selected=null}
+ render();focusMapOnSelected()
 };
-$('objectsTab').onclick=()=>toast('Вы уже в «Моих объектах»');
+$('collapseBtn').onclick=()=>{state.drawerOpen=false;$('library').classList.add('off');state.selecting=false;state.checked.clear();render();focusMapOnSelected()};
+$('objectsTab').onclick=()=>{if(!state.drawerOpen){state.drawerOpen=true;$('library').classList.remove('off');render();focusMapOnSelected()}else toast('Панель уже открыта')};
 $('mapSearchTab').onclick=()=>toast('Поиск на карте — вне прототипа');
-
-// Modals
-const modalStack=[];
-function openModal(id){$(id).hidden=false;modalStack.push(id);const f=$(id).querySelector('input,button,select,textarea');requestAnimationFrame(()=>f?.focus())}
-function closeModal(id){$(id).hidden=true;const i=modalStack.lastIndexOf(id);if(i>=0)modalStack.splice(i,1)}
-document.querySelectorAll('[data-close-modal]').forEach(b=>b.onclick=()=>closeModal(b.dataset.closeModal));
-document.querySelectorAll('.modal').forEach(m=>m.addEventListener('pointerdown',e=>{if(e.target===m)closeModal(m.id)}));
-$('helpBtn').onclick=()=>openModal('helpModal');
-
-function openInspector(o){
- state.inspecting=o.id;
- $('inspectorTitle').textContent=o.kindLabel;
- $('inspectorIcon').innerHTML=iconSvg(iconKey(o),15);
- $('insName').value=o.name;$('insFolder').value=o.folder;$('insKind').value=o.kindLabel;$('insNote').value=o.note||'';
- $('insFavorite').setAttribute('aria-pressed',String(o.favorite));$('insFavorite').classList.toggle('on',o.favorite);
- $('insFavorite').style.color=o.favorite?'var(--warning)':'var(--muted)';
- $('insFavorite').style.background=o.favorite?'color-mix(in srgb,var(--warning) 12%,var(--surface))':'var(--bg)';
- $('insFavorite').querySelector('svg').style.fill=o.favorite?'currentColor':'none';
- const metrics=[
-  ['Координаты',o.coords||'—'],
-  ...(o.kind==='pin'?[['Высота над у.м.',o.elevation||'—'],['Измерение',o.value||'—']]:[['Метрика',o.value||o.meta]])
- ];
- $('insMetrics').innerHTML=metrics.map(([k,v])=>`<div class="metric-box"><span>${k}</span><strong title="${String(v).replace(/"/g,'&quot;')}">${v}</strong></div>`).join('');
- openModal('inspectorModal');
-}
-$('insFavorite').onclick=()=>{
- const o=state.objs.find(x=>x.id===state.inspecting);if(!o)return;
- o.favorite=!o.favorite;
- const on=o.favorite;$('insFavorite').setAttribute('aria-pressed',String(on));$('insFavorite').style.color=on?'var(--warning)':'var(--muted)';$('insFavorite').style.background=on?'color-mix(in srgb,var(--warning) 12%,var(--surface))':'var(--bg)';$('insFavorite').querySelector('svg').style.fill=on?'currentColor':'none';
- render();
-};
-$('insSave').onclick=()=>{
- const o=state.objs.find(x=>x.id===state.inspecting);if(!o)return;
- const name=$('insName').value.trim();
- if(!name){$('insName').focus();toast('Укажите название объекта');return}
- o.name=name;o.folder=$('insFolder').value;o.note=$('insNote').value.trim();
- closeModal('inspectorModal');render();toast('Сохранено');
-};
-$('insDelete').onclick=()=>{
- const o=state.objs.find(x=>x.id===state.inspecting);if(!o)return;
- state.objs=state.objs.filter(x=>x!==o);state.trash.unshift(o);state.checked.delete(o.id);if(state.selected===o.id)state.selected=null;
- closeModal('inspectorModal');render();toast(`Перенесено в корзину: ${o.name}`);
-};
-
-window.addEventListener('keydown',e=>{
+$('themeBtn').onclick=()=>{state.theme=state.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=state.theme;$('themeBtn').textContent=state.theme==='dark'?'Светлая тема':'Тёмная тема'};
+$('helpBtn').onclick=()=>{$('helpModal').hidden=false};
+document.querySelectorAll('[data-close-modal]').forEach(b=>b.onclick=()=>{$(b.dataset.closeModal).hidden=true});
+$('helpModal').addEventListener('pointerdown',e=>{if(e.target===$('helpModal'))$('helpModal').hidden=true});
+document.addEventListener('pointerdown',e=>{
+ if(!$('folderPop').hidden&&!$('folderPop').contains(e.target)&&!$('folderBtn').contains(e.target))closeFolderPop();
+ const sf=$('selFolderPop');if(sf&&!sf.hidden&&!sf.contains(e.target)&&!$('selFolder').contains(e.target))sf.hidden=true;
+ const cf=$('cardFolderPop');if(cf&&!cf.hidden&&!cf.contains(e.target)&&!$('cardFolderBtn').contains(e.target)){cf.hidden=true;$('cardFolderBtn').setAttribute('aria-expanded','false')}
+ const cm=$('cardMoreMenu');if(cm&&!cm.hidden&&!cm.contains(e.target)&&!$('cardMore').contains(e.target))cm.hidden=true;
+},true);
+document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){
-  if($('folderPop').hidden===false){closeFolderPop();return}
-  if(modalStack.length){closeModal(modalStack.at(-1));return}
-  if($('search').value){$('search').value='';state.query='';render()}
+  if(!$('helpModal').hidden){$('helpModal').hidden=true;return}
+  if(!$('cardView').hidden){const cf=$('cardConfirm');if(cf&&!cf.hidden){cf.hidden=true;return}backToList();return}
+  if(!$('folderPop').hidden){closeFolderPop();$('folderBtn').focus();return}
+  if(state.selecting){state.selecting=false;state.checked.clear();render();return}
+  if($('search').value){$('search').value='';state.query='';render();return}
+  if(state.drawerOpen){$('collapseBtn').click();return}
  }
- if(e.key==='/'&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')){
-  e.preventDefault();$('search').focus();
- }
+ if(e.key==='/'&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')){e.preventDefault();if(!state.drawerOpen)$('objectsTab').click();$('search').focus()}
 });
-
+window.addEventListener('resize',()=>{if(state.selected)focusMapOnSelected()});
+focusMapOnSelected();
 render();
 </script>
 </body>
