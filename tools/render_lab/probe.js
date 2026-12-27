@@ -47,6 +47,20 @@ async function main(){
   quality:options.graphicsQuality,mesh:map.terrain?.meshSize,rtt:map.getSource('heightmap')?.geoLoomRttSize,
   heights:!!map.terrain&&demReady,ready:map.areTilesLoaded(),pitch:map.getPitch(),zoom:map.getZoom()});
  const move=async()=>{
+  if(cfg.route==='flight'){
+   const begin=performance.now(),duration=cfg.seconds*1000;
+   let last=map.getCenter(),km=0,steps=0,maxStep=0;
+   while(true){
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    const t=Math.min(1,(performance.now()-begin)/duration);
+    map.jumpTo(pose(t));
+    const current=map.getCenter(),step=last.distanceTo(current)/1000;
+    km+=step;maxStep=Math.max(step,maxStep);steps++;last=current;
+    if(t===1)break
+   }
+   const seconds=(performance.now()-begin)/1000;
+   return {seconds,km,kmPerSecond:km/seconds,steps,maxStep}
+  }
   for(const t of [.5,1]){
    const done=new Promise(resolve=>map.once('moveend',resolve));
    map.easeTo({...pose(t),duration:cfg.seconds*500,easing:v=>v,essential:true});
@@ -119,7 +133,7 @@ async function main(){
  }
  const stopDiagnostics=cfg.trace?labDiagnostics(map,gl):null;
  const start=performance.now();
- await move();
+ const flight=await move();
  const end=performance.now();
  const lastRender=map.once('render');
  map.triggerRepaint();
@@ -133,7 +147,7 @@ async function main(){
  active=false;
  collect(observer.takeRecords());observer.disconnect();
  const {ms:settleMs,settled}=await settle();
- send({diagnostics,warm,final,focused,times,raf,start,end,timeOrigin:performance.timeOrigin,...counters,long,
+ send({flight,diagnostics,warm,final,focused,times,raf,start,end,timeOrigin:performance.timeOrigin,...counters,long,
   before,after,motion,settleMs,settled,network})
 }
 window.addEventListener('load',()=>main().catch(e=>send({error:String(e).slice(0,250)})),{once:true});

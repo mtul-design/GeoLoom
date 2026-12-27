@@ -2,6 +2,15 @@ function labRoute(route, fraction, pitch) {
  const t=1-Math.abs(2*fraction-1);
  const camera={center:[42.45,43.35],zoom:11,bearing:0,pitch};
  switch(route){
+  case 'flight':{
+   // Local east/north kilometres, clockwise around Elbrus. Keep heading unwrapped.
+   const a=fraction*2*Math.PI;
+   camera.center=[42.45+7.5*Math.sin(a)/80.94864,43.35+7.5*Math.cos(a)/111.31949];
+   camera.bearing=125+360*fraction+12*Math.sin(2*a);
+   camera.pitch=Math.min(80,Math.max(0,pitch+6*Math.sin(2*a)));
+   camera.zoom=13.45+.32*Math.sin(a);
+   break
+  }
   case 'pan': camera.center[0]+=.05*t;break;
   case 'fast': camera.center[0]+=.36*t;break;
   case 'ridge': camera.zoom=13;camera.center[0]+=.09*t;break;

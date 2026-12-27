@@ -27,6 +27,16 @@ class FrameMetrics(unittest.TestCase):
         config["cold"] = True
         self.assertEqual(exclusions(result, config), ["focus"])
 
+    def test_incomplete_flight_is_excluded(self):
+        from tools.render_lab.run import exclusions
+        scene = dict(canvas=[1920,992], quality="high", heights=True)
+        result = dict(final=scene, focused=True, settled=True, start=80, end=6500,
+                      warm=dict(scene=scene), flight=dict(km=18))
+        config = dict(cold=True, route="flight", seconds=20, quality="high", mode="full")
+        self.assertEqual(exclusions(result, config), ["duration", "distance"])
+        result.update(end=20100, flight=dict(km=47.07))
+        self.assertEqual(exclusions(result, config), [])
+
     def test_intervals_count_gaps_not_events(self):
         stats = report.summarize([0, 10, 20, 30, 150])
         self.assertEqual(stats, dict(status="ok", intervals=4, fps=26.67,

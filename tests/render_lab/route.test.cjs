@@ -9,3 +9,18 @@ test('out and back follows time and preserves pitch',()=>{
  assert.equal(route('zoom',.5,40).zoom,13);
  assert.equal(route('orbit',.5,75).bearing,90);
 });
+
+test('flight traces a continuous 47 km loop over the Caucasus',()=>{
+ let km=0,prev=route('flight',0,58);
+ for(let i=1;i<=360;i++){
+  const p=route('flight',i/360,58);
+  const step=Math.hypot((p.center[0]-prev.center[0])*80.95,(p.center[1]-prev.center[1])*111.32);
+  assert.ok(step>.129&&step<.133);
+  assert.ok(Math.abs(p.bearing-prev.bearing)<2);
+  assert.ok(p.pitch>=52&&p.pitch<=64);
+  km+=step;prev=p
+ }
+ assert.ok(km>47&&km<47.3);
+ assert.deepEqual(prev.center,route('flight',0,58).center);
+ assert.ok(route('flight',.25,58).zoom!==route('flight',.75,58).zoom)
+});

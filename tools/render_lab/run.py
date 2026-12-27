@@ -81,6 +81,12 @@ def memory_trend(samples, result):
 def exclusions(result, config):
     """Minimum run checks only. Matching scene content still needs pair review."""
     reasons = []
+    if "seconds" in config:
+        elapsed = (result["end"]-result["start"])/1000
+        if abs(elapsed-config["seconds"]) > max(.25, config["seconds"]*.02):
+            reasons.append("duration")
+    if config.get("route") == "flight" and not 46 < (result.get("flight") or {}).get("km",0) < 48:
+        reasons.append("distance")
     if not result["focused"]:
         reasons.append("focus")
     if not config["cold"] and not (result["warm"].get("replay") or {}).get("settled"):
@@ -163,7 +169,7 @@ def main():
     parser.add_argument("--pitch", type=float, default=58)
     parser.add_argument("--seconds", type=int, default=20)
     parser.add_argument("--mode", choices=["off","zero","minimal","full"], default="full")
-    parser.add_argument("--route", choices=["pan","fast","ridge","orbit","zoom","tilt"],default="pan")
+    parser.add_argument("--route", choices=["pan","fast","ridge","orbit","zoom","tilt","flight"],default="pan")
     parser.add_argument("--quality", choices=["high","medium","low"], default="high")
     parser.add_argument("--provider", choices=["esri","sentinel","both"], default="esri")
     parser.add_argument("--cold", action="store_true")
