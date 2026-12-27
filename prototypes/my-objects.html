@@ -501,7 +501,7 @@ h2{margin:0;font-size:15.5px;line-height:1.2;font-weight:600;letter-spacing:-.01
   </div>
   <div class="modal-body">
    <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg><span><b>Поиск и фильтры.</b> Поиск сверху, иконки-вкладки «Все / Точки / Фигуры / ★» со счётчиками, фильтр по слоям и папкам, сортировка, компактный переключатель карты и вход в «Слои и папки».</span></div>
-   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span><b>Слои и папки.</b> Список собран в дерево «слой → папка → объекты» со сворачиваемыми группами. Объекты и папки перетаскиваются в списке, папки и слои создаются, переименовываются, скрываются, блокируются и удаляются через «⋯» и раздел «Слои и папки».</span></div>
+   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span><b>Слои и папки.</b> Список собран в дерево «слой → папка → объекты» со сворачиваемыми группами. Объекты и папки перетаскиваются в списке, папки и слои создаются, переименовываются, скрываются, блокируются и удаляются через «⋯» и раздел «Слои и папки»; папку можно превратить в слой, а слой — в папку другого слоя.</span></div>
    <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><path d="M19 10Q19 15 12 22 5 15 5 10a7 7 0 1 1 14 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg><span><b>Клик по строке</b> подсвечивает объект и центрирует его на карте — drawer остаётся открытым. <b>Двойной клик</b> или карандаш открывает плавающую карточку объекта поверх карты, как в компоненте #editorBar; её можно перетаскивать за ручку, а список остаётся открытым.</span></div>
    <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 2.5 2.5L16 9"/></svg><span><b>Выбор нескольких.</b> Кнопка «Выбрать» или Ctrl-клик включает чекбоксы и панель «Выбрано N»: в папку (с выбором слоя или созданием новой папки), скрыть, экспорт, в корзину, снять.</span></div>
    <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3"/></svg><span><b>Карточка и корзина.</b> В карточке название, звезда, папка и слой выбираются иконками, новая папка или слой создаются прямо в меню; есть заметка, измерения, координаты и высота для точки. Корзина открывается в этом же drawer.</span></div>
@@ -724,6 +724,45 @@ function moveFolderToLayer(folderId,layerId){
  toast(`Папка «${f.name}» перенесена в слой «${to.name}»`);
  return true;
 }
+function convertFolderToLayer(folderId){
+ const f=folderOf(folderId);if(!f)return false;
+ const from=layerOf(f.layerId);
+ if(!from){toast('Слой папки не найден');return false}
+ if(from.locked){toast('Слой заблокирован — сначала снимите замок');return false}
+ if(state.layers.some(l=>l.name.toLowerCase()===f.name.toLowerCase())){toast(`Слой «${f.name}» уже есть — переименуйте папку`);return false}
+ const objs=state.objs.filter(o=>o.folderId===f.id);
+ const layer={id:'l'+(uidSeq++),name:f.name,hidden:!!f.hidden,locked:false,fromFolderLayer:from.id};
+ const idx=state.layers.indexOf(from);state.layers.splice(idx+1,0,layer);
+ objs.forEach(o=>{o.layerId=layer.id;o.folderId=''});
+ state.folders=state.folders.filter(x=>x!==f);
+ state.collapsed.delete('folder:'+f.id);
+ if(state.editing&&objs.some(o=>o.id===state.editing.id)){state.editing.layerId=layer.id;state.editing.folderId=''}
+ if(state.dest==='F:'+f.id)state.dest='L:'+layer.id;
+ closePop();render();if(!$('editCard').hidden)renderCard();
+ toast(`Папка «${f.name}» превращена в слой${objs.length?` · объектов: ${objs.length}`:''}`);
+ return true;
+}
+function convertLayerToFolder(layerId,targetLayerId){
+ const src=layerOf(layerId),dst=layerOf(targetLayerId);
+ if(!src||!dst||src===dst)return false;
+ if(state.layers.length===1){toast('Нельзя превратить единственный слой в папку');return false}
+ if(src.locked||dst.locked){toast('Слой заблокирован — сначала снимите замок');return false}
+ if(state.folders.some(f=>f.layerId===dst.id&&f.name.toLowerCase()===src.name.toLowerCase())){toast(`В слое «${dst.name}» уже есть папка «${src.name}»`);return false}
+ const folder={id:'f'+(uidSeq++),layerId:dst.id,name:src.name,hidden:!!src.hidden};
+ state.folders.push(folder);
+ const removedFolders=state.folders.filter(f=>f.layerId===src.id).map(f=>f.id);
+ const objs=state.objs.filter(o=>o.layerId===src.id);
+ objs.forEach(o=>{o.layerId=dst.id;o.folderId=folder.id});
+ state.folders=state.folders.filter(f=>f.layerId!==src.id);
+ state.layers=state.layers.filter(l=>l!==src);
+ state.collapsed.delete('layer:'+src.id);state.collapsed.delete('folder:'+folder.id);
+ if(state.editing&&objs.some(o=>o.id===state.editing.id)){state.editing.layerId=dst.id;state.editing.folderId=folder.id}
+ const d=state.dest;
+ if(d){const [t,id]=d.split(':');if((t==='L'||t==='N')&&id===src.id)state.dest='F:'+folder.id;if(t==='F'&&removedFolders.includes(id))state.dest='F:'+folder.id}
+ closePop();render();if(!$('editCard').hidden)renderCard();
+ toast(`Слой «${src.name}» превращён в папку в слое «${dst.name}»${objs.length?` · объектов: ${objs.length}`:''}`);
+ return true;
+}
 function moveObjectsTo(ids,layerId,folderId=''){
  const layer=layerOf(layerId);if(!layer)return false;
  let folder=folderId?folderOf(folderId):null;
@@ -788,6 +827,7 @@ function renderPop(){
   case 'layerMenu':buildLayerMenu(pop,popCtx.layerId);break;
   case 'folderMenu':buildFolderMenu(pop,popCtx.folderId);break;
   case 'pickLayer':buildPickLayerPop(pop,popCtx.folderId);break;
+  case 'layerToFolder':buildLayerToFolderPop(pop,popCtx.layerId);break;
   case 'form':buildFormPop(pop);break;
   case 'confirm':buildConfirmPop(pop);break;
  }
@@ -928,6 +968,9 @@ function buildLayerMenu(pop,layerId){
  const idx=state.layers.indexOf(l);
  pop.append(pickItem('<span class="pick-name">Выше</span>',()=>moveLayerBy(l.id,-1),{check:false,disabled:idx<=0}));
  pop.append(pickItem('<span class="pick-name">Ниже</span>',()=>moveLayerBy(l.id,1),{check:false,disabled:idx>=state.layers.length-1}));
+ const otherOpen=state.layers.some(x=>x!==l&&!x.locked);
+ const toFolderTitle=l.locked?'Слой заблокирован':state.layers.length<2?'Нужен ещё один слой':!otherOpen?'Другие слои заблокированы':'';
+ pop.append(pickItem(`${icon('folder',14)}<span class="pick-name">Превратить в папку…</span>`,()=>setPop('layerToFolder',{layerId:l.id}),{check:false,disabled:!!toFolderTitle,title:toFolderTitle}));
  sep(pop);
  const n=layerCount(l.id),fCount=state.folders.filter(f=>f.layerId===l.id).length;
  pop.append(pickItem(`${icon('trash',14)}<span class="pick-name">Удалить слой…</span>`,()=>{
@@ -944,6 +987,8 @@ function buildFolderMenu(pop,folderId){
   }});
  },{check:false,disabled:locked,title:locked?'Слой заблокирован':''}));
  pop.append(pickItem(`${icon('layers',14)}<span class="pick-name">Переместить в слой…</span>`,()=>setPop('pickLayer',{folderId:f.id}),{check:false,disabled:locked,title:locked?'Слой заблокирован':''}));
+ const toLayerTitle=locked?'Слой заблокирован':(state.layers.some(x=>x.name.toLowerCase()===f.name.toLowerCase())?'Слой с таким названием уже есть — переименуйте папку':'');
+ pop.append(pickItem(`${icon('layers',14)}<span class="pick-name">Превратить в слой</span>`,()=>convertFolderToLayer(f.id),{check:false,disabled:locked,title:toLayerTitle}));
  pop.append(pickItem(`${icon(f.hidden?'eye':'hidden',14)}<span class="pick-name">${f.hidden?'Показать папку':'Скрыть папку'}</span>`,()=>toggleFolderHidden(f.id),{check:false}));
  sep(pop);
  const n=folderCount(f.id);
@@ -961,6 +1006,21 @@ function buildPickLayerPop(pop,folderId){
  }
  sep(pop);
  pop.append(pickItem(`${icon('left',14)}<span class="pick-name">Назад</span>`,()=>setPop('folderMenu',{folderId}),{check:false}));
+}
+function buildLayerToFolderPop(pop,layerId){
+ const src=layerOf(layerId);if(!src){closePop();return}
+ const title=document.createElement('div');title.className='pop-title';title.textContent='Слой «'+src.name+'» → папка в слое';pop.append(title);
+ let targets=state.layers.filter(l=>l!==src);
+ const origin=targets.find(l=>l.id===src.fromFolderLayer);
+ if(origin)targets=[origin,...targets.filter(l=>l!==origin)];
+ if(!targets.length)pop.append(pickItem('<span class="pick-name">Других слоёв нет</span>',null,{disabled:true,check:false}));
+ for(const l of targets){
+  const isOrigin=l.id===src.fromFolderLayer;
+  const note=l.locked?`<span class="pick-count">${icon('lock',12)}</span>`:(isOrigin?'<span class="pick-count">исходный</span>':'');
+  pop.append(pickItem(`${icon('folder',14)}<span class="pick-name">${esc(l.name)}</span>${note}`,()=>convertLayerToFolder(src.id,l.id),{check:false,disabled:l.locked,title:l.locked?'Слой заблокирован':'Превратить в папку слоя «'+l.name+'»'}));
+ }
+ sep(pop);
+ pop.append(pickItem(`${icon('left',14)}<span class="pick-name">Назад</span>`,()=>setPop('layerMenu',{layerId:src.id}),{check:false}));
 }
 
 /* Header, selection, list */
