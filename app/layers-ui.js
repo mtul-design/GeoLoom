@@ -20,6 +20,7 @@
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.4"/><path d="m16 16 4.3 4.3"/></svg>',
   dots: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
   all: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6.2 9.5-6.2 9.5 6.2 9.5 6.2-3.5 6.2-9.5 6.2S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.7"/></svg>',
   base: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15M15 6v15"/></svg>',
   vector: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 18 5-9 4 5 5-8"/><circle cx="5" cy="18" r="1.5" fill="currentColor" stroke="none"/><circle cx="10" cy="9" r="1.5" fill="currentColor" stroke="none"/><circle cx="14" cy="14" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="6" r="1.5" fill="currentColor" stroke="none"/></svg>',
   basemaps: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15M15 6v15"/></svg>',
@@ -107,11 +108,13 @@
  const GROUPS = typeof OPEN_GROUPS !== 'undefined' ? OPEN_GROUPS : {};
  const CATS = [
   { id: 'all', label: 'Все слои', icon: 'all' },
+  { id: 'active', label: 'Включённые', icon: 'eye' },
   { id: 'pinned', label: 'Закреплённые', icon: 'pin' },
   ...GROUP_ORDER.map((g) => ({ id: g, label: GROUPS[g]?.label || g, icon: g }))
  ];
  const CAT_DESC = {
-  all: 'Все доступные слои карты. Закрепляйте нужные иконкой-звездой, чтобы они появились на панели «Карта и слои».',
+  all: 'Все доступные слои карты. Зелёная метка «Включён» и лёгкий зелёный фон карточки показывают слои, которые сейчас видны на карте; звезда закрепляет слой на панели.',
+  active: 'Слои, которые сейчас включены и видны на карте. Переключатель в карточке выключает и снова включает слой.',
   pinned: 'Слои, закреплённые на панели «Карта и слои».',
   ...Object.fromEntries(GROUP_ORDER.map((g) => [g, GROUPS[g]?.desc || '']))
  };
@@ -204,12 +207,13 @@
    for (const [title, list, key] of [['Температура', temp, 'weather:temp'], ['Ветер', wind, 'weather:wind']]) {
     if (!list.length) continue;
     const subOpen = !!ui.openSub[key];
-    body += `<details class="lui-qsub" data-qsub="${key}" ${subOpen ? 'open' : ''}><summary>${title}<span>${list.length}</span></summary><div class="lui-qsub-body">${list.map(quickRowHTML).join('')}</div></details>`;
+    const subOn = list.filter((l) => isLayerOn(l.id)).length;
+    body += `<details class="lui-qsub" data-qsub="${key}" ${subOpen ? 'open' : ''}><summary>${title}<span class="${subOn ? 'has-on' : ''}">${subOn}/${list.length}</span></summary><div class="lui-qsub-body">${list.map(quickRowHTML).join('')}</div></details>`;
    }
   } else body = layers.map(quickRowHTML).join('');
   const onCount = layers.filter((l) => isLayerOn(l.id)).length;
   return `<details class="lui-qgroup" data-qgroup="${group}" ${open ? 'open' : ''}>
-    <summary><span class="lui-q-chev">${ICON.chevron}</span><span class="lui-qg-name">${esc(GROUPS[group].label)}</span><span class="lui-qg-dot ${onCount ? 'on' : ''}" title="${onCount ? 'Включено слоёв: ' + onCount : 'Все слои выключены'}"></span><span class="lui-qg-count">${layers.length}</span></summary>
+    <summary><span class="lui-q-chev">${ICON.chevron}</span><span class="lui-qg-name">${esc(GROUPS[group].label)}</span><span class="lui-qg-dot ${onCount ? 'on' : ''}" title="${onCount ? 'Включено слоёв: ' + onCount : 'Все слои выключены'}"></span><span class="lui-qg-count ${onCount ? 'has-on' : ''}" title="Включено ${onCount} из ${layers.length} закреплённых">${onCount}/${layers.length}</span></summary>
     <div class="lui-qgroup-body">${body}</div>
   </details>`;
  }
@@ -244,11 +248,14 @@
   updateQuickMeta();
   ui.quickSig = preferences.pinned.join(',') + '|' + preferences.base;
  }
+ function enabledCount() { return LAYERS.filter((l) => isLayerOn(l.id)).length; }
  function updateQuickMeta() {
   const count = preferences.pinned.length;
   const total = LAYERS.length;
+  const on = enabledCount();
   const sum = $('#pinnedSummary'); if (sum) sum.textContent = count + ' из ' + total;
-  const btn = $('#moreLayersBtn'); if (btn) btn.setAttribute('aria-label', 'Открыть библиотеку слоёв, закреплено ' + count + ' из ' + total);
+  const enabled = $('#enabledSummary'); if (enabled) enabled.textContent = 'вкл. ' + on;
+  const btn = $('#moreLayersBtn'); if (btn) btn.setAttribute('aria-label', 'Открыть библиотеку слоёв, закреплено ' + count + ' из ' + total + ', включено ' + on);
  }
  function updateQuickState() {
   const host = $('#pinnedContent');
@@ -263,6 +270,14 @@
    const onCount = layers.filter(isLayerOn).length;
    const dot = $('.lui-qg-dot', group);
    if (dot) { dot.classList.toggle('on', onCount > 0); dot.title = onCount ? 'Включено слоёв: ' + onCount : 'Все слои выключены'; }
+   const count = $('.lui-qg-count', group);
+   if (count) { count.textContent = onCount + '/' + layers.length; count.classList.toggle('has-on', onCount > 0); count.title = 'Включено ' + onCount + ' из ' + layers.length + ' закреплённых'; }
+  }
+  for (const sub of $$('details[data-qsub]', host)) {
+   const rows = $$('.lui-qrow', sub).map((r) => r.dataset.layer);
+   const onCount = rows.filter(isLayerOn).length;
+   const count = $('summary span', sub);
+   if (count) { count.textContent = onCount + '/' + rows.length; count.classList.toggle('has-on', onCount > 0); }
   }
   updateQuickMeta();
  }
@@ -307,6 +322,7 @@
  }
  function categoryLayers(cat) {
   if (cat === 'all') return LAYERS;
+  if (cat === 'active') return LAYERS.filter((l) => isLayerOn(l.id));
   if (cat === 'pinned') return LAYERS.filter((l) => isPinned(l.id));
   return LAYERS.filter((l) => l.group === cat);
  }
@@ -339,10 +355,10 @@
     <div class="lui-block"><span class="lui-more-label">О слое</span><p>${esc(layer.details)}</p></div>
     ${raster ? `<label class="lui-opacity"><span>Непрозрачность <output data-op-output="${layer.id}">${alpha}%</output></span><input type="range" min="10" max="100" step="5" value="${alpha}" data-opacity="${layer.id}" aria-label="Непрозрачность слоя «${esc(layer.title)}»"></label>` : ''}
     <div class="lui-more-row"><div class="lui-block"><span class="lui-more-label">Источник и лицензия</span><p>${esc(layer.source)} · <a href="${esc(layer.url)}" target="_blank" rel="noopener noreferrer">открыть источник ↗</a></p></div>${base ? '' : `<button class="lui-btn lui-small" type="button" data-action="settings" data-settings="${layer.id}">Настройки и легенда…</button>`}</div>`;
-  return `<article class="lui-card ${pinned ? 'is-pinned' : ''} ${expanded ? 'is-expanded' : ''}" data-id="${layer.id}">
+  return `<article class="lui-card ${pinned ? 'is-pinned' : ''} ${on ? 'is-on' : 'is-off'} ${expanded ? 'is-expanded' : ''}" data-id="${layer.id}">
     <div class="lui-main">
       <div class="lui-card-copy">
-        <div class="lui-badges"><span class="lui-badge">${esc(GROUPS[layer.group]?.label || layer.group)}</span><span class="lui-badge ${on ? 'on' : 'off'}">${on ? 'Включён' : 'Выключен'}</span></div>
+        <div class="lui-badges"><span class="lui-badge">${esc(GROUPS[layer.group]?.label || layer.group)}</span><span class="lui-badge state ${on ? 'on' : 'off'}">${on ? 'Включён' : 'Выключен'}</span></div>
         <h3>${esc(layer.title)}</h3>
         <p class="lui-card-desc">${esc(layer.desc)}</p>
         <div class="lui-card-actions">
@@ -364,17 +380,28 @@
   const q = normalized(ui.search);
   const list = categoryLayers(ui.category).filter((l) => (!ui.onlyActive || isLayerOn(l.id)) && layerMatches(l, q));
   const prevScroll = keepScroll ? cards.scrollTop : 0;
-  const total = LAYERS.length, pinnedCount = preferences.pinned.length;
-  $('#luiLibSubtitle', dlg).textContent = `${total} слоёв · закреплено ${pinnedCount}`;
-  $('#luiFootSummary', dlg).textContent = `Закреплено ${pinnedCount} из ${total}`;
+  const total = LAYERS.length, pinnedCount = preferences.pinned.length, onCount = enabledCount();
+  $('#luiLibSubtitle', dlg).textContent = `${total} слоёв · включено ${onCount} · закреплено ${pinnedCount}`;
+  $('#luiFootSummary', dlg).textContent = `Включено ${onCount} из ${total} · закреплено ${pinnedCount}`;
   const cat = CATS.find((c) => c.id === ui.category) || CATS[0];
   $('#luiCatTitle', dlg).textContent = cat.label;
   $('#luiCatDesc', dlg).textContent = CAT_DESC[cat.id] || '';
   $('#luiResultCount', dlg).textContent = `Показано ${list.length} из ${categoryLayers(ui.category).length}`;
   renderCats();
   cards.innerHTML = list.map(cardHTML).join('');
-  $('#luiEmpty', dlg).hidden = list.length > 0;
+  const empty = $('#luiEmpty', dlg);
+  empty.hidden = list.length > 0;
   cards.hidden = list.length === 0;
+  if (!list.length) {
+   const strong = $('strong', empty), text = $('span', empty);
+   if (ui.category === 'active' && !q && !ui.onlyActive) {
+    if (strong) strong.textContent = 'Нет включённых слоёв';
+    if (text) text.textContent = 'Включите нужный слой переключателем в категории «Все слои» или в его группе.';
+   } else {
+    if (strong) strong.textContent = 'Ничего не найдено';
+    if (text) text.textContent = 'Попробуйте изменить запрос или сбросить фильтр «Только включённые».';
+   }
+  }
   const search = $('#luiLibSearch', dlg), clear = $('#luiClearSearch', dlg);
   if (search && search.value !== ui.search && document.activeElement !== search) search.value = ui.search;
   if (clear) clear.hidden = !ui.search;

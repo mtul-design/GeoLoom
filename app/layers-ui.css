@@ -50,15 +50,18 @@
 .lui-qg-name{flex:1;min-width:0;font-size:10px;font-weight:600;letter-spacing:.045em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lui-qg-dot{width:6px;height:6px;border-radius:50%;background:var(--muted);opacity:.55;flex:0 0 auto}
 .lui-qg-dot.on{background:var(--success);opacity:1;box-shadow:0 0 0 3px color-mix(in srgb,var(--success) 16%,transparent)}
-.lui-qg-count{font:600 10px var(--mono);color:var(--muted);min-width:19px;text-align:center;border-radius:99px;padding:1px 5px;background:color-mix(in srgb,var(--bg) 45%,transparent);border:1px solid var(--rule)}
+.lui-qg-count{font:600 10px var(--mono);color:var(--muted);min-width:29px;text-align:center;border-radius:99px;padding:1px 6px;background:color-mix(in srgb,var(--bg) 45%,transparent);border:1px solid var(--rule);font-variant-numeric:tabular-nums}
+.lui-qg-count.has-on{color:var(--success);border-color:color-mix(in srgb,var(--success) 42%,transparent);background:color-mix(in srgb,var(--success) 10%,transparent)}
 .lui-qgroup-body{padding:0 4px 4px}
-.lui-qrow{display:flex;align-items:center;gap:3px;border-radius:6px;min-height:28px;padding:0 2px 0 3px}
+.lui-qrow{display:flex;align-items:center;gap:3px;border-radius:6px;min-height:29px;padding:0 2px 0 4px;border-left:2px solid transparent}
 .lui-qrow:hover{background:color-mix(in srgb,var(--surface) 60%,transparent)}
+.lui-qrow.is-on{border-left-color:var(--water);background:color-mix(in srgb,var(--water) 7%,transparent)}
 .lui-qrow label{flex:1;min-width:0;display:flex;align-items:center;gap:7px;cursor:pointer;font-size:12px;padding:4px 2px;min-height:0;background:transparent}
 .lui-qrow label:hover{background:transparent}
-.lui-qrow input[type="checkbox"]{width:14px;height:14px;margin:0;accent-color:var(--water);flex:0 0 auto;cursor:pointer}
+.lui-qrow input[type="checkbox"]{width:15px;height:15px;margin:0;accent-color:var(--water);flex:0 0 auto;cursor:pointer}
 .lui-qrow-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
-.lui-qrow:not(.is-on) .lui-qrow-name{color:var(--muted)}
+.lui-qrow.is-on .lui-qrow-name{font-weight:600;color:var(--text)}
+.lui-qrow:not(.is-on) .lui-qrow-name{color:var(--muted);font-weight:400}
 .lui-qrow-more{width:26px;height:26px;min-width:26px;min-height:26px;padding:0;border-radius:7px;color:var(--muted);font-size:15px;line-height:1;flex:0 0 auto;background:transparent}
 .lui-qrow-more:hover{background:var(--surface);color:var(--text)}
 .lui-qsub{margin:3px 3px 2px;border:1px solid var(--rule);border-radius:8px;background:color-mix(in srgb,var(--bg) 38%,transparent);overflow:hidden}
@@ -66,7 +69,8 @@
 .lui-qsub>summary::-webkit-details-marker{display:none}
 .lui-qsub>summary::before{content:"▸";color:var(--water);font-size:10px;transition:transform .15s}
 .lui-qsub[open]>summary::before{transform:rotate(90deg)}
-.lui-qsub>summary span{margin-left:auto;font:500 10.5px var(--mono);color:var(--muted)}
+.lui-qsub>summary span{margin-left:auto;font:500 10.5px var(--mono);color:var(--muted);min-width:24px;text-align:center;border-radius:99px;padding:1px 5px;border:1px solid var(--rule);background:color-mix(in srgb,var(--bg) 45%,transparent);font-variant-numeric:tabular-nums}
+.lui-qsub>summary span.has-on{color:var(--success);border-color:color-mix(in srgb,var(--success) 38%,transparent);background:color-mix(in srgb,var(--success) 9%,transparent)}
 .lui-qsub-body{padding:0 4px 4px}
 .lui-weather-host .weather-controls{display:grid;gap:1px;padding:2px 3px 4px}
 .lui-weather-host .weather-controls label{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:27px;padding:0 4px;font-size:11px;color:var(--muted);cursor:default}
@@ -78,7 +82,9 @@
 .lui-quick-more{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 8px 5px 13px;border-top:1px solid var(--rule);flex:none}
 .lui-pinned-meta{display:inline-flex;align-items:center;gap:5px;color:var(--water);font:500 10.5px var(--mono);white-space:nowrap}
 .lui-pinned-meta svg{width:13px;height:13px}
-.lui-pinned-meta span{color:var(--muted)}
+.lui-pinned-meta>span{color:var(--muted)}
+.lui-pinned-meta .lui-on-meta{display:inline-flex;align-items:center;gap:4px;margin-left:5px;padding-left:8px;border-left:1px solid var(--rule);color:var(--success);font-weight:600}
+.lui-on-dot{width:6px;height:6px;border-radius:50%;background:var(--success);box-shadow:0 0 0 3px color-mix(in srgb,var(--success) 16%,transparent);flex:none}
 #moreLayersBtn{min-height:28px;padding:0 8px;min-width:0;border-radius:7px;flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:500;color:var(--muted);background:transparent;border:0;transition:background .16s,color .16s}
 #moreLayersBtn:hover{color:var(--water);background:color-mix(in srgb,var(--water) 10%,transparent)}
 #moreLayersBtn:active{background:color-mix(in srgb,var(--water) 15%,transparent)}
@@ -134,19 +140,24 @@
 .lui-content-head h2{margin:0;font-size:18px;font-weight:600;letter-spacing:-.015em}
 .lui-content-head p{margin:4px 0 0;font-size:12px;line-height:1.45;color:var(--muted);max-width:780px}
 .lui-result-count{font:500 10.5px var(--mono);color:var(--muted);white-space:nowrap}
-.lui-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;align-items:start}
-.lui-card{border:1px solid var(--rule);border-radius:14px;background:color-mix(in srgb,var(--surface) 82%,transparent);padding:13px 13px 12px;min-width:0;transition:border-color .16s,background .16s}
-.lui-card.is-pinned{border-color:color-mix(in srgb,var(--water) 26%,var(--rule))}
-.lui-card.is-expanded{background:var(--surface);border-color:color-mix(in srgb,var(--water) 34%,var(--rule))}
-.lui-main{display:flex;align-items:flex-start;gap:12px}
-.lui-card-copy{flex:1;min-width:0}
+.lui-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:14px;align-items:stretch}
+.lui-card{display:flex;flex-direction:column;border:1px solid var(--rule);border-radius:14px;background:color-mix(in srgb,var(--surface) 82%,transparent);padding:14px;min-width:0;transition:background .16s}
+.lui-card.is-on{background:color-mix(in srgb,var(--success) 6%,var(--surface))}
+.lui-card.is-expanded{background:var(--surface)}
+.lui-card.is-on.is-expanded{background:color-mix(in srgb,var(--success) 4%,var(--surface))}
+.lui-main{display:flex;align-items:stretch;gap:12px;flex:1}
+.lui-card-copy{flex:1;min-width:0;display:flex;flex-direction:column}
 .lui-badges{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:6px}
 .lui-badge{font:500 9.5px var(--mono);letter-spacing:.02em;color:var(--muted);border:1px solid var(--rule);border-radius:99px;padding:2px 6px;background:color-mix(in srgb,var(--bg) 45%,transparent);white-space:nowrap}
-.lui-badge.on{color:var(--success);border-color:color-mix(in srgb,var(--success) 34%,transparent);background:color-mix(in srgb,var(--success) 9%,transparent)}
-.lui-badge.off{color:var(--muted)}
+.lui-badge.state{display:inline-flex;align-items:center;gap:4px;font-family:var(--ui);font-size:10px;font-weight:600;letter-spacing:0}
+.lui-badge.state::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.lui-badge.state.on{color:var(--surface);background:var(--success);border-color:var(--success)}
+.lui-badge.state.off{color:var(--muted);background:color-mix(in srgb,var(--bg) 58%,transparent);border-color:var(--rule)}
+.lui-badge.state.off::before{opacity:.45}
 .lui-card h3{margin:0 0 4px;font-size:14.5px;line-height:1.25;font-weight:600;letter-spacing:-.01em}
 .lui-card-desc{margin:0 0 10px;font-size:12px;line-height:1.45;color:var(--muted)}
-.lui-card-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.lui-card.is-off .lui-card-desc{color:color-mix(in srgb,var(--muted) 86%,transparent)}
+.lui-card-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:2px}
 .lui-pin-toggle{width:32px;height:32px;min-width:32px;min-height:32px;padding:0;border-radius:9px;border:1px solid var(--rule);display:grid;place-items:center;color:var(--muted);background:color-mix(in srgb,var(--surface) 55%,transparent);flex:none;transition:color .16s,border-color .16s,background .16s}
 .lui-pin-toggle svg{width:15px;height:15px}
 .lui-pin-toggle:hover{color:var(--text);border-color:var(--lui-rule-strong);background:var(--surface)}
@@ -163,7 +174,8 @@
 .lui-details-toggle svg{width:12px;height:12px;transition:transform .18s}
 .lui-details-toggle:hover{color:var(--text);background:var(--surface)}
 .lui-card.is-expanded .lui-details-toggle svg{transform:rotate(180deg)}
-.lui-preview{width:104px;height:78px;border-radius:10px;flex:0 0 auto;border:1px solid var(--rule);position:relative;overflow:hidden;background-color:var(--bg);background-position:center;background-size:cover;background-repeat:no-repeat}
+.lui-preview{width:100px;height:76px;border-radius:10px;flex:0 0 auto;border:1px solid var(--rule);position:relative;overflow:hidden;background-color:var(--bg);background-position:center;background-size:cover;background-repeat:no-repeat;align-self:flex-start;transition:filter .16s,opacity .16s}
+.lui-card.is-off .lui-preview{filter:grayscale(.7) brightness(.82);opacity:.68}
 .lui-more{margin-top:10px;padding-top:10px;border-top:1px solid var(--rule);display:grid;gap:9px}
 .lui-more[hidden]{display:none!important}
 .lui-more-row{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap}
@@ -240,16 +252,23 @@
  .lui-cat-label{max-width:130px}
  .lui-content{padding:10px 12px 14px}
  .lui-content-head h2{font-size:16px}
- .lui-cards{grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:9px}
+ .lui-cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:9px}
  .lui-card{padding:11px}
- .lui-preview{width:84px;height:68px}
+ .lui-preview{width:76px;height:62px}
  .lui-foot{padding:9px 12px 10px 14px}
  .lui-foot-extra,.lui-foot-sep{display:none}
 }
 @media(max-width:600px){
  .lui-cards{grid-template-columns:minmax(0,1fr)}
+ .lui-card{padding:12px 11px}
+ .lui-main{gap:10px}
+ .lui-preview{width:70px;height:58px}
  .lui-card h3{font-size:13.5px}
- .lui-card-desc{font-size:11.5px}
+ .lui-card-desc{font-size:11.5px;margin-bottom:8px}
+ .lui-card-actions{gap:5px}
+ .lui-pin-toggle{width:30px;height:30px;min-width:30px;min-height:30px}
+ .lui-vis-toggle,.lui-base-action{min-height:30px;padding:0 7px;font-size:11px}
+ .lui-details-toggle{min-height:30px;padding:0 2px;gap:2px;font-size:11px}
  .lui-foot{flex-wrap:wrap}
  .lui-foot .lui-btn.lui-primary{width:100%}
  .lui-content-head{flex-wrap:wrap;gap:4px}
