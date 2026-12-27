@@ -7,7 +7,10 @@
 .profileToggle input:focus-visible{outline:2px solid var(--water);outline-offset:2px}
 .profileToggle[hidden]{display:none!important}
 #routeProfileRow{margin-top:2px;padding-top:5px;border-top:1px solid var(--rule)}
-#editProfileRow{margin-top:8px;padding-top:8px;border-top:1px solid var(--rule)}
+.editActionRow{display:flex;align-items:center;gap:6px;min-width:0;margin-top:8px}
+.editActionRow #editModes{margin-top:0}
+#editProfileRow{margin:0 0 0 auto;padding:0;border:0;min-width:0}
+#editProfileRow span{white-space:nowrap}
 
 #profilePanel{
  position:fixed;z-index:7;left:50%;bottom:calc(44px + var(--creditGap,0px));transform:translateX(-50%);
@@ -21,8 +24,10 @@
 .profileHead{
  flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px 8px 12px;
  border-bottom:1px solid var(--rule);background:color-mix(in srgb,var(--bg) 58%,transparent);
- border-radius:15px 15px 0 0
+ border-radius:15px 15px 0 0;cursor:grab;touch-action:none;user-select:none
 }
+.profileHead.dragging{cursor:grabbing}
+.profileHead button{cursor:pointer}
 .profileTitle{flex:1;min-width:0;display:flex;align-items:center;gap:8px}
 .profileGlyph{
  width:30px;height:30px;flex:none;display:grid;place-items:center;border-radius:9px;
@@ -69,6 +74,20 @@
  font:9.5px/1.35 var(--mono);white-space:nowrap
 }
 .profileTip[hidden]{display:none!important}
+.profileMapMarker{
+ position:relative;z-index:8;width:28px;height:28px;display:grid;place-items:center;pointer-events:none
+}
+.profileMapMarker[hidden]{display:none!important}
+.profileMapMarker::before{
+ content:'';width:14px;height:14px;border-radius:50%;background:var(--water);
+ border:2px solid var(--surface);box-shadow:0 2px 8px #0008,0 0 0 1px color-mix(in srgb,var(--water) 55%,transparent)
+}
+.profileMapMarker::after{
+ content:'';position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border-radius:50%;
+ border:2px solid var(--water);opacity:.35;pointer-events:none;animation:profileMapPulse 1.8s ease-in-out infinite
+}
+@keyframes profileMapPulse{0%,100%{transform:scale(.8);opacity:.45}50%{transform:scale(1.12);opacity:.12}}
+@media(prefers-reduced-motion:reduce){.profileMapMarker::after{animation:none}}
 .profileStatus{
  display:flex;align-items:center;justify-content:center;gap:8px;min-height:72px;padding:8px 10px;
  border:1px dashed var(--rule);border-radius:10px;color:var(--muted);font-size:11px;text-align:center

@@ -21,6 +21,11 @@ const WEATHER_PALETTES={
  temp:[[0,'#27156e'],[.14,'#2446c7'],[.28,'#2788e8'],[.40,'#57c8e8'],[.50,'#c8f0e4'],[.59,'#64c86a'],[.69,'#f4e35a'],[.79,'#ff9d2e'],[.89,'#e7482b'],[1,'#7a0d2d']],
  wind:[[0,'#23496b'],[.12,'#1f7a8c'],[.28,'#4fb8c9'],[.45,'#9fe0a0'],[.60,'#ffe066'],[.75,'#ff9f43'],[.88,'#ee4266'],[1,'#ffffff']]
 };
+function weatherPaletteStops(key){
+ const id=key==='temp'?'weather-temp':key==='wind'?'weather-wind':key;
+ if(typeof ColorLibrary!=='undefined'&&ColorLibrary.hasGradient(id))return ColorLibrary.stops(id);
+ return (WEATHER_PALETTES[key]||[]).map(([pos,color])=>({pos,color}))
+}
 const WEATHER_BLANK=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg=='),c=>c.charCodeAt(0)).buffer;
 
 // --- GRIB2 / CCSDS AEC decoder -------------------------------------------------
@@ -216,7 +221,7 @@ function sampleGrid(field,lng,lat){
 }
 function hexRgb(hex){return [parseInt(hex.slice(1,3),16),parseInt(hex.slice(3,5),16),parseInt(hex.slice(5,7),16)]}
 function weatherLut(cfg){
- const stops=WEATHER_PALETTES[cfg.palette].map(([t,c])=>[t,hexRgb(c)]);
+ const stops=weatherPaletteStops(cfg.palette).map(s=>[Number(s.pos),hexRgb(String(s.color).slice(0,7))]);
  const lut=new Uint8ClampedArray(256*4);
  for(let i=0;i<256;i++){
   const t=i/255;
@@ -229,8 +234,6 @@ function weatherLut(cfg){
  }
  return lut
 }
-const WEATHER_LUTS={};
-for(const id of Object.keys(WEATHER_LAYERS))WEATHER_LUTS[id]=weatherLut(WEATHER_LAYERS[id]);
 function makeCanvas(width,height){
  if(typeof OffscreenCanvas!=='undefined')return new OffscreenCanvas(width,height);
  const c=document.createElement('canvas');c.width=width;c.height=height;return c
@@ -243,7 +246,7 @@ async function renderWeatherTile(id,z,x,y){
  const data=activeWeather.get(id),cfg=WEATHER_LAYERS[id];
  const canvas=makeCanvas(WEATHER_TILE_SIZE,WEATHER_TILE_SIZE),ctx=canvas.getContext('2d');
  if(!data||!cfg)return canvasBlob(canvas);
- const image=ctx.createImageData(WEATHER_TILE_SIZE,WEATHER_TILE_SIZE),px=image.data,lut=WEATHER_LUTS[id];
+ const image=ctx.createImageData(WEATHER_TILE_SIZE,WEATHER_TILE_SIZE),px=image.data,lut=weatherLut(cfg);
  const n=2**z,min=cfg.range[0],max=cfg.range[1],span=max-min||1,kind=cfg.kind;
  const denom=WEATHER_TILE_SIZE*n;
  for(let py=0;py<WEATHER_TILE_SIZE;py++){

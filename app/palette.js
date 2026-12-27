@@ -150,8 +150,10 @@ const Palette=(()=>{
    return JSON.parse(localStorage.getItem(recentKey)).filter(c=>validColor(c?.color)&&Number.isFinite(c.opacity)&&c.opacity>=0&&c.opacity<=100).slice(0,10);
   }catch{return []}
  }
- function color(button,row){
+ function color(button,row,opts={}){
   close();
+  const preview=typeof opts.preview==='function'?opts.preview:previewObject;
+  const applyColor=typeof opts.apply==='function'?opts.apply:applyObject;
   const panel=make('dialog','',document.body);
   panel.id='objectColor';panel.dataset.private='';panel.setAttribute('aria-label','Цвет объекта');
   panel.innerHTML=`
@@ -199,7 +201,7 @@ const Palette=(()=>{
   }
   function finish(){
    if(saving||!panel.isConnected)return;
-   closeColor=null;previewObject(null);
+   closeColor=null;preview(null);
    window.removeEventListener('resize',place);
    panel.close();panel.remove();
    if(button.isConnected)button.focus({preventScroll:true});
@@ -235,7 +237,7 @@ const Palette=(()=>{
    if(change){
     draft[key]=code;draft[ak]=n;
     touched.delete(key);touched.add(key);
-    previewObject({...draft});
+    preview({...draft});
    }
   }
   function set(code,n){
@@ -292,8 +294,8 @@ const Palette=(()=>{
   apply.onclick=async()=>{
    if(saving||apply.disabled)return;
    saving=true;panel.inert=true;
-   previewObject(null);
-   const ok=await applyObject({...draft});
+   preview(null);
+   const ok=await applyColor({...draft});
    saving=false;panel.inert=false;
    if(!ok){find('.color-error').textContent='Не удалось применить цвет.';return}
    let entries=recent(),changed=false;

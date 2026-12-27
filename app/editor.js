@@ -53,7 +53,7 @@ function startShapeEdit(r){
  if(!editable(r))return notify('Сначала покажите объект и разблокируйте слой');
  if(!choose(''))return;
  showObjects();editId=selected=r.id;editTool=vertexMode(r.kind)?'vertices':r.kind==='pin'?'':'move';
- toggleLibrary(false);layersOpen(false);refresh()
+ layersOpen(false);refresh()
 }
 function stopShapeEdit(){resetEditor();refresh()}
 function createPin(pos){
@@ -74,7 +74,7 @@ async function applyObject(r){
    if(draftShape){
     validateObject(r);pushUndo();draftShape=r;sizeStage='confirm'
    }else{
-    pushUndo();route=r.pts;draftStyle=Object.fromEntries(['color','opacity','stroke','strokeOpacity','divisions','baseMode','base','value','typeId'].filter(k=>r[k]!==undefined).map(k=>[k,r[k]]))
+    pushUndo();route=r.pts;draftStyle=Object.fromEntries(['color','opacity','stroke','strokeOpacity','divisions','showPoints','baseMode','base','value','typeId'].filter(k=>r[k]!==undefined).map(k=>[k,r[k]]))
    }
    refresh();return true
   }
@@ -152,8 +152,10 @@ function metricSummary(r){
   return size+(r.threeD&&r.kind!=='sphere'?' · H '+fmtMeters(r.height):'')
  }
  if(r.kind==='pin'){
-  const t=typeOf(r.typeId);
-  return t&&r.value!=null?r.value+' · '+t.name:''
+  const ms=rowMeasurements(r);
+  if(!ms.length)return '';
+  const t=typeOf(ms[0].typeId);
+  return ms[0].value+' · '+(t?.name||'')+(ms.length>1?' · +'+(ms.length-1):'')
  }
  return ''
 }
@@ -477,6 +479,7 @@ function renderMoreMenu(r){
  const menu=$('editMore');menu.replaceChildren();
  const add=(label,iconKey,fn,opts)=>menu.append(moreItem(label,iconKey,()=>{closeMore(false);fn()},opts));
  if(r.kind==='line'||r.kind==='path')add('Показывать деления',null,()=>applyObject({...r,divisions:r.divisions===false}),{check:r.divisions!==false});
+ if(r.kind==='line'||r.kind==='path')add('Показывать точки',null,()=>applyObject({...r,showPoints:r.showPoints===false}),{check:r.showPoints!==false});
  if(editId){
   if(r.kind==='line')add('Преобразовать в путь','shapes',()=>applyObject({...r,kind:'path'}));
   add('Экспорт','save',()=>exportRows([r]));
@@ -717,7 +720,10 @@ window.addEventListener('keydown',e=>{
  if(e.defaultPrevented||document.querySelector('dialog[open]')||e.target.isContentEditable||e.target.matches?.('input,textarea,select'))return;
  if(e.ctrlKey||e.metaKey){
   if(e.code==='KeyZ'||e.code==='KeyY'||['z','y','я','н'].includes(e.key.toLowerCase())){
-   e.preventDefault();if(e.shiftKey||e.code==='KeyY'||['y','н'].includes(e.key.toLowerCase()))redoLast();else undoLast()
+   e.preventDefault();
+   const redo=e.shiftKey||e.code==='KeyY'||['y','н'].includes(e.key.toLowerCase());
+   if(typeof Route!=='undefined'&&Route.active()){if(redo)Route.redo();else Route.undo();return}
+   if(redo)redoLast();else undoLast()
   }
   return
  }
@@ -747,18 +753,29 @@ window.addEventListener('keydown',e=>{
 // Keep the inspector reachable when the tool, viewport or UI scale changes.
 (()=>{
  const panel=$('editorBar'),grip=$('editGrip');
- let drag=null;
+ let drag=null,moved=false;
  function place(x,y){
   if(panel.hidden)return;
   panel.style.left=Math.max(8,Math.min(x,innerWidth-panel.offsetWidth-8))+'px';
   panel.style.top=Math.max(8,Math.min(y,innerHeight-panel.offsetHeight-8))+'px'
  }
- function fit(){place(panel.offsetLeft,panel.offsetTop)}
+ function home(){
+  if(panel.hidden)return;
+  const open=!document.body.classList.contains('fold');
+  const off=open&&$('library')?$('library').offsetWidth:0;
+  place(off+12,94)
+ }
+ function fit(){
+  if(panel.hidden)return;
+  if(!moved){home();return}
+  place(panel.offsetLeft,panel.offsetTop)
+ }
  new ResizeObserver(fit).observe(panel);
  window.addEventListener('resize',()=>{fit();positionPickMenu()});
+ window.addEventListener('librarychange',fit);
  grip.onpointerdown=e=>{
   if(e.button||drag)return;
-  e.preventDefault();
+  e.preventDefault();moved=true;
   drag={id:e.pointerId,x:panel.offsetLeft,y:panel.offsetTop,startX:e.clientX,startY:e.clientY};
   grip.setPointerCapture(e.pointerId)
  };
@@ -780,7 +797,7 @@ window.addEventListener('keydown',e=>{
  grip.onkeydown=e=>{
   const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
   if(!delta)return;
-  e.preventDefault();e.stopPropagation();
+  e.preventDefault();e.stopPropagation();moved=true;
   place(panel.offsetLeft+delta[0]*12,panel.offsetTop+delta[1]*12)
  }
 })();

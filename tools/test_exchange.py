@@ -23,7 +23,7 @@ def main(page):
         logEvent:noop,renderUserLayers:noop,syncEditUI:noop,draw:noop,map:{terrain:false},
         meters:(a,b)=>maplibregl.LngLat.convert(a).distanceTo(maplibregl.LngLat.convert(b))})
     }""")
-    for module in ('vendor/maplibre-gl','geometry','project','features','exchange','analysis'):
+    for module in ('vendor/maplibre-gl','geometry','project','features','import-tables','exchange','analysis'):
         page.add_script_tag(path=f"app/{module}.js")
     assert page.evaluate("typeof Exchange==='object'"), 'No exchange UI'
     page.evaluate('loadLibrary()')
@@ -72,7 +72,7 @@ def main(page):
     page.wait_for_function('rows.length===1')
     row = page.evaluate('feature(rows[0])')
     assert row['geometry']['coordinates'] == [37.6,55.5]
-    assert row['properties']['folder']=='Берег' and row['properties']['value']==0
+    assert row['properties']['folder']=='Импорт · Берег' and row['properties']['value']==0
     assert row['properties']['type']=='Солёность, ‰'
     assert row['properties']['name']=='<img src=x>'
     original=page.evaluate('localStorage.getItem(libKey)')
@@ -90,7 +90,7 @@ def main(page):
         page.keyboard.press('Escape')
         assert page.evaluate('localStorage.getItem(libKey)')==original
     page.evaluate("book.layers.push({id:'recovering',analysis:{points:[]}})")
-    page.locator('#save').click()
+    page.evaluate('exportLibrary()')
     if page.locator('#exchange[open]').count():
         errors.append("Partial export while analysis pending")
         page.keyboard.press('Escape')
@@ -109,9 +109,9 @@ def main(page):
 
 def load(page,filename,data):
     with page.expect_file_chooser() as opening:
-        page.locator('#import').click()
+        page.evaluate('importLibrary()')
     opening.value.set_files(dict(name=filename,mimeType='application/octet-stream',buffer=data))
-    page.wait_for_selector('#exchange[open] [data-preview]:not(:empty)')
+    page.wait_for_function("document.querySelector('#exchange[open]') && (document.querySelector('#exchange .exSummary').childElementCount>0 || !document.querySelector('#exchange .exError').hidden)")
 
 if __name__ == '__main__':
     with sync_playwright() as pw:

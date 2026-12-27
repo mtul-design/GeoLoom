@@ -34,9 +34,12 @@
 .routeAdd:hover:not(:disabled){background:color-mix(in srgb,var(--water) 8%,var(--surface));border-color:color-mix(in srgb,var(--water) 40%,var(--rule))}
 .routeAdd[aria-pressed=true]{background:color-mix(in srgb,var(--water) 12%,var(--surface));border-style:solid;border-color:var(--water)}
 .routeAdd[hidden]{display:none!important}
-.routePoint{display:flex;align-items:center;gap:6px;min-width:0;padding:3px 3px 3px 6px;border-radius:9px;background:var(--bg);border:1px solid transparent}
+.routePoint{display:flex;align-items:center;gap:6px;min-width:0;padding:3px 3px 3px 6px;border-radius:9px;background:var(--bg);border:1px solid transparent;transition:background-color .2s ease,border-color .2s ease}
 .routePoint:hover{border-color:var(--rule)}
-.routePointDot{flex:none;width:12px;height:12px;margin:0 3px;border-radius:50%;background:var(--accent);border:1.5px solid var(--surface);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 35%,transparent)}
+.routePointDot{flex:none;width:12px;height:12px;margin:0 3px;border-radius:50%;background:var(--point-color,var(--accent));border:1.5px solid var(--surface);box-shadow:0 0 0 1px color-mix(in srgb,var(--point-color,var(--accent)) 35%,transparent);transition:background-color .25s ease,border-radius .25s ease,box-shadow .25s ease}
+.routePoint.is-start,.routeMarker.is-start{--point-color:var(--success)}
+.routePoint.is-start .routePointDot{background:var(--success);box-shadow:0 0 0 2px color-mix(in srgb,var(--success) 35%,transparent)}
+.routePoint.is-finish .routePointDot{width:13px;height:13px;border-radius:3px;border:1.5px solid var(--surface);background:repeating-conic-gradient(#111827 0 25%,#f8fafc 0 50%) 0 0/6px 6px;box-shadow:0 0 0 1px #0006;animation:routeFinishWave 1.8s ease-in-out infinite}
 .routePointText{flex:1;min-width:0;display:grid;gap:0}
 .routePointText strong{font-size:11px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .routePointText small{font:9.5px/1.3 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -59,6 +62,9 @@
 .routeFoot{flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid var(--rule)}
 .routeSpacer{flex:1}
 .routeFoot button{min-height:32px;padding:0 12px;border-radius:9px;font-size:11.5px;font-weight:600}
+.routeFoot .routeColorBtn{flex:none;width:32px;height:32px;min-width:32px;min-height:32px;padding:0;display:grid;place-items:center;border:1px solid var(--rule);border-radius:9px;background:var(--bg)}
+.routeFoot .routeColorBtn:hover{border-color:color-mix(in srgb,var(--border) 55%,var(--rule))}
+.routeColorBtn span{width:18px;height:18px;border-radius:5px;box-shadow:inset 0 0 0 1px #0002}
 .routeGhost{color:var(--muted);border:1px solid var(--rule);background:transparent}
 .routeGhost:hover:not(:disabled){color:var(--text);background:var(--bg)}
 .routePrimary{color:var(--on);background:var(--primary);border:1px solid var(--primary)}
@@ -66,20 +72,42 @@
 .routeFoot button:disabled{opacity:.42;cursor:default}
 .routeAttribution{padding:0 12px 8px;font:9px/1.3 var(--mono);color:var(--muted);opacity:.85}
 .routeMarker{
- width:28px;height:28px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;
+ position:relative;width:28px;height:28px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;
  background:transparent;cursor:grab;user-select:none;touch-action:none
 }
 .routeMarker::before{
- content:'';width:13px;height:13px;border-radius:50%;background:var(--accent);
- border:1.5px solid var(--surface);box-shadow:0 1px 4px #0008
+ content:'';width:13px;height:13px;border-radius:50%;background:var(--point-color,var(--accent));
+ border:1.5px solid var(--surface);box-shadow:0 1px 4px #0008;
+ transition:background-color .25s ease,border-radius .25s ease,transform .25s ease,box-shadow .25s ease,opacity .25s ease
+}
+.routeMarker::after{
+ content:'';position:absolute;left:50%;top:50%;width:23px;height:23px;margin:-11.5px;border-radius:50%;
+ border:2px solid var(--success);opacity:0;transform:scale(.72);pointer-events:none;
+ transition:opacity .25s ease,transform .25s ease
+}
+.routeMarker.is-mid::before{background:var(--point-color,var(--accent))}
+.routeMarker.is-start::before{background:var(--success)}
+.routeMarker.is-finish{--point-color:#f8fafc}
+.routeMarker.is-start::after{opacity:.9;transform:scale(1);animation:routeStartRing 1.9s ease-in-out infinite}
+.routeMarker.is-finish::before{
+ width:14px;height:14px;border-radius:3px;border:1.5px solid var(--surface);
+ background:repeating-conic-gradient(#111827 0 25%,#f8fafc 0 50%) 0 0/7px 7px;
+ box-shadow:0 1px 4px #0008,0 0 0 1px #0006;animation:routeFinishWave 1.8s ease-in-out infinite
 }
 .routeMarker:hover::before,.routeMarker:focus-visible::before{
- box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent),0 1px 4px #0008
+ box-shadow:0 0 0 3px color-mix(in srgb,var(--point-color,var(--accent)) 35%,transparent),0 1px 4px #0008
 }
+.routeMarker.role-change::before{animation:routeRolePop .34s cubic-bezier(.2,.8,.2,1)}
 .routeMarker:focus-visible{outline:2px solid var(--water);outline-offset:1px}
 .routeMarker.preview{pointer-events:none}
 .routeMarker.preview::before{opacity:.55;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 28%,transparent)}
 .routeMarker.dragging{cursor:grabbing}
+@keyframes routeStartRing{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(1.18);opacity:.35}}
+@keyframes routeFinishWave{0%,100%{background-position:0 0}50%{background-position:3px 3px}}
+@keyframes routeRolePop{0%{transform:scale(.65)}55%{transform:scale(1.22)}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){
+ .routeMarker.is-start::after,.routeMarker.is-finish::before,.routePoint.is-finish .routePointDot{animation:none}
+}
 @media(max-width:720px){
  #routePanel{left:8px;width:calc(100vw - 16px)}
 }

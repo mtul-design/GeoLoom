@@ -53,8 +53,10 @@ function drawingFeatures(r,out){
  if(kind==='pin'){
   if(!alpha)return;
   put('pin','Point',pts[0]);
-  const t=typeOf(r.typeId);
-  if(t&&folderOf(r.folderId)?.labels)put('label','Point',pts[0],{label:r.value+' · '+t.name});
+  if(folderOf(r.folderId)?.labels){
+   const lines=rowMeasurements(r).map(m=>{const t=typeOf(m.typeId);return t?m.value+' · '+t.name:''}).filter(Boolean);
+   if(lines.length)put('label','Point',pts[0],{label:lines.join('\n')});
+  }
   return
  }
  if(areaRow(r)&&!(kind==='polygon'&&pts.length<3)){
@@ -65,7 +67,7 @@ function drawingFeatures(r,out){
  }
  if(!alpha)return;
  if(pts.length>1)put('path','LineString',pts);
- pts.forEach((p,index)=>put('vertex','Point',p,{index}));
+ if(r.showPoints!==false)pts.forEach((p,index)=>put('vertex','Point',p,{index}));
  if((kind==='path'||kind==='line')&&r.divisions!==false&&pts.length>1){
   const {total,divisions}=rowDistance(r,map.getZoom()),closed=meters(pts[0],pts[pts.length-1])<1e-6;
   put('label','Point',pts[0],{label:closed?fmtMeters(total):'0 м'});

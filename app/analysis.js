@@ -36,7 +36,7 @@ const Analysis=(()=>{
  function calculate(record,done,progress=()=>{}){
   const fail=reason=>{stop(record);record.error=reason;done()};
   try{
-   const worker=record.worker=new Worker('analysis-core.js?v=1');
+   const worker=record.worker=new Worker('analysis-core.js?v=4');
    worker.onmessage=({data})=>{
     if(worker!==record.worker)return;
     if(data.error)return fail(data.error);
@@ -129,7 +129,11 @@ const Analysis=(()=>{
   if(old&&(!folder||old.folderId!==folderId||old.layerId!==folder.layerId))return notify(msgRemoved);
   let requested;
   try{requested=IDW.checkSelection(selection,folder)}catch(error){return notify(error.message)}
-  const ids=new Set(rows.filter(r=>!r.deleted&&r.layerId===folder.layerId&&r.folderId===folder.id&&r.kind==='pin'&&Number.isFinite(r.value)).map(r=>r.typeId));
+  const ids=new Set();
+  for(const r of rows){
+   if(r.deleted||r.layerId!==folder.layerId||r.folderId!==folder.id||r.kind!=='pin')continue;
+   for(const m of rowMeasurements(r))ids.add(m.typeId);
+  }
   const types=book.types.filter(t=>ids.has(t.id)||old?.typeId===t.id);
   if(!types.length)return notify('В папке нет измерений. Укажите значение и тип у точек.');
   const dialog=document.createElement('dialog');
@@ -176,8 +180,14 @@ const Analysis=(()=>{
   indicator.value=old?.typeId||requested||types[0].id;
   field('opacity').value=old?.settings.opacity??75;
   field('labels').checked=old?.settings.labels??true;
+  const paletteSelect=field('palette');
+  if(typeof ColorLibrary!=='undefined'){
+   paletteSelect.replaceChildren();
+   for(const g of ColorLibrary.list())paletteSelect.add(new Option(g.name,g.id));
+  }
   if(old){
    for(const name of ['step','interval','mode','palette'])field(name).value=old.settings[name];
+   if(!paletteSelect.value&&old.settings.palette){paletteSelect.add(new Option(old.settings.palette,old.settings.palette));paletteSelect.value=old.settings.palette}
   }
   let candidate=null;
   function clear(){
@@ -206,15 +216,21 @@ const Analysis=(()=>{
      field('step').value=fmt(Number((Math.max(d.dx,d.dy)/n).toPrecision(8)));
      field('interval').value=fmt(Number(((d.max-d.min)/6||1).toPrecision(8)));
     }
-    const settings={mode:field('mode').value,palette:field('palette').value,labels:field('labels').checked,
+    const paletteId=paletteSelect.value;
+    const paletteColors=typeof ColorLibrary!=='undefined'?ColorLibrary.sampleColors(paletteId,9):undefined;
+    const settings={mode:field('mode').value,palette:paletteId,paletteColors,labels:field('labels').checked,
      step:number(field('step').value),interval:field('interval').disabled?1:number(field('interval').value),
      opacity:number(field('opacity').value)};
     const spec=IDW.plan(points,settings),unit=unitOf(type);
     get('.analysis-grid').textContent='Сетка '+spec.width+' × '+spec.height+' · позиций '+spec.unique.length+
      (settings.mode==='color'?'':' · уровней '+spec.levels.length);
     legend.hidden=false;
-    const colors=IDW.palettes[settings.palette];
-    get('.analysis-legend div').style.background=d.min===d.max?colors[Math.floor(colors.length/2)]:'linear-gradient(to right,'+colors.join(',')+')';
+    const gradStops=typeof ColorLibrary!=='undefined'&&ColorLibrary.hasGradient(paletteId)?ColorLibrary.stops(paletteId).sort((a,b)=>a.pos-b.pos):null;
+    if(gradStops)get('.analysis-legend div').style.background=d.min===d.max?ColorLibrary.colorAt(gradStops,.5):'linear-gradient(to right,'+gradStops.map(s=>s.color+' '+Math.round(s.pos*100)+'%').join(',')+')';
+    else{
+     const colors=IDW.palettes[settings.palette]||['#64748b','#2563eb'];
+     get('.analysis-legend div').style.background=d.min===d.max?colors[Math.floor(colors.length/2)]:'linear-gradient(to right,'+colors.join(',')+')'
+    }
     get('.analysis-legend span').textContent=fmt(d.min)+' — '+fmt(d.max)+' '+unit;
     message.textContent=spec.warning;
     if(settings.mode==='lines'&&d.min!==d.max&&!spec.levels.length)return;
@@ -224,7 +240,8 @@ const Analysis=(()=>{
     message.textContent=error.conflicts?'Разные значения в одной точке. Исправьте записи '+
      error.conflicts.map(id=>{
       const row=rows.find(r=>r.id===id);
-      return '«'+row.name+'» ('+row.value+')';
+      const m=row?rowMeasurements(row).find(x=>x.typeId===indicator.value):null;
+      return '«'+row.name+'» ('+(m?m.value:row.value)+')';
      }).join(' и ')+'.':error.message;
    }
   }

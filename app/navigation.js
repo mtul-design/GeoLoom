@@ -238,13 +238,15 @@ function lookSkyBasis(){
  const rotate=v=>v.map((x,i)=>x*c+lookVecCross(o.axis,v)[i]*s+o.axis[i]*lookVecDot(o.axis,v)*(1-c));
  return {F:rotate(o.F0),R:rotate(o.R0).map(v=>v*o.rl),U:rotate(o.U0).map(v=>v*o.ul)}
 }
-function styleLookCanvas(){
+function lookShiftPx(){
  const h=map.transform.height||innerHeight||1,half=map.transform.fovInRadians/2,o=lookSkyOrientation();
  const tilt=o?o.theta*o.f:0;
- if(tilt>=half){
-  canvas.style.transform='translateY(100%)';canvas.style.opacity='0';return
- }
- const d=h*Math.tan(tilt)/(2*Math.tan(half));
+ if(tilt>=half)return null;
+ return h*Math.tan(tilt)/(2*Math.tan(half));
+}
+function styleLookCanvas(){
+ const d=lookShiftPx();
+ if(d===null){canvas.style.transform='translateY(100%)';canvas.style.opacity='0';return}
  canvas.style.transform=d?'translateY('+d+'px)':'';canvas.style.opacity=''
 }
 function resetLookCanvas(){

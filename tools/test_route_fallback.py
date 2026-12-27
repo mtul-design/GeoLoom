@@ -55,7 +55,8 @@ def route_state(page):
         hint: $('routeHint').textContent,
         summary: $('routeSummary').textContent,
         dash: map.getPaintProperty('route-line-walk','line-dasharray'),
-        haloDash: map.getPaintProperty('route-halo-walk','line-dasharray'),
+        walkCap: map.getLayoutProperty('route-line-walk','line-cap'),
+        haloWalkLayer: !!map.getLayer('route-halo-walk'),
         lineFilter: map.getLayer('route-line').filter,
         walkFilter: map.getLayer('route-line-walk').filter
       };
@@ -85,6 +86,21 @@ def run(pw, port):
             bike = '/routed-bike/' in request_url
             mode = flags['mode']
             if foot:
+                if mode == 'foot_fail':
+                    no_route(route_obj)
+                    return
+                if mode == 'foot_offset':
+                    a, b = pts[0], pts[-1]
+                    c1 = [a[0] + (b[0] - a[0]) * .2, a[1] + (b[1] - a[1]) * .2]
+                    c2 = [a[0] + (b[0] - a[0]) * .8, a[1] + (b[1] - a[1]) * .8]
+                    body = {'code': 'Ok', 'routes': [{
+                        'geometry': {'type': 'LineString', 'coordinates': [c1, c2]},
+                        'distance': 1000.0, 'duration': 600.0,
+                        'legs': [{'distance': 1000.0, 'duration': 600.0}]}],
+                        'waypoints': [{'location': p} for p in pts]}
+                    route_obj.fulfill(status=200, content_type='application/json',
+                                      headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps(body))
+                    return
                 osrm_ok(route_obj, pts)
                 return
             if mode == 'car_fail' and not bike:
@@ -130,7 +146,7 @@ def run(pw, port):
         # Car leg has no route -> walking fallback, dashed line, hint and leg label.
         st = route_state(page)
         assert st['features'] and all(f['walk'] for f in st['features']), st
-        assert st['dash'] == [1.4, 1.6] and st['haloDash'] == [1.4, 1.6], st
+        assert st['dash'] == [1.4, 1.6] and st['walkCap'] == 'butt' and not st['haloWalkLayer'], st
         assert 'пешком' in st['hint'] and 'пунктиром' in st['hint'], st
         assert st['legs'] and 'пешком' in st['legs'][0], st
         assert any('/routed-car/' in u for u in reqs) and any('/routed-foot/' in u for u in reqs), reqs
@@ -191,13 +207,38 @@ def run(pw, port):
         assert st['hint'] == '', st
         assert '/routed-foot/' in reqs[-1], reqs[-1]
         page.screenshot(path=str(perf.ROOT / 'artifacts' / 'route' / 'foot-dashed-dark.png'))
+
+        # Foot routing fails completely: direct straight line to the point (still walking/dashed).
+        page.click('#routeClear')
+        flags.update(mode='foot_fail')
+        page.mouse.click(560, 380)
+        page.mouse.click(740, 430)
+        page.wait_for_function("$('routeSummary').textContent.includes('мин')", timeout=10000)
+        st = route_state(page)
+        assert all(f['walk'] for f in st['features']), st
+        assert 'напрямую' in st['hint'] and 'пунктиром' in st['hint'], st
+        assert 'по прямой' in st['legs'][0], st
+        assert page.locator('#routeError').is_hidden()
+
+        # Routed foot line is snapped short of the clicked points: straight connectors reach them.
+        page.click('#routeClear')
+        flags.update(mode='foot_offset')
+        page.evaluate("Route.addPoint([37.61,55.75]); Route.addPoint([37.62,55.76])")
+        page.wait_for_function("$('routeSummary').textContent.includes('мин') && $('routeSave').disabled===false", timeout=10000)
+        connected = page.evaluate("""() => {
+          const d=map.getSource('route')._data, f=(d.geojson||d).features[0].geometry.coordinates;
+          return {first:f[0],last:f[f.length-1],count:f.length,leg:$('routeLegs').textContent};
+        }""")
+        assert connected['first'] == [37.61, 55.75] and connected['last'] == [37.62, 55.76], connected
+        assert connected['count'] >= 4 and connected['leg'] not in ('', None), connected
+        page.screenshot(path=str(perf.ROOT / 'artifacts' / 'route' / 'foot-direct-dark.png'))
         assert not errors, errors
         ctx.close()
     finally:
         srv.shutdown()
         browser.close()
 
-    # Everything unavailable: still a clear error, no partial line.
+    # Everything unavailable (car, bike, transit, foot): direct walking line instead of a dead end.
     browser = pw.chromium.launch(channel='msedge', headless=True)
     srv, _ = perf.start_server()
     try:
@@ -212,8 +253,10 @@ def run(pw, port):
         page.click('#route')
         page.mouse.click(560, 380)
         page.mouse.click(740, 430)
-        page.wait_for_function("!$('routeError').hidden", timeout=10000)
-        assert 'не найден' in page.locator('#routeError').inner_text()
+        page.wait_for_function("$('routeSummary').textContent.includes('мин') && $('routeHint').textContent.includes('напрямую')", timeout=10000)
+        assert page.locator('#routeError').is_hidden()
+        st = route_state(page)
+        assert all(f['walk'] for f in st['features']) and 'по прямой' in st['legs'][0], st
         assert not errors, errors
         ctx.close()
     finally:
