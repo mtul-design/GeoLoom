@@ -286,7 +286,13 @@ function sentinelUrl(z,x,y){
 // Quantized quadtree rings around the camera: finest tiles near the nadir,
 // discrete coarser rings toward the horizon, one level coarser while panning.
 let ringMoving=false,ringZoom=false;
-function viewLod(zoom,distance,height,centerDistance,fov){
+// Spread the steep-view discount over ~15 degrees instead of changing
+// two whole levels of imagery and elevation at the same camera angle.
+function terrainTiltDrop(zoom,cosPitch){
+ const slope=Math.min(1,Math.max(0,(.72-cosPitch)/.22));
+ return slope*(1+Math.min(1,Math.max(0,12.5-zoom)))
+}
+function viewLod(zoom,distance,height,centerDistance,fov,stable=false){
  const preset=graphicsPreset();
  const tilt=centerDistance>0?Math.max(-1,Math.min(1,height/centerDistance)):1;
  const rho=centerDistance>0?distance/centerDistance:0;
@@ -304,28 +310,31 @@ function viewLod(zoom,distance,height,centerDistance,fov){
  }
  // Keep the centre ring sharp during a gesture so its detail starts loading
  // before the camera stops; only outer rings drop one extra level.
- if(ringMoving&&!ringZoom&&off<=0)off-=preset.ringMotion??1;
+ if(!stable&&ringMoving&&!ringZoom&&off<=0)off-=preset.ringMotion??1;
  // At high tilt the visible ground area grows sharply; keep the centre crisp
  // in the near ring and the rest one level coarser (two on far zoom-out).
- const tiltDrop=tilt<.62?(zoom<12?2:1):0;
+ const tiltDrop=stable?Math.round(terrainTiltDrop(zoom,tilt)):(tilt<.62?(zoom<12?2:1):0);
  const base=Math.min(Math.round(zoom+(preset.lodBias||0)),preset.maxLevel??Infinity)-tiltDrop;
  const level=base+off;
  // Preserve strict preset ordering for diagnostics; MapLibre still rounds to level.
  return level+(preset.lodBias||0)*.01
 }
 function esriLod(zoom,distance,height,centerDistance,fov){
- const level=viewLod(zoom,distance,height,centerDistance,fov);
+ // On terrain a change of raster level also invalidates the draped texture.
+ // Keep the resting rings through drags and orbit's repeated jumpTo calls.
+ const level=viewLod(zoom,distance,height,centerDistance,fov,!!map.terrain);
  if(centerDistance<=0)return level;
  // Distance is measured to the nearest edge of a quadtree node. Allow
  // the parent of the focus tile to subdivide even at oblique angles.
  const focus=Math.sqrt(Math.max(0,centerDistance**2-height**2));
- if(zoom<12&&height<.62*centerDistance&&zoom>=7){
+ const focusThreshold=map.terrain ? .72 : .62;
+ if(zoom<12&&height<focusThreshold*centerDistance&&zoom>=7){
   const delta=(distance-focus)/centerDistance;
   const target=Math.round(zoom+graphicsPreset().lodBias);
   if(delta>=-.70&&delta<=.12)return target;
   if(delta<=.24)return target-1
  }
- if(!ringZoom)return level;
+ if(!ringZoom||(map.terrain&&orbit))return level;
  // Keep the full resolution in the focus ring and limit peripheral traffic.
  return distance>focus+.24*centerDistance?level-1:level
 }
@@ -1147,8 +1156,8 @@ function raster(id,active){
   map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':id==='hd'?'hd://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:id==='satellite'?providers.hd.attribution:config.attribution});
   if(id==='ggc250')map.getSource(id).calculateTileZoom=viewLod;
   if(id==='satellite')map.getSource(id).calculateTileZoom=(zoom,d,h,c,fov)=>{
-   const level=viewLod(zoom,d,h,c,fov);
-   if(!ringZoom)return level;
+   const level=viewLod(zoom,d,h,c,fov,!!map.terrain);
+   if(!ringZoom||(map.terrain&&orbit))return level;
    const fast=Math.abs(zoomSpeed)>2;
    return (fast||frameMs>35)&&d>c*(fast?.32:1)?level-1:level
   };

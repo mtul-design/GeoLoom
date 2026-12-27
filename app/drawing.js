@@ -78,9 +78,11 @@ function draw(){
  syncDrawingLayers();
  const show=$('mine').checked, draft=currentDraft();
  const active=show?(preview||draft||rows.find(r=>r.id===editId&&editable(r))):null;
- const zoom=map.getZoom();
- const key=[source,book,rows,mode&&route,mode,draftShape,mode&&draftStyle,mode&&draftColor,preview,show,zoom];
- if(!lastDrawing||key.some((v,i)=>v!==lastDrawing.key[i])){
+ // Only distance divisions use zoom. Orbit sends a zoomend for each
+ // tiny camera correction, even when the drawing source is empty.
+ const key=[source,book,rows,mode&&route,mode,draftShape,mode&&draftStyle,mode&&draftColor,preview,show];
+ if(!lastDrawing||key.some((v,i)=>v!==lastDrawing.key[i])||
+    (lastDrawing.zoom!==null&&lastDrawing.zoom!==map.getZoom())){
   const visible=show?rows.filter(isVisible).map(r=>preview?.id===r.id?preview:r):[];
   if(show&&draft?.pts.length)visible.push(preview?.id===draft.id?preview:draft);
   if(show&&preview?.pts?.length&&!visible.some(r=>r.id===preview.id))visible.push(preview);
@@ -89,7 +91,8 @@ function draw(){
   source.setData({type:'FeatureCollection',features});
   const order=new Map(book.layers.map((l,i)=>[l.id,i]));
   const raised=visible.filter(r=>areaRow(r)&&(r.threeD||r.baseMode==='sea'||r.base)).sort((a,b)=>order.get(b.layerId)-order.get(a.layerId));
-  lastDrawing={key,raised:raised.map(r=>layerOf(r.layerId)?.locked?{...r,locked:true}:r)};
+  const zoom=visible.some(r=>(r.kind==='line'||r.kind==='path')&&r.divisions!==false&&r.pts.length>1)?map.getZoom():null;
+  lastDrawing={key,zoom,raised:raised.map(r=>layerOf(r.layerId)?.locked?{...r,locked:true}:r)};
   Analysis.update()
  }
  syncSelectionState();

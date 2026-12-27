@@ -32,3 +32,5 @@
 Для парного сравнения штатной и новой линейки используйте `rtk bypass python tools/perf_terrain.py --runs 5 --seconds 5 --compare --check-scale`. Флаг `--check-scale` выбирает режим full и проверяет точность после завершения движения. Проверка метрик — `rtk bypass python tools/test_perf_terrain.py`.
 
 Тестовую сборку создавайте через `dotnet publish desktop/GeoLoom.csproj -c Release -r win-x64 --self-contained true -p:RenderLab=true -o artifacts/render-lab/host`. Только для этой сборки каждый запуск получает отдельный подкаталог `profiles/<guid>` рядом с EXE, включая журналы. Не распространять этот каталог. Профили остаются локально. Штатные пути Desktop и DesktopTests действуют в обычной публикации.
+
+Для проверки стабильности спутниковых снимков на 3D-рельефе выполните `rtk bypass python tools/test_terrain_imagery.py`. Сценарий и ограничения описаны в [отчёте по рельефу и снимкам](docs/TERRAIN_IMAGERY_REPORT.md).

@@ -264,13 +264,16 @@ function addTerrainSource(){
  map.getSource('heightmap').geoLoomRttSize=terrainTextureSize();
  map.getSource('heightmap').calculateTileZoom=(zoom,distance,height,centerDistance)=>{
   const tilt=Math.max(0,1-height/centerDistance/.55),cosP=Math.max(0,Math.min(1,height/centerDistance));
-  const steep=cosP<.62?1:0;
-  const level=detailLod(zoom,distance,height,centerDistance)-tilt*(options.graphicsQuality==='high'?.35:1.65)-steep-(steep&&zoom<12?1:0);
+  const drop=terrainTiltDrop(zoom,cosP);
+  const level=detailLod(zoom,distance,height,centerDistance)-tilt*(options.graphicsQuality==='high'?.35:1.65)-drop;
   // Terrain render textures inherit DEM resolution. Avoid losing several
   // imagery levels in the focus area, tapering the floor toward the horizon.
-  if(steep&&zoom>=7&&zoom<12&&preferences.base==='satellite'&&satelliteMode()==='esri'&&options.graphicsQuality!=='low'){
+  if(drop>0&&zoom>=7&&zoom<12.5&&preferences.base==='satellite'&&satelliteMode()==='esri'&&options.graphicsQuality!=='low'){
    const rho=distance/centerDistance;
-   if(rho<1.6)return Math.max(level,zoom-.4-Math.max(0,rho-1.05)*5)
+   if(rho<1.6){
+    const floor=zoom-.4-Math.max(0,rho-1.05)*5;
+    return level+Math.max(0,floor-level)*Math.min(1,drop*2,(12.5-zoom)*2)
+   }
   }
   return level
  };
