@@ -52,7 +52,7 @@
 
 ## Recurring mistakes
 
-- После изменения файлов в `app` обновить публикацию `GeoLoom/app` и перезапустить приложение: старый exe/страница не подхватывают новые JS/HTML. При замене `vendor/maplibre-gl.js` или других скриптов поднимать `?v=` в `app/index.html` и `app/qa.html`: WebView2 кэширует по URL, иначе остаётся старый vendor (например, патч `fix/terrain-points` с `w-16` вместо `globeComputeClippingZ` пропускает объекты с обратной стороны глобуса).
+- После изменения файлов в `app` обновить публикацию `GeoLoom/app` и перезапустить приложение: старый exe/страница не подхватывают новые JS/HTML. При замене `vendor/maplibre-gl.js` или других скриптов поднимать `?v=` в `app/index.html` и `app/qa.html`: WebView2 кэширует по URL, иначе остаётся старый vendor. В `tools/vendor.py` глубина 2D-слоёв согласована с terrain-depth (`W-16` на видимой стороне), но clipping `globeComputeClippingZ > 1` для обратной стороны глобуса сохранён; круги-билборды используют DEM-высоту `ele`. Не заменять это безусловным `W-16` (старый `fix/terrain-points`) — пропускает объекты с обратной стороны глобуса. Проверки: `terrain_distance_labels_visible` и `globe_backside_occlusion` в `tools/test_regressions.py`.
 - Не путать стартовый профиль пользователя с тестовым; не закрывать окно пользователя без необходимости.
 - При правках `app` обновлять `docs/PROGRESS.md`, `docs/README.md` и `docs/LICENSES.md`, затем коммитить и пушить в ветку задачи.
 - В `editor.css` цветные кнопки вроде `.editConfirmDelete` должны иметь hover-правило с большей специфичностью: глобальное `ui.css button:hover{background:var(--bg)}` иначе перекрывает фон и делает текст невидимым.

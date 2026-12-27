@@ -226,6 +226,69 @@ def satellite_osm_overlay(pw, url):
     browser.close()
 
 
+def terrain_distance_labels_visible(pw, url):
+    """Distance labels and map points must stay visible over 3D terrain."""
+    perf.mock_assets()
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    base = {'folder': '', 'note': '', 'favorite': False, 'hidden': False, 'deleted': False, 'time': 1}
+    rows = [
+        {**base, 'id': 'path1', 'kind': 'path', 'pts': [[39.74, 47.095], [39.8, 47.095], [39.86, 47.095]],
+         'name': 'Путь', 'color': '#ffa626', 'opacity': 100, 'divisions': True},
+        {**base, 'id': 'line1', 'kind': 'line', 'pts': [[39.74, 47.115], [39.86, 47.115]],
+         'name': 'Линейка', 'color': '#00ffff', 'opacity': 100, 'divisions': True, 'time': 2},
+        {**base, 'id': 'pin1', 'kind': 'pin', 'pts': [[39.803, 47.105]],
+         'name': 'Метка', 'value': '5', 'color': '#ff00ff', 'time': 3},
+    ]
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(),
+        layers={'space': False, 'base': 'satellite', 'contours': False, 'terrain': True, 'weather': {'layers': []}},
+        library=rows, options={'airQuality': 0}, viewport=(960, 540))
+    perf.wait_ready_idle(page)
+    page.evaluate("map.jumpTo({center: [39.8, 47.105], zoom: 12.7, pitch: 0, bearing: 0})")
+
+    def settle():
+        page.wait_for_timeout(500)
+        page.wait_for_function("map.loaded()", timeout=20000)
+        page.evaluate("map.triggerRepaint()")
+        page.wait_for_timeout(700)
+
+    def sample():
+        state = page.evaluate("""() => {
+          const fs=map.getSource('draw').serialize().data.features;
+          const labels=fs.filter(f=>f.properties.role==='label').map(f=>{
+            const p=map.project(f.geometry.coordinates);
+            return {id:f.properties.id,label:f.properties.label,x:p.x,y:p.y};
+          }).filter(o=>o.x>60&&o.x<900&&o.y>70&&o.y<470);
+          const p=map.project([39.803,47.105]);
+          return {labels,pin:[p.x,p.y],terrain:!!map.terrain};
+        }""")
+        im = Image.open(io.BytesIO(page.screenshot())).convert('RGB')
+
+        def around(x, y, rx, ry, pred):
+            return sum(1 for yy in range(max(0, y - ry), min(im.height, y + ry + 1))
+                       for xx in range(max(0, x - rx), min(im.width, x + rx + 1)) if pred(*im.getpixel((xx, yy))))
+
+        count = {}
+        for rid in ('path1', 'line1'):
+            count[rid] = sum(1 for o in state['labels'] if o['id'] == rid and
+                around(round(o['x']), round(o['y']), 34, 26,
+                       lambda r, g, b: min(r, g, b) > 170) > 20)
+        px, py = round(state['pin'][0]), round(state['pin'][1])
+        count['pin'] = around(px, py, 12, 12, lambda r, g, b: r > 170 and b > 170 and g < 130)
+        count['terrain'] = state['terrain']
+        return count
+
+    settle()
+    on = sample()
+    assert on['terrain'] and on['path1'] >= 2 and on['line1'] >= 1 and on['pin'] >= 20, on
+    page.evaluate("preferences.terrain=false; syncTerrain()")
+    settle()
+    off = sample()
+    assert not off['terrain'] and off['path1'] >= 2 and off['line1'] >= 1 and off['pin'] >= 20, off
+    assert not errors, errors
+    browser.close()
+    print('terrain distance labels OK', flush=True)
+
+
 def globe_backside_occlusion(pw, url):
     """Personal points on the far side of the globe must be occluded, not drawn through."""
     browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -908,6 +971,7 @@ def main():
             horizon_look(pw, url)
             sky_look_seam(pw, url)
             satellite_osm_overlay(pw, url)
+            terrain_distance_labels_visible(pw, url)
             globe_backside_occlusion(pw, url)
             virtual_look_atmosphere(pw, url)
             cache_and_library(pw, url)
