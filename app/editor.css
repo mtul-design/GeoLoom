@@ -117,6 +117,17 @@
 }
 #editModes svg{width:15px;height:15px}
 #editFields{display:flex;flex-direction:column;gap:7px;margin-top:8px;padding-top:9px;border-top:1px solid var(--rule)}
+#vertexCoordRow.editRow{grid-template-columns:minmax(0,1fr);gap:4px}
+#vertexCoordRow .editRowLabel{white-space:nowrap;font-size:9px;letter-spacing:.045em;line-height:1.2}
+#vertexCoordRow .vertexCoordFields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px 28px;gap:4px;flex-wrap:nowrap}
+#vertexCoordRow .vertexCoordFields .editMini{min-width:0;width:100%}
+.vertexCoordFields{gap:5px}
+.vertexCoordFields .editMini{min-width:0}
+.vertexStep{width:28px;height:28px;min-width:28px;min-height:28px;padding:0;display:grid;place-items:center;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--text);font-size:17px;line-height:1}
+.vertexStep:hover:not(:disabled){border-color:color-mix(in srgb,var(--water) 55%,var(--rule));color:var(--water)}
+.vertexStep:disabled{opacity:.35;cursor:default}
+nav button:disabled{opacity:.35;cursor:default}
+nav button:disabled:hover{background:transparent;color:var(--text)}
 #editFields:empty{display:none;margin:0;padding:0;border:0}
 .editRow{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:7px}
 .editRowLabel{
@@ -316,7 +327,19 @@
 .editRow.pinRow .editMini{height:30px;border-radius:8px}
 .editRow.pinRow .editMini>span:not(.pinTypeIcon){font-size:9px;padding-left:7px}
 .editRow.pinRow .editMini input{font-size:11px}
-.editRow.pinRow .editMini input#measureType{font-size:11.5px;padding:0 7px 0 2px}
+.editRow.pinRow .editMini input.measureTypeInput{font-size:11.5px;padding:0 7px 0 2px}
+.editRow.pinRow .pinMeasureFields{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0}
+.pinMeasureList{display:flex;flex-direction:column;gap:5px;min-width:0}
+.pinMeasureItem{display:flex;align-items:center;gap:5px;min-width:0}
+.pinMeasureItem .editMini.pinTypeField{flex:1 1 auto}
+.pinMeasureRemove{
+ flex:none;width:24px;height:24px;min-width:24px;min-height:24px;padding:0;display:grid;place-items:center;
+ border:0;border-radius:7px;background:transparent;color:var(--muted)
+}
+.pinMeasureRemove svg{width:11px;height:11px}
+.pinMeasureRemove:hover,.pinMeasureRemove:focus-visible{color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent)}
+.pinAddMeasurement{align-self:flex-start;min-height:24px;padding:2px 7px;font-size:11px;color:var(--water);background:transparent;border:1px dashed var(--rule);border-radius:7px}
+.pinAddMeasurement:hover{border-color:var(--water);background:color-mix(in srgb,var(--water) 8%,transparent)}
 .editMini.pinElevation{flex:1 1 auto;padding:0 8px;gap:6px;cursor:default}
 .editMini.pinElevation #pinElevationValue{
  flex:1;min-width:0;font:11px var(--mono);color:var(--text);font-variant-numeric:tabular-nums;
@@ -332,13 +355,13 @@
  font-size:11px;color:var(--muted);pointer-events:none
 }
 .editMini:has(input[aria-invalid=true]){border-color:var(--danger);box-shadow:0 0 0 3px color-mix(in srgb,var(--danger) 12%,transparent)}
-#typeSettings{
+#typeSettings,.pinTypeSettings{
  flex:none;width:30px;height:30px;min-width:30px;min-height:30px;padding:0;display:grid;place-items:center;
  border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--muted)
 }
-#typeSettings svg{width:14px;height:14px}
-#typeSettings:hover:not(:disabled){border-color:color-mix(in srgb,var(--water) 55%,var(--rule));color:var(--water)}
-#typeSettings:disabled{opacity:.4}
+#typeSettings svg,.pinTypeSettings svg{width:14px;height:14px}
+#typeSettings:hover:not(:disabled),.pinTypeSettings:hover:not(:disabled){border-color:color-mix(in srgb,var(--water) 55%,var(--rule));color:var(--water)}
+#typeSettings:disabled,.pinTypeSettings:disabled{opacity:.4}
 .pinTypeChoices{
  position:fixed;z-index:40;width:240px;padding:5px;max-height:min(190px,40vh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
  display:flex;flex-direction:column;gap:1px;border:1px solid var(--panel-border,var(--rule));border-radius:10px;

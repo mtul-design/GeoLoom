@@ -4,7 +4,7 @@ nodes.className='geo-nodes';
 map.getContainer().append(nodes);
 function paintNodes(){
  const r=preview||activeObject();
- if(!r||(editId&&!isVisible(r))||editTool!=='vertices'||!vertexMode(r.kind)||!$('mine').checked){
+ if(!r||(editId&&!isVisible(r))||editTool!=='vertices'||!vertexMode(r.kind)||!$('mine').checked||r.showPoints===false){
   nodes.replaceChildren();return
  }
  let count=0;
@@ -42,7 +42,7 @@ nodes.onpointerdown=e=>{
  e.preventDefault();
  const i=+e.target.dataset.index,r=activeObject(),insert=e.target.matches('.insert');
  vertexDrag={id:e.pointerId,r,i,insert,start:xy(e)};
- nodeIndex=i;
+ nodeIndex=i;syncEditUI();
  if(e.isTrusted)nodes.setPointerCapture(e.pointerId);
  if(insert)nodes.onpointermove(e);
  paintNodes()
@@ -51,7 +51,8 @@ nodes.onpointermove=e=>{
  const h=vertexDrag;if(!h||h.id!==e.pointerId)return;
  const pt=xy(e),ll=surface(pt);
  if(!ll||(!h.insert&&pt.dist(h.start)<1)){previewObject(null);return}
- const pts=h.r.pts.slice();pts.splice(h.i,h.insert?0:1,ll.wrap().toArray());
+ const pos=ll.wrap().toArray();
+ const pts=h.r.pts.slice();pts.splice(h.i,h.insert?0:1,pos);
  previewObject({...h.r,pts})
 };
 function cancelVertex(){

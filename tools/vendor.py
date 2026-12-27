@@ -26,6 +26,11 @@ def patch_globe(path):
   # to avoid independent float32 cancellation in the two matrix rows.
   (b'this._helper._nearZ=.5,this._helper._farZ=this.cameraToCenterDistance+2*e',b'this._helper._nearZ=8,this._helper._farZ=this.cameraToCenterDistance+2*e'),
   (b'if (u_projection_transition > 0.999) {return globePosition;}vec4 fallbackPosition=',b'globePosition.z=globePosition.w-16.0;if (u_projection_transition > 0.999) {return globePosition;}vec4 fallbackPosition='),
+  # Visible-side 2D layers share terrain depth (w-16), while clipping Z > 1
+  # still discards the far side of the globe.
+  (b'globePosition.z=globeComputeClippingZ(elevatedPos)*globePosition.w;if (u_projection_transition > 0.999) {return globePosition;}',b'globePosition.z=u_projection_transition>0.999?(globeComputeClippingZ(elevatedPos)>1.0?globeComputeClippingZ(elevatedPos)*globePosition.w:globePosition.w-16.0):globeComputeClippingZ(elevatedPos)*globePosition.w;if (u_projection_transition > 0.999) {return globePosition;}'),
+  # Globe billboard circles follow DEM elevation instead of sea level.
+  (b'gl_Position=interpolateProjection(circle_center+extrude,corner_vector,0.0);',b'gl_Position=interpolateProjection(circle_center+extrude,corner_vector,ele);'),
   # A ray pointing away from Earth only intersects behind the camera.
   (b'rayPlanetIntersection(e,i){const a=t.b5(e,i),r=',b'rayPlanetIntersection(e,i){const a=t.b5(e,i);if(a>=0)return null;const r='),
   # Draped imagery without DEM bounds must cover the elevated camera target.

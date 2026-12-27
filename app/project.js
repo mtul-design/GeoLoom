@@ -9,7 +9,59 @@ const SHAPES={circle:'Круг',square:'Квадрат',pentagon:'Пятиуго
 const BODIES={circle:'Цилиндр',square:'Квадратная призма',pentagon:'Пятиугольная призма',rectangle:'Прямоугольная призма',ngon:'N-угольная призма',sphere:'Шар'};
 const isShape=r=>Object.hasOwn(SHAPES,r.kind)||Object.hasOwn(BODIES,r.kind);
 const areaRow=r=>isShape(r)||r.kind==='polygon';
+// Free polygons default to a translucent fill while their outline stays solid.
+function rowFillAlpha(r){
+ return (r.kind==='polygon'&&!r.threeD?(r.fillOpacity??32):(r.opacity??100))/100
+}
+function rowVisiblePaint(r){
+ if(areaRow(r))return rowFillAlpha(r)>0||(r.strokeOpacity??r.opacity??100)>0;
+ return (r.opacity??100)>0
+}
+const polygonDefaults={fillOpacity:32,strokeOpacity:100};
 const uid=()=>crypto.randomUUID();
+// Pins keep all measurements in an array; the first one is mirrored into
+// value/typeId so older data and readers still see a valid single measurement.
+function rowMeasurements(r){
+ if(!r||r.kind!=='pin')return [];
+ const list=Array.isArray(r.measurements)?r.measurements:
+  r.value!=null&&r.typeId?[{typeId:r.typeId,value:r.value}]:[];
+ return list.filter(m=>m&&typeof m.typeId==='string'&&Number.isFinite(m.value))
+  .map(m=>({typeId:m.typeId,value:m.value}));
+}
+function setRowMeasurements(r,list){
+ const next={...r},clean=[];
+ for(const m of list||[]){
+  if(!m||typeof m.typeId!=='string'||!m.typeId||!Number.isFinite(m.value))continue;
+  const at=clean.findIndex(x=>x.typeId===m.typeId);
+  if(at>=0)clean[at]={typeId:m.typeId,value:m.value};else clean.push({typeId:m.typeId,value:m.value});
+ }
+ if(clean.length){
+  next.measurements=clean;next.value=clean[0].value;next.typeId=clean[0].typeId;
+ }else{
+  delete next.measurements;delete next.value;delete next.typeId;delete next.type;
+ }
+ return next;
+}
+function nextImportFolderName(){
+ let max=0;
+ for(const f of book.folders){
+  if(f.deleted)continue;
+  const m=String(f.name||'').trim().match(/^импорт(?: (\d+))?$/i);
+  if(!m)continue;
+  const n=m[1]?Number(m[1]):1;
+  if(Number.isSafeInteger(n)&&n>max)max=n;
+ }
+ return max?'Импорт '+(max+1):'Импорт';
+}
+function uniqueLayerName(name,except){
+ const base=String(name??'').trim().slice(0,64)||'Импорт';
+ const used=n=>book.layers.some(l=>l!==except&&!l.deleted&&l.name.trim().toLowerCase()===n.toLowerCase());
+ if(!used(base))return base;
+ for(let i=2;;i++){
+  const candidate=(base.slice(0,64-(' '+i).length)+' '+i).trim();
+  if(!used(candidate))return candidate;
+ }
+}
 const defaultBook=()=>({layers:[{id:'home',name:'Мои объекты'}],folders:[],activeLayer:'home',activeFolder:'',
  types:[{id:'tempC',name:'Температура, °C',icon:'🌡'},{id:'humidity',name:'Влажность, %',icon:'💧'},{id:'elev',name:'Высота, м',icon:'⛰'}]});
 let book=defaultBook(), rows=[], snapshot=null, locked=false, writing=false, seq=0, colorSeq=0;
@@ -25,7 +77,7 @@ function kindLabel(r){
 }
 function item(kind,pts,name){
  return {id:uid(),kind,pts,name,layerId:book.activeLayer,folderId:book.activeFolder,folder:folderOf(book.activeFolder)?.name||'',
-  note:'',favorite:false,hidden:false,deleted:false,time:Date.now()+seq++,color:draftColor,opacity:100}
+  note:'',favorite:false,hidden:false,deleted:false,time:Date.now()+seq++,color:draftColor,opacity:100,...(kind==='polygon'?polygonDefaults:{})}
 }
 function makeShape(kind,threeD,pos,name=nextName(kind,threeD)){
  return {...item(kind,[pos],name),shape:kind,threeD,size:500,width:1000,depth:600,sides:kind==='pentagon'?5:6,
@@ -38,13 +90,22 @@ function migrate(old){
  return list
 }
 function upgradeRow(r){
+ if(r.kind==='polygon'){
+  // Older projects used a shared percentage. Respect explicit zeroes.
+  const percent=(n,fallback)=>Number.isFinite(n)&&n>=0&&n<=100?n:fallback;
+  const legacy=percent(r.opacity,null);
+  return {...r,fillOpacity:percent(r.fillOpacity,legacy??32),
+   strokeOpacity:percent(r.strokeOpacity,r.fillOpacity==null?legacy??100:100)}
+ }
  if(r.kind==='line'&&r.pts.length>2)return {...r,kind:'path',divisions:false};
  if(r.threeD&&!r.q)return {...r,q:[0,0,0,1]};
  return r
 }
 function checkRows(list){
+ const okMeasurements=r=>r.measurements==null||Array.isArray(r.measurements)&&r.measurements.every(m=>
+  m&&typeof m.typeId==='string'&&m.typeId&&Number.isFinite(m.value));
  if(!Array.isArray(list)||!list.every(r=>typeof r.name==='string'&&typeof r.folder==='string'&&typeof r.note==='string'&&
-  typeof r.id==='string'&&r.id&&kindLabel(r)&&r.pts?.length&&r.pts.every(valid))||new Set(list.map(r=>r.id)).size!==list.length)throw Error();
+  typeof r.id==='string'&&r.id&&kindLabel(r)&&r.pts?.length&&r.pts.every(valid)&&okMeasurements(r))||new Set(list.map(r=>r.id)).size!==list.length)throw Error();
  return list
 }
 function decode(raw){
@@ -81,7 +142,7 @@ function legacyProject(raw){
 function loadProject(raw){
  const list=decode(raw),catalog=JSON.parse(raw).book;
  if(!catalog)throw Error();
- rows=list;book=catalog;snapshot=raw
+ rows=list.map(upgradeRow);book=catalog;snapshot=raw
 }
 async function loadLibrary(){
  try{

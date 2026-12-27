@@ -153,19 +153,19 @@ def sky_look_seam(pw, url):
 
 
 def satellite_osm_overlay(pw, url):
-    """OSM water and place labels must stay above satellite imagery."""
+    """OSM water and place labels must stay above satellite and paper overlays."""
     browser = pw.chromium.launch(channel='msedge', headless=True)
     layers = {
         'space': False, 'terrain': False, 'contours': False,
         'base': 'satellite', 'satelliteMode': 'both', 'osmTheme': 'light',
         'osmEnabled': True, 'city': True, 'line': True, 'water': True,
-        'showRivers': True, 'showLakes': True,
+        'showRivers': True, 'showLakes': True, 'ggc250': True,
     }
     ctx, page, errors = perf.open_page(browser, url, perf.Recorder(), layers=layers,
         options={'airQuality': 0}, viewport=(1280, 720))
     page.evaluate('atlasReady')
     page.evaluate("map.jumpTo({center:[40.2,43.75],zoom:11.2,pitch:0,bearing:0})")
-    page.wait_for_function("map.getLayer('hd') && osmLayers.length > 0", timeout=8000)
+    page.wait_for_function("map.getLayer('hd') && map.getLayer('ggc250') && osmLayers.length > 0", timeout=8000)
     state = page.evaluate("""() => {
       const order = map.getLayersOrder();
       const ids = g => osmLayers.filter(l => l.group === g).map(l => l.id);
@@ -178,9 +178,9 @@ def satellite_osm_overlay(pw, url):
         cityText: city.length ? map.getPaintProperty(city[0], 'text-color') : null,
         cityHalo: city.length ? map.getPaintProperty(city[0], 'text-halo-color') : null,
         indexes: {
-          hd: order.indexOf('hd'), lake: order.indexOf(lakes[0]), river: order.indexOf(rivers[0]),
-          neLakes: order.indexOf('lakes'), neRivers: order.indexOf('rivers'), borders: order.indexOf('borders'),
-          city: order.indexOf(city[0]), cities: order.indexOf('cities')
+          hd: order.indexOf('hd'), ggc: order.indexOf('ggc250'), lake: order.indexOf(lakes[0]),
+          river: order.indexOf(rivers[0]), neLakes: order.indexOf('lakes'), neRivers: order.indexOf('rivers'),
+          borders: order.indexOf('borders'), city: order.indexOf(city[0]), cities: order.indexOf('cities')
         }
       };
     }""")
@@ -190,7 +190,7 @@ def satellite_osm_overlay(pw, url):
     assert state['lakeFill'] == '#aad4e5' and state['riverColor'] == '#84bdd7', state
     assert state['cityText'] == '#fff' and state['cityHalo'] == '#17232f', state
     ix = state['indexes']
-    assert -1 < ix['hd'] < ix['neLakes'] < ix['neRivers'] < ix['lake'] < ix['river'] < ix['borders'], state
+    assert -1 < ix['hd'] < ix['ggc'] < ix['neLakes'] < ix['neRivers'] < ix['lake'] < ix['river'] < ix['borders'], state
     assert ix['borders'] < ix['city'] < ix['cities'], state
     page.evaluate("$('water').click()")
     hidden = page.evaluate("""() => osmLayers.filter(l => ['showLakes','showRivers'].includes(l.group))
@@ -222,6 +222,141 @@ def satellite_osm_overlay(pw, url):
     assert street['lakeFill'] == '#aad4e5' and street['riverColor'] == '#84bdd7', street
     assert street['cityText'] == '#293440', street
     assert street['neRivers'] == street['neLakes'] == 'none' and street['citiesMax'] == 7, street
+    assert not errors, errors
+    browser.close()
+
+
+def terrain_distance_labels_visible(pw, url):
+    """Distance labels and map points must stay visible over 3D terrain."""
+    perf.mock_assets()
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    base = {'folder': '', 'note': '', 'favorite': False, 'hidden': False, 'deleted': False, 'time': 1}
+    rows = [
+        {**base, 'id': 'path1', 'kind': 'path', 'pts': [[39.74, 47.095], [39.8, 47.095], [39.86, 47.095]],
+         'name': 'Путь', 'color': '#ffa626', 'opacity': 100, 'divisions': True},
+        {**base, 'id': 'line1', 'kind': 'line', 'pts': [[39.74, 47.115], [39.86, 47.115]],
+         'name': 'Линейка', 'color': '#00ffff', 'opacity': 100, 'divisions': True, 'time': 2},
+        {**base, 'id': 'pin1', 'kind': 'pin', 'pts': [[39.803, 47.105]],
+         'name': 'Метка', 'value': '5', 'color': '#ff00ff', 'time': 3},
+    ]
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(),
+        layers={'space': False, 'base': 'satellite', 'contours': False, 'terrain': True, 'weather': {'layers': []}},
+        library=rows, options={'airQuality': 0}, viewport=(960, 540))
+    perf.wait_ready_idle(page)
+    page.evaluate("map.jumpTo({center: [39.8, 47.105], zoom: 12.7, pitch: 0, bearing: 0})")
+
+    def settle():
+        page.wait_for_timeout(500)
+        page.wait_for_function("map.loaded()", timeout=20000)
+        page.evaluate("map.triggerRepaint()")
+        page.wait_for_timeout(700)
+
+    def sample():
+        state = page.evaluate("""() => {
+          const fs=map.getSource('draw').serialize().data.features;
+          const labels=fs.filter(f=>f.properties.role==='label').map(f=>{
+            const p=map.project(f.geometry.coordinates);
+            return {id:f.properties.id,label:f.properties.label,x:p.x,y:p.y};
+          }).filter(o=>o.x>60&&o.x<900&&o.y>70&&o.y<470);
+          const p=map.project([39.803,47.105]);
+          return {labels,pin:[p.x,p.y],terrain:!!map.terrain};
+        }""")
+        im = Image.open(io.BytesIO(page.screenshot())).convert('RGB')
+
+        def around(x, y, rx, ry, pred):
+            return sum(1 for yy in range(max(0, y - ry), min(im.height, y + ry + 1))
+                       for xx in range(max(0, x - rx), min(im.width, x + rx + 1)) if pred(*im.getpixel((xx, yy))))
+
+        count = {}
+        for rid in ('path1', 'line1'):
+            count[rid] = sum(1 for o in state['labels'] if o['id'] == rid and
+                around(round(o['x']), round(o['y']), 34, 26,
+                       lambda r, g, b: min(r, g, b) > 170) > 20)
+        px, py = round(state['pin'][0]), round(state['pin'][1])
+        count['pin'] = around(px, py, 12, 12, lambda r, g, b: r > 170 and b > 170 and g < 130)
+        count['terrain'] = state['terrain']
+        return count
+
+    settle()
+    on = sample()
+    assert on['terrain'] and on['path1'] >= 2 and on['line1'] >= 1 and on['pin'] >= 20, on
+    page.evaluate("preferences.terrain=false; syncTerrain()")
+    settle()
+    off = sample()
+    assert not off['terrain'] and off['path1'] >= 2 and off['line1'] >= 1 and off['pin'] >= 20, off
+    assert not errors, errors
+    browser.close()
+    print('terrain distance labels OK', flush=True)
+
+
+def globe_backside_occlusion(pw, url):
+    """Personal points on the far side of the globe must be occluded, not drawn through."""
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    row = {
+        'id': 'pin-far', 'kind': 'pin', 'pts': [[40.0, 55.0]], 'name': 'Дальняя точка',
+        'folder': '', 'note': '', 'favorite': False, 'hidden': False, 'deleted': False,
+        'time': 1766500000000, 'color': '#ff00ff', 'opacity': 100,
+    }
+    layers = {'base': 'satellite', 'satelliteMode': 'sentinel', 'space': False, 'terrain': False,
+              'contours': False, 'city': False, 'line': False, 'water': False,
+              'mine': True, 'osmEnabled': False}
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(), library=[row], layers=layers,
+        options={'airQuality': 0, 'startup': 'last'}, viewport=(1280, 720))
+    page.evaluate('atlasReady')
+    page.evaluate("map.jumpTo({center:[-150,0],zoom:1.8,pitch:0,bearing:0})")
+    page.wait_for_timeout(700)
+    far = page.screenshot()
+    far_pixels = sum(1 for r, g, b in Image.open(io.BytesIO(far)).convert('RGB').getdata()
+                     if r > 180 and b > 180 and g < 90)
+    assert far_pixels == 0, far_pixels
+    page.evaluate("map.jumpTo({center:[40,55],zoom:1.8,pitch:0,bearing:0})")
+    page.wait_for_timeout(700)
+    near = page.screenshot()
+    near_pixels = sum(1 for r, g, b in Image.open(io.BytesIO(near)).convert('RGB').getdata()
+                      if r > 180 and b > 180 and g < 90)
+    assert near_pixels > 20, near_pixels
+    assert not errors, errors
+    browser.close()
+
+
+def virtual_look_atmosphere(pw, url):
+    """Atmosphere must not paint over higher terrain in the upward look mode."""
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    layers = {'base': 'satellite', 'satelliteMode': 'sentinel', 'space': True, 'terrain': True,
+              'contours': False, 'city': False, 'line': False, 'water': False,
+              'mine': True, 'osmEnabled': False, 'oceanSurface': False, 'cloudMode': 'off'}
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(), layers=layers,
+        options={'airQuality': '2', 'startup': 'last', 'visibilityKm': '50', 'graphicsQuality': 'low'},
+        viewport=(960, 540))
+    page.evaluate('atlasReady')
+    page.evaluate("map.jumpTo({center:[40.2,43.75],zoom:13,pitch:85,bearing:0})")
+    page.wait_for_function("terrainActive && demReady && map.terrain && map.terrain._fboDepthTexture", timeout=30000)
+    page.wait_for_timeout(1200)
+    page.evaluate("map.triggerRepaint()")
+    page.wait_for_timeout(600)
+    state = page.evaluate("""() => {
+      clearSkyLook();
+      const el=document.querySelector('#map'),box=el.getBoundingClientRect();
+      const mx=box.left+box.width/2,my=box.top+box.height/2;
+      const ev=(type,y,buttons)=>el.dispatchEvent(new PointerEvent(type,{
+        pointerId:9,button:0,buttons,ctrlKey:true,clientX:mx,clientY:y,bubbles:true,cancelable:true}));
+      ev('pointerdown',my,1);ev('pointermove',my+45,1);flushCameraInput();ev('pointerup',my+45,0);
+      return {sky:!!skyLook,viewEl:skyLook?.viewEl,shift:lookShiftPx(),
+        clip:document.getElementById('air').style.clipPath,terrain:terrainActive};
+    }""")
+    assert state['sky'] and state['terrain'] and 8 < state['viewEl'] < 16, state
+    assert state['shift'] and state['shift'] > 100, state
+    page.wait_for_timeout(700)
+    clip = page.evaluate("document.getElementById('air').style.clipPath")
+    assert 'inset' in clip, clip
+    png = page.screenshot()
+    im = Image.open(io.BytesIO(png)).convert('RGB')
+    bottom = list(im.crop((0, 400, 960, 530)).getdata())
+    terrain = sum(1 for r, g, b in bottom if g > r and g > b * .85)
+    assert terrain > 15000, terrain
+    top = list(im.crop((100, 60, 860, 240)).getdata())
+    blue = sum(1 for r, g, b in top if b > r + 40 and b > 150)
+    assert blue > 50000, blue
     assert not errors, errors
     browser.close()
 
@@ -371,6 +506,7 @@ def contour_settings_flow(pw, url):
     page.evaluate("map.jumpTo({center:[40.2,50.7],zoom:7.5,pitch:0,bearing:0})")
     page.wait_for_function('contourActive && contourLastCount > 0', timeout=20000)
     page.click('#layersBtn')
+    assert page.locator('#resetLayers').count() == 0 and page.locator('#sourcesBtn').is_visible()
     page.locator('#overlays details', has_text='Векторные слои').locator('summary').click()
     page.locator('.layer-row', has_text='Изолинии высот').get_by_role('button').click()
     assert page.locator('#layerDetails').evaluate('el=>el.open') and page.locator('#contourOptions').is_visible()
@@ -401,9 +537,7 @@ def contour_settings_flow(pw, url):
     reopen = page.evaluate("({width:$('contourThickness').value,density:$('contourDensity').value,color:$('contourColor').value.toLowerCase()})")
     assert reopen == {'width': '2.5', 'density': 'high', 'color': '#00ff00'}, reopen
     page.click('#closeDetails')
-    page.click('#resetLayers')
-    reset = page.evaluate("({width:preferences.contoursWidth,density:preferences.contoursDensity,color:preferences.contoursColor,contours:preferences.contours,layer:!!map.getLayer('contours')})")
-    assert reset == {'width': 1, 'density': 'normal', 'color': '', 'contours': False, 'layer': False}, reset
+    assert page.locator('#resetLayers').count() == 0
     assert not errors, errors
     ctx.close()
     browser.close()
@@ -1012,6 +1146,9 @@ def main():
             sky_look_seam(pw, url)
             satellite_osm_overlay(pw, url)
             layer_hierarchy_flow(pw, url)
+            terrain_distance_labels_visible(pw, url)
+            globe_backside_occlusion(pw, url)
+            virtual_look_atmosphere(pw, url)
             cache_and_library(pw, url)
             contours_flow(pw, url)
             contour_settings_flow(pw, url)

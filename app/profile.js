@@ -3,17 +3,17 @@
 const Profile=(()=>{
  const MODES={
   height:{label:'Высота',title:'Высота · градиент и максимум',icon:'profileHeight'},
-  slope:{label:'Уклоны',title:'Уклоны · градиент и экстремумы',icon:'profileSlope'},
+  slope:{label:'Уклоны',title:'Уклоны · раскраска профиля по крутизне',icon:'profileSlope'},
   mono:{label:'Моно',title:'Моно · линия одним цветом',icon:'profileMono'}
  };
- const panel=$('profilePanel'),chartEl=$('profileChart'),summaryEl=$('profileSummary'),subtitleEl=$('profileSubtitle');
+ const panel=$('profilePanel'),headEl=panel.querySelector('.profileHead'),chartEl=$('profileChart'),summaryEl=$('profileSummary'),subtitleEl=$('profileSubtitle');
  const titleEl=$('profileTitle'),statusEl=$('profileStatus'),modesEl=panel.querySelector('.profileModes');
  const exportBtn=$('profileExport'),closeBtn=$('profileClose'),exportMenu=$('profileExportMenu'),downloadBtn=$('profileDownload');
  const ratioWInput=$('profileRatioW'),ratioHInput=$('profileRatioH');
  const state={
   visible:false,source:'',key:'',title:'',kind:'',coords:[],samples:null,stats:null,
   loading:false,awaitingData:false,error:'',statusText:'',serial:0,controller:null,
-  mode:'height',ratio:{w:16,h:9},format:'png',exportOpen:false,hover:-1,layout:null,exporting:false
+  mode:'height',ratio:{w:16,h:9},format:'png',exportOpen:false,hover:-1,layout:null,exporting:false,pos:null
  };
  function validPoint(p){return Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<=180&&Math.abs(p[1])<=90}
  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -45,6 +45,26 @@ const Profile=(()=>{
    bg:v('--bg','#101a15'),surface:v('--surface','#17241e'),text:v('--text','#e8efe6'),muted:v('--muted','#a7b8ac'),
    border:v('--border','#708479'),water:v('--water','#86b4ff'),accent:v('--accent','#ff9a6b'),danger:v('--danger','#ff948c')
   }
+ }
+ const FALLBACK_HEIGHT_STOPS=[{pos:0,color:'#1857c4'},{pos:.5,color:'#7c9be8'},{pos:1,color:'#ff9a6b'}];
+ const FALLBACK_SLOPE_STOPS=[{pos:0,color:'#64748b'},{pos:.45,color:'#f59e0b'},{pos:1,color:'#dc2626'}];
+ function colorLib(){return typeof ColorLibrary!=='undefined'?ColorLibrary:null}
+ function profileHeightStops(){
+  const lib=colorLib();if(!lib)return FALLBACK_HEIGHT_STOPS;
+  return lib.stops(lib.assignments().profileHeight)
+ }
+ function profileSlopeStops(){
+  const lib=colorLib();if(!lib)return FALLBACK_SLOPE_STOPS;
+  return lib.stops(lib.assignments().profileSlope)
+ }
+ function profileMonoColor(){
+  const lib=colorLib();if(!lib)return '#2563eb';
+  return lib.colorValue(lib.assignments().profileMono)
+ }
+ function chartColorAt(stopsList,t){
+  const lib=colorLib();
+  if(lib&&typeof lib.colorAt==='function')return lib.colorAt(stopsList,t);
+  return stopsList[0]?.color||'#1857c4'
  }
  function avgEmit(){
   if(typeof document!=='undefined'&&typeof CustomEvent==='function')document.dispatchEvent(new CustomEvent('profilechange',{detail:{source:state.source,key:state.key,visible:state.visible}}))
@@ -231,7 +251,7 @@ const Profile=(()=>{
   }));
   if(signal&&signal.aborted)throw new DOMException('Aborted','AbortError');
   const tileMap=new Map(fetched);
-  const samples=positions.map(p=>({d:p.d,h:heightAt(tileMap.get(p.tileKey),p.fx,p.fy)}));
+  const samples=positions.map(p=>({d:p.d,h:heightAt(tileMap.get(p.tileKey),p.fx,p.fy),lon:p.lon,lat:p.lat}));
   for(let i=0;i<samples.length;i++){
    let ratio=0;
    if(samples.length>1){
@@ -284,22 +304,33 @@ const Profile=(()=>{
   const L=getLayout(opts);
   const xs=d=>L.x0+(d/stats.length)*(L.x1-L.x0);
   const isSlope=mode==='slope';
-  let range;
-  if(isSlope)range=niceRange(stats.minSlope,stats.maxSlope,isExport?5:4,true);
-  else range=niceRange(stats.minH,stats.maxH,isExport?5:4,false);
+  const range=niceRange(stats.minH,stats.maxH,isExport?5:4,false);
   const ys=v=>L.y1-((v-range.min)/(range.max-range.min))*(L.y1-L.y0);
   const font="'IBM Plex Mono',monospace";
   const uiFont="'IBM Plex Sans','Segoe UI',sans-serif";
   const tickSize=isExport?10.5*L.scale:9;
   const parts=[];
+  const svgStops=list=>list.slice().sort((a,b)=>a.pos-b.pos).map(s=>`<stop offset="${(clamp(Number(s.pos)||0,0,1)*100).toFixed(1)}%" stop-color="${escAttr(s.color)}"/>`).join('');
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"${isExport?` role="img" aria-label="${escAttr(summaryPlain(stats))}"`:' aria-hidden="true"'}>`);
   parts.push(`<defs><clipPath id="profilePlotClip"><rect x="${L.x0}" y="${L.y0}" width="${Math.max(1,L.x1-L.x0)}" height="${Math.max(1,L.y1-L.y0)}"/></clipPath>`);
   if(mode==='height'){
-   parts.push(`<linearGradient id="profileGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${escAttr(colors.accent)}" stop-opacity=".36"/><stop offset="100%" stop-color="${escAttr(colors.water)}" stop-opacity=".14"/></linearGradient>`);
-   parts.push(`<linearGradient id="profileLineGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${escAttr(colors.accent)}"/><stop offset="100%" stop-color="${escAttr(colors.water)}"/></linearGradient>`)
+   const stopsSvg=svgStops(profileHeightStops());
+   parts.push(`<linearGradient id="profileGrad" x1="0" y1="1" x2="0" y2="0">${stopsSvg}</linearGradient>`);
+   parts.push(`<linearGradient id="profileLineGrad" x1="0" y1="1" x2="0" y2="0">${stopsSvg}</linearGradient>`)
   }else if(mode==='slope'){
-   parts.push(`<linearGradient id="profileGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${escAttr(colors.accent)}" stop-opacity=".34"/><stop offset="50%" stop-color="${escAttr(colors.muted)}" stop-opacity=".08"/><stop offset="100%" stop-color="${escAttr(colors.water)}" stop-opacity=".3"/></linearGradient>`);
-   parts.push(`<linearGradient id="profileLineGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${escAttr(colors.accent)}"/><stop offset="50%" stop-color="${escAttr(colors.text)}"/><stop offset="100%" stop-color="${escAttr(colors.water)}"/></linearGradient>`)
+   const slopeStops=profileSlopeStops();
+   const maxAbs=Math.max(12,stats.maxUpPct,Math.abs(stats.maxDownPct));
+   const stepN=Math.max(1,Math.floor(samples.length/56));
+   const horizontal=[];
+   for(let i=0;i<samples.length;i+=stepN){
+    const s=samples[i];
+    horizontal.push({pos:Math.min(1,s.d/stats.length),color:chartColorAt(slopeStops,clamp(Math.abs(s.slopePct)/maxAbs,0,1))})
+   }
+   const lastS=samples[samples.length-1];
+   horizontal.push({pos:1,color:chartColorAt(slopeStops,clamp(Math.abs(lastS.slopePct)/maxAbs,0,1))});
+   const stopsSvg=svgStops(horizontal);
+   parts.push(`<linearGradient id="profileGrad" x1="0" y1="0" x2="1" y2="0">${stopsSvg}</linearGradient>`);
+   parts.push(`<linearGradient id="profileLineGrad" x1="0" y1="0" x2="1" y2="0">${stopsSvg}</linearGradient>`)
   }
   parts.push('</defs>');
   if(isExport){
@@ -309,8 +340,8 @@ const Profile=(()=>{
   }
   // Horizontal grid and y tick labels.
   for(const t of range.ticks){
-   const yy=ys(t).toFixed(2),label=isSlope?(Math.abs(t)<1e-6?'0%':(t>0?'+':'−')+fmtNum(Math.abs(t),range.step<1?1:0)+'%'):Math.round(t).toLocaleString('ru-RU')+' м';
-   parts.push(`<line x1="${L.x0}" y1="${yy}" x2="${L.x1}" y2="${yy}" stroke="${escAttr(colors.border)}" stroke-opacity="${Math.abs(t)<1e-6&&isSlope?.55:.2}" stroke-width="${isSlope&&Math.abs(t)<1e-6?1.2:1}"${isSlope&&Math.abs(t)<1e-6?' stroke-dasharray="3 3"':''}/>`);
+   const yy=ys(t).toFixed(2),label=Math.round(t).toLocaleString('ru-RU')+' м';
+   parts.push(`<line x1="${L.x0}" y1="${yy}" x2="${L.x1}" y2="${yy}" stroke="${escAttr(colors.border)}" stroke-opacity=".2" stroke-width="1"/>`);
    parts.push(`<text x="${L.x0-6}" y="${(Number(yy)+3).toFixed(2)}" fill="${escAttr(colors.muted)}" font-family="${escAttr(font)}" font-size="${tickSize.toFixed(2)}" text-anchor="end">${xmlEscape(label)}</text>`)
   }
   // X ticks and labels.
@@ -322,20 +353,15 @@ const Profile=(()=>{
    parts.push(`<line x1="${xx.toFixed(2)}" y1="${L.y1}" x2="${xx.toFixed(2)}" y2="${L.y1+4}" stroke="${escAttr(colors.border)}" stroke-opacity=".45" stroke-width="1"/>`);
    parts.push(`<text x="${tx.toFixed(2)}" y="${(L.y1+(isExport?18*L.scale:13)).toFixed(2)}" fill="${escAttr(colors.muted)}" font-family="${escAttr(font)}" font-size="${tickSize.toFixed(2)}" text-anchor="${anchor}">${xmlEscape(label)}</text>`)
   }
-  const val=s=>isSlope?s.slopePct:s.h;
-  const linePath=samples.map((s,i)=>(i?'L':'M')+xs(s.d).toFixed(2)+','+ys(val(s)).toFixed(2)).join(' ');
+  const linePath=samples.map((s,i)=>(i?'L':'M')+xs(s.d).toFixed(2)+','+ys(s.h).toFixed(2)).join(' ');
   const strokeW=isExport?3*L.scale:2.2;
   parts.push(`<g clip-path="url(#profilePlotClip)">`);
-  if(mode==='height'){
+  if(mode==='height'||isSlope){
    const base=L.y1,area=linePath+` L ${L.x1.toFixed(2)},${base.toFixed(2)} L ${L.x0.toFixed(2)},${base.toFixed(2)} Z`;
-   parts.push(`<path d="${area}" fill="url(#profileGrad)"/>`);
-   parts.push(`<path d="${linePath}" fill="none" stroke="url(#profileLineGrad)" stroke-width="${strokeW.toFixed(2)}" stroke-linejoin="round" stroke-linecap="round"/>`)
-  }else if(mode==='slope'){
-   const zero=ys(0),area=linePath+` L ${xs(samples.at(-1).d).toFixed(2)},${zero.toFixed(2)} L ${xs(samples[0].d).toFixed(2)},${zero.toFixed(2)} Z`;
-   parts.push(`<path d="${area}" fill="url(#profileGrad)"/>`);
+   parts.push(`<path d="${area}" fill="url(#profileGrad)" fill-opacity=".34"/>`);
    parts.push(`<path d="${linePath}" fill="none" stroke="url(#profileLineGrad)" stroke-width="${strokeW.toFixed(2)}" stroke-linejoin="round" stroke-linecap="round"/>`)
   }else{
-   parts.push(`<path d="${linePath}" fill="none" stroke="${escAttr(colors.water)}" stroke-width="${strokeW.toFixed(2)}" stroke-linejoin="round" stroke-linecap="round"/>`)
+   parts.push(`<path d="${linePath}" fill="none" stroke="${escAttr(profileMonoColor())}" stroke-width="${strokeW.toFixed(2)}" stroke-linejoin="round" stroke-linecap="round"/>`)
   }
   parts.push('</g>');
   // Max markers.
@@ -343,7 +369,7 @@ const Profile=(()=>{
   const halo=`paint-order="stroke" stroke="${escAttr(colors.surface)}" stroke-width="${(isExport?3.5:3)}" stroke-linejoin="round"`;
   const dotR=isExport?4.5*L.scale:3.3;
   function marker(s,color,label,preferAbove){
-   const xx=xs(s.d),yy=isSlope?ys(s.slopePct):ys(s.h);
+   const xx=xs(s.d),yy=ys(s.h);
    const right=xx<L.x0+(L.x1-L.x0)*.72;
    const tx=clamp(xx+(right?5:-5),L.x0+2,L.x1-2),anchor=right?'start':'end';
    let ty=preferAbove?yy-8:yy+markerSize+4;
@@ -376,14 +402,27 @@ const Profile=(()=>{
   return buildSvg({width,height,mode:state.mode,samples:state.samples,stats:state.stats,colors,isExport:false})
  }
  function buildPanelChart(){
-  if(!state.stats||!state.samples){chartEl.replaceChildren();state.layout=null;return}
+  if(!state.stats||!state.samples){chartEl.replaceChildren();state.layout=null;hideMapMarker();return}
   const savedHover=state.hover;
   chartEl.innerHTML=panelSvg()+'<div id="profileTip" class="profileTip" role="status" hidden></div>';
   const width=Math.max(260,Math.round(chartEl.clientWidth||720)),height=Math.max(116,Math.round(chartEl.clientHeight||158));
   const L=getLayout({width,height,mode:state.mode,stats:state.stats,isExport:false});
-  const range=state.mode==='slope'?niceRange(state.stats.minSlope,state.stats.maxSlope,4,true):niceRange(state.stats.minH,state.stats.maxH,4,false);
+  const range=niceRange(state.stats.minH,state.stats.maxH,4,false);
   state.layout={L,range,width,height};
-  if(savedHover>=0&&savedHover<state.samples.length)setHover(savedHover);else state.hover=-1
+  if(savedHover>=0&&savedHover<state.samples.length)setHover(savedHover);else{state.hover=-1;hideMapMarker()}
+ }
+ let mapMarker=null,mapMarkerEl=null;
+ function hideMapMarker(){if(mapMarkerEl)mapMarkerEl.hidden=true}
+ function showMapMarker(sample){
+  if(!sample||!Number.isFinite(sample.lon)||!Number.isFinite(sample.lat)||typeof maplibregl==='undefined'||typeof map==='undefined'||!map){hideMapMarker();return}
+  if(!mapMarkerEl){
+   mapMarkerEl=document.createElement('div');
+   mapMarkerEl.className='profileMapMarker';mapMarkerEl.hidden=true;mapMarkerEl.setAttribute('aria-hidden','true');
+   mapMarker=new maplibregl.Marker({element:mapMarkerEl,anchor:'center'}).setLngLat([sample.lon,sample.lat]).addTo(map)
+  }
+  if(mapMarkerEl.parentNode!==map.getContainer())mapMarker.addTo(map);
+  mapMarkerEl.hidden=false;
+  mapMarker.setLngLat([sample.lon,sample.lat])
  }
  function mapValue(v){
   const {L,range}=state.layout;
@@ -399,7 +438,7 @@ const Profile=(()=>{
   index=clamp(Math.round(index),0,n-1);
   state.hover=index;
   const s=state.samples[index],isSlope=state.mode==='slope';
-  const x=mapDistance(s.d),y=mapValue(isSlope?s.slopePct:s.h);
+  const x=mapDistance(s.d),y=mapValue(s.h);
   const cross=chartEl.querySelector('#profileCross'),dot=chartEl.querySelector('#profileCrossDot'),tip=chartEl.querySelector('#profileTip');
   if(cross){cross.setAttribute('x1',x.toFixed(2));cross.setAttribute('x2',x.toFixed(2));cross.setAttribute('visibility','visible')}
   if(dot){dot.setAttribute('cx',x.toFixed(2));dot.setAttribute('cy',y.toFixed(2));dot.setAttribute('visibility','visible')}
@@ -410,14 +449,16 @@ const Profile=(()=>{
    tip.style.left=clamp(x,78,width-78)+'px';
    tip.style.top=clamp(y-10,28,height-6)+'px'
   }
-  chartEl.setAttribute('aria-label',fmtDist(s.d)+', высота '+Math.round(s.h)+' м, уклон '+fmtPct(s.slopePct)+' ('+fmtDeg(s.slopeDeg)+')')
+  chartEl.setAttribute('aria-label',fmtDist(s.d)+', высота '+Math.round(s.h)+' м, уклон '+fmtPct(s.slopePct)+' ('+fmtDeg(s.slopeDeg)+')');
+  showMapMarker(s)
  }
  function clearHover(){
   state.hover=-1;
   const cross=chartEl.querySelector('#profileCross'),dot=chartEl.querySelector('#profileCrossDot'),tip=chartEl.querySelector('#profileTip');
   if(cross)cross.setAttribute('visibility','hidden');
   if(dot)dot.setAttribute('visibility','hidden');
-  if(tip)tip.hidden=true
+  if(tip)tip.hidden=true;
+  hideMapMarker()
  }
  function renderHeader(){
   titleEl.textContent=state.title||'Профиль';
@@ -449,7 +490,7 @@ const Profile=(()=>{
  }
  function renderAll(){
   renderHeader();renderSummary();renderStatus();
-  if(state.stats)buildPanelChart();else{chartEl.replaceChildren();state.layout=null}
+  if(state.stats)buildPanelChart();else{chartEl.replaceChildren();state.layout=null;hideMapMarker()}
   renderModeRatios()
  }
  function cancelRequest(){
@@ -460,7 +501,7 @@ const Profile=(()=>{
   cancelRequest();
   const serial=++state.serial,ctrl=new AbortController();
   state.controller=ctrl;state.loading=true;state.awaitingData=false;state.error='';state.statusText='Загрузка высот рельефа…';
-  state.samples=null;state.stats=null;state.hover=-1;
+  state.samples=null;state.stats=null;state.hover=-1;hideMapMarker();
   renderAll();
   computeProfile(state.coords,ctrl.signal,(done,total)=>{
    if(serial!==state.serial)return;
@@ -518,7 +559,7 @@ const Profile=(()=>{
   if(!state.visible||state.source!==source||state.key!==String(key))return false;
   cancelRequest();state.serial++;
   state.loading=true;state.awaitingData=true;state.error='';state.statusText=title||'Загрузка высот рельефа…';
-  state.samples=null;state.stats=null;state.hover=-1;
+  state.samples=null;state.stats=null;state.hover=-1;hideMapMarker();
   renderHeader();renderSummary();renderStatus();chartEl.replaceChildren();state.layout=null;renderModeRatios();
   return true
  }
@@ -537,10 +578,19 @@ const Profile=(()=>{
  function active(source,key){
   return state.visible&&(!source||state.source===source)&&(key==null||state.key===String(key))
  }
+ function applyPanelPosition(){
+  if(!state.pos||!state.visible)return;
+  const w=panel.offsetWidth||0,h=panel.offsetHeight||0;
+  const left=clamp(state.pos.left,8,Math.max(8,innerWidth-w-8));
+  const top=clamp(state.pos.top,36,Math.max(36,innerHeight-h-8));
+  state.pos={left,top};
+  panel.style.left=left+'px';panel.style.top=top+'px';panel.style.right='auto';panel.style.bottom='auto';panel.style.transform='none'
+ }
  function updateProfileHeight(){
   if(!state.visible)return;
   const h=panel.offsetHeight;
-  if(h>0)document.documentElement.style.setProperty('--profile-h',h+'px')
+  if(h>0)document.documentElement.style.setProperty('--profile-h',h+'px');
+  if(state.pos)applyPanelPosition()
  }
 
  // ---------- Export ----------
@@ -638,6 +688,8 @@ const Profile=(()=>{
    b.onclick=()=>setMode(b.dataset.profileMode)
   }
   exportBtn.append(icon('export'));closeBtn.append(icon('cross'));
+  const colorsBtn=$('profileColors');
+  if(colorsBtn){colorsBtn.append(icon('palette'));colorsBtn.onclick=()=>{if(typeof ColorLibrary!=='undefined')ColorLibrary.open('profile')}}
   exportBtn.onclick=toggleExportMenu;
   closeBtn.onclick=()=>hide();
   const commitRatio=()=>{
@@ -690,6 +742,27 @@ const Profile=(()=>{
    else return;
    e.preventDefault();setHover(clamp(next,0,n-1))
   });
+  if(headEl){
+   headEl.title='Перетащите панель за шапку';
+   headEl.addEventListener('pointerdown',e=>{
+    if(e.button!==0||e.target.closest('button,input,a,select,textarea'))return;
+    e.preventDefault();
+    const rect=panel.getBoundingClientRect();
+    state.pos={left:rect.left,top:rect.top};applyPanelPosition();
+    const id=e.pointerId,startX=e.clientX,startY=e.clientY,startLeft=rect.left,startTop=rect.top;
+    headEl.classList.add('dragging');
+    try{headEl.setPointerCapture(id)}catch{}
+    const move=ev=>{if(ev.pointerId!==id)return;state.pos={left:startLeft+ev.clientX-startX,top:startTop+ev.clientY-startY};applyPanelPosition()};
+    const end=ev=>{
+     if(ev.pointerId!==id)return;
+     headEl.classList.remove('dragging');
+     headEl.removeEventListener('pointermove',move);headEl.removeEventListener('pointerup',end);headEl.removeEventListener('pointercancel',end);
+     try{if(headEl.hasPointerCapture(id))headEl.releasePointerCapture(id)}catch{}
+    };
+    headEl.addEventListener('pointermove',move);headEl.addEventListener('pointerup',end);headEl.addEventListener('pointercancel',end)
+   })
+  }
+  window.addEventListener('resize',()=>{if(state.visible&&state.pos)applyPanelPosition()});
   if(typeof ResizeObserver!=='undefined'){
    new ResizeObserver(()=>{
     if(!state.visible)return;
@@ -701,6 +774,7 @@ const Profile=(()=>{
   if(typeof MutationObserver!=='undefined')new MutationObserver(()=>{
    if(state.visible&&state.stats)buildPanelChart()
   }).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  document.addEventListener('colorlibrarychange',()=>{if(state.visible&&state.stats)buildPanelChart()});
   renderExportMenu()
  }
  setupUI();

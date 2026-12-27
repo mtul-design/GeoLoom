@@ -130,4 +130,4 @@ Windows, .NET 10 WinForms, WebView2, MapLibre GL JS 5.15. Без новых ст
 
 ## Рельеф и потоковая загрузка v3
 
-[План этапов 0–9](superpowers/plans/2026-12-27-terrain-streaming-v3.md) на согласовании. [Аудит и журнал](TERRAIN_STREAMING_V3.md). Контроль — `1688278`. До согласования только исследование и документация.
+[План этапов 0–9](superpowers/plans/2026-12-27-terrain-streaming-v3.md) утверждён. [Аудит и журнал](TERRAIN_STREAMING_V3.md). Контроль — запущенная 1.0.7 из `f90011a`.

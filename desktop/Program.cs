@@ -262,6 +262,7 @@ internal static class Program
                     "https://www.ecmwf.int/en/forecasts/datasets/open-data",
                     "https://www.naturalearthdata.com/", "https://www.openstreetmap.org/",
                     "https://registry.opendata.aws/terrain-tiles/", "https://nakarte.me/",
+                    "https://opentopomap.org/", "https://www.arcgis.com/",
                     "https://wikimapia.org/", "https://esa-worldcover.org/", "https://earthdata.nasa.gov/"
                 };
                 core.NewWindowRequested += (_,e)=>{

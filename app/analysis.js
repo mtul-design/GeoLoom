@@ -10,6 +10,38 @@ const Analysis=(()=>{
  const number=s=>s.trim()?Number(s.trim().replace(',','.')):NaN;
  const fmt=v=>String(v).replace('.',',');
  const msgRemoved='Источник удалён. Сохранён последний результат.';
+ function paletteFor(analysis){
+  const id=analysis?.settings?.palette;
+  if(typeof ColorLibrary!=='undefined'&&ColorLibrary.hasGradient(id))return ColorLibrary.sampleColors(id,9);
+  const saved=analysis?.settings?.paletteColors;
+  return Array.isArray(saved)?saved:null
+ }
+ function settingsFor(analysis){
+  const colors=paletteFor(analysis);
+  return colors?{...analysis.settings,paletteColors:colors}:analysis.settings
+ }
+ function recolorPixels(result,colors){
+  if(!result?.pixels||!result.values)return false;
+  const rgb=colors.map(c=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)]);
+  if(rgb.length<2)return false;
+  const pixels=new Uint8ClampedArray(result.values.length*4),{min,max}=result,span=rgb.length-1;
+  for(let i=0;i<result.values.length;i++){
+   const value=result.values[i];if(!Number.isFinite(value))continue;
+   const f=min===max?.5:(value/2-min/2)/(max/2-min/2);
+   const t=Math.max(0,Math.min(1,f))*span,index=Math.min(span-1,Math.floor(t)),offset=i*4;
+   for(let c=0;c<3;c++)pixels[offset+c]=rgb[index][c]+(rgb[index+1][c]-rgb[index][c])*(t-index);
+   pixels[offset+3]=255
+  }
+  result.pixels=pixels;return true
+ }
+ function recolor(record){
+  const colors=paletteFor(record.analysis);
+  if(!Array.isArray(colors)||colors.length<2)return false;
+  const key=colors.join(',');
+  if(record.paletteKey===key)return false;
+  if(!recolorPixels(record.result,colors))return false;
+  record.paletteKey=key;return true
+ }
  function status(layer){
   const a=layer.analysis;
   if(!a)return '';
@@ -36,18 +68,21 @@ const Analysis=(()=>{
  function calculate(record,done,progress=()=>{}){
   const fail=reason=>{stop(record);record.error=reason;done()};
   try{
-   const worker=record.worker=new Worker('analysis-core.js?v=1');
+   const worker=record.worker=new Worker('analysis-core.js?v=5');
    worker.onmessage=({data})=>{
     if(worker!==record.worker)return;
     if(data.error)return fail(data.error);
-    if(data.result){stop(record);record.result=data.result;done()}
-    else progress(data.progress);
+    if(data.result){
+     stop(record);record.result=data.result;
+     record.paletteKey=paletteFor(record.analysis)?.join(',')||'';
+     done()
+    }else progress(data.progress);
    };
    worker.onerror=event=>{
     event.preventDefault();
     if(record.worker===worker)fail('Не удалось рассчитать поверхность. Проверьте данные и шаг.');
    };
-   worker.postMessage({points:record.analysis.points,settings:record.analysis.settings});
+   worker.postMessage({points:record.analysis.points,settings:settingsFor(record.analysis)});
   }catch{fail('Не удалось запустить локальный расчёт.')}
  }
  function remove(record){
@@ -103,7 +138,7 @@ const Analysis=(()=>{
    if(!rec){
     rec={analysis:layer.analysis};
     records.set(layer.id,rec);
-    if(layer.analysis===wizard?.pending?.analysis)rec.result=wizard.pending.result;
+    if(layer.analysis===wizard?.pending?.analysis){rec.result=wizard.pending.result;rec.paletteKey=wizard.pending.paletteKey}
    }
    if(!busy&&!rec.worker&&!rec.error&&!rec.result){
     busy=true;
@@ -121,6 +156,15 @@ const Analysis=(()=>{
   }
   if(wizard?.pending?.result)paint(wizard.pending);
  }
+ function refreshPalettes(){
+  let changed=false;
+  for(const rec of records.values()){
+   if(!rec.result?.pixels)continue;
+   if(recolor(rec)){remove(rec);changed=true}
+  }
+  if(changed)update()
+ }
+ if(typeof document!=='undefined')document.addEventListener('colorlibrarychange',refreshPalettes);
  function open(folderId,selection=[],resultLayerId=null){
   if(wizard)return;
   const folder=sourceFolder(folderId),target=layerOf(resultLayerId);
@@ -129,7 +173,11 @@ const Analysis=(()=>{
   if(old&&(!folder||old.folderId!==folderId||old.layerId!==folder.layerId))return notify(msgRemoved);
   let requested;
   try{requested=IDW.checkSelection(selection,folder)}catch(error){return notify(error.message)}
-  const ids=new Set(rows.filter(r=>!r.deleted&&r.layerId===folder.layerId&&r.folderId===folder.id&&r.kind==='pin'&&Number.isFinite(r.value)).map(r=>r.typeId));
+  const ids=new Set();
+  for(const r of rows){
+   if(r.deleted||r.layerId!==folder.layerId||r.folderId!==folder.id||r.kind!=='pin')continue;
+   for(const m of rowMeasurements(r))ids.add(m.typeId);
+  }
   const types=book.types.filter(t=>ids.has(t.id)||old?.typeId===t.id);
   if(!types.length)return notify('В папке нет измерений. Укажите значение и тип у точек.');
   const dialog=document.createElement('dialog');
@@ -176,8 +224,15 @@ const Analysis=(()=>{
   indicator.value=old?.typeId||requested||types[0].id;
   field('opacity').value=old?.settings.opacity??75;
   field('labels').checked=old?.settings.labels??true;
+  const paletteSelect=field('palette');
+  if(typeof ColorLibrary!=='undefined'){
+   paletteSelect.replaceChildren();
+   for(const g of ColorLibrary.list())paletteSelect.add(new Option(g.name,g.id));
+   if(!old&&paletteSelect.querySelector('option[value="thermal"]'))paletteSelect.value='thermal';
+  }
   if(old){
    for(const name of ['step','interval','mode','palette'])field(name).value=old.settings[name];
+   if(!paletteSelect.value&&old.settings.palette){paletteSelect.add(new Option(old.settings.palette,old.settings.palette));paletteSelect.value=old.settings.palette}
   }
   let candidate=null;
   function clear(){
@@ -206,15 +261,21 @@ const Analysis=(()=>{
      field('step').value=fmt(Number((Math.max(d.dx,d.dy)/n).toPrecision(8)));
      field('interval').value=fmt(Number(((d.max-d.min)/6||1).toPrecision(8)));
     }
-    const settings={mode:field('mode').value,palette:field('palette').value,labels:field('labels').checked,
+    const paletteId=paletteSelect.value;
+    const paletteColors=typeof ColorLibrary!=='undefined'?ColorLibrary.sampleColors(paletteId,9):undefined;
+    const settings={mode:field('mode').value,palette:paletteId,paletteColors,labels:field('labels').checked,
      step:number(field('step').value),interval:field('interval').disabled?1:number(field('interval').value),
      opacity:number(field('opacity').value)};
     const spec=IDW.plan(points,settings),unit=unitOf(type);
     get('.analysis-grid').textContent='Сетка '+spec.width+' × '+spec.height+' · позиций '+spec.unique.length+
      (settings.mode==='color'?'':' · уровней '+spec.levels.length);
     legend.hidden=false;
-    const colors=IDW.palettes[settings.palette];
-    get('.analysis-legend div').style.background=d.min===d.max?colors[Math.floor(colors.length/2)]:'linear-gradient(to right,'+colors.join(',')+')';
+    const gradStops=typeof ColorLibrary!=='undefined'&&ColorLibrary.hasGradient(paletteId)?ColorLibrary.stops(paletteId).sort((a,b)=>a.pos-b.pos):null;
+    if(gradStops)get('.analysis-legend div').style.background=d.min===d.max?ColorLibrary.colorAt(gradStops,.5):'linear-gradient(to right,'+gradStops.map(s=>s.color+' '+Math.round(s.pos*100)+'%').join(',')+')';
+    else{
+     const colors=IDW.palettes[settings.palette]||['#64748b','#2563eb'];
+     get('.analysis-legend div').style.background=d.min===d.max?colors[Math.floor(colors.length/2)]:'linear-gradient(to right,'+colors.join(',')+')'
+    }
     get('.analysis-legend span').textContent=fmt(d.min)+' — '+fmt(d.max)+' '+unit;
     message.textContent=spec.warning;
     if(settings.mode==='lines'&&d.min!==d.max&&!spec.levels.length)return;
@@ -224,7 +285,8 @@ const Analysis=(()=>{
     message.textContent=error.conflicts?'Разные значения в одной точке. Исправьте записи '+
      error.conflicts.map(id=>{
       const row=rows.find(r=>r.id===id);
-      return '«'+row.name+'» ('+row.value+')';
+      const m=row?rowMeasurements(row).find(x=>x.typeId===indicator.value):null;
+      return '«'+row.name+'» ('+(m?m.value:row.value)+')';
      }).join(' и ')+'.':error.message;
    }
   }
@@ -274,5 +336,5 @@ const Analysis=(()=>{
   validate(!old);
   dialog.showModal();
  }
- return {open,update,status,lines,ready};
+ return {open,update,status,lines,ready,refreshPalettes};
 })();
