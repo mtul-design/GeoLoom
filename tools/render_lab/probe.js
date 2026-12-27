@@ -47,19 +47,22 @@ async function main(){
   quality:options.graphicsQuality,mesh:map.terrain?.meshSize,rtt:map.getSource('heightmap')?.geoLoomRttSize,
   heights:!!map.terrain&&demReady,ready:map.areTilesLoaded(),pitch:map.getPitch(),zoom:map.getZoom()});
  const move=async()=>{
-  if(cfg.route==='flight'){
+  if(cfg.route==='flight'||cfg.route==='northwest'){
+   // The one-way leg must return to the start before a warm replay.
+   map.jumpTo(pose(0));
    const begin=performance.now(),duration=cfg.seconds*1000;
-   let last=map.getCenter(),km=0,steps=0,maxStep=0;
+   let last=map.getCenter(),km=0,steps=0,maxStep=0,minPitch=90,maxPitch=0;
    while(true){
     await new Promise(resolve=>requestAnimationFrame(resolve));
     const t=Math.min(1,(performance.now()-begin)/duration);
     map.jumpTo(pose(t));
     const current=map.getCenter(),step=last.distanceTo(current)/1000;
+    minPitch=Math.min(minPitch,map.getPitch());maxPitch=Math.max(maxPitch,map.getPitch());
     km+=step;maxStep=Math.max(step,maxStep);steps++;last=current;
     if(t===1)break
    }
    const seconds=(performance.now()-begin)/1000;
-   return {seconds,km,kmPerSecond:km/seconds,steps,maxStep}
+   return {seconds,km,kmPerSecond:km/seconds,steps,maxStep,minPitch,maxPitch}
   }
   for(const t of [.5,1]){
    const done=new Promise(resolve=>map.once('moveend',resolve));
@@ -82,7 +85,11 @@ async function main(){
  }
  const initial=await settle();
  let replay=null;
- if(!cfg.cold){await move();replay=await settle()}
+ if(!cfg.cold){
+  await move();
+  if(cfg.route==='northwest')map.jumpTo(pose(0));
+  replay=await settle()
+ }
  if(cfg.present){
   chrome.webview.postMessage({type:'labCapture'});
   await wait(1000);

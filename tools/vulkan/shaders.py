@@ -93,12 +93,23 @@ def vertex(textured: bool = False) -> bytes:
     )
 
 
+def _float(name, value):
+    bits, = struct.unpack("<I", struct.pack("<f", value))
+    return (43, "float", name, bits)
+
+
 def fragment(textured: bool = False) -> bytes:
-    """Write either vertex color or a sampler2D lookup at interpolated UV."""
+    """Write vertex color or a textured slope with depth-dependent haze."""
+    header, extra_inputs = _HEADER, ()
     bindings = resources = ()
     shade = ((61, "vec4", "rgba", "attrIn"),)
     if textured:
+        # Import extended instructions before the memory model declaration.
+        glsl = (11, "glsl", *struct.unpack("<4I", b"GLSL.std.450" + bytes(4)))
+        header = (_HEADER[0], glsl, _HEADER[1])
+        extra_inputs = ("fragCoord",)
         bindings = (
+            (71, "fragCoord", 11, 15),  # BuiltIn FragCoord
             (71, "atlas", 34, 0),  # DescriptorSet
             (71, "atlas", 33, 0),  # Binding
         )
@@ -107,16 +118,30 @@ def fragment(textured: bool = False) -> bytes:
             (25, "image", "float", 1, 0, 0, 0, 1, 0),  # Sampled 2D image
             (27, "sampler2D", "image"),  # TypeSampledImage
             (32, "samplerPtr", 0, "sampler2D"),  # UniformConstant
+            # Projection makes FragCoord.w the reciprocal eye depth in km.
+            _float("far", 0.0167),
+            _float("near", 0.0833),
+            _float("red", 0.72),
+            _float("green", 0.82),
+            _float("blue", 0.91),
+            _float("alpha", 1.0),
+            (44, "vec4", "haze", "red", "green", "blue", "alpha"),
+            (59, "input4", "fragCoord", 1),
             (59, "samplerPtr", "atlas", 0),
         )
         shade = (
             (61, "vec2", "uv", "attrIn"),
             (61, "sampler2D", "sampler", "atlas"),
-            (87, "vec4", "rgba", "sampler", "uv"),  # ImageSampleImplicitLod
+            (87, "vec4", "texel", "sampler", "uv"),  # ImageSampleImplicitLod
+            (61, "vec4", "coord", "fragCoord"),
+            (81, "float", "w", "coord", 3),  # CompositeExtract
+            (12, "float", "t", "glsl", 49, "far", "near", "w"),  # SmoothStep
+            (80, "vec4", "weight", "t", "t", "t", "t"),
+            (12, "vec4", "rgba", "glsl", 46, "haze", "texel", "weight"),  # FMix
         )
     return _module(
-        *_HEADER,
-        (15, 4, "main", *_NAME, "attrIn", "attrOut"),
+        *header,
+        (15, 4, "main", *_NAME, "attrIn", "attrOut", *extra_inputs),
         (16, "main", 7),  # OriginUpperLeft
         (71, "attrIn", 30, 0),
         (71, "attrOut", 30, 0),

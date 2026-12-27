@@ -87,6 +87,12 @@ def exclusions(result, config):
             reasons.append("duration")
     if config.get("route") == "flight" and not 46 < (result.get("flight") or {}).get("km",0) < 48:
         reasons.append("distance")
+    if config.get("route") == "northwest":
+        flight = result.get("flight") or {}
+        if not 34 < flight.get("km", 0) < 36:
+            reasons.append("distance")
+        if flight.get("minPitch", 0) < 80:
+            reasons.append("pitch")
     if not result["focused"]:
         reasons.append("focus")
     if not config["cold"] and not (result["warm"].get("replay") or {}).get("settled"):
@@ -169,7 +175,7 @@ def main():
     parser.add_argument("--pitch", type=float, default=58)
     parser.add_argument("--seconds", type=int, default=20)
     parser.add_argument("--mode", choices=["off","zero","minimal","full"], default="full")
-    parser.add_argument("--route", choices=["pan","fast","ridge","orbit","zoom","tilt","flight"],default="pan")
+    parser.add_argument("--route", choices=["pan","fast","ridge","orbit","zoom","tilt","flight","northwest"],default="pan")
     parser.add_argument("--quality", choices=["high","medium","low"], default="high")
     parser.add_argument("--provider", choices=["esri","sentinel","both"], default="esri")
     parser.add_argument("--cold", action="store_true")

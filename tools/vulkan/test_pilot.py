@@ -4,21 +4,36 @@ import unittest
 from unittest.mock import patch
 import numpy as np
 import pilot
+import terrain
 import shaders
 from render_lab.angle import classify
 
 
 class PilotTests(unittest.TestCase):
     def test_scale_and_uv(self):
-        scene = np.zeros(513**2, pilot.VERTEX)
-        scene["meters"] = 3100
-        with patch.object(np, "fromfile", side_effect=[scene, np.zeros(2048**2*4, 'u1')]):
-            vertices, indices, _ = pilot.mesh()
+        with patch.object(terrain, 'SIZE', 128), patch.object(np, 'fromfile', return_value=np.full(129**2,3100)), \
+                patch.object(np, 'memmap', return_value=None):
+            vertices, indices, bounds, _ = pilot.mesh()
         delta = vertices[-1,-1] - vertices[0,0]
-        np.testing.assert_allclose(delta, [113.834, -113.834, 0, 1, 1], atol=.001)
-        np.testing.assert_allclose(vertices[256,256], [0,0,3.1,.5,.5])
-        self.assertEqual(indices.size, 512*512*6)
-        self.assertEqual(indices.max(), 513**2-1)
+        np.testing.assert_allclose(delta, [7.1146, -7.1146, 0, 1, 1], atol=.001)
+        np.testing.assert_allclose(vertices[64,64], [0,0,3.1,.5,.5])
+        self.assertAlmostEqual(terrain.STEP*2048,113.834,places=3)
+        self.assertEqual(indices.size, 128*128*6)
+        self.assertEqual(indices.max(), 129**2-1)
+        self.assertEqual(bounds.shape,(4,2,3))
+
+    def test_cull_and_merge(self):
+        bounds = np.array([[[-1,-1,.1],[1,1,.5]], [[0,0,0],[1,1,1]],
+                           [[2,0,.1],[3,1,.9]], [[0,0,.1],[1,1,.9]]])
+        k = terrain.PER_BLOCK
+        self.assertEqual(list(terrain.visible_ranges(bounds, np.eye(4))), [(0,2*k),(3*k,k)])
+
+    def test_northwest(self):
+        v = np.broadcast_to(np.array([0,0,4]), (2049,2049,3))
+        track = pilot.northwest_track(v)
+        np.testing.assert_allclose(track[-1,:2]-track[0,:2], [-35/2**.5,35/2**.5])
+        self.assertGreaterEqual((track[:,2]-track[:,3]).min(),.6)
+        self.assertEqual(pilot.northwest_pose(track,.5)[:2],(45,85))
 
     def test_projection(self):
         for east in (0, pilot.TRAVEL):

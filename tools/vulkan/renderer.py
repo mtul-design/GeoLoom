@@ -3,6 +3,7 @@ import ctypes as C
 import struct
 import numpy as np
 import shaders
+from terrain import visible_ranges
 
 if C.sizeof(C.c_void_p) != 8:
     raise RuntimeError('This pilot requires a 64-bit Python process')
@@ -55,7 +56,7 @@ def entries(name, *args, size=8):
 
 
 class Renderer:
-    def __init__(self, hwnd, width, height, vertices, indices, texture):
+    def __init__(self, hwnd, width, height, vertices, indices, bounds, texture):
         self.w, self.h = width, height
         app = info(0, 'PIPII', ptr(b'GeoLoom'), 1, 0, 0, (1 << 22) | (3 << 12))
         extensions = pack('PP', ptr(b'VK_KHR_surface'), ptr(b'VK_KHR_win32_surface'))
@@ -98,7 +99,7 @@ class Renderer:
         self.depth_view = self.view(self.depth, 126, 2)
         self.vertex = self.buffer(vertices, 128)
         self.index = self.buffer(indices, 64)
-        self.count = indices.size
+        self.bounds = bounds
         self.pool = create('CommandPool', d, info(39, 'II', 2, family))
         cmd = P()
         call('AllocateCommandBuffers', d, info(40, 'PII', self.pool, 0, 1), C.byref(cmd))
@@ -225,7 +226,7 @@ class Renderer:
         call('BeginCommandBuffer', cmd, info(42, 'IP', 1, 0))
         self.barrier(self.images[i], 0, 2, 1, 1024, 1024, 0, 256)
         self.barrier(self.depth, 0, 3, 2, 1, 768, 0, 1536)
-        color = info(1000044001, 'PIIPIII4f', self.views[i], 2, 0, 0, 0, 1, 0, .45, .68, .87, 1)
+        color = info(1000044001, 'PIIPIII4f', self.views[i], 2, 0, 0, 0, 1, 0, .72, .82, .91, 1)
         depth = info(1000044001, 'PIIPIII4f', self.depth_view, 3, 0, 0, 0, 1, 1, 1, 0, 0, 0)
         rendering = info(1000044000, '8I3P', 0, 0, 0, self.w, self.h, 1, 0, 1, color, depth, 0)
         void('CmdBeginRendering', cmd, rendering)
@@ -234,7 +235,8 @@ class Renderer:
         void('CmdBindVertexBuffers', cmd, 0, 1, pack('P', self.vertex[0]), pack('Q', 0))
         void('CmdBindIndexBuffer', cmd, self.index[0], 0, 1)
         void('CmdPushConstants', cmd, self.layout, 1, 0, 64, ptr(mvp.astype('f').tobytes(order='F')))
-        void('CmdDrawIndexed', cmd, self.count, 1, 0, 0, 0)
+        for start,count in visible_ranges(self.bounds, mvp):
+            void('CmdDrawIndexed', cmd, count, 1, start, 0, 0)
         void('CmdEndRendering', cmd)
         if verify:
             readback, memory = self.buffer(np.zeros(self.w*self.h*4, 'u1'), 2)

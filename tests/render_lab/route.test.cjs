@@ -24,3 +24,15 @@ test('flight traces a continuous 47 km loop over the Caucasus',()=>{
  assert.deepEqual(prev.center,route('flight',0,58).center);
  assert.ok(route('flight',.25,58).zoom!==route('flight',.75,58).zoom)
 });
+
+test('northwest starts at Elbrus and flies 35 km with a shallow viewing angle',()=>{
+ const a=route('northwest',0,58),b=route('northwest',1,58);
+ assert.deepEqual(a.center,[42.439,43.355]);
+ assert.ok(b.center[0]<42.14&&b.center[1]>43.57);
+ assert.ok(Math.abs(Math.hypot((a.center[0]-b.center[0])*80.95,(a.center[1]-b.center[1])*111.32)-35)<.1);
+ for(let i=0;i<=100;i++){
+  const p=route('northwest',i/100,58);
+  assert.ok(p.pitch>=81&&p.pitch<=85);
+  assert.equal(p.bearing,-45)
+ }
+});

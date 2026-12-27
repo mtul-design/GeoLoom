@@ -27,7 +27,7 @@ def main():
     parser.add_argument("--exe", type=Path, default=LAB/"flight/GeoLoom.exe")
     parser.add_argument("--backend", choices=FLAGS, nargs="+", default=["vulkan", "d3d11"])
     parser.add_argument("--seconds", type=int, default=20)
-    parser.add_argument("--route", choices=["pan", "flight"], default="flight")
+    parser.add_argument("--route", choices=["pan", "flight", "northwest"], default="flight")
     parser.add_argument("--cold", action="store_true")
     parser.add_argument("--trace", action="store_true")
     args = parser.parse_args()
