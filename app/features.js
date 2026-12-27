@@ -38,9 +38,15 @@ function validateObject(r){
 }
 const shapeFields=['size','width','depth','height','angle','sides','base'];
 function feature(r){
- const {id,kind,name,folder,note,favorite,hidden,value,level,unit,divisions,color,opacity,stroke,strokeOpacity,base,baseMode,angle}=r;
- const properties={id,kind,name,folder,note,favorite,hidden,value,type:typeOf(r.typeId)?.name??r.type,
+ const {id,kind,name,folder,note,favorite,hidden,level,unit,divisions,color,opacity,stroke,strokeOpacity,base,baseMode,angle}=r;
+ const ms=r.kind==='pin'?rowMeasurements(r):[];
+ const properties={id,kind,name,folder,note,favorite,hidden,
+  value:ms.length?ms[0].value:r.value,
+  type:ms.length?typeOf(ms[0].typeId)?.name??r.type:typeOf(r.typeId)?.name??r.type,
   level,unit,divisions,color,opacity,stroke,strokeOpacity,base,baseMode,angle};
+ if(r.kind==='pin'&&ms.length>1){
+  properties.measurements=ms.map(m=>({type:typeOf(m.typeId)?.name??'',value:m.value})).filter(m=>m.type);
+ }
  let geometry;
  if(r.kind==='pin')geometry={type:'Point',coordinates:r.pts[0]};
  else if(areaRow(r)){
@@ -53,6 +59,14 @@ function feature(r){
  return {type:'Feature',properties,geometry}
 }
 function collection(list){return {type:'FeatureCollection',features:list.filter(r=>!r.deleted).map(feature)}}
+function dedupePoints(list){
+ const out=[];
+ for(const p of list){
+  const q=[p[0],p[1]];
+  if(!out.length||out.at(-1)[0]!==q[0]||out.at(-1)[1]!==q[1])out.push(q);
+ }
+ return out;
+}
 function parseImport(data){
  const fs=data?.type==='FeatureCollection'?data.features:[data];
  if(data?.crs&&!/^(EPSG:4326|urn:ogc:def:crs:OGC:1\.3:CRS84|urn:ogc:def:crs:EPSG::4326)$/i.test(data.crs.properties?.name))throw Error('Нужны данные WGS 84');
@@ -72,7 +86,13 @@ function parseImport(data){
    pts=pts.map(p=>p.slice(0,2));
    if(poly){
     if(pts.length<4||pts[0].some((v,j)=>v!==pts.at(-1)[j]))throw Error('Кольцо должно быть замкнуто');
-    pts.pop()
+    pts=dedupePoints(pts);
+    if(pts.length<4||pts[0].some((v,j)=>v!==pts.at(-1)[j]))throw Error('Кольцо должно быть замкнуто');
+    pts.pop();
+    if(pts.length<3)throw Error('В полигоне меньше трёх разных вершин');
+   }else if(!pin){
+    pts=dedupePoints(pts);
+    if(pts.length<2)throw Error('В линии меньше двух разных точек');
    }
    let r;
    if(isShape({kind})&&(pin||poly)){
@@ -92,8 +112,31 @@ function parseImport(data){
      r.height=r.size*2
     }
    }else{
-    r=item(pin?'pin':poly?'polygon':kind==='line'?'line':'path',pts,name);
-    if(pin)Object.assign(r,measurement(p.value,p.type));
+    const requestedLine=kind==='line';
+    const shapeKind=pin?'pin':poly?'polygon':requestedLine&&pts.length===2?'line':'path';
+    r=item(shapeKind,pts,name);
+    if(requestedLine&&pts.length!==2)r.divisions=false;
+    if(pin){
+     const meas=[];
+     if(Array.isArray(p.measurements)){
+      if(!p.measurements.length)throw Error('Пустой список измерений');
+      for(const m of p.measurements){
+       if(!m||typeof m!=='object'||Array.isArray(m))throw Error('Проверьте список измерений');
+       const type=String(m.type??'').trim();
+       const value=decimal(m.value);
+       if(!type)throw Error('У измерения не указан тип');
+       meas.push({type,value});
+      }
+      const seen=new Set();
+      for(const m of meas){const k=typeKey(m.type);if(seen.has(k))throw Error('Тип измерения повторяется: '+m.type);seen.add(k)}
+     }else{
+      const one=measurement(p.value,p.type);if(one.type)meas.push(one);
+     }
+     if(meas.length){
+      r.value=meas[0].value;r.type=meas[0].type;
+      if(meas.length>1)r.measurements=meas;
+     }
+    }
     if(p.divisions===false)r.divisions=false;
     if(p.level!=null){r.level=decimal(p.level);r.unit=String(p.unit??'')}
    }
@@ -104,24 +147,63 @@ function parseImport(data){
    for(const key of ['opacity','strokeOpacity'])if(p[key]!=null){
     const n=decimal(p[key]);if(n<0||n>100)throw Error('Непрозрачность от 0 до 100');r[key]=n
    }
-   return validateObject(upgradeRow({...r,folder:String(p.folder??'').trim().slice(0,64),note:String(p.note??'').slice(0,1500),
+   return validateObject(upgradeRow({...r,folder:String(p.folder??'').trim().slice(0,100),note:String(p.note??'').slice(0,1500),
     favorite:p.favorite===true,hidden:p.hidden===true}))
   }catch(e){throw Error('Объект '+(i+1)+': '+e.message)}
  })
 }
-async function importRows(added,name){
- const layer={id:uid(),name:name||'Импорт'},folders=book.folders.slice(),types=book.types.slice(),ids=new Map();
+async function importRows(added,options){
+ const opts=typeof options==='string'?{layerName:options}:(options||{});
+ const layers=book.layers.slice(),folders=book.folders.slice(),types=book.types.slice();
+ let layer;
+ if(opts.layerId){
+  layer=layerOf(opts.layerId);
+  if(!layer||layer.deleted||layer.analysis||layer.locked||layer.hidden){notify('Выберите доступный слой для импорта');return false}
+ }else{
+  const name=String(opts.layerName??'').trim().slice(0,64)||'Импорт';
+  if(book.layers.some(l=>!l.deleted&&l.name.trim().toLowerCase()===name.toLowerCase())){notify('Слой с таким названием уже есть');return false}
+  layer={id:uid(),name};
+  layers.unshift(layer);
+ }
+ const usedFolders=new Set(folders.filter(f=>f.layerId===layer.id&&!f.deleted).map(f=>f.name.trim().toLowerCase()));
+ let folderName=String(opts.folderName??'').trim().slice(0,100)||nextImportFolderName();
+ const baseFolderName=folderName;
+ for(let i=2;usedFolders.has(folderName.toLowerCase());i++){
+  folderName=(baseFolderName.slice(0,100-(' '+i).length)+' '+i).trim()
+ }
+ const foldersByName=new Map();
+ for(const f of folders)if(f.layerId===layer.id&&!f.deleted)foldersByName.set(f.name.trim().toLowerCase(),f);
+ const ensureFolder=raw=>{
+  const name=String(raw??'').trim().slice(0,100)||folderName,key=name.toLowerCase();
+  if(foldersByName.has(key))return foldersByName.get(key);
+  const f={id:uid(),layerId:layer.id,name};
+  folders.push(f);foldersByName.set(key,f);return f
+ };
+ const importFolder=ensureFolder(folderName);
  const typeIndex=new Map(types.map(t=>[typeKey(t.name),t]));
- const list=added.map(r=>{
-  if(r.folder&&!ids.has(r.folder)){
-   const f={id:uid(),layerId:layer.id,name:r.folder};folders.push(f);ids.set(r.folder,f.id)
-  }
-  const {type,...data}=r;
-  return {...data,layerId:layer.id,folderId:ids.get(r.folder)||'',typeId:type?resolveType(types,type,typeIndex):undefined}
- });
- const ok=await commit([...list,...rows],false,true,{...book,layers:[layer,...book.layers],folders,types,activeLayer:layer.id,activeFolder:''});
- if(ok)resetList();
- return ok
+ try{
+  const list=added.map(r=>{
+   const baseFolder=String(r.folder??'').trim().slice(0,100);
+   const targetFolder=baseFolder?`${folderName} · ${baseFolder}`.slice(0,100):folderName;
+   const folder=ensureFolder(targetFolder);
+   const temp=Array.isArray(r.measurements)?r.measurements.map(m=>({type:String(m.type??'').trim(),value:m.value})):
+    r.kind==='pin'&&r.type!=null&&r.value!=null?[{type:String(r.type).trim(),value:r.value}]:[];
+   const next={...r,layerId:layer.id,folderId:folder.id,folder:targetFolder};
+   delete next.measurements;delete next.type;
+   if(next.kind!=='pin')return next;
+   const resolved=[];
+   for(const m of temp){
+    if(!m.type)throw Error('У измерения не указан тип');
+    resolved.push({typeId:resolveType(types,m.type,typeIndex),value:decimal(m.value)});
+   }
+   return setRowMeasurements(next,resolved)
+  });
+  const ok=await commit([...list,...rows],false,true,{...book,layers,folders,types,activeLayer:layer.id,activeFolder:importFolder.id});
+  if(ok)resetList();
+  return ok
+ }catch(e){
+  notify(e?.message||'Не удалось подготовить объекты импорта');return false
+ }
 }
 function exportRows(list){
  const live=list.filter(r=>!r.deleted);

@@ -1,13 +1,78 @@
-#exchange{width:min(560px,92vw);max-width:92vw;max-height:90vh;overflow:auto;scrollbar-width:thin;padding:20px;box-shadow:var(--panel-shadow)}
-#exchange h2{margin:0 0 16px;font-size:17px}
+#exchange{width:min(720px,94vw);max-width:94vw;max-height:92vh;overflow:auto;scrollbar-width:thin;padding:20px;box-shadow:var(--panel-shadow)}
+#exchange.importWizard{width:min(760px,94vw)}
+#exchange h2{margin:0;font-size:17px}
 #exchange .exFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px 12px}
 #exchange .exFields .exFields{grid-column:1/-1}
 #exchange label{display:grid;gap:4px;min-width:0;font-size:12px;color:var(--muted)}
 #exchange select,#exchange input{min-width:0;width:100%;height:34px;padding:4px 8px;color:var(--text);font-size:13px;border:1px solid var(--rule);border-radius:7px;background:var(--surface)}
+#exchange input[type=radio],#exchange input[type=checkbox]{width:auto;height:auto;padding:0;accent-color:var(--water)}
 #exchange [data-preview]{margin:14px 0;padding:12px;background:var(--bg);border-radius:8px;overflow-wrap:anywhere;user-select:text;white-space:pre-wrap}
-#exchange [data-preview]:empty::before{content:'Чтение файла…'}
 #exchange [data-preview] div{padding-top:5px;font-variant-numeric:tabular-nums}
 #exchange p{margin:6px 0 0;color:var(--muted)}
-#exchange .exError{border-inline-start:3px solid #ca6338}
-#exchange .exButtons{display:flex;justify-content:flex-end;gap:8px}
+#exchange [data-preview].exError{border:0;border-inline-start:3px solid #ca6338}
+#exchange .exButtons{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 #exchange .exButtons button{padding-inline:14px}
+#exchange .exForm{display:flex;flex-direction:column;gap:10px}
+.exHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.exFileLine{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:6px;font-size:12px;color:var(--muted)}
+.exBadge{padding:2px 7px;border-radius:999px;background:color-mix(in srgb,var(--water) 14%,transparent);color:var(--water);font-weight:600;font-size:11px}
+.exFileName{max-width:46ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-weight:600}
+.exFileSize{font-variant-numeric:tabular-nums}
+.exClose{flex:none;width:30px;height:30px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:20px;line-height:1}
+.exClose:hover{background:var(--bg);color:var(--text)}
+.exDrop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:112px;padding:14px;border:1.5px dashed var(--rule);border-radius:12px;background:var(--surface);cursor:pointer;text-align:center;transition:border-color .15s,background .15s}
+.exDrop:hover,.exDrop:focus-visible{border-color:var(--water);background:color-mix(in srgb,var(--water) 6%,var(--surface));outline:none}
+.exDrop.compact{min-height:auto;flex-direction:row;justify-content:flex-start;gap:10px;padding:8px 12px;text-align:left}
+.exDrop.compact .exDropText{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+.exDropText strong{font-size:12.5px;color:var(--text)}
+.exDropHint{font-size:11.5px;color:var(--muted)}
+.exSummary{padding:12px 14px;border:1px solid var(--rule);border-radius:10px;background:var(--surface);font-size:12.5px;display:flex;flex-direction:column;gap:6px}
+.exSummary:empty{display:none}
+.exSummary strong{font-size:13px}
+.exSummaryLine{color:var(--text);font-variant-numeric:tabular-nums}
+.exSummaryNote{color:var(--muted);font-size:11.5px;overflow-wrap:anywhere}
+.exChips{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.exChipLabel{color:var(--muted);font-size:11.5px}
+.exChip{padding:2px 7px;border-radius:999px;background:var(--bg);border:1px solid var(--rule);font-size:11.5px;color:var(--text)}
+.exError{margin:0;padding:10px 12px;border:1px solid color-mix(in srgb,#ca6338 45%,var(--rule));border-radius:9px;background:color-mix(in srgb,#ca6338 8%,var(--surface));color:var(--text);font-size:12.5px;white-space:pre-line;overflow-wrap:anywhere}
+.exError[hidden]{display:none}
+.exColumns{border:1px solid var(--rule);border-radius:10px;background:var(--surface);padding:0 12px}
+.exColumns[hidden]{display:none}
+.exColumns summary{padding:9px 0;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--text)}
+.exMapping{display:flex;flex-direction:column;gap:10px;padding:0 0 12px}
+.exMapControls{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px}
+.exMapControls label{display:grid;gap:3px}
+.exMapGrid{display:flex;flex-direction:column;gap:5px;max-height:210px;overflow:auto;padding-right:2px}
+.exMapRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,auto) auto;align-items:center;gap:8px;font-size:12px}
+.exMapRow select{height:28px;padding:2px 6px;font-size:12px}
+.exMapTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.exAutoHint{color:var(--muted);font-size:11px;white-space:nowrap}
+.exPreviewWrap{display:flex;flex-direction:column;gap:5px}
+.exPreviewWrap[hidden]{display:none}
+.exSub{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+#exchange .exPreview{margin:0;padding:0;background:var(--bg);border-radius:8px;overflow:auto;max-height:240px;border:1px solid var(--rule)}
+.exTable{width:100%;border-collapse:collapse;font-size:11.5px;white-space:nowrap}
+.exTable th{position:sticky;top:0;background:var(--surface);text-align:left;font-weight:600;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--rule);font-size:10.5px;text-transform:uppercase;letter-spacing:.03em}
+.exTable td{padding:5px 8px;border-bottom:1px solid color-mix(in srgb,var(--rule) 55%,transparent);color:var(--text);max-width:230px;overflow:hidden;text-overflow:ellipsis}
+.exTable tr:last-child td{border-bottom:0}
+.exDest{border:1px solid var(--rule);border-radius:10px;background:var(--surface);padding:10px 12px}
+.exDest[hidden]{display:none}
+.exDest fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end}
+.exDest legend{padding:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);width:100%}
+.exRadio{display:flex!important;flex-direction:row!important;align-items:center;gap:5px!important;font-size:12.5px!important;color:var(--text)!important;cursor:pointer}
+.exField{display:flex;flex-direction:column;gap:3px;flex:1 1 200px;min-width:160px}
+.exField[hidden]{display:none}
+.exField input,.exField select{width:100%}
+.exFolderHint{flex:1 1 100%;font-size:11.5px;color:var(--muted);line-height:1.45}
+.exFolderHint strong{color:var(--water)}
+.exStatus{font-size:12px;color:var(--muted);padding:2px 0}
+.exStatus[hidden]{display:none}
+.exDropOverlay{position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(3px);border:3px dashed var(--water);color:var(--text);pointer-events:none}
+.exDropOverlay[hidden]{display:none}
+.exDropOverlay strong{font-size:20px}
+.exDropOverlay span{font-size:12.5px;color:var(--muted)}
+@media (max-width:520px){
+ #exchange{padding:14px}
+ .exMapRow{grid-template-columns:minmax(0,1fr) minmax(110px,auto)}
+ .exAutoHint{display:none}
+}

@@ -152,8 +152,10 @@ function metricSummary(r){
   return size+(r.threeD&&r.kind!=='sphere'?' · H '+fmtMeters(r.height):'')
  }
  if(r.kind==='pin'){
-  const t=typeOf(r.typeId);
-  return t&&r.value!=null?r.value+' · '+t.name:''
+  const ms=rowMeasurements(r);
+  if(!ms.length)return '';
+  const t=typeOf(ms[0].typeId);
+  return ms[0].value+' · '+(t?.name||'')+(ms.length>1?' · +'+(ms.length-1):'')
  }
  return ''
 }

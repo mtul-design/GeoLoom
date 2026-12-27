@@ -53,8 +53,10 @@ function drawingFeatures(r,out){
  if(kind==='pin'){
   if(!alpha)return;
   put('pin','Point',pts[0]);
-  const t=typeOf(r.typeId);
-  if(t&&folderOf(r.folderId)?.labels)put('label','Point',pts[0],{label:r.value+' · '+t.name});
+  if(folderOf(r.folderId)?.labels){
+   const lines=rowMeasurements(r).map(m=>{const t=typeOf(m.typeId);return t?m.value+' · '+t.name:''}).filter(Boolean);
+   if(lines.length)put('label','Point',pts[0],{label:lines.join('\n')});
+  }
   return
  }
  if(areaRow(r)&&!(kind==='polygon'&&pts.length<3)){

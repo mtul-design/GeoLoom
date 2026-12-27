@@ -80,18 +80,25 @@ function rowDistance(r,zoom=map.getZoom()){
 function rowDivisions(r,zoom=map.getZoom()){return rowDistance(r,zoom).divisions}
 const rowCache=new WeakMap();
 function rowMetrics(r){
- const key=(typeOf(r.typeId)?.name||'')+'|'+(options.units||'metric')+'|'+(options.notation||'decimal');
+ const ms=r.kind==='pin'?rowMeasurements(r):[];
+ const measSig=ms.map(m=>m.typeId+':'+m.value).join('|');
+ const key=measSig+'|'+(typeOf(r.typeId)?.name||'')+'|'+(options.units||'metric')+'|'+(options.notation||'decimal');
  const cached=rowCache.get(r);
  if(cached&&cached.key===key)return cached;
- const kind=kindLabel(r),m={key,kind,sub:'',search:''};
- if(r.kind==='pin')m.sub=(r.typeId?r.value+' · '+typeOf(r.typeId)?.name+' · ':'')+format(r.pts[0]);
- else if(isShape(r))m.sub=shapeSummary(r);
+ const kind=kindLabel(r),m={key,kind,sub:'',search:'',extra:''};
+ if(r.kind==='pin'){
+  if(ms.length){
+   const names=ms.map(m=>typeOf(m.typeId)?.name||'');
+   m.extra=ms.map((m,i)=>m.value+' '+names[i]).join(' ')+' '+names.join(' ');
+   m.sub=ms[0].value+' · '+names[0]+(ms.length>1?' · +'+(ms.length-1):'')+' · '+format(r.pts[0]);
+  }else m.sub=format(r.pts[0]);
+ }else if(isShape(r))m.sub=shapeSummary(r);
  else{
   const {total}=lineMetrics(r.pts);
   m.sub=kind+' · '+formatDistance(total)+' · '+r.pts.length+' т.';
  }
  m.sub=(r.folder?r.folder+' · ':'')+m.sub;
- m.search=[r.name,r.folder,r.note,kind,m.sub,format(r.pts[0])].join(' ').toLowerCase();
+ m.search=[r.name,r.folder,r.note,kind,m.sub,format(r.pts[0]),m.extra].join(' ').toLowerCase();
  rowCache.set(r,m);
  return m
 }
@@ -673,7 +680,10 @@ function renderLibrary(){
   head.textContent=pool.length?'Ничего не найдено':bin?'Корзина пуста':'Сохраните первое место';
   desc.textContent=pool.length?'Измените запрос или сбросьте фильтры.':bin?'Удалённые объекты можно восстановить здесь.':'Поставьте метку на карте или нарисуйте линию, путь либо фигуру.';
   state.append(iconSpan,head,desc);
-  if(pool.length||!bin){const b=document.createElement('button');b.type='button';b.textContent=pool.length?'Сбросить фильтры':'+ Добавить метку';b.onclick=()=>pool.length?resetList(bin):choose('pin');state.append(b)}
+  if(pool.length||!bin){
+   const b=document.createElement('button');b.type='button';b.textContent=pool.length?'Сбросить фильтры':'+ Добавить метку';b.onclick=()=>pool.length?resetList(bin):choose('pin');state.append(b);
+   if(!pool.length&&!bin){const imp=document.createElement('button');imp.type='button';imp.textContent='Импортировать файл';imp.onclick=()=>Exchange.open();state.append(imp)}
+  }
   frag.append(state)
  }else if(bin){
   for(const r of list)frag.append(libRowEl(r))
@@ -687,6 +697,8 @@ function resetList(deleted=false){
  filter='all';$('query').value='';$('clearQuery').hidden=true;$('group').value='';
  libClosePop();renderUserLayers();renderLibrary()
 }
+const importBtn=$('importBtn');
+if(importBtn)importBtn.onclick=()=>Exchange.open();
 async function clearTrash(){
  const trashed=rows.some(r=>r.deleted),groups=book.layers.some(l=>l.deleted)||book.folders.some(f=>f.deleted);
  if(!trashed&&!groups)return notify('Корзина уже пуста');

@@ -1,6 +1,7 @@
 'use strict';
 window.Exchange=(()=>{
  const formats={geojson:'GeoJSON',csv:'CSV · UTF-8',kml:'KML',gpx:'GPX',zip:'Shapefile · ZIP',gpkg:'GeoPackage'};
+ const inputFormats={geojson:'GeoJSON',json:'GeoJSON',csv:'CSV',tsv:'CSV · TSV',txt:'Текстовая таблица',kml:'KML',gpx:'GPX',zip:'Shapefile · ZIP',gpkg:'GeoPackage',xlsx:'Excel · XLSX'};
  const maxBytes=32000000, maxFeatures=50000;
  const host=window.chrome?.webview, encoder=new TextEncoder();
  const check=(ok,message)=>{if(!ok)throw new Error(message)};
@@ -62,59 +63,6 @@ window.Exchange=(()=>{
   });
   return '\uFEFF'+lines.join('\r\n')+'\r\n'
  }
- function readCSV(text,sep){
-  const rows=[];let row=[],s='',quoted=false,done=false;
-  for(let i=0;i<=text.length;i++){
-   const ch=text[i];
-   if(quoted){
-    if(ch==='"'){if(text[i+1]==='"'){s+='"';i++}else{quoted=false;done=true}}
-    else s+=ch;
-   }else if(ch===sep||ch==='\n'||ch==='\r'||ch===undefined){
-    row.push(s.trim());s='';done=false;
-    check(row.length<=128,'В CSV более 128 столбцов.');
-    if(ch!==sep){
-     if(row.some(Boolean))rows.push(row);
-     row=[];if(ch==='\r'&&text[i+1]==='\n')i++;
-     check(rows.length<=maxFeatures+1,'В CSV более 50 000 записей.')
-    }
-   }else if(!s&&!done&&ch==='"')quoted=true;
-   else{
-    check(!done&&ch!=='"','Проверьте разделитель и кавычки в записи '+(rows.length+1)+'.');
-    s+=ch
-   }
-  }
-  check(!quoted&&rows.length>1,'Нужна таблица с заголовком. Проверьте кавычки.');
-  return rows
- }
- function fromCSV([titles,...lines],cols,decimal){
-  const features=[],paths=new Map();
-  check(cols.lon!==''&&cols.lat!==''&&cols.lon!==cols.lat,'Сопоставьте разные столбцы долготы и широты.');
-  const num=s=>number(decimal===','?s?.replace(',','.'):s);
-  lines.forEach((row,i)=>{
-   const msg='Запись '+(i+2)+' · ', get=k=>row[cols[k]]||'';
-   check(row.length===titles.length,msg+'проверьте число столбцов.');
-   const coord=[num(get('lon')),num(get('lat'))];
-   check(extent(coord),msg+'неверные координаты WGS 84.');
-   const p={};
-   for(const k of attrs)if(get(k)){
-    p[k]=get(k);
-    if(k==='value'||k==='level'){p[k]=num(p[k]);check(Number.isFinite(p[k]),msg+'неверное число.')}
-   }
-   if(!p.kind||p.kind==='pin'||p.kind==='point'){
-    check(!!p.type===(p.value!==undefined),msg+'укажите тип вместе со значением.');
-    features.push(feature('Point',coord,{...p,kind:'pin'}));return
-   }
-   check(['line','path'].includes(p.kind)&&get('id')&&get('order'),msg+'нужны line или path, id и order.');
-   const order=number(get('order'));
-   let path=paths.get(get('id'));
-   if(!path){
-    path=feature('LineString',[],p);features.push(path);paths.set(get('id'),path)
-   }
-   check(path.properties.kind===p.kind&&Number.isInteger(order)&&order===path.geometry.coordinates.length+1,msg+'нарушен порядок вершин.');
-   path.geometry.coordinates.push(coord)
-  });
-  return pack(features)
- }
  function writeXML(features,kml){
   const chunks=[kml?'<kml xmlns="http://www.opengis.net/kml/2.2"><Document>':
     '<gpx version="1.1" creator="GeoLoom" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gl="urn:geoloom:1">'];
@@ -157,15 +105,29 @@ window.Exchange=(()=>{
   function props(el){
    const p={name:content(el,'name')};
    const ext=one(el,kml?'ExtendedData':'extensions');
-   if(ext)for(const e of ext.children){
-    const key=kml?e.getAttribute('name'):e.localName;
-    if(!attrs.includes(key)||key==='name')continue;
-    const value=kml?content(e,'value'):e.textContent;
-    if(key==='value'||key==='level'){p[key]=number(value);check(Number.isFinite(p[key]),'Неверное измерение.')}
-    else p[key]=value
+   const put=(key,raw)=>{
+    if(!attrs.includes(key)||key==='name')return;
+    if(key==='value'||key==='level'){p[key]=number(raw);check(Number.isFinite(p[key]),'Неверное измерение.')}
+    else p[key]=String(raw)
+   };
+   if(kml&&ext){
+    const visit=node=>{
+     for(const e of node.children){
+      if(e.localName==='Data'||e.localName==='SimpleData')put(e.getAttribute('name'),e.localName==='Data'?content(e,'value'):e.textContent);
+      else visit(e)
+     }
+    };
+    visit(ext)
+   }else if(!kml&&ext){
+    for(const e of ext.children)put(e.localName,e.textContent)
    }
    return p
   }
+  const coordinate=s=>{
+   const parts=String(s??'').trim().split(',').map(number);
+   check(parts.length>=2&&Number.isFinite(parts[0])&&Number.isFinite(parts[1]),'Проверьте координаты WGS 84.');
+   return [parts[0],parts[1]]
+  };
   if(kml){
    for(const mark of root.getElementsByTagNameNS('*','Placemark')){
     const shapes=Array.from(mark.children).filter(e=>['Point','LineString','Polygon'].includes(e.localName));
@@ -173,7 +135,7 @@ window.Exchange=(()=>{
     check(shapes.length===1,msg+'нужна одна простая геометрия.');
     const g=shapes[0],parts=g.getElementsByTagNameNS('*','coordinates');
     check(parts.length===1&&!children(g,'innerBoundaryIs').length,msg+'части и отверстия не поддерживаются.');
-    const xy=parts[0].textContent.trim().split(/\s+/).map(s=>s.split(',').map(number));
+    const xy=parts[0].textContent.trim().split(/\s+/).map(coordinate);
     if(g.localName==='Point')check(xy.length===1,msg+'в точке несколько позиций.');
     const p=props(mark);
     if(g.localName==='Polygon')p.kind='polygon';
@@ -212,9 +174,10 @@ window.Exchange=(()=>{
    catch{host.removeEventListener('message',receive);reject(new Error('Ошибка обмена с окном GeoLoom.'))}
   })
  }
- function element(tag,parent,text){
+ function element(tag,parent,text,cls){
   const node=document.createElement(tag);if(text!=null)node.textContent=text;
-  parent.append(node);return node
+  if(cls)node.className=cls;
+  parent?.append(node);return node
  }
  function control(parent,title,key,options,value){
   const label=element('label',parent,title),el=element(options?'select':'input',label);
@@ -223,6 +186,29 @@ window.Exchange=(()=>{
   if(value!==undefined)el.value=value;
   return el
  }
+ function bytesToBase64(bytes){
+  let s='';
+  for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
+  return btoa(s)
+ }
+ function fileFormat(name){
+  const fmt=String(name||'').split('.').pop().toLowerCase();
+  return fmt
+ }
+ function formatSize(n){
+  if(n<1024)return n+' Б';
+  if(n<1024*1024)return (n/1024).toLocaleString('ru-RU',{maximumFractionDigits:1})+' КБ';
+  return (n/1024/1024).toLocaleString('ru-RU',{maximumFractionDigits:2})+' МБ'
+ }
+ function objectBounds(list){
+  if(typeof maplibregl==='undefined'||!maplibregl.LngLatBounds)return null;
+  const bounds=new maplibregl.LngLatBounds();let any=false;
+  for(const r of list){
+   for(const p of areaRow(r)?Geo.ring(r):r.pts){if(extent(p)){bounds.extend(p);any=true}}
+  }
+  return any?bounds:null
+ }
+
  function modal(title,action){
   const previous=document.getElementById('exchange');
   if(previous){previous.close();previous.remove()}
@@ -249,6 +235,7 @@ window.Exchange=(()=>{
   const {dlg,form,fields,preview,submit,fail,cancel}=modal('Экспорт в ГИС','Сохранить…');
   const format=control(fields,'Формат','format',formats);
   const hidden=list.filter(r=>!isVisible(r)).length,types=new Set(data.features.map(f=>f.geometry.type));
+  const multiple=list.some(r=>r.kind==='pin'&&rowMeasurements(r).length>1);
   function refresh(){
    const fmt=format.value;
    preview.className='';preview.textContent='';
@@ -257,6 +244,7 @@ window.Exchange=(()=>{
    const warn=s=>element('p',preview,s);
    if(fmt!=='geojson'){
     warn('Сохраняются геометрия и основные атрибуты. Для полного переноса стиля и параметров фигур выберите GeoJSON.');
+    if(multiple)warn('У меток несколько измерений: в этот формат попадёт только первое измерение. Полный набор сохраняется в GeoJSON.');
     if(types.has('Polygon'))warn('Объёмные тела и фигуры будут представлены плоскими контурами.');
    }
    if(fmt==='zip')warn('DBF · имена полей до 10 знаков, текст до 254 байт. Ключи сокращены до name, type, value и др.');
@@ -291,93 +279,371 @@ window.Exchange=(()=>{
    finally{format.disabled=cancel.disabled=false}
   }
  }
- function csvControls(fields,text,preview,fail){
-  const sample=text.split(/\r?\n/,1)[0],sep=[';',',','\t'].sort((a,b)=>sample.split(b).length-sample.split(a).length)[0];
-  const delimiter=control(fields,'Разделитель','delimiter',{';':'Точка с запятой',',':'Запятая','\t':'Табуляция'},sep);
-  const decimal=control(fields,'Десятичный знак','decimal',{'.':'Точка',',':'Запятая'});
-  const mappings=element('div',fields);mappings.className='exFields';
-  const names={lon:['Долгота','longitude','lng','x'],lat:['Широта','latitude','y'],name:['Имя','название'],folder:['Папка'],
-   type:['Тип','показатель'],value:['Значение'],kind:['Геометрия'],id:['ID объекта'],order:['Порядок'],note:['Заметка'],level:['Уровень'],unit:['Единица'],color:['Цвет']};
-  function map(){
-   mappings.replaceChildren();
-   try{
-    const rows=readCSV(text,delimiter.value),cols={};
-    const options=Object.fromEntries(rows[0].map((s,i)=>[i,s||'Столбец '+(i+1)]));options['']='—';
-    for(const [key,aliases] of Object.entries(names)){
-     const i=rows[0].findIndex(t=>[key,...aliases.map(s=>s.toLowerCase())].includes(t.toLowerCase()));
-     if(i<0&&!['lon','lat','name','type','value','folder'].includes(key))continue;
-     cols[key]=control(mappings,aliases[0],key,options,i<0?'':i)
-    }
-    const change=()=>{
-     try{preview(fromCSV(rows,Object.fromEntries(Object.entries(cols).map(([k,c])=>[k,c.value])),decimal.value))}
-     catch(e){fail(e)}
-    };
-    mappings.onchange=decimal.onchange=change;change()
-   }catch(e){fail(e)}
+
+ // ---------- Import wizard ----------
+ function previewMeasurements(r){
+  if(Array.isArray(r.measurements))return r.measurements.map(m=>m.type+': '+m.value).join('; ');
+  if(r.type!=null&&r.value!=null)return r.type+': '+r.value;
+  return '—'
+ }
+ function summarize(added,ignored=[]){
+  const counts={pin:0,line:0,path:0,other:0},folders=new Set(),meas=new Map();
+  for(const r of added){
+   if(r.kind==='pin'){
+    counts.pin++;
+    if(Array.isArray(r.measurements))for(const m of r.measurements)meas.set(m.type,(meas.get(m.type)||0)+1);
+    else if(r.type!=null&&r.value!=null)meas.set(r.type,(meas.get(r.type)||0)+1);
+   }else if(r.kind==='line')counts.line++;
+   else if(r.kind==='path')counts.path++;
+   else counts.other++;
+   if(r.folder)folders.add(r.folder)
   }
-  delimiter.onchange=map;map()
+  return {counts,folders:[...folders],measurements:[...meas.entries()].map(([name,count])=>({name,count})),ignored}
+ }
+ function openWizard(file,csvOnly=false){
+  if(!file)return;
+  const previous=document.getElementById('exchange');
+  if(previous){previous.close();previous.remove()}
+  const dlg=element('dialog',document.body);
+  dlg.id='exchange';dlg.className='importWizard';dlg.dataset.private='';dlg.setAttribute('aria-label','Импорт данных');
+  let busy=false,closed=false;
+  const state={file,format:'',kind:'',source:null,added:null,table:null,rows:null,roles:{},decimal:'',delimiter:';',sheetIndex:0,plan:null,ignored:[]};
+  const form=element('form',dlg);form.className='exForm';form.noValidate=true;
+  const head=element('div',form);head.className='exHead';
+  const titleBox=element('div',head);
+  element('h2',titleBox,'Импорт данных');
+  const fileLine=element('div',titleBox,'', 'exFileLine');
+  const closeBtn=element('button',head,'×','exClose');closeBtn.type='button';closeBtn.setAttribute('aria-label','Закрыть');closeBtn.onclick=()=>{if(!busy)dlg.close()};
+  const drop=element('div',form);drop.className='exDrop';drop.tabIndex=0;drop.setAttribute('role','button');
+  const dropText=element('div',drop,'','exDropText');
+  const fileInput=element('input',drop);fileInput.type='file';fileInput.className='sr-only';fileInput.tabIndex=-1;
+  fileInput.accept=csvOnly?'.csv,.tsv':'.geojson,.json,.csv,.tsv,.txt,.kml,.gpx,.gpkg,.zip,.xlsx';
+  fileInput.onchange=()=>{const f=fileInput.files?.[0];if(f)load(f)};
+  drop.onclick=()=>{if(!busy)fileInput.click()};
+  drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();drop.click()}};
+  const summary=element('div',form);summary.className='exSummary';summary.setAttribute('aria-live','polite');
+  const errorBox=element('div',form);errorBox.className='exError';errorBox.hidden=true;errorBox.setAttribute('role','alert');
+  const mappingDetails=element('details',form);mappingDetails.className='exColumns';mappingDetails.hidden=true;
+  const mappingSummary=element('summary',mappingDetails,'Столбцы и формат таблицы');
+  const mappingBox=element('div',mappingDetails);mappingBox.className='exMapping';
+  const previewWrap=element('div',form);previewWrap.className='exPreviewWrap';previewWrap.hidden=true;
+  const previewTitle=element('div',previewWrap,'Предпросмотр','exSub');
+  const preview=element('div',previewWrap);preview.dataset.preview='';preview.className='exPreview';preview.setAttribute('aria-live','polite');
+  const dest=element('div',form);dest.className='exDest';dest.hidden=true;
+  const legend=element('fieldset',dest);const legendTitle=element('legend',legend,'Слой и папка импорта');
+  const radioNew=element('label',legend,'','exRadio');const inputNew=element('input',radioNew);inputNew.type='radio';inputNew.name='dest';inputNew.value='new';inputNew.checked=true;radioNew.append(document.createTextNode(' Новый слой'));
+  const radioExisting=element('label',legend,'','exRadio');const inputExisting=element('input',radioExisting);inputExisting.type='radio';inputExisting.name='dest';inputExisting.value='existing';radioExisting.append(document.createTextNode(' Существующий слой'));
+  const layerNewBox=element('div',legend,'','exField');
+  const layerNameLabel=element('label',layerNewBox,'Название нового слоя');
+  const layerName=element('input',layerNameLabel);layerName.name='layer';layerName.id='exLayerName';layerName.maxLength=64;layerName.autocomplete='off';layerName.placeholder='Название слоя';
+  const layerPickBox=element('div',legend,'','exField');layerPickBox.hidden=true;
+  const layerPickLabel=element('label',layerPickBox,'Слой назначения');
+  const layerSelect=element('select',layerPickLabel);layerSelect.name='targetLayer';layerSelect.id='exTargetLayer';
+  const folderHint=element('div',legend,'','exFolderHint');
+  const buttons=element('div',form);buttons.className='exButtons';
+  const cancel=element('button',buttons,'Отмена','exCancel');cancel.type='button';cancel.onclick=()=>{if(!busy)dlg.close()};
+  const submit=element('button',buttons,'Импортировать','on');submit.type='submit';submit.disabled=true;
+  const status=element('div',form,'','exStatus');status.hidden=true;status.setAttribute('role','status');
+  dlg.onclose=()=>{closed=true;dlg.remove()};
+  dlg.oncancel=e=>{if(busy)e.preventDefault()};
+  dlg.showModal();
+  function setStatus(text){if(text){status.hidden=false;status.textContent=text}else status.hidden=true}
+  function showError(message){
+   errorBox.hidden=!message;errorBox.textContent=message||'';
+   submit.disabled=!!message||!state.added||busy
+  }
+  function clearError(){showError('')}
+  function updateDest(){
+   const layers=book.layers.filter(l=>!l.deleted&&!l.analysis&&!l.locked&&!l.hidden);
+   layerSelect.replaceChildren(...layers.map(l=>new Option(l.name,l.id)));
+   if(!layers.length){inputExisting.disabled=true;if(inputExisting.checked){inputNew.checked=true}}
+   else inputExisting.disabled=false;
+   const existing=inputExisting.checked&&!inputExisting.disabled;
+   layerNewBox.hidden=existing;layerPickBox.hidden=!existing;
+  }
+  function syncDestMode(){
+   const existing=inputExisting.checked&&!inputExisting.disabled;
+   layerNewBox.hidden=existing;layerPickBox.hidden=!existing;
+  }
+  function resetFileUi(){
+   state.added=null;state.plan=null;state.ignored=[];state.roles={};
+   layerName.value='';layerName.dataset.auto='true';layerName.removeAttribute('aria-invalid');
+   summary.replaceChildren();previewReplace([]);previewWrap.hidden=true;dest.hidden=true;mappingDetails.hidden=true;mappingBox.replaceChildren();
+   clearError();submit.disabled=true;submit.textContent='Импортировать';setStatus('')
+  }
+  function previewReplace(rows){
+   preview.replaceChildren();
+   if(!rows.length)return;
+   const table=element('table',preview);table.className='exTable';
+   const thead=element('thead',table);const hr=element('tr',thead);
+   for(const t of ['№','Название','Тип','Координаты','Измерения','Папка'])element('th',hr,t);
+   const tbody=element('tbody',table);
+   rows.forEach((r,i)=>{
+    const tr=element('tr',tbody);const cells=[];
+    cells.push(String(i+1));cells.push(r.name||'—');
+    cells.push(kindLabel(r));
+    if(r.pts.length===1&&r.kind==='pin')cells.push(Number(r.pts[0][1]).toFixed(5)+', '+Number(r.pts[0][0]).toFixed(5));
+    else if(r.kind==='pin')cells.push(Number(r.pts[0][1]).toFixed(5)+', '+Number(r.pts[0][0]).toFixed(5));
+    else cells.push(r.pts.length+' т.');
+    cells.push(previewMeasurements(r));cells.push(r.folder||'—');
+    for(const c of cells)element('td',tr,c)
+   })
+  }
+  function populateSummary(){
+   summary.replaceChildren();
+   const s=summarize(state.added,state.ignored);
+   const parts=[];
+   if(s.counts.pin)parts.push('точек: '+s.counts.pin);
+   if(s.counts.line)parts.push('линий: '+s.counts.line);
+   if(s.counts.path)parts.push('путей: '+s.counts.path);
+   if(s.counts.other)parts.push('фигур: '+s.counts.other);
+   const strong=element('strong',summary,'Готово к импорту · '+state.added.length+' '+plural(state.added.length,'объект','объекта','объектов'));
+   const line=element('div',summary,parts.join(' · '),'exSummaryLine');
+   if(s.measurements.length){
+    const box=element('div',summary,'','exChips');
+    element('span',box,'Измерения:','exChipLabel');
+    for(const m of s.measurements)element('span',box,m.name+' — '+m.count,'exChip')
+   }
+   if(s.folders.length){
+    const folders=element('div',summary,'','exSummaryNote');
+    folders.textContent='Папки из файла: '+s.folders.slice(0,6).join(', ')+(s.folders.length>6?' и ещё '+(s.folders.length-6):'');
+   }
+   if(s.ignored.length){
+    const ig=element('div',summary,'','exSummaryNote');
+    ig.textContent='Не импортируются столбцы: '+s.ignored.slice(0,8).join(', ')+(s.ignored.length>8?' и ещё '+(s.ignored.length-8):'')
+   }
+  }
+  function plural(n,a,b,c){const m=Math.abs(n)%100,k=m%10;return m>10&&m<20?c:k>1&&k<5?b:k===1?a:c}
+  function fileCard(){
+   fileLine.replaceChildren();
+   element('span',fileLine,state.format,'exBadge');
+   const name=element('span',fileLine,state.file.name,'exFileName');name.title=state.file.name;
+   element('span',fileLine,formatSize(state.file.size),'exFileSize');
+   drop.classList.add('compact');
+   dropText.replaceChildren();
+   element('strong',dropText,'Файл выбран');
+   element('span',dropText,'Перетащите другой файл или нажмите, чтобы заменить','exDropHint')
+  }
+  function buildMapping(){
+   mappingBox.replaceChildren();
+   if(!state.table){mappingDetails.hidden=true;return}
+   mappingDetails.hidden=false;mappingDetails.open=true;
+   const controls=element('div',mappingBox,'','exMapControls');
+   if(['csv','tsv','txt'].includes(state.kind)){
+    const del=control(controls,'Разделитель','delimiter',{';':'Точка с запятой',',':'Запятая','\t':'Табуляция','|':'Вертикальная черта'},state.delimiter);
+    del.onchange=()=>{state.delimiter=del.value;try{state.rows=ImportTables.parseDelimited(ImportTables.decodeText(state.bytes),state.delimiter);state.roles={};analyzeTable()}catch(e){showError(e.message)}};
+   }
+   if(!Array.isArray(state.sheets)||state.sheets.length<1)return;
+   if(state.sheets.length>1||state.kind==='xlsx'){
+    const sel=control(controls,'Лист','sheet',Object.fromEntries(state.sheets.map((s,i)=>[i,s.name||('Лист '+(i+1))])),String(state.sheetIndex));
+    sel.onchange=()=>{state.sheetIndex=Number(sel.value)||0;state.rows=state.sheets[state.sheetIndex].rows;state.roles={};analyzeTable()}
+   }
+   const dec=control(controls,'Десятичный знак','decimal',{'': 'Определять автоматически','.':'Точка',',':'Запятая'},state.decimal);
+   dec.onchange=()=>{state.decimal=dec.value;analyzeTable()};
+   if(!state.plan)return;
+   const grid=element('div',mappingBox,'','exMapGrid');
+   state.plan.columns.forEach((c,i)=>{
+    const row=element('div',grid,'','exMapRow');
+    const title=element('span',row,c.title+(c.unit&&!c.base.includes(',')&&c.role==='measurement'?' · '+c.unit:''),'exMapTitle');
+    title.title=c.title;
+    const select=element('select',row);select.setAttribute('aria-label','Роль столбца '+c.title);
+    for(const role of ['auto','ignore','lon','lat','name','folder','note','unit','type','value','measurement','kind','id','order','level','color']){
+     select.add(new Option(ImportTables.ROLE_LABELS[role],role))
+    }
+    select.value=state.roles[i]|| (c.role===c.autoRole?'auto':c.role) || 'auto';
+    // If automatic detection chose a concrete role, show it so the user sees it.
+    if(!state.roles[i])select.value=c.role;
+    select.onchange=()=>{state.roles[i]=select.value==='auto'?undefined:select.value;analyzeTable()};
+    if(c.autoRole&&c.role!==c.autoRole)element('span',row,'авто: '+(ImportTables.ROLE_LABELS[c.autoRole]||c.autoRole),'exAutoHint')
+   })
+  }
+  function analyzeTable(){
+   if(closed)return;
+   setStatus('Разбор таблицы…');
+   try{
+    const rows=state.rows;
+    const plan=ImportTables.planTable(rows,{decimal:state.decimal,roles:state.roles});
+    state.plan=plan;state.ignored=plan.summary.ignored;
+    clearError();
+    if(!plan.ok){
+     buildMapping();state.added=null;summary.replaceChildren();previewWrap.hidden=false;previewTitle.textContent='Проверьте таблицу';previewReplace([]);
+     showError(plan.errors.join('\n'));setStatus('');submit.disabled=true;return
+    }
+    finishPlan(plan.features)
+   }catch(e){
+    state.plan=null;state.added=null;buildMapping();previewWrap.hidden=true;
+    showError(e.message||'Не удалось разобрать таблицу');setStatus('');submit.disabled=true
+   }
+  }
+  function prepareDest(){
+   dest.hidden=false;
+   const base=state.file.name.replace(/\.[^.]+$/,'').trim().slice(0,64)||'Импорт';
+   if(!layerName.value||layerName.dataset.auto==='true'){
+    layerName.value=uniqueLayerName(base);layerName.dataset.auto='true'
+   }
+   updateDest();
+   const fn=nextImportFolderName();
+   folderHint.replaceChildren();
+   const b=element('strong',folderHint,fn);
+   element('span',folderHint,' — каждый импорт получает свою папку; папки из файла станут «'+fn+' · имя».');
+   folderHint.dataset.folder=fn
+  }
+  function finishPlan(fc){
+   const checked=verify(fc);
+   const added=parseImport(checked);
+   state.added=added;state.ignored=state.plan?.summary?.ignored||state.ignored;
+   clearError();
+   populateSummary();
+   previewWrap.hidden=false;previewTitle.textContent='Предпросмотр · первые '+Math.min(added.length,20)+' из '+added.length;
+   previewReplace(added.slice(0,20));
+   prepareDest();
+   submit.disabled=false;submit.textContent='Импортировать · '+added.length;
+   setStatus('');
+   if(state.table)buildMapping()
+  }
+  function analyzeFeatureCollection(fc){
+   state.added=null;clearError();setStatus('Проверка объектов…');
+   try{
+    // verify and parseImport are synchronous, but keep the status paint on large files.
+    setTimeout(()=>{
+     if(closed)return;
+     try{
+      finishPlan(fc)
+     }catch(e){state.added=null;showError(e instanceof SyntaxError?'Не удалось разобрать файл.':e.message);summary.replaceChildren();previewWrap.hidden=true;dest.hidden=true;submit.disabled=true;setStatus('')}
+    },0)
+   }catch(e){showError(e.message);setStatus('')}
+  }
+  async function load(f){
+   if(busy)return;
+   state.file=f;state.bytes=null;state.sheets=null;state.rows=null;state.table=false;state.kind='';
+   state.added=null;state.plan=null;state.ignored=[];state.roles={};state.decimal='';state.sheetIndex=0;state.delimiter=';';
+   resetFileUi();
+   const fmt=fileFormat(f.name);
+   state.format=inputFormats[fmt]||'Файл';
+   fileCard();
+   try{
+    guardSize(f.size);
+    check(fmt!=='xls','Старый формат .xls не поддерживается. Сохраните таблицу как .xlsx или CSV.');
+    check(inputFormats[fmt],'Неподдерживаемый тип файла.');
+    check(!csvOnly||['csv','tsv','txt'].includes(fmt),'Здесь нужна таблица CSV/TSV.');
+    state.kind=fmt;
+    setStatus('Чтение файла…');
+    if(fmt==='zip'||fmt==='gpkg'){
+     const bytes=new Uint8Array(await f.arrayBuffer());
+     if(fmt==='zip'){
+      const normalized=await ImportTables.normalizeShapeZip(bytes);
+      const fc=await native('read',fmt,bytesToBase64(normalized));
+      setStatus('');analyzeFeatureCollection(fc);return
+     }
+     const b64=bytesToBase64(bytes);
+     const names=await native('tables',fmt,b64);
+     state.sheets=names.map(name=>({name}));
+     buildGpkgTablePicker(b64);
+     setStatus('');return
+    }
+    if(fmt==='geojson'||fmt==='json'){
+     const text=ImportTables.decodeText(new Uint8Array(await f.arrayBuffer()));
+     setStatus('');analyzeFeatureCollection(JSON.parse(text));return
+    }
+    if(fmt==='kml'||fmt==='gpx'){
+     const text=ImportTables.decodeText(new Uint8Array(await f.arrayBuffer()));
+     setStatus('');analyzeFeatureCollection(readXML(text,fmt==='kml'));return
+    }
+    if(fmt==='csv'||fmt==='tsv'||fmt==='txt'){
+     state.bytes=new Uint8Array(await f.arrayBuffer());
+     const parsed=ImportTables.parseCSV(state.bytes);
+     state.sheets=parsed.sheets;state.delimiter=parsed.delimiter;state.rows=state.sheets[0].rows;
+     state.table=true;mappingDetails.hidden=false;
+     await new Promise(r=>setTimeout(r,0));
+     analyzeTable();return
+    }
+    if(fmt==='xlsx'){
+     state.bytes=new Uint8Array(await f.arrayBuffer());
+     const parsed=await ImportTables.readXLSX(state.bytes);
+     state.sheets=parsed.sheets;state.sheetIndex=0;state.rows=state.sheets[0].rows;
+     state.table=true;mappingDetails.hidden=false;
+     analyzeTable();return
+    }
+   }catch(e){
+    setStatus('');showError(e?.message||'Не удалось прочитать файл.');summary.replaceChildren();dest.hidden=true;submit.disabled=true
+   }
+  }
+  function buildGpkgTablePicker(b64){
+   state.kind='gpkg';state.table=false;mappingDetails.hidden=false;mappingBox.replaceChildren();
+   const controls=element('div',mappingBox,'','exMapControls');
+   const label=element('label',controls,'Таблица GeoPackage');
+   const sel=element('select',label);sel.name='table';
+   for(const s of state.sheets)sel.add(new Option(s.name,s.name));
+   sel.onchange=async()=>{if(busy)return;busy=true;setStatus('Чтение таблицы…');try{const fc=await native('read','gpkg',b64,sel.value);busy=false;analyzeFeatureCollection(fc)}catch(e){busy=false;setStatus('');showError(e.message)}};
+   sel.onchange().catch(e=>{showError(e.message);setStatus('')})
+  }
+  inputNew.onchange=()=>{if(inputNew.checked)syncDestMode()};
+  inputExisting.onchange=()=>{if(inputExisting.checked)syncDestMode()};
+  layerName.oninput=()=>{layerName.dataset.auto='false';layerName.removeAttribute('aria-invalid')};
+  form.onsubmit=async e=>{
+   e.preventDefault();if(busy||!state.added||submit.disabled)return;
+   const existing=inputExisting.checked&&!inputExisting.disabled;
+   let layerNameValue='',layerId='';
+   if(existing){
+    layerId=layerSelect.value;
+    const l=layerOf(layerId);
+    if(!l||l.deleted||l.analysis||l.locked||l.hidden){showError('Выберите доступный слой для импорта.');return}
+   }else{
+    layerNameValue=layerName.value.trim().slice(0,64);
+    if(!layerNameValue){layerName.setAttribute('aria-invalid','true');layerName.focus();showError('Введите название нового слоя.');return}
+    if(book.layers.some(l=>!l.deleted&&l.name.trim().toLowerCase()===layerNameValue.toLowerCase())){layerName.setAttribute('aria-invalid','true');layerName.focus();showError('Слой с таким названием уже есть. Измените название или выберите существующий слой.');return}
+   }
+   busy=true;clearError();submit.disabled=true;cancel.disabled=true;const oldLabel=submit.textContent;submit.textContent='Сохранение…';setStatus('Сохранение импорта…');
+   try{
+    const ok=await importRows(state.added,{layerName:layerNameValue,layerId,folderName:folderHint.dataset.folder});
+    if(!ok){showError('Слой не сохранён. Проверьте свободное место и изменения в других окнах.');return}
+    const activeLayer=layerOf(book.activeLayer),activeFolder=folderOf(book.activeFolder);
+    const bounds=objectBounds(state.added);
+    dlg.close();
+    notify('Импортировано: '+state.added.length+' · слой «'+(activeLayer?.name||'')+'» · папка «'+(activeFolder?.name||'')+'»');
+    if(bounds&&!bounds.isEmpty())map.fitBounds(bounds,{padding:60,maxZoom:16,duration:500})
+   }catch(err){
+    showError(err?.message||'Не удалось сохранить импорт.')
+   }finally{
+    busy=false
+    if(!closed){cancel.disabled=false;submit.disabled=false;submit.textContent=oldLabel;setStatus('')}
+   }
+  };
+  load(file)
  }
  function open(csvOnly=false){
   const picker=document.createElement('input');picker.type='file';picker.dataset.private='';
-  picker.accept=csvOnly?'.csv':'.geojson,.json,.csv,.kml,.gpx,.gpkg,.zip';
-  picker.onchange=async()=>{
-   const file=picker.files[0];if(!file)return;
-   const {dlg,form,fields,preview,submit,fail,cancel}=modal('Импорт в новый слой','Добавить');
-   const name=control(fields,'Название слоя','layer',null,file.name.replace(/\.[^.]+$/,'').slice(0,64));
-   name.maxLength=64;name.required=true;
-   let added=null;
-   const update=data=>{
-    const checked=verify(data);
-    added=parseImport(checked);
-    preview.textContent='';preview.className='';
-    element('strong',preview,'WGS 84 · '+added.length+' объектов → новый слой');
-    for(const f of checked.features.slice(0,5)){
-     const p=f.properties||{},xy=pts(f.geometry);
-     element('div',preview,[p.name||'—',f.geometry.type,xy.length===1?xy[0].join(' · '):xy.length+' вершин',p.type,p.value].filter(s=>s!=null).join('   '))
-    }
-    submit.disabled=false
-   };
-   form.onsubmit=async e=>{
-    e.preventDefault();if(submit.disabled||!added)return;
-    if(!name.value.trim()){name.focus();return}
-    submit.disabled=cancel.disabled=true;
-    try{
-     if(await importRows(added,name.value.trim())){dlg.close();notify('Добавлено объектов · '+added.length)}
-     else fail(new Error('Слой не сохранён. Проверьте свободное место и изменения в других окнах.'))
-    }catch{fail(new Error('Слой не сохранён. Проверьте данные.'))}
-    finally{cancel.disabled=false}
-   };
-   try{
-    guardSize(file.size);
-    const fmt=file.name.split('.').at(-1).toLowerCase();
-    check((!csvOnly||fmt==='csv')&&(Object.hasOwn(formats,fmt)||fmt==='json'),'Неподдерживаемый тип файла.');
-    if(fmt==='zip'||fmt==='gpkg'){
-     const url=await new Promise((resolve,reject)=>{
-      const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(new Error('Ошибка чтения файла.'));r.readAsDataURL(file)
-     });
-     const b64=url.slice(url.indexOf(',')+1);
-     if(fmt==='zip')update(await native('read',fmt,b64));
-     else{
-      const names=await native('tables',fmt,b64);
-      const table=control(fields,'Таблица','table',Object.fromEntries(names.map(s=>[s,s])));
-      table.onchange=async()=>{
-       submit.disabled=table.disabled=true;preview.textContent='';
-       try{update(await native('read',fmt,b64,table.value))}catch(e){fail(e)}
-       finally{table.disabled=false}
-      };
-      await table.onchange()
-     }
-    }else{
-     let text;
-     try{text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())}
-     catch{throw new Error('Проверьте кодировку файла. Поддерживается UTF-8.')}
-     if(fmt==='csv')csvControls(fields,text,update,fail);
-     else if(fmt==='gpx'||fmt==='kml')update(readXML(text,fmt==='kml'));
-     else update(JSON.parse(text))
-    }
-   }catch(e){fail(e)}
-  };
+  picker.accept=csvOnly?'.csv,.tsv':'.geojson,.json,.csv,.tsv,.txt,.kml,.gpx,.gpkg,.zip,.xlsx';
+  picker.onchange=()=>{const file=picker.files[0];picker.remove();if(file)openWizard(file,csvOnly)};
   picker.click()
  }
- return {open,save}
+ function openFile(file,csvOnly=false){openWizard(file,csvOnly)}
+
+ // Global drag-and-drop of a file anywhere in the app.
+ let dragDepth=0,dropOverlay=null;
+ function overlay(){
+  if(dropOverlay)return dropOverlay;
+  dropOverlay=element('div',document.body,'','exDropOverlay');dropOverlay.id='importDropOverlay';dropOverlay.hidden=true;
+  element('strong',dropOverlay,'Отпустите файл для импорта');
+  element('span',dropOverlay,'GeoJSON, CSV/TSV, Excel XLSX, KML, GPX, Shapefile ZIP, GeoPackage','');
+  return dropOverlay
+ }
+ window.addEventListener('dragenter',e=>{
+  if(!e.dataTransfer?.types?.includes('Files'))return;
+  e.preventDefault();dragDepth++;overlay().hidden=false
+ });
+ window.addEventListener('dragover',e=>{
+  if(!e.dataTransfer?.types?.includes('Files'))return;
+  e.preventDefault();e.dataTransfer.dropEffect='copy'
+ });
+ window.addEventListener('dragleave',e=>{
+  if(!e.dataTransfer?.types?.includes('Files'))return;
+  dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)overlay().hidden=true
+ });
+ window.addEventListener('drop',e=>{
+  if(!e.dataTransfer?.files?.length)return;
+  e.preventDefault();dragDepth=0;overlay().hidden=true;
+  const file=e.dataTransfer.files[0];if(file)openWizard(file,false)
+ });
+ return {open,save,openFile}
 })();

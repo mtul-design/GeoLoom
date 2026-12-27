@@ -36,7 +36,7 @@ const Analysis=(()=>{
  function calculate(record,done,progress=()=>{}){
   const fail=reason=>{stop(record);record.error=reason;done()};
   try{
-   const worker=record.worker=new Worker('analysis-core.js?v=3');
+   const worker=record.worker=new Worker('analysis-core.js?v=4');
    worker.onmessage=({data})=>{
     if(worker!==record.worker)return;
     if(data.error)return fail(data.error);
@@ -129,7 +129,11 @@ const Analysis=(()=>{
   if(old&&(!folder||old.folderId!==folderId||old.layerId!==folder.layerId))return notify(msgRemoved);
   let requested;
   try{requested=IDW.checkSelection(selection,folder)}catch(error){return notify(error.message)}
-  const ids=new Set(rows.filter(r=>!r.deleted&&r.layerId===folder.layerId&&r.folderId===folder.id&&r.kind==='pin'&&Number.isFinite(r.value)).map(r=>r.typeId));
+  const ids=new Set();
+  for(const r of rows){
+   if(r.deleted||r.layerId!==folder.layerId||r.folderId!==folder.id||r.kind!=='pin')continue;
+   for(const m of rowMeasurements(r))ids.add(m.typeId);
+  }
   const types=book.types.filter(t=>ids.has(t.id)||old?.typeId===t.id);
   if(!types.length)return notify('В папке нет измерений. Укажите значение и тип у точек.');
   const dialog=document.createElement('dialog');
@@ -236,7 +240,8 @@ const Analysis=(()=>{
     message.textContent=error.conflicts?'Разные значения в одной точке. Исправьте записи '+
      error.conflicts.map(id=>{
       const row=rows.find(r=>r.id===id);
-      return '«'+row.name+'» ('+row.value+')';
+      const m=row?rowMeasurements(row).find(x=>x.typeId===indicator.value):null;
+      return '«'+row.name+'» ('+(m?m.value:row.value)+')';
      }).join(' и ')+'.':error.message;
    }
   }

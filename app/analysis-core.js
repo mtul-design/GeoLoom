@@ -13,25 +13,36 @@ const IDW = (() => {
   return settings&&Object.hasOwn(palettes,settings.palette)?palettes[settings.palette]:null
  }
  const finite=Number.isFinite;
+ const measurementsOf=r=>{
+  if(r.kind!=='pin')return [];
+  if(Array.isArray(r.measurements))return r.measurements.filter(m=>m&&typeof m.typeId==='string'&&finite(m.value));
+  return r.typeId&&finite(r.value)?[{typeId:r.typeId,value:r.value}]:[];
+ };
  function checkSelection(selection,folder){
   if(!folder?.id||folder.deleted)throw Error('Для анализа выберите существующую папку.');
-  let typeId;
+  let common=null;
   for(const row of selection){
    if(row.folderId!==folder.id||row.layerId!==folder.layerId)
     throw Error('Выберите точки из одной папки. Соседние папки не участвуют.');
-   if(row.kind!=='pin'||row.deleted||!row.typeId||!finite(row.value)||(typeId&&row.typeId!==typeId))
+   const ms=measurementsOf(row);
+   if(row.deleted||!ms.length)
     throw Error('Выберите только измерения одного типа с одинаковой единицей.');
-   typeId=row.typeId;
+   const ids=new Set(ms.map(m=>m.typeId));
+   common=common===null?ids:new Set([...common].filter(id=>ids.has(id)));
+   if(!common.size)
+    throw Error('Выберите только измерения одного типа с одинаковой единицей.');
   }
-  return typeId;
+  if(!common)return undefined;
+  return common.size===1?[...common][0]:undefined;
  }
  function select(rows,folder,typeId,visible=()=>true){
   const points=[];
   let hidden=0,excluded=0;
   for(const r of rows){
    if(r.layerId!==folder.layerId||r.folderId!==folder.id||r.kind!=='pin')continue;
-   if(!typeId||r.deleted||r.typeId!==typeId||!finite(r.value)){excluded++;continue}
-   points.push([r.id,r.pts[0][0],r.pts[0][1],r.value]);
+   const m=typeId?measurementsOf(r).find(x=>x.typeId===typeId):null;
+   if(!typeId||r.deleted||!m){excluded++;continue}
+   points.push([r.id,r.pts[0][0],r.pts[0][1],m.value]);
    if(!visible(r))hidden++;
   }
   points.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
