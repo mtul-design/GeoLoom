@@ -216,7 +216,7 @@ def route(pw, port):
             legs:[...document.querySelectorAll('.routeLeg')].map(e=>e.textContent),
             features:fs.map(f=>({walk:!!f.properties.walk,points:f.geometry.coordinates.length}))};}""")
         assert direct['errorHidden'] and 'напрямую' in direct['hint'], direct
-        assert direct['features'] and all(f['walk'] and f['points']==2 for f in direct['features']), direct
+        assert direct['features'] and all(f['walk'] and f['points']>=2 for f in direct['features']), direct
         assert 'по прямой' in direct['legs'][0], direct
         page.click('#routeClose')
         assert page.locator('#routePanel').is_hidden() and page.locator('#route').get_attribute('aria-pressed') == 'false'

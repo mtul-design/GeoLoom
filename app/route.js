@@ -8,7 +8,7 @@ const Route=(()=>{
  };
  const panel=$('routePanel'),trigger=$('route'),waypointsEl=$('routeWaypoints');
  const summaryEl=$('routeSummary'),hintEl=$('routeHint'),errorEl=$('routeError'),legsEl=$('routeLegs');
- const state={open:false,profile:'car',points:[],markers:[],route:null,loading:false,error:'',
+ const state={open:false,profile:'car',points:[],ids:[],pointSeq:0,markers:new Map(),rowEls:new Map(),route:null,loading:false,error:'',
   controller:null,timer:0,serial:0,dragging:false,suppressClick:0,layerReady:false,adding:false,lastHover:null,profileOn:false,
   undoStack:[],redoStack:[]};
  try{const saved=localStorage.getItem('geo.routeProfile');if(PROFILES[saved])state.profile=saved}catch{}
@@ -28,6 +28,19 @@ const Route=(()=>{
  }
  function coordsText(p){return typeof format==='function'?format(p):p[1].toFixed(4)+'°, '+p[0].toFixed(4)+'°'}
  function pointName(i){return 'Точка '+(i+1)}
+ const MID_COLORS=['#0891b2','#7c3aed','#db2777','#65a30d','#d97706'];
+ function nextPointId(){return 'p'+(++state.pointSeq)}
+ function pointRole(i,total){if(i===0)return 'start';if(total>1&&i===total-1)return 'finish';return 'mid'}
+ function midColor(i){return MID_COLORS[(i-1+MID_COLORS.length)%MID_COLORS.length]}
+ function applyPointRole(el,i,total){
+  const role=pointRole(i,total);
+  el.classList.toggle('is-start',role==='start');
+  el.classList.toggle('is-finish',role==='finish');
+  el.classList.toggle('is-mid',role==='mid');
+  if(role==='mid')el.style.setProperty('--point-color',midColor(i));else el.style.removeProperty('--point-color');
+  el.dataset.role=role;
+  return role
+ }
  function lineMeters(coords){
   let total=0;
   for(let i=1;i<coords.length;i++){
@@ -79,17 +92,18 @@ const Route=(()=>{
   ))})
  }
  function clonePoints(points=state.points){return points.map(p=>[p[0],p[1]])}
+ function pointSnapshot(){return {points:clonePoints(),ids:state.ids.slice()}}
  function pushUndo(){
-  state.undoStack.push(clonePoints());
+  state.undoStack.push(pointSnapshot());
   if(state.undoStack.length>60)state.undoStack.shift();
   state.redoStack.length=0
  }
  function resetHistory(){state.undoStack.length=0;state.redoStack.length=0}
  function revertHistory(from,to){
   if(!state.open||!from.length)return false;
-  to.push(clonePoints());
-  const points=from.pop();
-  state.points=clonePoints(points);state.error='';state.adding=false;
+  to.push(pointSnapshot());
+  const snap=from.pop();
+  state.points=clonePoints(snap.points);state.ids=snap.ids.slice();state.error='';state.adding=false;
   hidePreview();renderMarkers();renderWaypoints();updateCursor();requestRoute(false);updateStatus();
   return true
  }
@@ -107,8 +121,8 @@ const Route=(()=>{
   map.getCanvas().style.cursor=state.points.length<2||state.adding?'crosshair':''
  }
  function removeMarkers(){
-  for(const marker of state.markers)marker.remove();
-  state.markers=[]
+  for(const item of state.markers.values())item.marker.remove();
+  state.markers.clear()
  }
  function makeAction(iconName,label,disabled,action){
   const b=document.createElement('button');
@@ -116,46 +130,89 @@ const Route=(()=>{
   b.append(icon(iconName));b.onclick=action;return b
  }
  function renderMarkers(){
-  removeMarkers();
-  if(!state.open||!state.layerReady)return;
+  if(!state.open||!state.layerReady){removeMarkers();return}
+  const total=state.points.length,keep=new Set(state.ids);
+  for(const [id,item] of state.markers){
+   if(!keep.has(id)){item.marker.remove();state.markers.delete(id)}
+  }
   state.points.forEach((p,i)=>{
-   const el=document.createElement('div');
-   el.className='routeMarker';
-   el.tabIndex=0;el.setAttribute('role','button');
-   el.title=pointName(i)+' · '+coordsText(p);
-   el.setAttribute('aria-label',el.title);
-   el.addEventListener('click',e=>e.stopPropagation());
-   el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation()}});
-   const marker=new maplibregl.Marker({element:el,anchor:'center',draggable:true}).setLngLat(p).addTo(map);
-   marker.on('dragstart',()=>{state.dragging=true;el.classList.add('dragging')});
-   marker.on('dragend',()=>{
-    state.dragging=false;state.suppressClick=performance.now();el.classList.remove('dragging');
-    const ll=marker.getLngLat(),next=[Number(ll.lng.toFixed(6)),Number(ll.lat.toFixed(6))];
-    if(i<state.points.length&&(state.points[i][0]!==next[0]||state.points[i][1]!==next[1])){
-     pushUndo();state.points[i]=next;renderWaypoints();requestRoute(false)
-    }
-   });
-   state.markers.push(marker)
+   const id=state.ids[i];if(!id)return;
+   let item=state.markers.get(id);
+   if(!item){
+    const el=document.createElement('div');
+    el.className='routeMarker';
+    el.tabIndex=0;el.setAttribute('role','button');
+    el.addEventListener('click',e=>e.stopPropagation());
+    el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation()}});
+    const marker=new maplibregl.Marker({element:el,anchor:'center',draggable:true}).setLngLat(p).addTo(map);
+    marker.on('dragstart',()=>{state.dragging=true;el.classList.add('dragging')});
+    marker.on('dragend',()=>{
+     state.dragging=false;state.suppressClick=performance.now();el.classList.remove('dragging');
+     const idx=state.ids.indexOf(id);if(idx<0)return;
+     const ll=marker.getLngLat(),next=[Number(ll.lng.toFixed(6)),Number(ll.lat.toFixed(6))];
+     if(state.points[idx]&&(state.points[idx][0]!==next[0]||state.points[idx][1]!==next[1])){
+      pushUndo();state.points[idx]=next;renderWaypoints();requestRoute(false)
+     }
+    });
+    item={marker,el,prevRole:''};state.markers.set(id,item)
+   }
+   const {marker,el}=item;
+   const cur=marker.getLngLat?marker.getLngLat():null;
+   if(!cur||Math.abs(cur.lng-p[0])>1e-9||Math.abs(cur.lat-p[1])>1e-9)marker.setLngLat(p);
+   el.title=pointName(i)+' · '+coordsText(p);el.setAttribute('aria-label',el.title);
+   const role=applyPointRole(el,i,total);
+   if(item.prevRole&&item.prevRole!==role){
+    el.classList.remove('role-change');void el.offsetWidth;el.classList.add('role-change');
+    clearTimeout(item.roleTimer);item.roleTimer=setTimeout(()=>el.classList.remove('role-change'),380)
+   }
+   item.prevRole=role
   })
  }
  function renderWaypoints(){
-  waypointsEl.replaceChildren();
+  const oldRects=new Map();
+  for(const [id,row] of state.rowEls)oldRects.set(id,row.getBoundingClientRect());
+  const keep=new Set(state.ids);
+  for(const [id,row] of state.rowEls){
+   if(!keep.has(id)){row.remove();state.rowEls.delete(id)}
+  }
   state.points.forEach((p,i)=>{
-   const total=state.points.length;
-   const row=document.createElement('div');row.className='routePoint';
-   const mark=document.createElement('span');mark.className='routePointDot';
-   const text=document.createElement('div');text.className='routePointText';
-   const strong=document.createElement('strong');strong.textContent=pointName(i);
-   const small=document.createElement('small');small.textContent=coordsText(p);
-   text.append(strong,small);
-   const actions=document.createElement('div');actions.className='routePointActions';
-   actions.append(
-    makeAction('up','Выше',i===0,()=>movePoint(i,-1)),
-    makeAction('down','Ниже',i===total-1,()=>movePoint(i,1)),
-    makeAction('cross','Удалить точку',false,()=>removePoint(i))
-   );
-   row.append(mark,text,actions);waypointsEl.append(row)
-  })
+   const id=state.ids[i],total=state.points.length;if(!id)return;
+   let row=state.rowEls.get(id);
+   if(!row){
+    row=document.createElement('div');row.className='routePoint';
+    const mark=document.createElement('span');mark.className='routePointDot';
+    const text=document.createElement('div');text.className='routePointText';
+    const strong=document.createElement('strong'),small=document.createElement('small');
+    text.append(strong,small);
+    const actions=document.createElement('div');actions.className='routePointActions';
+    const up=makeAction('up','Выше',false,()=>{const idx=state.ids.indexOf(id);if(idx>=0)movePoint(idx,-1)});
+    const down=makeAction('down','Ниже',false,()=>{const idx=state.ids.indexOf(id);if(idx>=0)movePoint(idx,1)});
+    const del=makeAction('cross','Удалить точку',false,()=>{const idx=state.ids.indexOf(id);if(idx>=0)removePoint(idx)});
+    actions.append(up,down,del);
+    row.append(mark,text,actions);
+    row._strong=strong;row._small=small;row._up=up;row._down=down;
+    state.rowEls.set(id,row)
+   }
+   row._strong.textContent=pointName(i);
+   row._small.textContent=coordsText(p);
+   row._up.disabled=i===0;row._down.disabled=i===total-1;
+   applyPointRole(row,i,total);
+   waypointsEl.appendChild(row)
+  });
+  if(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  for(const [id,row] of state.rowEls){
+   const old=oldRects.get(id);if(!old)continue;
+   const now=row.getBoundingClientRect(),dy=old.top-now.top;
+   if(Math.abs(dy)>.5&&typeof row.animate==='function'){
+    row.style.position='relative';row.style.zIndex='2';
+    const anim=row.animate([
+     {transform:'translateY('+dy+'px)',opacity:.72},
+     {transform:'translateY(0)',opacity:1}
+    ],{duration:280,easing:'cubic-bezier(.2,.7,.2,1)'});
+    const done=()=>{row.style.position='';row.style.zIndex=''};
+    if(anim&&anim.finished)anim.finished.then(done,done);else setTimeout(done,300)
+   }
+  }
  }
  function updateStatus(){
   errorEl.hidden=!state.error;errorEl.textContent=state.error||'';
@@ -256,12 +313,159 @@ const Route=(()=>{
   const legs=Array.isArray(route.legs)?route.legs.map(l=>({distance:Number(l.distance)||0,duration:Number(l.duration)||0})):[];
   return {coordinates,distance,duration,legs}
  }
- function directWalkingLeg(pair){
+ const MAX_WALK_GRADE=.12,TP_R=6371008.8,TP_RAD=Math.PI/180;
+ const tpClamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ function tpWrapLon(x){return ((x+540)%360+360)%360-180}
+ function straightWalkingLeg(pair){
   const a=[pair[0][0],pair[0][1]],b=[pair[1][0],pair[1][1]];
   const distance=lineMeters([a,b]);
-  return {coordinates:[a,b],distance,duration:distance/1.4,direct:true}
+  return {coordinates:[a,b],distance,duration:distance/1.4}
  }
- function withFootConnectors(pair,coords){
+ function tpTile(lon,lat,z){
+  const n=2**z,x=((tpWrapLon(lon)+180)/360)*n;
+  const latc=tpClamp(lat,-85.05112878,85.05112878),latRad=latc*TP_RAD;
+  const y=(1-Math.log(Math.tan(latRad)+1/Math.cos(latRad))/Math.PI)/2*n;
+  const tx=((Math.floor(x)%n)+n)%n,ty=tpClamp(Math.floor(y),0,n-1);
+  return {tx,ty,fx:x-Math.floor(x),fy:y-Math.floor(y)}
+ }
+ function tpTilesCover(minLon,maxLon,minLat,maxLat,z){
+  const n=2**z;
+  const x1=Math.floor(((tpWrapLon(minLon)+180)/360)*n),x2=Math.floor(((tpWrapLon(maxLon)+180)/360)*n);
+  if(x1>x2)return null;
+  const yLat=lat=>{const r=tpClamp(lat,-85.05112878,85.05112878)*TP_RAD;return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n};
+  const y1=tpClamp(Math.floor(yLat(maxLat)),0,n-1),y2=tpClamp(Math.floor(yLat(minLat)),0,n-1);
+  const keys=[];
+  for(let ty=y1;ty<=y2;ty++)for(let tx=x1;tx<=x2;tx++)keys.push((((tx%n)+n)%n)+','+ty);
+  return keys
+ }
+ async function terrainWalkingPath(pair,signal){
+  const a=[pair[0][0],pair[0][1]],b=[pair[1][0],pair[1][1]];
+  const straight=straightWalkingLeg([a,b]);
+  const straightM=straight.distance;
+  if(!(straightM>2)||typeof fetchDemTile!=='function')return {...straight,terrain:false};
+  const lat0=a[1]*TP_RAD,mx=TP_R*Math.cos(lat0)*TP_RAD,my=TP_R*TP_RAD;
+  const dx=tpWrapLon(b[0]-a[0])*mx,dy=(b[1]-a[1])*my,L=Math.hypot(dx,dy);
+  if(!(L>0))return {...straight,terrain:false};
+  const ux=dx/L,uy=dy/L,vx=-uy,vy=ux;
+  const stepU=Math.max(12,Math.min(60,L/40));
+  const nu=Math.max(2,Math.min(48,Math.ceil(L/stepU)));
+  const su=L/nu;
+  const halfN=Math.max(3,Math.min(20,Math.ceil(Math.max(120,Math.min(L*.5,2500))/su)));
+  const nv=halfN*2+1,cols=nu+1,nodes=cols*nv;
+  const coords=new Array(nodes);
+  let minLon=Infinity,maxLon=-Infinity,minLat=Infinity,maxLat=-Infinity;
+  for(let i=0;i<cols;i++)for(let j=0;j<nv;j++){
+   const along=i*su,lateral=(j-halfN)*su;
+   const lon=tpWrapLon(a[0]+(along*ux+lateral*vx)/mx);
+   const lat=a[1]+(along*uy+lateral*vy)/my;
+   if(!validPoint([lon,lat]))return {...straight,terrain:false};
+   coords[i*nv+j]=[lon,lat];
+   if(lon<minLon)minLon=lon;if(lon>maxLon)maxLon=lon;if(lat<minLat)minLat=lat;if(lat>maxLat)maxLat=lat
+  }
+  let zoom=0,tiles=[];
+  for(let z=12;z>=7;z--){
+   const keys=tpTilesCover(minLon,maxLon,minLat,maxLat,z);
+   if(keys&&keys.length<=9){zoom=z;tiles=keys;break}
+  }
+  if(!zoom)return {...straight,terrain:false};
+  let imgs;
+  try{
+   imgs=await Promise.all(tiles.map(async key=>{
+    const [tx,ty]=key.split(',').map(Number);
+    const img=await fetchDemTile(zoom,tx,ty,signal,'auto');
+    return [key,img]
+   }))
+  }catch(err){
+   if(err?.name==='AbortError')throw err;
+   return {...straight,terrain:false}
+  }
+  const tileMap=new Map(imgs);
+  const heightAt=(lon,lat)=>{
+   const t=tpTile(lon,lat,zoom),img=tileMap.get(t.tx+','+t.ty);
+   if(!img||!img.data||!img.width||!img.height)return null;
+   const w=img.width,h=img.height,d=img.data,px=t.fx*w-.5,py=t.fy*h-.5;
+   const x0=Math.floor(px),y0=Math.floor(py),tx=px-x0,ty=py-y0;
+   const at=(ix,iy)=>{ix=((ix%w)+w)%w;iy=tpClamp(iy,0,h-1);const k=4*(iy*w+ix);return d[k]*256+d[k+1]+d[k+2]/256-32768};
+   const top=at(x0,y0)*(1-tx)+at(x0+1,y0)*tx,bot=at(x0,y0+1)*(1-tx)+at(x0+1,y0+1)*tx;
+   return top*(1-ty)+bot*ty
+  };
+  const heights=new Float64Array(nodes);
+  for(let i=0;i<nodes;i++){
+   const hgt=heightAt(coords[i][0],coords[i][1]);
+   if(hgt===null)return {...straight,terrain:false};
+   heights[i]=hgt
+  }
+  const start=halfN,target=nu*nv+halfN;
+  const heur=idx=>{const i=Math.floor(idx/nv),j=(idx%nv)-halfN;return Math.hypot((nu-i)*su,j*su)};
+  const findPath=blockSteep=>{
+   const g=new Float64Array(nodes);g.fill(Infinity);
+   const from=new Int32Array(nodes);from.fill(-1);
+   const closed=new Uint8Array(nodes);
+   const heapN=[],heapF=[];
+   const push=(n,f)=>{let i=heapN.length;heapN.push(n);heapF.push(f);while(i>0){const p=(i-1)>>1;if(heapF[p]<=heapF[i])break;[heapN[p],heapN[i]]=[heapN[i],heapN[p]];[heapF[p],heapF[i]]=[heapF[i],heapF[p]];i=p}};
+   const pop=()=>{
+    const top=heapN[0],lastN=heapN.pop(),lastF=heapF.pop();
+    if(heapN.length){heapN[0]=lastN;heapF[0]=lastF;let i=0;for(;;){let l=i*2+1,r=l+1,m=i;if(l<heapN.length&&heapF[l]<heapF[m])m=l;if(r<heapN.length&&heapF[r]<heapF[m])m=r;if(m===i)break;[heapN[m],heapN[i]]=[heapN[i],heapN[m]];[heapF[m],heapF[i]]=[heapF[i],heapF[m]];i=m}}
+    return top
+   };
+   g[start]=0;push(start,heur(start));
+   while(heapN.length){
+    const cur=pop();
+    if(closed[cur])continue;
+    closed[cur]=1;
+    if(cur===target)break;
+    const ci=Math.floor(cur/nv),cj=cur%nv;
+    for(let di=-1;di<=1;di++)for(let dj=-1;dj<=1;dj++){
+     if(!di&&!dj)continue;
+     const ni=ci+di,nj=cj+dj;
+     if(ni<0||ni>nu||nj<0||nj>=nv)continue;
+     const nidx=ni*nv+nj;if(closed[nidx])continue;
+     const dist=su*(di&&dj?Math.SQRT2:1);
+     const grade=Math.abs(heights[nidx]-heights[cur])/dist,ratio=grade/MAX_WALK_GRADE;
+     if(blockSteep&&grade>MAX_WALK_GRADE*1.15)continue;
+     const mult=ratio<=1?1+.7*ratio*ratio:10+20*(ratio-1)+30*(ratio-1)*(ratio-1);
+     const ng=g[cur]+dist*mult;
+     if(ng<g[nidx]){g[nidx]=ng;from[nidx]=cur;push(nidx,ng+heur(nidx))}
+    }
+   }
+   if(from[target]<0)return null;
+   const pts=[];for(let cur=target;cur>=0;cur=from[cur]){pts.push(coords[cur]);if(cur===start)break}
+   return pts.reverse()
+  };
+  let raw=findPath(true)||findPath(false);
+  if(!raw)return {...straight,terrain:false};
+  raw[0]=a;raw[raw.length-1]=b;
+  const segOk=(p,q)=>{
+   const dist=lineMeters([p,q]);if(dist<=Math.max(1,su*.2))return true;
+   const steps=Math.max(4,Math.min(200,Math.ceil(dist/Math.max(2,su*.2))));
+   let prev=heightAt(p[0],p[1]);if(prev===null)return false;
+   for(let k=1;k<=steps;k++){
+    const t=k/steps,lon=tpWrapLon(p[0]+tpWrapLon(q[0]-p[0])*t),lat=p[1]+(q[1]-p[1])*t;
+    const hgt=heightAt(lon,lat);if(hgt===null)return false;
+    if(Math.abs(hgt-prev)/(dist/steps)>MAX_WALK_GRADE*1.02)return false;
+    prev=hgt
+   }
+   return true
+  };
+  const path=[raw[0]];
+  for(let i=0;i<raw.length-1;){
+   let j=raw.length-1;
+   while(j>i+1&&!segOk(raw[i],raw[j]))j--;
+   path.push(raw[j]);i=j
+  }
+  return {coordinates:path,distance:lineMeters(path),terrain:true}
+ }
+ async function directWalkingLeg(pair,signal){
+  try{
+   const path=await terrainWalkingPath(pair,signal);
+   return {...path,duration:path.distance/1.4,direct:true}
+  }catch(err){
+   if(err?.name==='AbortError')throw err;
+   const straight=straightWalkingLeg(pair);
+   return {...straight,duration:straight.distance/1.4,direct:true,terrain:false}
+  }
+ }
+ async function withFootConnectors(pair,coords,signal){
   const a=[pair[0][0],pair[0][1]],b=[pair[1][0],pair[1][1]];
   const clean=[];
   for(const p of coords||[]){
@@ -270,17 +474,19 @@ const Route=(()=>{
    if(!last||Math.abs(last[0]-q[0])>1e-9||Math.abs(last[1]-q[1])>1e-9)clean.push(q)
   }
   if(clean.length<2)return {coordinates:[a,b],extraMeters:lineMeters([a,b])};
-  const out=[];
-  let extra=0;
-  if(lineMeters([a,clean[0]])>.5){out.push(a);extra+=lineMeters([a,clean[0]])}
-  for(const p of clean){const last=out.at(-1);if(!last||Math.abs(last[0]-p[0])>1e-9||Math.abs(last[1]-p[1])>1e-9)out.push(p)}
-  if(lineMeters([out.at(-1),b])>.5){extra+=lineMeters([out.at(-1),b]);out.push(b)}
+  const out=[];let extra=0;
+  const appendPath=path=>{
+   for(const p of path){const last=out.at(-1);if(!last||Math.abs(last[0]-p[0])>1e-9||Math.abs(last[1]-p[1])>1e-9)out.push(p)}
+  };
+  if(lineMeters([a,clean[0]])>.5){const pre=await terrainWalkingPath([a,clean[0]],signal);appendPath(pre.coordinates);extra+=pre.distance}
+  appendPath(clean);
+  if(lineMeters([out.at(-1),b])>.5){const post=await terrainWalkingPath([out.at(-1),b],signal);appendPath(post.coordinates);extra+=post.distance}
   return {coordinates:out,extraMeters:extra}
  }
  function directRouteResult(points,fallback){
   const segments=[],legs=[];let distance=0,duration=0;
   for(let i=1;i<points.length;i++){
-   const d=directWalkingLeg([points[i-1],points[i]]);
+   const d=straightWalkingLeg([points[i-1],points[i]]);
    pushRouteSegment(segments,d.coordinates,true);
    legs.push({distance:d.distance,duration:d.duration,walk:true,allWalk:true,direct:true,fallback:!!fallback});
    distance+=d.distance;duration+=d.duration
@@ -290,12 +496,12 @@ const Route=(()=>{
  async function fetchWalkingLeg(pair,signal){
   try{
    const r=await fetchOsrm(PROFILES.foot,pair,signal);
-   const conn=withFootConnectors(pair,r.coordinates);
+   const conn=await withFootConnectors(pair,r.coordinates,signal);
    const extra=conn.extraMeters;
    return {coordinates:conn.coordinates,distance:r.distance+extra,duration:r.duration+extra/1.4,legs:r.legs,direct:false}
   }catch(err){
    if(err?.name==='AbortError')throw err;
-   return directWalkingLeg(pair)
+   return directWalkingLeg(pair,signal)
   }
  }
  async function fetchOsrmProfile(prof,signal){
@@ -452,8 +658,8 @@ const Route=(()=>{
  function placePoint(p){
   const fit=state.points.length===1;
   pushUndo();
-  if(state.points.length<2)state.points.push(p);
-  else state.points.splice(state.points.length-1,0,p);
+  if(state.points.length<2){state.points.push(p);state.ids.push(nextPointId())}
+  else{const idx=state.points.length-1;state.points.splice(idx,0,p);state.ids.splice(idx,0,nextPointId())}
   state.error='';renderMarkers();renderWaypoints();updateCursor();requestRoute(fit)
  }
  function addPoint(point){
@@ -473,24 +679,25 @@ const Route=(()=>{
   const j=i+delta;
   if(i<0||j<0||i>=state.points.length||j>=state.points.length)return;
   pushUndo();
-  const points=state.points.slice();
+  const points=state.points.slice(),ids=state.ids.slice();
   [points[i],points[j]]=[points[j],points[i]];
-  state.points=points;state.error='';state.adding=false;hidePreview();
+  [ids[i],ids[j]]=[ids[j],ids[i]];
+  state.points=points;state.ids=ids;state.error='';state.adding=false;hidePreview();
   renderMarkers();renderWaypoints();requestRoute(false);updateStatus();updateCursor()
  }
  function removePoint(i){
   if(i<0||i>=state.points.length)return;
   pushUndo();
-  state.points.splice(i,1);state.error='';state.adding=false;hidePreview();
+  state.points.splice(i,1);state.ids.splice(i,1);state.error='';state.adding=false;hidePreview();
   renderMarkers();renderWaypoints();requestRoute(false);updateStatus();updateCursor()
  }
  function clearPoints(){
   if(!state.points.length&&!state.route&&!state.error&&!state.adding)return;
   if(state.points.length)pushUndo();
   abortRequest();state.serial++;
-  state.points=[];state.route=null;state.loading=false;state.error='';state.adding=false;state.profileOn=false;
+  state.points=[];state.ids=[];state.route=null;state.loading=false;state.error='';state.adding=false;state.profileOn=false;
   if(typeof Profile!=='undefined')Profile.hide('route');
-  hidePreview();removeMarkers();clearRouteLine();updateStatus();updateCursor()
+  hidePreview();removeMarkers();renderWaypoints();clearRouteLine();updateStatus();updateCursor()
  }
  function setProfile(next){
   if(!PROFILES[next]||state.profile===next)return;
@@ -507,7 +714,7 @@ const Route=(()=>{
   if(typeof layersOpen==='function')layersOpen(false);
   if(typeof Palette!=='undefined'&&typeof Palette.close==='function')Palette.close();
   if(typeof dismiss==='function')dismiss();
-  state.open=true;state.error='';state.adding=false;state.lastHover=null;resetHistory();
+  state.open=true;state.error='';state.adding=false;state.lastHover=null;resetHistory();state.ids=[];state.points=[];
   panel.hidden=false;
   trigger.classList.add('on');trigger.setAttribute('aria-pressed','true');
   hidePreview();updateCursor();
@@ -517,9 +724,9 @@ const Route=(()=>{
  function close(){
   if(!state.open)return;
   state.open=false;abortRequest();state.serial++;
-  state.points=[];state.route=null;state.loading=false;state.error='';state.adding=false;state.profileOn=false;resetHistory();
+  state.points=[];state.ids=[];state.route=null;state.loading=false;state.error='';state.adding=false;state.profileOn=false;resetHistory();
   if(typeof Profile!=='undefined')Profile.hide('route');
-  hidePreview();removeMarkers();clearRouteLine();
+  hidePreview();removeMarkers();renderWaypoints();clearRouteLine();
   panel.hidden=true;
   trigger.classList.remove('on');trigger.setAttribute('aria-pressed','false');
   if(typeof map!=='undefined'&&map.getCanvas)map.getCanvas().style.cursor=typeof mode!=='undefined'&&mode?'crosshair':'';
