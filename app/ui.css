@@ -544,13 +544,11 @@ body:not(.fold) #library{animation:librarySlide .22s cubic-bezier(.2,.7,.2,1)}
 #library .lib-heading h2{font-size:15.5px;letter-spacing:-.015em}
 #library #hideLibrary{flex:none;width:36px;height:36px;min-width:36px;min-height:36px;border-radius:10px;border:1px solid var(--rule);background:color-mix(in srgb,var(--surface) 55%,transparent)}
 #library #hideLibrary:hover{background:var(--bg)}
-body:not(.fold) .maplibregl-ctrl-bottom-left{left:calc(var(--library-w) + 12px)}
-body:not(.fold) footer{max-width:calc(100vw - var(--library-w) - 190px)}
-body:not(.fold) .maplibregl-ctrl-bottom-right{left:var(--library-w);right:0;width:auto}
+#map,#air,#wind{transition:transform .22s cubic-bezier(.2,.7,.2,1);will-change:transform}
+body:not(.fold) #map,body:not(.fold) #air,body:not(.fold) #wind{transform:translateX(calc(var(--library-w) / 2))}
+body:not(.fold) .maplibregl-ctrl-bottom-left{left:calc(var(--library-w) / 2 + 12px)}
 @media(max-width:620px){
  :root{--library-w:min(368px,100vw)}
  #library{left:0;width:var(--library-w)}
- body:not(.fold) .maplibregl-ctrl-bottom-left{left:calc(var(--library-w) + 8px)}
- body:not(.fold) footer{max-width:calc(100vw - var(--library-w) - 16px)}
- body:not(.fold) .maplibregl-ctrl-bottom-right{left:var(--library-w)}
+ body:not(.fold) .maplibregl-ctrl-bottom-left{left:calc(var(--library-w) / 2 + 8px)}
 }
