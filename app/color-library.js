@@ -210,7 +210,7 @@ const ColorLibrary=(()=>{
   dlg.setAttribute('aria-labelledby','clTitle');
   const head=el('div','clHead');
   const titles=el('div','clTitles');
-  titles.append(el('h2','','Цвета и градиенты'),el('small','','Библиотека цветов, градиентов и мест их использования'));
+  titles.append(el('h2','','Цвета и градиенты'),el('small','','Градиенты профиля, погоды и поверхностей; здесь же — свои цвета и подсказки, где что применяется'));
   titles.firstChild.id='clTitle';
   const close=el('button','clClose','×');close.type='button';close.setAttribute('aria-label','Закрыть библиотеку');close.title='Закрыть';
   head.append(titles,close);
@@ -220,19 +220,22 @@ const ColorLibrary=(()=>{
   const newGrad=el('button','clMiniBtn','+ Новый');newGrad.type='button';newGrad.id='clNewGradient';
   gTitle.append(newGrad);
   const gList=el('div','clGradientList');gList.id='clGradientList';
+  const gHint=el('div','clHint','Градиент — плавный переход цветов. Нажмите на строку, чтобы изменить его точки и цвета.');
   const cTitle=el('div','clSideTitle','Цвета');
+  const cHint=el('div','clHint','Нажмите цвет, чтобы назначить его режиму «Моно». Свои цвета можно добавлять и удалять.');
   const cList=el('div','clColorList');cList.id='clColorList';
   const addForm=el('form','clAddColor');
+  addForm.append(el('span','clFormLabel','Добавить свой цвет'));
   const colorInput=el('input');colorInput.type='color';colorInput.value='#2563eb';colorInput.id='clNewColor';colorInput.setAttribute('aria-label','Новый цвет');
   const hexInput=el('input','clHex');hexInput.id='clNewColorHex';hexInput.value='#2563eb';hexInput.maxLength=7;hexInput.spellcheck=false;hexInput.setAttribute('aria-label','HEX нового цвета');
   const addBtn=el('button','clMiniBtn','Добавить');addBtn.type='submit';
   addForm.append(colorInput,hexInput,addBtn);
-  side.append(gTitle,gList,cTitle,cList,addForm);
+  side.append(gTitle,gHint,gList,cTitle,cHint,cList,addForm);
   const main=el('main','clMain');
   const assign=el('section','clAssign');
-  assign.append(el('h3','','Цвета графиков профиля'));
+  assign.append(el('h3','','Цвета графиков профиля'),el('div','clHint','Выберите градиент для режима «Высота», градиент раскраски для «Уклонов» и цвет для «Моно». Изменения сразу применяются к графику.'));
   const selects={};
-  for(const [key,label] of [['profileHeight','Высота'],['profileSlope','Уклоны'],['profileMono','Моно']]){
+  for(const [key,label] of [['profileHeight','Высота — градиент'],['profileSlope','Уклоны — раскраска'],['profileMono','Моно — цвет']]){
    const row=el('label','clAssignRow');
    row.append(el('span','',label));
    const select=el('select');select.id='clAssign'+key;select.dataset.assign=key;row.append(select);assign.append(row);selects[key]=select
@@ -240,16 +243,16 @@ const ColorLibrary=(()=>{
   const editor=el('section','clEditor');
   const edHead=el('div','clEditorHead');
   const nameInput=el('input','clName');nameInput.id='clGradName';nameInput.maxLength=80;nameInput.placeholder='Название градиента';nameInput.setAttribute('aria-label','Название градиента');
-  const dupBtn=el('button','clBtn','Копия');dupBtn.type='button';dupBtn.id='clDuplicateGradient';
-  const resetBtn=el('button','clBtn','Сброс');resetBtn.type='button';resetBtn.id='clResetGradient';
+  const dupBtn=el('button','clBtn','Дублировать');dupBtn.type='button';dupBtn.id='clDuplicateGradient';dupBtn.title='Создать копию выбранного градиента для редактирования';
+  const resetBtn=el('button','clBtn','Сбросить');resetBtn.type='button';resetBtn.id='clResetGradient';resetBtn.title='Вернуть встроенные цвета и название';
   const delBtn=el('button','clBtn danger','Удалить');delBtn.type='button';delBtn.id='clDeleteGradient';
   edHead.append(nameInput,dupBtn,resetBtn,delBtn);
   const preview=el('div','clPreview');preview.id='clPreview';
   const stopsBox=el('div','clStops');stopsBox.id='clStops';
-  const addStop=el('button','clBtn','+ Добавить точку');addStop.type='button';addStop.id='clAddStop';
+  const addStop=el('button','clBtn clAddStop','+ Добавить точку градиента');addStop.type='button';addStop.id='clAddStop';addStop.title='Добавить новую точку на середине самого широкого участка';
   const usageBox=el('div','clUsage');
-  usageBox.append(el('strong','','Где используется'),el('div','clUsageList'));
-  editor.append(edHead,preview,stopsBox,addStop,usageBox);
+  usageBox.append(el('strong','','Где используется этот градиент'),el('div','clUsageList'),el('div','clUsageNote clHint'));
+  editor.append(edHead,el('span','clFieldLabel','Предпросмотр градиента'),preview,el('span','clFieldLabel','Точки градиента'),el('div','clHint','Ползунок задаёт положение точки на шкале 0–100%, рядом — цвет и его HEX-код. Кнопка «×» удаляет точку, если их больше двух.'),stopsBox,addStop,usageBox);
   const statusEl=el('div','clStatus');statusEl.id='clStatus';statusEl.setAttribute('role','status');
   main.append(assign,editor,statusEl);
   body.append(side,main);dlg.append(head,body);document.body.append(dlg);
@@ -309,7 +312,8 @@ const ColorLibrary=(()=>{
    cList.replaceChildren();
    for(const c of state.colors){
     const wrap=el('span','clColorItem'+(state.assignments.profileMono===c.id?' on':''));
-    const b=el('button','clColorSwatch');b.type='button';b.dataset.colorId=c.id;b.style.background=c.color;b.title=c.color;b.setAttribute('aria-label','Цвет '+c.color);
+    const b=el('button','clColorSwatch');b.type='button';b.dataset.colorId=c.id;b.style.background=c.color;
+    const uses=colorUsage(c.id);b.title=c.color+(uses.length?' · используется: '+uses.join(', '):'');b.setAttribute('aria-label','Цвет '+c.color+(uses.length?', используется: '+uses.join(', '):''));
     wrap.append(b);
     if(!c.builtin){const del=el('button','clColorDel','×');del.type='button';del.dataset.colorDel=c.id;del.title='Удалить цвет';del.setAttribute('aria-label','Удалить цвет '+c.color);wrap.append(del)}
     cList.append(wrap)
@@ -330,15 +334,22 @@ const ColorLibrary=(()=>{
   if(!dialog)return;
   const box=dialog.querySelector('.clUsageList');if(!box)return;
   box.replaceChildren();
-  const list=usage(selectedGradient);
+  const g=gradient(selectedGradient),list=usage(selectedGradient);
   if(!list.length){box.append(el('span','clMuted','Нигде не используется'))}
-  else for(const label of list)box.append(el('span','clBadge',label))
+  else for(const label of list)box.append(el('span','clBadge',label));
+  const note=dialog.querySelector('.clUsageNote');
+  if(note)note.textContent=!list.length
+   ?(g?.builtin?'Нигде не используется. Встроенный градиент защищён от удаления; его можно изменить или сдублировать.':'Нигде не используется — этот градиент можно удалить.')
+   :(g?.builtin?'Встроенный градиент защищён от удаления; его можно изменить или сдублировать.':'Чтобы удалить градиент, сначала выберите другой градиент в режимах профиля (или в погоде/поверхностях).')
  }
  function renderStops(){
   if(!dialog)return;
   const box=dialog.querySelector('#clStops');if(!box)return;
   box.replaceChildren();
   const g=gradient(selectedGradient);if(!g)return;
+  const head=el('div','clStopsHead');
+  for(const text of ['Ползунок','Поз.','Цвет','HEX',''])head.append(el('span','',text));
+  box.append(head);
   const arr=cloneStops(g.stops).sort((a,b)=>a.pos-b.pos);
   const updateStops=()=>{g.stops=normalizedStops(arr);updatePreview();scheduleEmit();renderList()};
   arr.forEach((stop,index)=>{
@@ -373,7 +384,7 @@ const ColorLibrary=(()=>{
   renderList();
   const name=dialog.querySelector('#clGradName');if(name&&document.activeElement!==name)name.value=g?.name||'';
   const del=dialog.querySelector('#clDeleteGradient'),reset=dialog.querySelector('#clResetGradient');
-  if(del){del.disabled=!!g?.builtin;del.title=g?.builtin?'Встроенный градиент нельзя удалить':'Удалить градиент'}
+  if(del){del.disabled=!!g?.builtin;del.title=g?.builtin?'Встроенный градиент защищён от удаления — создайте копию':'Удалить выбранный градиент'}
   if(reset)reset.hidden=!g?.builtin;
   renderPreview();renderStatus()
  }

@@ -74,6 +74,30 @@ def run(pw, port):
         dlg = page.locator('#colorLibrary')
         dlg.wait_for(state='visible')
         assert dlg.get_by_role('heading', name='Цвета и градиенты').is_visible()
+        # Layout: sidebar previews align in one column, swatches and stop rows fit without overlap/overflow.
+        layout = page.evaluate("""() => {
+          const r = el => el.getBoundingClientRect();
+          const side = document.querySelector('#colorLibrary .clSide');
+          const main = document.querySelector('#colorLibrary .clMain');
+          const gradLefts = [...document.querySelectorAll('.clGradItem')].map(b =>
+            Math.round(r(b.querySelector('.clGradPreview')).left - r(b).left));
+          const swatches = [...document.querySelectorAll('.clColorSwatch')].map(r);
+          const stops = [...document.querySelectorAll('.clStopRow')].map(r);
+          return {
+            sideOverflow: side.scrollWidth > side.clientWidth + 1,
+            mainOverflow: main.scrollWidth > main.clientWidth + 1,
+            previewSpread: Math.max(...gradLefts) - Math.min(...gradLefts),
+            swatchesInside: swatches.every(b => b.left >= r(side).left && b.right <= r(side).right),
+            stopOverlap: stops.some((b, i) => i && b.top < stops[i - 1].bottom - 1),
+            stopOverflow: [...document.querySelectorAll('.clStopRow')].some(row => row.scrollWidth > row.clientWidth + 1),
+            hints: [...document.querySelectorAll('#colorLibrary .clHint')].map(n => n.textContent)
+          };
+        }""")
+        assert not layout['sideOverflow'] and not layout['mainOverflow'], layout
+        assert layout['previewSpread'] == 0, layout
+        assert layout['swatchesInside'], layout
+        assert not layout['stopOverlap'] and not layout['stopOverflow'], layout
+        assert any('плавный переход цветов' in h for h in layout['hints']), layout
         grad_items = page.evaluate("[...document.querySelectorAll('#clGradientList [data-grad-id]')].map(b=>b.dataset.gradId)")
         for gid in ('profile-height', 'profile-slope', 'weather-temp', 'weather-wind', 'thermal', 'ocean', 'forest'):
             assert gid in grad_items, (gid, grad_items)
@@ -143,6 +167,25 @@ def run(pw, port):
         page.wait_for_function("!ColorLibrary.colors().some(c=>c.id==='%s')" % custom_color, timeout=5000)
         page.click('#colorLibrary .clClose')
         dlg.wait_for(state='hidden')
+
+        # Narrow viewport stacks sidebar above main without overlapping controls.
+        page.set_viewport_size({'width': 560, 'height': 780})
+        page.click('#profileColors')
+        dlg.wait_for(state='visible')
+        narrow = page.evaluate("""() => {
+          const r = el => el.getBoundingClientRect();
+          const body = document.querySelector('#colorLibrary .clBody');
+          const side = document.querySelector('#colorLibrary .clSide');
+          const main = document.querySelector('#colorLibrary .clMain');
+          return {gap: Math.round(r(main).top - r(side).bottom),
+            bodyOverflow: body.scrollWidth > body.clientWidth + 1,
+            stopOverflow: [...document.querySelectorAll('.clStopRow')].some(row => row.scrollWidth > row.clientWidth + 1),
+            headOverflow: document.querySelector('.clEditorHead').scrollWidth > document.querySelector('.clEditorHead').clientWidth + 1};
+        }""")
+        assert narrow['gap'] >= 0 and not narrow['bodyOverflow'] and not narrow['stopOverflow'] and not narrow['headOverflow'], narrow
+        page.click('#colorLibrary .clClose')
+        dlg.wait_for(state='hidden')
+        page.set_viewport_size({'width': 1280, 'height': 780})
 
         # Settings has the library entry point.
         page.evaluate("openSettings()")

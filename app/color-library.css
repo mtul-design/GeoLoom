@@ -1,5 +1,6 @@
+#colorLibrary,#colorLibrary *{box-sizing:border-box}
 #colorLibrary{
- width:min(760px,calc(100vw - 24px));max-width:min(760px,calc(100vw - 24px));height:min(78vh,640px);max-height:min(84vh,760px);padding:0;overflow:hidden;
+ width:min(820px,calc(100vw - 24px));max-width:min(820px,calc(100vw - 24px));height:min(88vh,700px);max-height:min(90vh,740px);padding:0;overflow:hidden;
  border:1px solid var(--panel-border,var(--rule));border-radius:16px;background:var(--surface);color:var(--text);
  box-shadow:var(--panel-shadow,var(--shadow));font:12px/1.4 var(--ui)
 }
@@ -17,11 +18,15 @@
  color:var(--muted);background:transparent;font-size:18px;line-height:1
 }
 .clClose:hover{background:var(--bg);color:var(--text)}
-.clBody{flex:1;min-height:0;display:grid;grid-template-columns:236px minmax(0,1fr);overflow:hidden}
+.clBody{flex:1;min-height:0;display:grid;grid-template-columns:272px minmax(0,1fr);overflow:hidden}
 .clSide{
- min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:10px;
+ min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:12px;
  border-right:1px solid var(--rule);background:color-mix(in srgb,var(--bg) 42%,var(--surface));display:flex;flex-direction:column;gap:8px
 }
+.clHint{font-size:10px;line-height:1.45;color:var(--muted)}
+.clFieldLabel{font-size:9px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.clFormLabel{grid-column:1/-1;font-size:9px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.clUsageNote{margin-top:2px}
 .clSideTitle{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:9px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
 .clMiniBtn{
  min-height:28px;min-width:28px;padding:0 8px;border:1px solid var(--rule);border-radius:8px;
@@ -30,60 +35,65 @@
 .clMiniBtn:hover{background:var(--bg)}
 .clGradientList{display:flex;flex-direction:column;gap:4px}
 .clGradItem{
- width:100%;min-height:44px;padding:5px 6px;display:flex;align-items:center;gap:8px;text-align:left;
+ width:100%;min-height:46px;padding:5px 7px;display:flex;align-items:center;justify-content:flex-start;gap:9px;text-align:left;
  border:1px solid transparent;border-radius:9px;background:transparent;color:var(--text)
 }
 .clGradItem:hover{background:var(--surface);border-color:var(--rule)}
 .clGradItem.on{background:color-mix(in srgb,var(--water) 11%,var(--surface));border-color:color-mix(in srgb,var(--water) 40%,var(--rule))}
-.clGradPreview{flex:none;width:44px;height:18px;border-radius:5px;border:1px solid var(--rule);box-shadow:inset 0 0 0 1px #0001}
+.clGradPreview{flex:none;width:52px;height:22px;border-radius:5px;border:1px solid var(--rule);box-shadow:inset 0 0 0 1px #0001}
 .clGradMeta{min-width:0;display:grid;gap:1px}
 .clGradMeta strong{font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .clGradMeta small{font-size:9.5px;color:var(--muted)}
-.clColorList{display:flex;flex-wrap:wrap;gap:5px}
-.clColorItem{position:relative;display:inline-flex}
+.clColorList{display:grid;grid-template-columns:repeat(auto-fill,minmax(28px,1fr));gap:8px 5px;padding:3px 2px 0}
+.clColorItem{position:relative;display:flex;justify-content:center}
 .clColorSwatch{width:26px;height:26px;min-width:26px;min-height:26px;padding:0;border-radius:7px;border:1.5px solid var(--surface);box-shadow:0 0 0 1px var(--rule)}
 .clColorItem.on .clColorSwatch{box-shadow:0 0 0 2px var(--water)}
 .clColorDel{
- position:absolute;right:-4px;top:-5px;width:16px;height:16px;min-width:16px;min-height:16px;padding:0;border-radius:50%;
+ position:absolute;right:-2px;top:-6px;width:16px;height:16px;min-width:16px;min-height:16px;padding:0;border-radius:50%;
  background:var(--surface);color:var(--danger);box-shadow:0 0 0 1px var(--rule);font-size:11px;line-height:1
 }
-.clAddColor{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.clAddColor{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:6px;margin-top:2px}
 .clAddColor input[type=color]{width:28px;height:28px;min-width:28px;padding:0;border:1px solid var(--rule);border-radius:7px;background:var(--bg);cursor:pointer}
 .clHex{
  width:72px;height:28px;padding:0 6px;border:1px solid var(--rule);border-radius:7px;
  background:var(--bg);color:var(--text);font:10.5px var(--mono);outline:0
 }
+.clAddColor .clHex{width:100%}
 .clHex:focus{border-color:var(--water);box-shadow:0 0 0 2px color-mix(in srgb,var(--water) 14%,transparent)}
-.clMain{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:11px 12px 12px;display:flex;flex-direction:column;gap:10px}
-.clAssign{padding:8px 9px 9px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);display:flex;flex-direction:column;gap:5px}
-.clAssign h3{margin:0 0 2px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.clAssignRow{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center;gap:6px;font-size:11px}
+.clMain{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px}
+.clAssign{padding:9px 10px 10px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);display:flex;flex-direction:column;gap:6px}
+.clAssign h3{margin:0;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.clAssignRow{display:grid;grid-template-columns:118px minmax(0,1fr);align-items:center;gap:7px;font-size:11px}
 .clAssignRow select{
- width:100%;height:28px;min-height:28px;padding:0 6px;border:1px solid var(--rule);border-radius:7px;
+ width:100%;height:30px;min-height:30px;padding:0 7px;border:1px solid var(--rule);border-radius:7px;
  background:var(--surface);color:var(--text);font-size:11px
 }
-.clEditor{display:flex;flex-direction:column;gap:8px}
-.clEditorHead{display:flex;align-items:center;gap:5px}
+.clEditor{display:flex;flex-direction:column;gap:7px}
+.clEditorHead{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:6px}
 .clName{
- flex:1;min-width:0;height:30px;padding:0 8px;border:1px solid var(--rule);border-radius:8px;
+ min-width:0;height:30px;padding:0 8px;border:1px solid var(--rule);border-radius:8px;
  background:var(--bg);color:var(--text);font:500 11.5px var(--ui);outline:0
 }
 .clName:focus{border-color:var(--water);box-shadow:0 0 0 2px color-mix(in srgb,var(--water) 13%,transparent)}
 .clBtn{
- min-height:29px;min-width:29px;padding:0 8px;border:1px solid var(--rule);border-radius:8px;
+ min-height:30px;min-width:30px;padding:0 9px;border:1px solid var(--rule);border-radius:8px;
  background:var(--surface);color:var(--text);font-size:10.5px;font-weight:600;white-space:nowrap
 }
 .clBtn:hover:not(:disabled){background:var(--bg)}
 .clBtn:disabled{opacity:.38;cursor:default}
 .clBtn.danger{color:var(--danger)}
 .clBtn[hidden]{display:none!important}
-.clPreview{height:30px;border-radius:8px;border:1px solid var(--rule);box-shadow:inset 0 0 0 1px #0001}
-.clStops{display:flex;flex-direction:column;gap:5px}
-.clStopRow{display:flex;align-items:center;gap:5px}
-.clStopRow input[type=range]{flex:1;min-width:40px;accent-color:var(--water)}
-.clStopPos{flex:none;width:34px;font:9.5px var(--mono);color:var(--muted);text-align:right}
-.clStopRow input[type=color]{flex:none;width:28px;height:28px;min-width:28px;padding:0;border:1px solid var(--rule);border-radius:6px;background:var(--bg);cursor:pointer}
-.clStopDel{flex:none;width:24px;height:24px;min-width:24px;min-height:24px;padding:0;border-radius:6px;background:transparent;color:var(--muted);font-size:14px;line-height:1}
+.clAddStop{width:100%}
+.clPreview{height:32px;border-radius:8px;border:1px solid var(--rule);box-shadow:inset 0 0 0 1px #0001}
+.clStops{display:flex;flex-direction:column;gap:6px}
+.clStopsHead,.clStopRow{display:grid;grid-template-columns:minmax(70px,1fr) 38px 28px 78px 26px;align-items:center;gap:6px}
+.clStopsHead{padding:0 1px;font-size:8.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.clStopRow input{margin:0;min-width:0}
+.clStopRow input[type=range]{width:100%;min-width:40px;accent-color:var(--water)}
+.clStopPos{font:9.5px var(--mono);color:var(--muted);text-align:right}
+.clStopRow input[type=color]{width:28px;height:28px;min-width:28px;padding:0;border:1px solid var(--rule);border-radius:6px;background:var(--bg);cursor:pointer}
+.clStopRow .clHex{width:100%}
+.clStopDel{width:26px;height:26px;min-width:26px;min-height:26px;padding:0;border-radius:6px;background:transparent;color:var(--muted);font-size:14px;line-height:1}
 .clStopDel:hover:not(:disabled){background:color-mix(in srgb,var(--danger) 12%,var(--surface));color:var(--danger)}
 .clStopDel:disabled{opacity:.3;cursor:default}
 .clUsage{display:flex;flex-direction:column;gap:5px;padding-top:3px}
@@ -98,9 +108,10 @@
 .clStatus{min-height:16px;font-size:10.5px;color:var(--danger);line-height:1.35}
 .clStatus:empty{display:none}
 @media(max-width:640px){
- #colorLibrary{width:calc(100vw - 16px);max-height:88vh}
- .clBody{grid-template-columns:1fr;overflow:auto}
- .clSide{border-right:0;border-bottom:1px solid var(--rule);overflow:visible;max-height:none}
- .clMain{overflow:visible}
- .clEditorHead{flex-wrap:wrap}
+ #colorLibrary{width:calc(100vw - 16px);height:auto;max-height:88vh}
+ .clBody{display:flex;flex-direction:column;overflow:auto}
+ .clSide{flex:none;border-right:0;border-bottom:1px solid var(--rule);overflow:visible}
+ .clMain{flex:none;min-height:auto;overflow:visible}
+ .clEditorHead{grid-template-columns:minmax(0,1fr) auto auto auto}
+ .clStopsHead,.clStopRow{grid-template-columns:minmax(0,1fr) 36px 28px 72px 26px;gap:4px}
 }
