@@ -1029,5 +1029,9 @@ const Route=(()=>{
  updateStatus();
  if(typeof mapReady!=='undefined'&&mapReady&&typeof mapReady.then==='function')mapReady.then(setupMap);
  if(typeof MutationObserver!=='undefined')new MutationObserver(syncStyle).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
- return {open,close,addPoint,active:()=>state.open,save:saveRoute,undo,redo}
+ function attribution(){
+  if(!state.open||!state.route||state.route.offroad)return '';
+  return '© OpenStreetMap contributors · OSRM / FOSSGIS'+(state.profile==='transit'?' · Transitous':'')
+ }
+ return {open,close,addPoint,attribution,active:()=>state.open,save:saveRoute,undo,redo}
 })();

@@ -85,7 +85,7 @@ def run(pw, port):
     assert formats == ['A3', 'A4', 'A5', 'Letter'], formats
     for sel in ('#mapExportOrientation', '#mapExportDpi', '#mapExportTitle', '#mapExportSubtitle',
                 '#mapExportAuthor', '#mapExportPaper', '#mapExportMargin', '#mapExportBorder',
-                '#mapExportLegend', '#mapExportScale', '#mapExportNorth', '#mapExportAttribution',
+                '#mapExportLegend', '#mapExportScale', '#mapExportNorth',
                 '#mapExportOverflow', '#mapExportOverflowOffset'):
         assert p.locator(sel).count() == 1, sel
     orient = p.eval_on_selector_all('#mapExportOrientation option', 'els => els.map(e => e.value)')
@@ -98,6 +98,9 @@ def run(pw, port):
     assert p.evaluate("""() => [...document.querySelectorAll('#mapExportDialog input, #mapExportDialog select, #mapExportDialog button')]
         .every(el => el.getAttribute('aria-label') || el.labels?.length || el.textContent.trim())""")
 
+    assert p.locator('#mapExportAttribution').count() == 0
+    assert 'личного использования' in p.inner_text('#mapExportNotice')
+    assert p.evaluate("MapExport.snapshotInfo().metersPerPixel > 0")
     st = p.evaluate('MapExport.state()')
     assert (st['format'], st['orientation'], st['dpi']) == ('A4', 'portrait', 300), st
     info = p.evaluate('MapExport.snapshotInfo()')
@@ -143,7 +146,7 @@ def run(pw, port):
     assert p.evaluate('MapExport.state().margin') == 18
     hash = cur
 
-    for sel in ('#mapExportBorder', '#mapExportLegend', '#mapExportScale', '#mapExportNorth', '#mapExportAttribution'):
+    for sel in ('#mapExportBorder', '#mapExportLegend', '#mapExportScale', '#mapExportNorth'):
         p.uncheck(sel)
         off_hash = stats(p)['hash']
         assert off_hash != hash, sel + ' off must redraw preview'
@@ -168,12 +171,13 @@ def run(pw, port):
     assert p.inner_text('#mapExportOverflowOffsetOut') == '20 мм'
 
     # WorldCover legend switches to the 11-class legend.
-    p.evaluate("preferences.worldcover = true; MapExport.renderPreview();")
+    p.evaluate("preferences.worldcover=true;applyLayers();MapExport.open()")
+    assert 'WorldCover' in p.evaluate("MapExport.snapshotInfo().credits")
     wc_hash = stats(p)['hash']
     assert wc_hash != ov2, 'WorldCover legend must change preview'
     assert p.evaluate('coverClasses.length === 11')
-    p.evaluate("preferences.worldcover = false; MapExport.renderPreview();")
-    assert stats(p)['hash'] == ov2
+    p.evaluate("preferences.worldcover=false;applyLayers();MapExport.open()")
+    assert 'WorldCover' not in p.evaluate("MapExport.snapshotInfo().credits")
 
     # Persisted state uses validated JSON.
     stored = p.evaluate("JSON.parse(localStorage.getItem('geo.mapExport'))")
@@ -200,6 +204,14 @@ def run(pw, port):
         data = fh.read()
     assert png_size(data) == (2480, 1754)
 
+    # Settings changed during encoding cannot rename an already rendered file.
+    with p.expect_download(timeout=30000) as delayed:
+        p.evaluate('''() => {
+          $('mapExportDownload').click();
+          $('mapExportFormat').value='Letter';
+          $('mapExportFormat').dispatchEvent(new Event('change'));
+        }''')
+    assert delayed.value.suggested_filename == 'geoloom-map-A3-landscape.png'
     # 300 DPI works on a compact format (A5 portrait: 1748×2480 px).
     p.select_option('#mapExportFormat', 'A5')
     p.select_option('#mapExportOrientation', 'portrait')

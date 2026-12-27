@@ -1,0 +1,59 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm');
+const assert=require('node:assert/strict'),test=require('node:test');
+const src=fs.readFileSync(require.resolve('../app/map-export.js'),'utf8');
+function harness(){
+ const text=[],events={},style={layers:[],sources:{}};
+ const ctx=new Proxy({measureText:s=>({width:s.length*1.1}),fillText:s=>text.push(s),
+  getImageData:()=>({data:new Uint8Array(4096).fill(255)}),
+  createRadialGradient:()=>({addColorStop(){}})}, {get:(obj,key)=>obj[key]??(()=>{})});
+ const canvas=()=>({width:800,height:600,getContext:()=>ctx,toBlob:f=>f({ok:true})});
+ const map={getZoom:()=>9,getCanvas:canvas,getCenter:()=>({lng:1,lat:50}),getBearing:()=>0,
+  getLayer:()=>({}),getStyle:()=>style,getSource:()=>null,getTerrain:()=>({source:'dem'}),
+  unproject:()=>({distanceTo:()=>160}),loaded:()=>true,triggerRepaint(){},
+  once:(e,fn)=>events[e]=fn,off:e=>delete events[e]};
+ const dom={dialog:{open:true},download:{},refresh:{},preview:canvas(),loading:{},
+  status:{classList:{toggle(){}}},stage:{classList:{toggle(){}}},loadingText:{},meta:{}};
+ const env={domStub:dom,map,document:{createElement:canvas},setTimeout,clearTimeout,
+  layerCatalog:{cartoDark:['CARTO Тёмная']},localStorage:{getItem:()=>'{"attribution":false}'}};
+ const api=vm.runInNewContext(src.slice(0,src.lastIndexOf('  buildDom();'))+`
+ dom=domStub;
+ return {refreshView,exportBlob,activeSources,legendModel,attributionText,layoutAttribution,centerScale,fileName};
+ })()`,env);
+ return {api,env,ctx,dom,style,map,events,text}
+}
+test('only active credits, no truncation, actual base and layer colors, center scale',()=>{
+ const {api,env,style,ctx}=harness();
+ const long='Source '.repeat(60)+'Last';
+ for(const [id,extra] of Object.entries({cartoDark:{},off:{layout:{visibility:'none'}},faint:{paint:{'raster-opacity':0}},high:{minzoom:10},low:{maxzoom:9}})){
+  style.layers.push({id,source:id,type:'raster',...extra});style.sources[id]={attribution:id==='cartoDark'?long:id}
+ }
+ style.sources.dem={attribution:'Relief'};style.sources.unused={attribution:'Unused'};
+ const active=api.activeSources();
+ assert.deepEqual([...active.keys()],['cartoDark','dem']);
+ const credits=api.attributionText(active);
+ assert.equal(credits,long+' · Relief');
+ const layout=api.layoutAttribution(ctx,{x:10,y:10,w:88,h:150},credits);
+ assert.ok(layout.lines.length>4);assert.equal(layout.lines.join(' '),credits);
+ assert.equal(api.legendModel(active).rows[0].label,'CARTO Тёмная');
+ Object.assign(env,{book:{layers:[{id:'a',name:'A'}]},rows:[{layerId:'a',color:'#af1122'}],
+  $:()=>({checked:true}),rowColor:r=>r.color,isVisible:()=>true,rowVisiblePaint:()=>true,areaRow:()=>false});
+ assert.equal(api.legendModel(active).rows[0].color,'#af1122');
+ assert.equal(api.centerScale(800,600),10);
+ assert.equal(api.fileName({format:'A3',orientation:'landscape'}),'geoloom-map-A3-landscape.png')
+});
+test('new frame blocks previous export, missing canvas rejects download, credits cannot be disabled',async()=>{
+ const {api,dom,map,events,text,style}=harness();
+ style.sources.dem={attribution:'Required credit'};
+ let task=api.refreshView(false);
+ events.render();await task;
+ assert.equal(dom.download.disabled,false);
+ assert.ok((await api.exportBlob()).ok);assert.ok(text.includes('Required credit'));
+ task=api.refreshView(false);
+ assert.equal(dom.download.disabled,true);
+ await assert.rejects(api.exportBlob(),/снимка/);
+ events.render();await task;
+ map.getCanvas=()=>null;await api.refreshView(false);
+ assert.equal(dom.download.disabled,true);
+ await assert.rejects(api.exportBlob(),/снимка/)
+});

@@ -4,7 +4,7 @@
   const PAPER={A3:[297,420],A4:[210,297],A5:[148,210],Letter:[215.9,279.4]};
   const STORE_KEY='geo.mapExport';
   const MAX_TEXT=120;
-  const DEFAULTS={format:'A4',orientation:'portrait',dpi:300,title:'',subtitle:'',author:'',paper:'#f5f0e3',margin:12,border:true,legend:true,scale:true,north:true,attribution:true,overflow:false,overflowOffset:10};
+  const DEFAULTS={format:'A4',orientation:'portrait',dpi:300,title:'',subtitle:'',author:'',paper:'#f5f0e3',margin:12,border:true,legend:true,scale:true,north:true,overflow:false,overflowOffset:10};
   const SANS="'IBM Plex Sans','Segoe UI',sans-serif";
   const MONO="'IBM Plex Mono',Consolas,monospace";
   const FALLBACK_COVER=[
@@ -12,14 +12,12 @@
     ['#fa0000','Застройка'],['#b4b4b4','Открытый грунт'],['#f0f0f0','Снег и лёд'],['#0064c8','Вода'],
     ['#0096a0','Болота'],['#00cf75','Мангры'],['#fae6a0','Мхи и лишайники']
   ];
-  const USER_SWATCHES=['#1857c4','#a8390b','#2f6b3f','#7a5200','#6b3fa0','#0f766e','#9d174d','#475569'];
-
   const TEMPLATE=`
 <dialog id="mapExportDialog" aria-labelledby="mapExportHeading">
   <div class="mx-head">
     <div class="mx-head-text">
       <h2 id="mapExportHeading">Экспорт карты</h2>
-      <p>Оформление бумажной карты и PNG для печати и презентаций</p>
+      <p id="mapExportNotice">Сохраняется композиция текущего вида для личного использования. Атрибуция обязательна. Исходные тайлы не выгружаются.</p>
     </div>
     <button type="button" class="mx-close" id="mapExportClose" aria-label="Закрыть" title="Закрыть">×</button>
   </div>
@@ -67,9 +65,8 @@
         <div class="mx-checks">
           <label class="mx-check"><input type="checkbox" id="mapExportBorder" data-setting="border" checked><span>Рамка карты</span></label>
           <label class="mx-check"><input type="checkbox" id="mapExportLegend" data-setting="legend" checked><span>Легенда</span></label>
-          <label class="mx-check"><input type="checkbox" id="mapExportScale" data-setting="scale" checked><span>Масштабная линейка</span></label>
+          <label class="mx-check"><input type="checkbox" id="mapExportScale" data-setting="scale" checked><span>Масштаб в центре карты (приблизительно)</span></label>
           <label class="mx-check"><input type="checkbox" id="mapExportNorth" data-setting="north" checked><span>Стрелка севера</span></label>
-          <label class="mx-check"><input type="checkbox" id="mapExportAttribution" data-setting="attribution" checked><span>Атрибуция источников</span></label>
           <label class="mx-check"><input type="checkbox" id="mapExportOverflow" data-setting="overflow"><span>Декоративный выход за рамку</span></label>
         </div>
         <div class="mx-field mx-offset" id="mapExportOffsetRow">
@@ -143,7 +140,6 @@
       legend:bool(get('legend'),DEFAULTS.legend),
       scale:bool(get('scale'),DEFAULTS.scale),
       north:bool(get('north'),DEFAULTS.north),
-      attribution:bool(get('attribution'),DEFAULTS.attribution),
       overflow:bool(get('overflow'),DEFAULTS.overflow),
       overflowOffset:num(get('overflowOffset'),DEFAULTS.overflowOffset,0,25)
     };
@@ -285,6 +281,16 @@
       try{map.once('idle',finish)}catch{finish()}
     });
   }
+  function blankRatio(canvas){
+    const t=document.createElement('canvas');
+    t.width=32;t.height=32;
+    const g=t.getContext('2d',{willReadFrequently:true});
+    g.drawImage(canvas,0,0,32,32);
+    const d=g.getImageData(0,0,32,32).data;
+    let blank=0;
+    for(let i=3;i<d.length;i+=4)if(d[i]<8)blank++;
+    return blank/1024
+  }
   function captureMap(){
     return new Promise(resolve=>{
       if(cancelCapture)cancelCapture();
@@ -307,9 +313,15 @@
           c.width=mc.width;
           c.height=mc.height;
           c.getContext('2d').drawImage(mc,0,0);
-          const center=map.getCenter();
+          const empty=blankRatio(c);
+          if(empty===1)return resolve(null);
+          const center=map.getCenter(),cssW=mc.clientWidth||mc.width,cssH=mc.clientHeight||mc.height;
+          const active=activeSources();
+          const credits=attributionText(active);
+          const legend=legendModel(active);
+          const metersPerPixel=centerScale(cssW,cssH);
           resolve({
-            canvas:c,width:mc.width,height:mc.height,
+            canvas:c,empty,width:mc.width,height:mc.height,credits,legend,metersPerPixel,
             cssW:mc.clientWidth||mc.width,cssH:mc.clientHeight||mc.height,
             dpr:mc.width/(mc.clientWidth||mc.width),
             center:[center.lng,center.lat],zoom:map.getZoom(),bearing:map.getBearing()
@@ -357,15 +369,16 @@
     }
   }
   function onDialogClose(){
+    if(dom?.dialog.open)return;
     viewSeq++;snapshot=null;
     if(cancelCapture){cancelCapture();cancelCapture=null}
     if(!dom)return;
     setLoading(false);
     dom.refresh.disabled=false;
+    dom.download.disabled=true;
     dom.preview.width=0;
     dom.preview.height=0;
     if(!exportBusy){
-      dom.download.disabled=true;
       setStatus('Готово',false);
     }
   }
@@ -459,55 +472,75 @@
   }
 
   // ---------- Legend / attribution models ----------
+  // Freeze map metadata in the same render callback as the pixels.
+  function activeSources(){
+    const style=map.getStyle(),zoom=map.getZoom(),sources=new Map();
+    const add=id=>{
+      if(!id||sources.has(id))return;
+      const src=style.sources[id];
+      if(src)sources.set(id,src.attribution||map.getSource(id)?.attribution||'')
+    };
+    for(const layer of style.layers){
+      if(!layer.source||layer.layout?.visibility==='none'||zoom<(layer.minzoom??0)||zoom>=(layer.maxzoom??Infinity))continue;
+      const props=layer.type==='symbol'?['text-opacity','icon-opacity']:[layer.type+'-opacity'];
+      const live=map.getLayer(layer.id);
+      if(props.every(key=>{
+        const opacity=layer.paint?.[key];
+        if(typeof opacity==='number')return opacity===0;
+        return Array.isArray(opacity)&&live?.paint?.get?.(key)===0
+      }))continue;
+      add(layer.source)
+    }
+    add(map.getTerrain?.()?.source);
+    return sources
+  }
+  function centerScale(w,h){
+    try{
+      const dx=Math.min(8,w/10);
+      const left=map.unproject([w/2-dx,h/2]),right=map.unproject([w/2+dx,h/2]);
+      const value=left.distanceTo(right)/(2*dx);
+      return Number.isFinite(value)&&value>0?value:null
+    }catch{return null}
+  }
   function visibleUserLayers(){
-    try{
-      if(typeof book==='undefined'||!book||!Array.isArray(book.layers))return [];
-      const used=new Set();
-      if(typeof rows!=='undefined'&&Array.isArray(rows)){
-        for(const r of rows){
-          if(!r||r.deleted||!r.layerId)continue;
-          const show=typeof isVisible==='function'?isVisible(r):!r.hidden;
-          if(show)used.add(r.layerId);
-        }
+    if(typeof book==='undefined'||typeof rows==='undefined'||!$('mine').checked)return [];
+    const colors=new Map();
+    for(const r of rows){
+      if(!isVisible(r)||!rowVisiblePaint(r))continue;
+      const color=areaRow(r)&&rowFillAlpha(r)===0&&r.stroke?r.stroke:rowColor(r);
+      if(!colors.has(r.layerId))colors.set(r.layerId,new Set());
+      colors.get(r.layerId).add(normHex(color))
+    }
+    const result=[];
+    for(const layer of book.layers){
+      if(layer.analysis||layer.deleted||layer.hidden)continue;
+      for(const color of colors.get(layer.id)||[]){
+        result.push({color,label:cleanText(layer.name)||'Слой'});
+        if(result.length===6)return result
       }
-      return book.layers
-        .filter(l=>l&&!l.deleted&&!l.analysis&&!l.hidden&&used.has(l.id))
-        .map(l=>cleanText(String(l.name||'Слой'))||'Слой')
-        .slice(0,6);
-    }catch{return []}
+    }
+    return result
   }
-  function basemapTitle(){
-    try{
-      const base=(typeof preferences!=='undefined'&&preferences&&preferences.base)||'satellite';
-      if(typeof baseNames!=='undefined'&&baseNames&&baseNames[base])return cleanText(String(baseNames[base]))||'Спутник';
-      if(base==='satellite'){
-        try{if(typeof satelliteMode==='function'&&satelliteMode()==='esri')return 'Esri World Imagery'}catch{}
-        return 'Спутник · Sentinel-2';
-      }
-      const names={osm:'Улицы',hybrid:'Гибрид',ggc250:'ГГЦ 250 м',topo1000:'Генштаб 1 км',wikimapia:'Викимапия',night:'Ночной вид'};
-      return names[base]||'Карта GeoLoom';
-    }catch{return 'Карта GeoLoom'}
+  function basemapTitle(active){
+    for(const id of ['opentopo','cartoLight','cartoDark','esriTopo']){
+      if(active.has(id))return layerCatalog[id][0]
+    }
+    if(active.has('hd')||active.has('hdBase'))return 'Esri World Imagery';
+    if(active.has('satellite')||active.has('overview'))return 'Спутник · Sentinel-2';
+    if(active.has('osm'))return 'OpenStreetMap';
+    return 'Карта GeoLoom'
   }
-  function legendModel(){
-    let wc=false;
-    try{wc=typeof preferences!=='undefined'&&!!preferences.worldcover}catch{}
-    if(wc){
-      let classes=FALLBACK_COVER;
-      try{
-        if(typeof coverClasses!=='undefined'&&Array.isArray(coverClasses)&&coverClasses.length)classes=coverClasses;
-      }catch{}
-      const rows=classes
-        .filter(c=>Array.isArray(c)&&c.length>=2)
-        .map(c=>({color:normHex(c[0]),label:cleanText(String(c[1]))||'Класс'}));
-      if(rows.length)return {title:'ESA WorldCover 2021',subtitle:'Классы покрытия',rows};
+  function legendModel(active){
+    if(active.has('worldcover')){
+      const classes=typeof coverClasses!=='undefined'?coverClasses:FALLBACK_COVER;
+      return {title:'ESA WorldCover 2021',subtitle:'Классы покрытия',
+        rows:classes.map(([color,label])=>({color:normHex(color),label:cleanText(label)}))}
     }
     const userLayers=visibleUserLayers();
-    if(userLayers.length){
-      return {title:'Легенда',subtitle:'Слои объектов',rows:userLayers.map((name,i)=>({color:USER_SWATCHES[i%USER_SWATCHES.length],label:name}))};
-    }
-    return {title:'Легенда',subtitle:'',rows:[{color:'#1857c4',label:basemapTitle()}]};
+    if(userLayers.length)return {title:'Легенда',subtitle:'Слои объектов',rows:userLayers};
+    return {title:'Легенда',subtitle:'',rows:[{color:'#1857c4',label:basemapTitle(active)}]}
   }
-  function attributionText(){
+  function attributionText(active){
     const parts=[];
     const seen=new Set();
     const add=html=>{
@@ -536,16 +569,12 @@
       seen.add(key);
       parts.push(s);
     };
-    try{
-      if(typeof map!=='undefined'&&map&&typeof map.getStyle==='function'){
-        const style=map.getStyle();
-        const sources=style&&style.sources||{};
-        for(const src of Object.values(sources)){
-          if(src&&src.attribution)add(src.attribution);
-        }
-      }
-    }catch{}
-    return parts.length?parts.join(' · '):'GeoLoom · данные OpenStreetMap';
+    for(const [id,credit] of active){
+      add(credit);
+      if(id==='contours'&&typeof activeDem==='function')add(activeDem().attribution);
+      if(id==='route'&&typeof Route!=='undefined')add(Route.attribution?.())
+    }
+    return parts.join(' · ')
   }
 
   // ---------- Map frame and decorations ----------
@@ -702,18 +731,19 @@
       cy+=r.h;
     }
   }
-  function layoutAttribution(ctx,F,cfg,L){
-    const text=attributionText();
-    const reserved=L?L.w+2.5:0;
-    const maxW=Math.max(30,F.w-8-reserved);
-    const padX=2.6,padY=1.5,lineH=2.75,size=2.05;
-    ctx.font=font(400,size,SANS);
-    const lines=wrapLines(ctx,text,Math.max(10,maxW-padX*2),4);
-    let mw=0;
-    for(const l of lines)mw=Math.max(mw,ctx.measureText(l).width);
-    const w=Math.min(maxW,Math.max(44,mw+padX*2));
-    const h=lines.length*lineH+padY*2;
-    return {lines,w,h,x:F.x+4,y:F.y+F.h-4-h,padX,padY,lineH,size};
+  function layoutAttribution(ctx,F,text){
+    if(!text)return null;
+    // Dedicated full-width footer. Never clip credits behind a legend or title.
+    const padX=2.6,padY=1.5,w=F.w;
+    let size=2.3,lines,lineH,h;
+    do{
+      ctx.font=font(400,size,SANS);
+      lines=wrapLines(ctx,text,w-padX*2);
+      lineH=size*1.3;h=lines.length*lineH+padY*2;
+      if(h<F.h*.3)break;
+      size*=.9
+    }while(size>0.1);
+    return {lines,w,h,x:F.x,y:F.y+F.h-h,padX,padY,lineH,size};
   }
   function drawAttribution(ctx,A,col){
     drawCard(ctx,A.x,A.y,A.w,A.h,col,1.9);
@@ -745,18 +775,17 @@
     }
     return Math.round(m)+' м';
   }
-  function drawScaleBar(ctx,F,crop,snap,cfg,col,attrLay){
-    const lat=snap&&snap.center&&Number.isFinite(snap.center[1])?clamp(snap.center[1],-85,85):0;
-    const zoom=snap&&Number.isFinite(snap.zoom)?clamp(snap.zoom,-2,30):0;
-    const mPerCss=40075016.686*Math.cos(lat*Math.PI/180)/(512*Math.pow(2,zoom));
+  function drawScaleBar(ctx,F,crop,snap,col){
+    const mPerCss=snap?.metersPerPixel;
+    if(!(mPerCss>0))return;
     const visibleCss=crop&&crop.visibleWidthCss>0?crop.visibleWidthCss:1;
     const metersPerMm=mPerCss*visibleCss/F.w;
     const target=F.w*0.25*metersPerMm;
     const nice=niceDistance(target);
     let barMm=nice/metersPerMm;
     if(!Number.isFinite(barMm)||barMm<=0)barMm=F.w*0.25;
-    barMm=clamp(barMm,8,F.w*0.5);
-    const labelStart='0';
+    if(barMm>F.w*.5)return;
+    const labelStart='≈ центр';
     let labelEnd;
     try{labelEnd=typeof formatDistance==='function'?String(formatDistance(nice)):fmtDist(nice)}catch{labelEnd=fmtDist(nice)}
     const pad=2.6,labelSize=2.35,labelH=labelSize*1.25,barH=1.8,gapLB=1.0;
@@ -764,7 +793,7 @@
     const contentW=Math.max(barMm,ctx.measureText(labelStart).width+ctx.measureText(labelEnd).width+5);
     const w=contentW+pad*2;
     const h=pad*2+labelH+gapLB+barH;
-    const bottom=attrLay?attrLay.y-3.2:F.y+F.h-4;
+    const bottom=F.y+F.h-4;
     const y=Math.max(F.y+3,bottom-h);
     const x=F.x+4;
     drawCard(ctx,x,y,w,h,col,1.9);
@@ -775,7 +804,7 @@
     ctx.textBaseline='top';
     ctx.fillText(labelStart,bx,y+pad);
     ctx.textAlign='right';
-    ctx.fillText(labelEnd,bx+barMm,y+pad);
+    ctx.fillText(labelEnd,bx+contentW,y+pad);
     ctx.textAlign='left';
     ctx.fillStyle=rgba(col.paper,0.98);
     ctx.fillRect(bx,by,barMm,barH);
@@ -917,15 +946,16 @@
 
     const m=clamp(cfg.margin,5,30);
     const F={x:m,y:m,w:pageW-2*m,h:pageH-2*m};
-    const legendLay=cfg.legend?layoutLegend(ctx,legendModel(),F,pageW):null;
+    const attrLay=layoutAttribution(ctx,F,snap?.credits);
+    if(attrLay)F.h-=attrLay.h+2;
+    const legendLay=cfg.legend&&snap?layoutLegend(ctx,snap.legend,F,pageW):null;
     const crop=drawMapIntoFrame(ctx,F,snap,col);
     drawBorder(ctx,F,col,cfg.border);
-    const attrLay=cfg.attribution?layoutAttribution(ctx,F,cfg,legendLay):null;
-    if(cfg.scale)drawScaleBar(ctx,F,crop,snap,cfg,col,attrLay);
-    if(attrLay)drawAttribution(ctx,attrLay,col);
-    if(legendLay)drawLegend(ctx,legendLay,F,cfg,col,pageW,pageH);
+    if(cfg.scale)drawScaleBar(ctx,F,crop,snap,col);
+    if(legendLay)drawLegend(ctx,legendLay,F,cfg,col,pageW,attrLay?attrLay.y+1:pageH);
     if(cfg.north)drawNorthArrow(ctx,F,snap,cfg,col,pageW,pageH);
     drawTitleBlock(ctx,F,pageW,pageH,cfg,col);
+    if(attrLay)drawAttribution(ctx,attrLay,col);
   }
   function drawPage(ctx,pxW,pxH,pageW,pageH,cfg,snap){
     ctx.setTransform(1,0,0,1,0,0);
@@ -965,7 +995,8 @@
     return await new Promise((resolve,reject)=>{
       try{
         canvas.toBlob(blob=>{
-          if(blob)resolve(blob);
+          if(frame.token!==viewSeq)reject(new Error('Вид изменился'));
+          else if(blob)resolve(blob);
           else reject(new Error('Не удалось сформировать PNG'));
         },'image/png');
       }catch(err){reject(err)}
@@ -999,6 +1030,7 @@
       setTimeout(()=>URL.revokeObjectURL(url),4000);
       setStatus('PNG передан для сохранения',false);
     }catch(err){
+      if(token!==viewSeq)return;
       setStatus('Ошибка экспорта',false);
       try{if(typeof notify==='function')notify('Не удалось сохранить PNG: '+(err&&err.message?err.message:'ошибка'))}catch{}
     }finally{
@@ -1011,20 +1043,8 @@
   }
   function snapshotInfo(){
     if(!snapshot)return {width:0,height:0,ready:false,blankRatio:1};
-    let blankRatio=1;
-    try{
-      const t=document.createElement('canvas');
-      t.width=32;
-      t.height=32;
-      const g=t.getContext('2d',{willReadFrequently:true});
-      g.drawImage(snapshot.canvas,0,0,32,32);
-      const d=g.getImageData(0,0,32,32).data;
-      let blank=0;
-      for(let i=0;i<d.length;i+=4)if(d[i+3]<8)blank++;
-      blankRatio=blank/(32*32);
-    }catch{}
     return {
-      width:snapshot.canvas.width,height:snapshot.canvas.height,ready:true,blankRatio,
+      width:snapshot.canvas.width,height:snapshot.canvas.height,ready:true,blankRatio:snapshot.empty,credits:snapshot.credits,metersPerPixel:snapshot.metersPerPixel,
       cssWidth:snapshot.cssW,cssHeight:snapshot.cssH,dpr:snapshot.dpr,zoom:snapshot.zoom,bearing:snapshot.bearing
     };
   }
@@ -1042,6 +1062,7 @@
   function close(){
     if(!dom||!dom.dialog)return;
     if(dom.dialog.open){
+      snapshot=null;viewSeq++;dom.download.disabled=true;
       try{dom.dialog.close()}catch{
         dom.dialog.removeAttribute('open');
         onDialogClose();

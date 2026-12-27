@@ -6,7 +6,7 @@ const providers={
  night:{maxzoom:8,url:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_CityLights_2012/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
  attribution:'VIIRS 2012 · NASA Earth Observatory / NOAA via NASA GIBS',exportAllowed:false},
  worldcover:{minzoom:0,maxzoom:15,url:'worldcover://{z}/{x}/{y}',
- attribution:'<a href="https://esa-worldcover.org/">ESA WorldCover 2021</a> · CC BY 4.0',exportAllowed:false},
+ attribution:'<a href="https://esa-worldcover.org/">ESA WorldCover project 2021</a> / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · CC BY 4.0 · Terrascope / VITO Remote Sensing',exportAllowed:false},
  ggc250:{minzoom:7,maxzoom:15,url:'nakarte://ggc250/{z}/{x}/{y}',
  attribution:'<a href="https://nakarte.me/">Nakarte.me</a> · GGC 250m (ГосГИСЦентр)',exportAllowed:false},
  topo1000:{minzoom:7,maxzoom:13,url:'nakarte://topo1000/{z}/{x}/{y}',
@@ -20,7 +20,7 @@ const providers={
  cartoDark:{minzoom:0,maxzoom:19,url:'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
   attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>',exportAllowed:false},
  esriTopo:{minzoom:0,maxzoom:19,url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
-  attribution:'Esri World Topographic Map · Esri, HERE, Garmin, © OpenStreetMap contributors',exportAllowed:false}
+  attribution:'Esri World Topographic Map · Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS User Community',exportAllowed:false}
 };
 const satelliteModes=['both','sentinel','esri'];
 const satelliteModeLabels={both:'Sentinel-2 · Esri',sentinel:'Только Sentinel-2',esri:'Только Esri'};
@@ -1152,7 +1152,7 @@ function raster(id,active){
   const preset=graphicsPreset();
   const coarse=map.isMoving()&&!sat;
   const tileSize=sat||id==='ggc250'?(coarse?preset.zoomTileSize:preset.restTileSize):256;
-  map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':id==='hd'?'hd://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:id==='satellite'?providers.hd.attribution:config.attribution});
+  map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':id==='hd'?'hd://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:config.attribution});
   if(id==='ggc250')map.getSource(id).calculateTileZoom=viewLod;
   if(id==='satellite')map.getSource(id).calculateTileZoom=(zoom,d,h,c,fov)=>{
    const level=viewLod(zoom,d,h,c,fov);
