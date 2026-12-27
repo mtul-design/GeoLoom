@@ -170,10 +170,10 @@ def route(pw, port):
         assert page.evaluate("localStorage.getItem('geo.routeProfile')") == 'bike'
         page.locator('[data-route-profile="foot"]').click()
         page.wait_for_function("$('routeSummary').textContent.includes('мин') && !$('routeSave').disabled", timeout=8000)
-        assert len(reqs) == 4 and '/routed-foot/' in reqs[3], reqs
+        assert len(reqs) == 5 and '/routed-foot/' in reqs[3] and '/routed-foot/' in reqs[4], reqs
         page.locator('[data-route-profile="transit"]').click()
         page.wait_for_function("$('routeSummary').textContent.includes('30 мин') && !$('routeSave').disabled", timeout=8000)
-        assert len(reqs) == 6 and 'api.transitous.org' in reqs[4] and 'api.transitous.org' in reqs[5], reqs
+        assert len(reqs) == 7 and 'api.transitous.org' in reqs[5] and 'api.transitous.org' in reqs[6], reqs
         assert page.evaluate("localStorage.getItem('geo.routeProfile')") == 'transit'
         transit = page.evaluate("""() => { const d=map.getSource('route')._data; const fs=(d.geojson||d).features;
           return {features:fs.map(f=>({walk:!!f.properties.walk,points:f.geometry.coordinates.length})),
@@ -187,7 +187,7 @@ def route(pw, port):
         page.screenshot(path=str(paths / 'transit-dark.png'))
         page.locator('[data-route-profile="car"]').click()
         page.wait_for_function("$('routeSummary').textContent.includes('мин') && !$('routeSave').disabled", timeout=8000)
-        assert len(reqs) == 7 and '/routed-car/' in reqs[6], reqs
+        assert len(reqs) == 8 and '/routed-car/' in reqs[7], reqs
         rows = page.locator('.routePoint')
         rows.nth(1).get_by_role('button', name='Выше').click()
         page.wait_for_function("document.querySelectorAll('.routeLeg').length===2 && $('routeSummary').textContent.includes('мин')", timeout=8000)
@@ -195,7 +195,7 @@ def route(pw, port):
         rows = page.locator('.routePoint')
         rows.nth(1).get_by_role('button', name='Удалить точку').click()
         page.wait_for_function("document.querySelectorAll('.routeMarker:not(.preview)').length===2 && $('routeSummary').textContent.includes('мин') && !$('routeSave').disabled", timeout=8000)
-        assert len(reqs) == 9
+        assert len(reqs) == 10
 
         page.click('#routeSave')
         page.wait_for_function("rows.some(r=>r.kind==='path'&&r.name.startsWith('Маршрут'))", timeout=8000)
@@ -210,9 +210,14 @@ def route(pw, port):
         page.mouse.move(560, 380)
         page.mouse.click(560, 380)
         page.mouse.click(740, 430)
-        page.wait_for_function("!$('routeError').hidden", timeout=8000)
-        err = page.evaluate("({text:$('routeError').textContent,summary:$('routeSummary').textContent,save:$('routeSave').disabled})")
-        assert 'не найден' in err['text'] and err['save'] and err['summary'] == 'Маршрут не построен', err
+        page.wait_for_function("$('routeSummary').textContent.includes('мин') && !$('routeSave').disabled", timeout=8000)
+        direct = page.evaluate("""() => { const d=map.getSource('route')._data,fs=(d.geojson||d).features;
+          return {errorHidden:$('routeError').hidden,hint:$('routeHint').textContent,
+            legs:[...document.querySelectorAll('.routeLeg')].map(e=>e.textContent),
+            features:fs.map(f=>({walk:!!f.properties.walk,points:f.geometry.coordinates.length}))};}""")
+        assert direct['errorHidden'] and 'напрямую' in direct['hint'], direct
+        assert direct['features'] and all(f['walk'] and f['points']==2 for f in direct['features']), direct
+        assert 'по прямой' in direct['legs'][0], direct
         page.click('#routeClose')
         assert page.locator('#routePanel').is_hidden() and page.locator('#route').get_attribute('aria-pressed') == 'false'
 

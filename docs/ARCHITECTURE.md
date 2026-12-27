@@ -60,7 +60,7 @@
 | Изолинии (клиентская часть) | `app/contours.js` |
 | Небо за картой, атмосфера и облака над картой (WebGL2) | `app/sky.js`, `app/atmosphere.js` |
 | Метки, линии, пути, фигуры, редактор | `app/library.js` |
-| Профиль высоты и уклонов, экспорт PNG/SVG/HTML | `app/profile.js`, `app/profile.css` |
+| Профиль высоты и уклонов, экспорт PNG/SVG/HTML, перетаскиваемая панель | `app/profile.js`, `app/profile.css` |
 | Настройки, тема и пресеты графики | `app/settings.js` |
 | Оболочка WinForms/WebView2 | `desktop//Program.cs` |
 | Локальные ассеты и шрифты | `app/data`, `app/fonts`, `vendor/` |
@@ -97,7 +97,7 @@ GPU не отключается (`--disable-gpu` запрещён); WebGPU по�
 | Wikimapia | `i0–i15.wikimapia.org` | `wikimapia://` |
 | ESA WorldCover 2021 | `mapproxy.terrascope.be` | `worldcover://` WMS |
 | Рельеф | Mapzen → Mapterhorn → Copernicus GLO-30 | `terrain.js`, `dem://`/`bathy://` |
-| Маршруты | FOSSGIS OSRM (`routing.openstreetmap.de`) и Transitous/MOTIS (`api.transitous.org`) | `route.js`: GET `/route/v1/driving/...` для машины/велосипеда/пешком и GET `/api/v6/plan` по парам точек для общественного транспорта; при отказе не-пешего участка — пеший fallback OSRM для этого участка/пары, сегменты с `walk` рисуются пунктирными слоями `route-line-walk`/`route-halo-walk` (`line-dasharray: [1.4, 1.6]`) |
+| Маршруты | FOSSGIS OSRM (`routing.openstreetmap.de`) и Transitous/MOTIS (`api.transitous.org`) | `route.js`: GET `/route/v1/driving/...` для машины/велосипеда/пешком и GET `/api/v6/plan` по парам точек для общественного транспорта; при отказе не-пешего участка — пеший fallback OSRM для этого участка/пары, при недоступности пешего — прямой отрезок между точками и прямые перемычки к точкам; сегменты с `walk` рисуются пунктирными слоями `route-line-walk`/`route-halo-walk` (`line-dasharray: [1.4, 1.6]`); точки маршрута имеют собственную историю undo/redo (`Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y`) |
 | Профиль высоты и уклонов | DEM Mapzen → Mapterhorn → Copernicus GLO-30 (существующие тайлы) | `profile.js`: `fetchDemTile` вдоль линии; экспорт PNG/SVG/HTML формируется локально |
 
 Сетевые ошибки не оставляют вечный баннер: растры повторяются (4/12/30 с), DEM переключает провайдера и повторяется (5/15/30 с и по `online`), OSM пересоздаёт источник по `online`, изолинии пересчитываются. Виртуальный хост `atlas.geoloom.local` обслуживает локальные файлы с `DenyCors`; навигация и сообщения экспорта ограничены `NavigationStarting`/`WebMessageReceived`.

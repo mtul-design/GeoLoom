@@ -6,14 +6,14 @@ const Profile=(()=>{
   slope:{label:'Уклоны',title:'Уклоны · градиент и экстремумы',icon:'profileSlope'},
   mono:{label:'Моно',title:'Моно · линия одним цветом',icon:'profileMono'}
  };
- const panel=$('profilePanel'),chartEl=$('profileChart'),summaryEl=$('profileSummary'),subtitleEl=$('profileSubtitle');
+ const panel=$('profilePanel'),headEl=panel.querySelector('.profileHead'),chartEl=$('profileChart'),summaryEl=$('profileSummary'),subtitleEl=$('profileSubtitle');
  const titleEl=$('profileTitle'),statusEl=$('profileStatus'),modesEl=panel.querySelector('.profileModes');
  const exportBtn=$('profileExport'),closeBtn=$('profileClose'),exportMenu=$('profileExportMenu'),downloadBtn=$('profileDownload');
  const ratioWInput=$('profileRatioW'),ratioHInput=$('profileRatioH');
  const state={
   visible:false,source:'',key:'',title:'',kind:'',coords:[],samples:null,stats:null,
   loading:false,awaitingData:false,error:'',statusText:'',serial:0,controller:null,
-  mode:'height',ratio:{w:16,h:9},format:'png',exportOpen:false,hover:-1,layout:null,exporting:false
+  mode:'height',ratio:{w:16,h:9},format:'png',exportOpen:false,hover:-1,layout:null,exporting:false,pos:null
  };
  function validPoint(p){return Array.isArray(p)&&p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<=180&&Math.abs(p[1])<=90}
  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -537,10 +537,19 @@ const Profile=(()=>{
  function active(source,key){
   return state.visible&&(!source||state.source===source)&&(key==null||state.key===String(key))
  }
+ function applyPanelPosition(){
+  if(!state.pos||!state.visible)return;
+  const w=panel.offsetWidth||0,h=panel.offsetHeight||0;
+  const left=clamp(state.pos.left,8,Math.max(8,innerWidth-w-8));
+  const top=clamp(state.pos.top,36,Math.max(36,innerHeight-h-8));
+  state.pos={left,top};
+  panel.style.left=left+'px';panel.style.top=top+'px';panel.style.right='auto';panel.style.bottom='auto';panel.style.transform='none'
+ }
  function updateProfileHeight(){
   if(!state.visible)return;
   const h=panel.offsetHeight;
-  if(h>0)document.documentElement.style.setProperty('--profile-h',h+'px')
+  if(h>0)document.documentElement.style.setProperty('--profile-h',h+'px');
+  if(state.pos)applyPanelPosition()
  }
 
  // ---------- Export ----------
@@ -690,6 +699,27 @@ const Profile=(()=>{
    else return;
    e.preventDefault();setHover(clamp(next,0,n-1))
   });
+  if(headEl){
+   headEl.title='Перетащите панель за шапку';
+   headEl.addEventListener('pointerdown',e=>{
+    if(e.button!==0||e.target.closest('button,input,a,select,textarea'))return;
+    e.preventDefault();
+    const rect=panel.getBoundingClientRect();
+    state.pos={left:rect.left,top:rect.top};applyPanelPosition();
+    const id=e.pointerId,startX=e.clientX,startY=e.clientY,startLeft=rect.left,startTop=rect.top;
+    headEl.classList.add('dragging');
+    try{headEl.setPointerCapture(id)}catch{}
+    const move=ev=>{if(ev.pointerId!==id)return;state.pos={left:startLeft+ev.clientX-startX,top:startTop+ev.clientY-startY};applyPanelPosition()};
+    const end=ev=>{
+     if(ev.pointerId!==id)return;
+     headEl.classList.remove('dragging');
+     headEl.removeEventListener('pointermove',move);headEl.removeEventListener('pointerup',end);headEl.removeEventListener('pointercancel',end);
+     try{if(headEl.hasPointerCapture(id))headEl.releasePointerCapture(id)}catch{}
+    };
+    headEl.addEventListener('pointermove',move);headEl.addEventListener('pointerup',end);headEl.addEventListener('pointercancel',end)
+   })
+  }
+  window.addEventListener('resize',()=>{if(state.visible&&state.pos)applyPanelPosition()});
   if(typeof ResizeObserver!=='undefined'){
    new ResizeObserver(()=>{
     if(!state.visible)return;

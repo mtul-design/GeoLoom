@@ -9,7 +9,8 @@ const Route=(()=>{
  const panel=$('routePanel'),trigger=$('route'),waypointsEl=$('routeWaypoints');
  const summaryEl=$('routeSummary'),hintEl=$('routeHint'),errorEl=$('routeError'),legsEl=$('routeLegs');
  const state={open:false,profile:'car',points:[],markers:[],route:null,loading:false,error:'',
-  controller:null,timer:0,serial:0,dragging:false,suppressClick:0,layerReady:false,adding:false,lastHover:null,profileOn:false};
+  controller:null,timer:0,serial:0,dragging:false,suppressClick:0,layerReady:false,adding:false,lastHover:null,profileOn:false,
+  undoStack:[],redoStack:[]};
  try{const saved=localStorage.getItem('geo.routeProfile');if(PROFILES[saved])state.profile=saved}catch{}
  const previewEl=document.createElement('div');
  previewEl.className='routeMarker preview';previewEl.hidden=true;previewEl.setAttribute('aria-hidden','true');
@@ -77,6 +78,23 @@ const Route=(()=>{
    {type:'Feature',properties:{walk:!!seg.walk},geometry:{type:'LineString',coordinates:seg.coordinates}}
   ))})
  }
+ function clonePoints(points=state.points){return points.map(p=>[p[0],p[1]])}
+ function pushUndo(){
+  state.undoStack.push(clonePoints());
+  if(state.undoStack.length>60)state.undoStack.shift();
+  state.redoStack.length=0
+ }
+ function resetHistory(){state.undoStack.length=0;state.redoStack.length=0}
+ function revertHistory(from,to){
+  if(!state.open||!from.length)return false;
+  to.push(clonePoints());
+  const points=from.pop();
+  state.points=clonePoints(points);state.error='';state.adding=false;
+  hidePreview();renderMarkers();renderWaypoints();updateCursor();requestRoute(false);updateStatus();
+  return true
+ }
+ function undo(){return revertHistory(state.undoStack,state.redoStack)}
+ function redo(){return revertHistory(state.redoStack,state.undoStack)}
  function hidePreview(){previewEl.hidden=true}
  function showPreview(p){
   if(!state.open||!state.layerReady||!validPoint(p)||!(state.points.length<2||state.adding)){hidePreview();return}
@@ -112,8 +130,10 @@ const Route=(()=>{
    marker.on('dragstart',()=>{state.dragging=true;el.classList.add('dragging')});
    marker.on('dragend',()=>{
     state.dragging=false;state.suppressClick=performance.now();el.classList.remove('dragging');
-    const ll=marker.getLngLat();
-    if(i<state.points.length){state.points[i]=[Number(ll.lng.toFixed(6)),Number(ll.lat.toFixed(6))];renderWaypoints();requestRoute(false)}
+    const ll=marker.getLngLat(),next=[Number(ll.lng.toFixed(6)),Number(ll.lat.toFixed(6))];
+    if(i<state.points.length&&(state.points[i][0]!==next[0]||state.points[i][1]!==next[1])){
+     pushUndo();state.points[i]=next;renderWaypoints();requestRoute(false)
+    }
    });
    state.markers.push(marker)
   })
@@ -146,6 +166,7 @@ const Route=(()=>{
   if(state.points.length===0)hintEl.textContent='Кликните по карте, чтобы поставить первую точку.';
   else if(state.points.length===1)hintEl.textContent='Кликните по карте, чтобы поставить вторую точку.';
   else if(state.adding)hintEl.textContent='Кликните по карте, чтобы добавить ещё одну точку.';
+  else if(state.route?.direct)hintEl.textContent='Пеший участок проложен напрямую — участки обозначены пунктиром.';
   else if(state.route?.fallback)hintEl.textContent='Часть маршрута пешком — участки обозначены пунктиром.';
   else hintEl.textContent='';
   const addPointBtn=$('routeAddPoint');
@@ -173,7 +194,8 @@ const Route=(()=>{
    const row=document.createElement('div');row.className='routeLeg';
    const name=document.createElement('b');name.textContent=pointName(i)+' → '+pointName(i+1);
    let metaText=fmtDistance(leg.distance)+' · '+fmtDuration(leg.duration);
-   if(state.profile!=='foot'&&leg.walk)metaText+=' · '+(leg.allWalk?'пешком':'с пешими участками');
+   if(leg.direct)metaText+=' · '+(state.profile==='foot'?'по прямой':'пешком по прямой');
+   else if(state.profile!=='foot'&&leg.walk)metaText+=' · '+(leg.allWalk?'пешком':'с пешими участками');
    const meta=document.createElement('span');meta.textContent=metaText;
    row.append(name,meta);legsEl.append(row)
   })
@@ -234,46 +256,90 @@ const Route=(()=>{
   const legs=Array.isArray(route.legs)?route.legs.map(l=>({distance:Number(l.distance)||0,duration:Number(l.duration)||0})):[];
   return {coordinates,distance,duration,legs}
  }
+ function directWalkingLeg(pair){
+  const a=[pair[0][0],pair[0][1]],b=[pair[1][0],pair[1][1]];
+  const distance=lineMeters([a,b]);
+  return {coordinates:[a,b],distance,duration:distance/1.4,direct:true}
+ }
+ function withFootConnectors(pair,coords){
+  const a=[pair[0][0],pair[0][1]],b=[pair[1][0],pair[1][1]];
+  const clean=[];
+  for(const p of coords||[]){
+   if(!validPoint(p))continue;
+   const q=[Number(p[0]),Number(p[1])],last=clean.at(-1);
+   if(!last||Math.abs(last[0]-q[0])>1e-9||Math.abs(last[1]-q[1])>1e-9)clean.push(q)
+  }
+  if(clean.length<2)return {coordinates:[a,b],extraMeters:lineMeters([a,b])};
+  const out=[];
+  let extra=0;
+  if(lineMeters([a,clean[0]])>.5){out.push(a);extra+=lineMeters([a,clean[0]])}
+  for(const p of clean){const last=out.at(-1);if(!last||Math.abs(last[0]-p[0])>1e-9||Math.abs(last[1]-p[1])>1e-9)out.push(p)}
+  if(lineMeters([out.at(-1),b])>.5){extra+=lineMeters([out.at(-1),b]);out.push(b)}
+  return {coordinates:out,extraMeters:extra}
+ }
+ function directRouteResult(points,fallback){
+  const segments=[],legs=[];let distance=0,duration=0;
+  for(let i=1;i<points.length;i++){
+   const d=directWalkingLeg([points[i-1],points[i]]);
+   pushRouteSegment(segments,d.coordinates,true);
+   legs.push({distance:d.distance,duration:d.duration,walk:true,allWalk:true,direct:true,fallback:!!fallback});
+   distance+=d.distance;duration+=d.duration
+  }
+  return {coordinates:mergeRouteSegments(segments),distance,duration,legs,segments,fallback:!!fallback,direct:true}
+ }
  async function fetchWalkingLeg(pair,signal){
-  const r=await fetchOsrm(PROFILES.foot,pair,signal);
-  return {coordinates:r.coordinates,distance:r.distance,duration:r.duration,legs:r.legs}
+  try{
+   const r=await fetchOsrm(PROFILES.foot,pair,signal);
+   const conn=withFootConnectors(pair,r.coordinates);
+   const extra=conn.extraMeters;
+   return {coordinates:conn.coordinates,distance:r.distance+extra,duration:r.duration+extra/1.4,legs:r.legs,direct:false}
+  }catch(err){
+   if(err?.name==='AbortError')throw err;
+   return directWalkingLeg(pair)
+  }
  }
  async function fetchOsrmProfile(prof,signal){
   const pts=state.points;
   if(state.profile==='foot'){
-   const r=await fetchOsrm(prof,pts,signal);
-   return {coordinates:r.coordinates,distance:r.distance,duration:r.duration,
-    legs:(r.legs.length?r.legs:[{distance:r.distance,duration:r.duration}]).map(l=>({distance:l.distance,duration:l.duration,walk:true,allWalk:true})),
-    segments:[{walk:true,coordinates:r.coordinates}],fallback:false}
+   const segments=[],legs=[];let distance=0,duration=0,direct=false;
+   for(let i=1;i<pts.length;i++){
+    const r=await fetchWalkingLeg([pts[i-1],pts[i]],signal);
+    pushRouteSegment(segments,r.coordinates,true);
+    legs.push({distance:r.distance,duration:r.duration,walk:true,allWalk:true,direct:!!r.direct});
+    distance+=r.distance;duration+=r.duration;if(r.direct)direct=true
+   }
+   const coordinates=mergeRouteSegments(segments);
+   if(coordinates.length<2)throw Error('bad');
+   return {coordinates,distance,duration,legs,segments,fallback:false,direct}
   }
   try{
    const r=await fetchOsrm(prof,pts,signal);
    return {coordinates:r.coordinates,distance:r.distance,duration:r.duration,
     legs:(r.legs.length?r.legs:[{distance:r.distance,duration:r.duration}]).map(l=>({distance:l.distance,duration:l.duration,walk:false,allWalk:false})),
-    segments:[{walk:false,coordinates:r.coordinates}],fallback:false}
+    segments:[{walk:false,coordinates:r.coordinates}],fallback:false,direct:false}
   }catch(err){
    if(err?.name==='AbortError')throw err;
    if(pts.length<=2){
     const foot=await fetchWalkingLeg(pts,signal);
     return {coordinates:foot.coordinates,distance:foot.distance,duration:foot.duration,
-     legs:[{distance:foot.distance,duration:foot.duration,walk:true,allWalk:true,fallback:true}],
-     segments:[{walk:true,coordinates:foot.coordinates}],fallback:true}
+     legs:[{distance:foot.distance,duration:foot.duration,walk:true,allWalk:true,fallback:true,direct:!!foot.direct}],
+     segments:[{walk:true,coordinates:foot.coordinates}],fallback:true,direct:!!foot.direct}
    }
-   const segments=[],legs=[];let distance=0,duration=0,fallback=false;
+   const segments=[],legs=[];let distance=0,duration=0,fallback=false,direct=false;
    for(let i=1;i<pts.length;i++){
     const pair=[pts[i-1],pts[i]];let r,walk=false;
     try{r=await fetchOsrm(prof,pair,signal)}
     catch(e){
      if(e?.name==='AbortError')throw e;
-     r=await fetchWalkingLeg(pair,signal);walk=true;fallback=true
+     r=await fetchWalkingLeg(pair,signal);walk=true;fallback=true;if(r.direct)direct=true
     }
     pushRouteSegment(segments,r.coordinates,walk);
-    legs.push({distance:r.distance,duration:r.duration,walk,allWalk:walk,fallback:walk});
+    legs.push({distance:r.distance,duration:r.duration,walk,allWalk:walk,fallback:walk,direct:!!r.direct});
     distance+=r.distance;duration+=r.duration
    }
    const coordinates=mergeRouteSegments(segments);
    if(coordinates.length<2)throw Error('bad');
-   return {coordinates,distance,duration,legs,segments,fallback}
+   return {coordinates,distance,duration,legs,segments,fallback,direct}
   }
  }
  async function fetchTransitPair(a,b,signal){
@@ -287,7 +353,7 @@ const Route=(()=>{
   return it
  }
  async function fetchTransit(signal){
-  const segments=[],legs=[];let distance=0,duration=0,fallback=false;
+  const segments=[],legs=[];let distance=0,duration=0,fallback=false,direct=false;
   const pts=state.points;
   for(let i=1;i<pts.length;i++){
    const pair=[pts[i-1],pts[i]];let it=null;
@@ -296,8 +362,8 @@ const Route=(()=>{
     if(err?.name==='AbortError')throw err;
     const foot=await fetchWalkingLeg(pair,signal);
     pushRouteSegment(segments,foot.coordinates,true);
-    legs.push({distance:foot.distance,duration:foot.duration,walk:true,allWalk:true,fallback:true});
-    distance+=foot.distance;duration+=foot.duration;fallback=true;continue
+    legs.push({distance:foot.distance,duration:foot.duration,walk:true,allWalk:true,fallback:true,direct:!!foot.direct});
+    distance+=foot.distance;duration+=foot.duration;fallback=true;if(foot.direct)direct=true;continue
    }
    const pairCoords=[];let anyWalk=false,anyRide=false;
    for(const leg of it.legs){
@@ -314,18 +380,18 @@ const Route=(()=>{
    if(pairCoords.length<2){
     const foot=await fetchWalkingLeg(pair,signal);
     pushRouteSegment(segments,foot.coordinates,true);
-    legs.push({distance:foot.distance,duration:foot.duration,walk:true,allWalk:true,fallback:true});
-    distance+=foot.distance;duration+=foot.duration;fallback=true;continue
+    legs.push({distance:foot.distance,duration:foot.duration,walk:true,allWalk:true,fallback:true,direct:!!foot.direct});
+    distance+=foot.distance;duration+=foot.duration;fallback=true;if(foot.direct)direct=true;continue
    }
    const legDistance=Number.isFinite(Number(it.distance))?Number(it.distance):lineMeters(pairCoords);
    const legDuration=Number.isFinite(Number(it.duration))?Number(it.duration):it.legs.reduce((s,l)=>s+(Number(l.duration)||0),0);
    const d=Math.max(0,legDistance),t=Math.max(0,legDuration);
-   legs.push({distance:d,duration:t,walk:anyWalk,allWalk:anyWalk&&!anyRide,fallback:false});
+   legs.push({distance:d,duration:t,walk:anyWalk,allWalk:anyWalk&&!anyRide,fallback:false,direct:false});
    distance+=d;duration+=t
   }
   const coordinates=mergeRouteSegments(segments);
   if(coordinates.length<2)throw Error('bad');
-  return {coordinates,distance,duration,legs,segments,fallback}
+  return {coordinates,distance,duration,legs,segments,fallback,direct}
  }
  async function fetchRoute(serial,fit){
   state.timer=0;
@@ -334,11 +400,17 @@ const Route=(()=>{
   let timedOut=false;
   const timeout=setTimeout(()=>{timedOut=true;ctrl.abort()},30000);
   try{
-   const prof=profile();
-   const result=prof.type==='transit'?await fetchTransit(ctrl.signal):await fetchOsrmProfile(prof,ctrl.signal);
+   const prof=profile();let result;
+   try{
+    result=prof.type==='transit'?await fetchTransit(ctrl.signal):await fetchOsrmProfile(prof,ctrl.signal)
+   }catch(err){
+    if(serial!==state.serial||!state.open)return;
+    if(timedOut&&err?.name==='AbortError')result=directRouteResult(state.points,state.profile!=='foot');
+    else throw err
+   }
    if(serial!==state.serial||!state.open)return;
    if(result.coordinates.length>200000)throw Error('bad');
-   state.route={geometry:{type:'LineString',coordinates:result.coordinates},segments:result.segments,distance:result.distance,duration:result.duration,legs:result.legs,profile:state.profile,fallback:!!result.fallback};
+   state.route={geometry:{type:'LineString',coordinates:result.coordinates},segments:result.segments,distance:result.distance,duration:result.duration,legs:result.legs,profile:state.profile,fallback:!!result.fallback,direct:!!result.direct};
    state.loading=false;state.error='';
    drawRoute();
    if(fit)fitRoute();
@@ -347,7 +419,7 @@ const Route=(()=>{
     if(!Profile.update('route','route',payload))Profile.open('route','route',payload)
    }
    updateStatus();
-   if(typeof logEvent==='function')logEvent('info','map','Маршрут построен',{profile:state.profile,points:state.points.length,distance:Math.round(result.distance),duration:Math.round(result.duration),fallback:!!result.fallback})
+   if(typeof logEvent==='function')logEvent('info','map','Маршрут построен',{profile:state.profile,points:state.points.length,distance:Math.round(result.distance),duration:Math.round(result.duration),fallback:!!result.fallback,direct:!!result.direct})
   }catch(err){
    if(serial!==state.serial||!state.open)return;
    state.loading=false;state.route=null;state.profileOn=false;clearRouteLine();
@@ -379,6 +451,7 @@ const Route=(()=>{
  }
  function placePoint(p){
   const fit=state.points.length===1;
+  pushUndo();
   if(state.points.length<2)state.points.push(p);
   else state.points.splice(state.points.length-1,0,p);
   state.error='';renderMarkers();renderWaypoints();updateCursor();requestRoute(fit)
@@ -399,6 +472,7 @@ const Route=(()=>{
  function movePoint(i,delta){
   const j=i+delta;
   if(i<0||j<0||i>=state.points.length||j>=state.points.length)return;
+  pushUndo();
   const points=state.points.slice();
   [points[i],points[j]]=[points[j],points[i]];
   state.points=points;state.error='';state.adding=false;hidePreview();
@@ -406,11 +480,13 @@ const Route=(()=>{
  }
  function removePoint(i){
   if(i<0||i>=state.points.length)return;
+  pushUndo();
   state.points.splice(i,1);state.error='';state.adding=false;hidePreview();
   renderMarkers();renderWaypoints();requestRoute(false);updateStatus();updateCursor()
  }
  function clearPoints(){
   if(!state.points.length&&!state.route&&!state.error&&!state.adding)return;
+  if(state.points.length)pushUndo();
   abortRequest();state.serial++;
   state.points=[];state.route=null;state.loading=false;state.error='';state.adding=false;state.profileOn=false;
   if(typeof Profile!=='undefined')Profile.hide('route');
@@ -431,7 +507,7 @@ const Route=(()=>{
   if(typeof layersOpen==='function')layersOpen(false);
   if(typeof Palette!=='undefined'&&typeof Palette.close==='function')Palette.close();
   if(typeof dismiss==='function')dismiss();
-  state.open=true;state.error='';state.adding=false;state.lastHover=null;
+  state.open=true;state.error='';state.adding=false;state.lastHover=null;resetHistory();
   panel.hidden=false;
   trigger.classList.add('on');trigger.setAttribute('aria-pressed','true');
   hidePreview();updateCursor();
@@ -441,7 +517,7 @@ const Route=(()=>{
  function close(){
   if(!state.open)return;
   state.open=false;abortRequest();state.serial++;
-  state.points=[];state.route=null;state.loading=false;state.error='';state.adding=false;state.profileOn=false;
+  state.points=[];state.route=null;state.loading=false;state.error='';state.adding=false;state.profileOn=false;resetHistory();
   if(typeof Profile!=='undefined')Profile.hide('route');
   hidePreview();removeMarkers();clearRouteLine();
   panel.hidden=true;
@@ -552,5 +628,5 @@ const Route=(()=>{
  updateStatus();
  if(typeof mapReady!=='undefined'&&mapReady&&typeof mapReady.then==='function')mapReady.then(setupMap);
  if(typeof MutationObserver!=='undefined')new MutationObserver(syncStyle).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
- return {open,close,addPoint,active:()=>state.open,save:saveRoute}
+ return {open,close,addPoint,active:()=>state.open,save:saveRoute,undo,redo}
 })();

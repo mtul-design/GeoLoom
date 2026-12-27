@@ -717,7 +717,10 @@ window.addEventListener('keydown',e=>{
  if(e.defaultPrevented||document.querySelector('dialog[open]')||e.target.isContentEditable||e.target.matches?.('input,textarea,select'))return;
  if(e.ctrlKey||e.metaKey){
   if(e.code==='KeyZ'||e.code==='KeyY'||['z','y','я','н'].includes(e.key.toLowerCase())){
-   e.preventDefault();if(e.shiftKey||e.code==='KeyY'||['y','н'].includes(e.key.toLowerCase()))redoLast();else undoLast()
+   e.preventDefault();
+   const redo=e.shiftKey||e.code==='KeyY'||['y','н'].includes(e.key.toLowerCase());
+   if(typeof Route!=='undefined'&&Route.active()){if(redo)Route.redo();else Route.undo();return}
+   if(redo)redoLast();else undoLast()
   }
   return
  }
