@@ -204,7 +204,23 @@ internal static class Program
                     "https://www.ecmwf.int/en/forecasts/datasets/open-data",
                     "https://www.naturalearthdata.com/", "https://www.openstreetmap.org/",
                     "https://registry.opendata.aws/terrain-tiles/", "https://nakarte.me/",
-                    "https://wikimapia.org/", "https://esa-worldcover.org/", "https://earthdata.nasa.gov/"
+                    "https://opentopomap.org/", "https://www.arcgis.com/",
+                    "https://wikimapia.org/", "https://esa-worldcover.org/", "https://earthdata.nasa.gov/",
+                    "https://www.openstreetmap.org/copyright", "https://creativecommons.org/licenses/by-sa/3.0/",
+                    "https://earthdata.nasa.gov/gibs",
+                    "https://opentopomap.org/about", "https://mapterhorn.com/attribution",
+                    "https://nasa-gibs.github.io/gibs-api-docs/",
+                    "https://www.gebco.net/", "https://www.gebco.net/data-products/gebco-web-services/web-map-service",
+                    "https://emodnet.ec.europa.eu/",
+                    "https://emodnet.ec.europa.eu/en/terms-use-emodnet-online-services-data-and-data-products",
+                    "https://global-surface-water.appspot.com/",
+                    "https://soilgrids.org/", "https://www.isric.org/explore/soilgrids",
+                    "https://macrostrat.org/",
+                    "https://www.ncei.noaa.gov/products/etopo-global-relief-model",
+                    "https://www.dwd.de/", "https://www.dwd.de/EN/ourservices/opendata/opendata.html",
+                    "https://www.gloh2o.org/koppen",
+                    "https://www.worldpop.org/", "https://ourairports.com/data/",
+                    "https://earthquake.usgs.gov/", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php"
                 };
                 core.NewWindowRequested += (_,e)=>{
                     e.Handled=true;

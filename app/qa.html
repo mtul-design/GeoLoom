@@ -1,7 +1,7 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=53">
-<link rel="stylesheet" href="editor.css?v=14"><link rel="stylesheet" href="palette.css?v=5"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=2"><link rel="stylesheet" href="scene.css?v=4"><link rel="stylesheet" href="route.css?v=3"><link rel="stylesheet" href="profile.css?v=3"><link rel="stylesheet" href="color-library.css?v=2"><link rel="stylesheet" href="layers-ui.css?v=2"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=56">
+<link rel="stylesheet" href="editor.css?v=17"><link rel="stylesheet" href="palette.css?v=5"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=2"><link rel="stylesheet" href="scene.css?v=7"><link rel="stylesheet" href="route.css?v=5"><link rel="stylesheet" href="profile.css?v=3"><link rel="stylesheet" href="color-library.css?v=2"><link rel="stylesheet" href="map-export.css?v=2"><link rel="stylesheet" href="image-overlay.css?v=2"><link rel="stylesheet" href="layers-ui.css?v=2"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='light'?'light':'dark'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -229,6 +229,7 @@
   <button type="button" id="routeColor" class="routeColorBtn" title="Цвет маршрута" aria-label="Цвет маршрута"><span></span></button>
   <button type="button" id="routeClear" class="routeGhost" disabled>Очистить</button>
   <span class="routeSpacer"></span>
+  <button type="button" id="routeApply" class="routeApply" disabled title="Построить маршрут и показать его на карте">Применить</button>
   <button type="button" id="routeSave" class="routePrimary" disabled>Сохранить как путь</button>
  </div>
  <div class="routeAttribution">© OpenStreetMap contributors · OSRM / FOSSGIS · Transitous</div>
@@ -277,6 +278,10 @@
   <button type="button" id="profileDownload" class="profileExportBtn">Скачать</button>
  </div>
 </section>
+<div id="wcLegend" class="floatingLegend" role="dialog" aria-label="Легенда WorldCover" hidden>
+ <div class="floatingLegendHead"><strong>WorldCover 2021</strong><button type="button" id="wcLegendClose" title="Скрыть легенду" aria-label="Скрыть легенду">×</button></div>
+ <div class="floatingLegendGrid" id="wcLegendGrid"></div>
+</div>
 <div id="status" role="status">Загрузка атласа…</div>
 <dialog id="options">
 <form id="settingsForm">
@@ -368,6 +373,7 @@
 <p><strong>OurAirports</strong><br>Срез открытого справочника <a href="https://ourairports.com/data/">OurAirports</a> (public domain) в локальном файле data/airports.json.</p>
 <p><strong>USGS Earthquakes</strong><br><a href="https://earthquake.usgs.gov/">USGS Earthquake Hazards Program</a>, public domain; живой GeoJSON-фид M2.5+ за неделю, не система предупреждения.</p>
 <p><strong>ESA WorldCover · 2021</strong><br>ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Данные земного покрова 10 м, CC BY 4.0. Тайлы WMS предоставлены Terrascope (VITO Remote Sensing), загружаются только видимые тайлы, экспорт растров отключён.</p>
+
 <p><strong>Погода · ECMWF Open Data</strong><br>Прогнозы IFS и AIFS: Европейский центр среднесрочных прогнозов погоды (ECMWF), <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">Open Data</a>, лицензия <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Данные загружаются по HTTP Range при включении слоя и не распространяются вместе с приложением.</p>
 <p><strong>© OpenStreetMap contributors</strong> · векторные данные Shortbread v1, ODbL 1.0. https://www.openstreetmap.org/copyright</p>
 <p><strong>Ночные огни · 2012</strong><br>VIIRS · NASA Earth Observatory / NOAA. Архивный слой низкого разрешения. Ползунок меняет его непрозрачность.</p>
@@ -390,7 +396,8 @@
 <p>Колесо меняет масштаб. Зажмите его над поверхностью и двигайте мышь в стороны для поворота, вверх и вниз для наклона. Ctrl+ЛКМ вращает камеру на месте на полный оборот — как будто вы смотрите по сторонам из текущей точки; при достижении взгляда строго вверх, в небо, камера плавно разворачивается, не переворачиваясь.</p>
 <p>Галочка «3D-рельеф» в меню «Вид» или в настройках приложения включает онлайн-высоты; там же выбираются звёздное небо и облака. Кнопка с замочком в верхней панели блокирует перемещение карты, чтобы удобно ставить метки и пути. Компас возвращает вид сверху.</p><p>Правая кнопка открывает меню точки. Esc возвращает в режим обзора. Стрелка компаса сбрасывает поворот и наклон. Настройки приложения и качество графики открываются в меню «Параметры».</p>
 <p>«Объекты» открывает вкладки 2D и 3D. В «Карте и слоях» создайте слой и папку. Для точки выберите «Точка» и укажите место на карте или введите координаты в карточке. Тип и значение можно оставить пустыми. Построение поверхности доступно в меню папки.</p>
-<p>Линейка и плитка «Линия» измеряют отрезок. Второй клик сохраняет его. Путь и полигон — по Enter или «Готово». Тяните узел или середину ребра. ПКМ или Delete удаляет узел. Стрелки перемещают, кольца вращают. Shift задаёт шаг 15°. Esc отменяет жест. Отмена действия — Ctrl+Z, повтор — Ctrl+Y или Ctrl+Shift+Z.</p>
+<p>Линейка и плитка «Линия» измеряют отрезок. Второй клик сохраняет его. Путь и полигон — по Enter, «Готово» или клику по первой вершине. Тяните узел или середину ребра. Для точного положения выберите вершину и введите широту с долготой в карточке. ПКМ или Delete удаляет узел. Стрелки перемещают, кольца вращают. Shift задаёт шаг 15°. Esc отменяет жест. Отмена действия — Ctrl+Z, повтор — Ctrl+Y или Ctrl+Shift+Z.</p>
+<p>Меню «Файл → Экспорт карты…» готовит лист A3/A4/A5/Letter со стилями оформления, предпросмотром, обязательной атрибуцией, масштабом и севером сверху; камера по умолчанию строго сверху вниз, при строгом виде без рельефа добавляются координатная сетка и легенда высот. В «Файл → Импорт в ГИС…» выбирается тип импорта: таблицы/ГИС-файлы или своё изображение на карту (с координатами четырёх углов и прозрачностью). В «Карте и слоях» доступны картографические подложки, немодальные перетаскиваемые настройки слоя и плавающая легенда WorldCover кнопкой ▦ рядом со слоем.</p>
 <p>«Файл» открывает импорт и экспорт WGS 84. Мастер импорта распознаёт таблицы CSV/TSV, XLSX и ГИС-форматы, единицы и несколько измерений; проверьте сводку и столбцы перед добавлением. GeoJSON сохраняет все измерения и параметры объёмных тел.</p></dialog>
 <div id="pivot" hidden></div>
 <div id="places" hidden>
@@ -403,7 +410,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=4"></script><script src="logs.js?v=9"></script><script src="settings.js?v=33"></script><script src="atlas.js?v=36"></script><script src="menus.js?v=18"></script><script src="osm.js?v=33"></script><script src="project.js?v=6"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=2"></script><script src="library.js?v=55"></script><script src="features.js?v=4"></script><script src="import-tables.js?v=1"></script><script src="exchange.js?v=2"></script><script src="navigation.js?v=31"></script><script src="ui.js?v=38"></script><script src="color-library.js?v=2"></script><script src="analysis-core.js?v=5"></script><script src="analysis.js?v=5"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=6"></script><script src="palette.js?v=7"></script><script src="properties.js?v=10"></script><script src="editor.js?v=16"></script><script src="vertices.js?v=3"></script><script src="terrain.js?v=47"></script><script src="profile.js?v=4"></script><script src="contours.js?v=37"></script><script src="atmosphere.js?v=30"></script><script src="sky.js?v=28"></script><script src="water.js?v=8"></script><script src="weather-core.js?v=2"></script><script src="weather.js?v=12"></script><script src="open-layers.js?v=2"></script><script src="imagery.js?v=74"></script><script src="layers-ui.js?v=2"></script><script src="route.js?v=9"></script><script>
+<script src="vendor/maplibre-gl.js?v=4"></script><script src="logs.js?v=10"></script><script src="settings.js?v=33"></script><script src="atlas.js?v=38"></script><script src="menus.js?v=21"></script><script src="osm.js?v=33"></script><script src="project.js?v=9"></script><script src="geometry.js?v=5"></script><script src="catalog.js?v=2"></script><script src="library.js?v=56"></script><script src="features.js?v=6"></script><script src="import-tables.js?v=1"></script><script src="exchange.js?v=2"></script><script src="navigation.js?v=31"></script><script src="ui.js?v=41"></script><script src="color-library.js?v=2"></script><script src="analysis-core.js?v=5"></script><script src="analysis.js?v=5"></script><script src="scene.js?v=6"></script><script src="drawing.js?v=8"></script><script src="palette.js?v=9"></script><script src="properties.js?v=10"></script><script src="editor.js?v=20"></script><script src="vertices.js?v=6"></script><script src="terrain.js?v=47"></script><script src="profile.js?v=4"></script><script src="contours.js?v=37"></script><script src="atmosphere.js?v=30"></script><script src="sky.js?v=28"></script><script src="water.js?v=8"></script><script src="weather-core.js?v=2"></script><script src="weather.js?v=12"></script><script src="open-layers.js?v=3"></script><script src="imagery.js?v=77"></script><script src="layers-ui.js?v=2"></script><script src="route.js?v=12"></script><script src="map-export.js?v=3"></script><script src="image-overlay.js?v=3"></script><script>
 map.getCanvas().style.pointerEvents='none';
 atlasReady.then(()=>map.once('idle')).then(async()=>{
  try{

@@ -187,7 +187,8 @@ def route(pw, port):
         page.screenshot(path=str(paths / 'transit-dark.png'))
         page.locator('[data-route-profile="car"]').click()
         page.wait_for_function("$('routeSummary').textContent.includes('мин') && !$('routeSave').disabled", timeout=8000)
-        assert len(reqs) == 8 and '/routed-car/' in reqs[7], reqs
+        # The earlier car route is reused from the in-memory cache.
+        assert len(reqs) == 7 and page.evaluate("localStorage.getItem('geo.routeProfile')") == 'car', reqs
         rows = page.locator('.routePoint')
         rows.nth(1).get_by_role('button', name='Выше').click()
         page.wait_for_function("document.querySelectorAll('.routeLeg').length===2 && $('routeSummary').textContent.includes('мин')", timeout=8000)
@@ -195,7 +196,8 @@ def route(pw, port):
         rows = page.locator('.routePoint')
         rows.nth(1).get_by_role('button', name='Удалить точку').click()
         page.wait_for_function("document.querySelectorAll('.routeMarker:not(.preview)').length===2 && $('routeSummary').textContent.includes('мин') && !$('routeSave').disabled", timeout=8000)
-        assert len(reqs) == 10
+        # Reordering and deleting the middle point each fetch a new pair once.
+        assert len(reqs) == 9 and '/routed-car/' in reqs[7] and '/routed-car/' in reqs[8], reqs
 
         page.click('#routeSave')
         page.wait_for_function("rows.some(r=>r.kind==='path'&&r.name.startsWith('Маршрут'))", timeout=8000)

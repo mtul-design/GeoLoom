@@ -6,7 +6,7 @@ const providers={
  night:{maxzoom:8,url:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_CityLights_2012/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
  attribution:'VIIRS 2012 · NASA Earth Observatory / NOAA via NASA GIBS',exportAllowed:false},
  worldcover:{minzoom:0,maxzoom:15,url:'worldcover://{z}/{x}/{y}',
- attribution:'<a href="https://esa-worldcover.org/">ESA WorldCover 2021</a> · CC BY 4.0',exportAllowed:false}
+ attribution:'<a href="https://esa-worldcover.org/">ESA WorldCover project 2021</a> / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · CC BY 4.0 · Terrascope / VITO Remote Sensing',exportAllowed:false}
 };
 // Open raster layers are declared in open-layers.js. Every one is an ordinary
 // MapLibre raster overlay; 404/blank handling for partial layers lives in its protocol.

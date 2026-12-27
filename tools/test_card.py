@@ -70,7 +70,8 @@ def main_flow(p, ev):
     assert p.locator('#editNote').get_attribute('placeholder') == 'Добавьте описание…'
     assert p.locator('#editFolderBtn').get_attribute('title') == 'Папка: Без папки'
     assert p.locator('#editLayerBtn').get_attribute('title') == 'Слой: Мои объекты'
-    assert p.locator('#editFields .editRow').count() == 1
+    assert p.locator('#editFields .editRow').count() == 2
+    assert p.locator('#vertexCoordRow').count() == 1
     assert p.locator('#dimДлина').count() == 1
     for field in ('moveX', 'moveY', 'axisZ', 'axisX'):
         assert p.locator('#' + field).count() == 0, field
@@ -140,7 +141,7 @@ def main_flow(p, ev):
     for tool in ('move', 'rotate', 'vertices'):
         p.locator(f'#editModes [data-tool={tool}]').click()
         assert ev('editTool') == tool
-        assert p.locator('#editFields .editRow').count() == 1
+        assert p.locator('#editFields .editRow').count() == (2 if tool == 'vertices' else 1)
 
     # Length stays editable in the card.
     p.fill('#dimДлина', '80')

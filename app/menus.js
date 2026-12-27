@@ -5,6 +5,7 @@ const layerCatalog={
  line:['Границы',naturalEarth,'Линии государственных границ. Положение на карте обобщено.'],
  water:['Реки и озёра',naturalEarth,'Синие линии — реки, заливка — водоёмы. На схеме при приближении используется OpenStreetMap.'],
  contours:['Изолинии высот','https://registry.opendata.aws/terrain-tiles/','Линии соединяют точки одинаковой высоты. Чем они ближе, тем круче склон. Шаг уменьшается при приближении.'],
+
  worldcover:['ESA WorldCover · 2021','https://esa-worldcover.org/','Земной покров · разрешение 10 м.'],
  night:['Ночные огни · 2012','https://earthdata.nasa.gov/','VIIRS · Чем светлее участок, тем ярче ночное освещение.'],
  temp2m:['Температура 2 м','https://www.ecmwf.int/en/forecasts/datasets/open-data','ECMWF Open Data · IFS/AIFS · 2t. Температура воздуха на высоте 2 м, °C.'],
@@ -40,6 +41,15 @@ function layerDetails(id){
   item.style.setProperty('--swatch','#'+color);item.textContent=text;
   $('legend').append(item)
  }
+ for(const old of document.querySelectorAll('#layerDetails .legendPill'))old.remove();
+ if(id==='worldcover'&&$('originLink')){
+  const pill=document.createElement('button');
+  pill.type='button';pill.className='legendPill';pill.id='legendShortcut';
+  pill.textContent=$('wcLegend').hidden?'Легенда на карте':'Скрыть легенду';
+  pill.setAttribute('aria-pressed',String(!$('wcLegend').hidden));
+  pill.onclick=()=>toggleWcLegend($('wcLegend').hidden);
+  $('originLink').before(pill)
+ }
  $('originLink').href=url;
  $('originLink').textContent='Источник · '+new URL(url).hostname.replace(/^www\./,'')+' ↗';
  for(const [section,key] of Object.entries({osmOptions:'osmOverlay',waterOptions:'water',cityOptions:'city',wcLevel:'worldcover',lightLevel:'night',contourOptions:'contours'}))
@@ -61,15 +71,99 @@ function layerDetails(id){
   $('paperPercent').textContent=paperAlpha(id)+'%'
  }
  const details=$('layerDetails');
- if(!details.open)details.showModal()
+ if(!details.open)details.show();
+ if(!details.dataset.placed){
+  details.dataset.placed='1';
+  placeFloating(details,(innerWidth-details.offsetWidth)/2,Math.max(52,(innerHeight-details.offsetHeight)/2))
+ }else{
+  const r=details.getBoundingClientRect();placeFloating(details,r.left,r.top)
+ }
 }
+const wcLegendEl=$('wcLegend');
+function placeFloating(el,x,y){
+ if(!el)return;
+ const pad=8,w=el.offsetWidth,h=el.offsetHeight;
+ el.style.left=Math.max(pad,Math.min(x,Math.max(pad,innerWidth-w-pad)))+'px';
+ el.style.top=Math.max(pad,Math.min(y,Math.max(pad,innerHeight-h-pad)))+'px'
+}
+function makeDraggable(el,handle,onDrop){
+ if(!el||!handle)return;
+ let drag=null;
+ handle.addEventListener('pointerdown',e=>{
+  if(e.button||e.target.closest('button,a,input,select'))return;
+  const r=el.getBoundingClientRect();drag={id:e.pointerId,dx:e.clientX-r.left,dy:e.clientY-r.top};
+  handle.setPointerCapture(e.pointerId);el.classList.add('dragging');e.preventDefault()
+ });
+ handle.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId)placeFloating(el,e.clientX-drag.dx,e.clientY-drag.dy)});
+ const end=e=>{
+  if(drag?.id!==e.pointerId)return;
+  drag=null;el.classList.remove('dragging');
+  if(handle.hasPointerCapture(e.pointerId))handle.releasePointerCapture(e.pointerId);
+  onDrop?.()
+ };
+ handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);handle.addEventListener('lostpointercapture',e=>{if(drag?.id===e.pointerId){drag=null;el.classList.remove('dragging')}})
+}
+function saveFloating(el,key){
+ if(!el)return;const r=el.getBoundingClientRect();
+ try{localStorage.setItem(key,JSON.stringify([Math.round(r.left),Math.round(r.top)]))}catch{}
+}
+function restoreFloating(el,key,fallback){
+ let pos=null;
+ try{const raw=JSON.parse(localStorage.getItem(key)||'null');if(Array.isArray(raw)&&raw.length===2&&raw.every(Number.isFinite))pos=raw}catch{}
+ if(pos)placeFloating(el,pos[0],pos[1]);else fallback()
+}
+const wcLegendGrid=$('wcLegendGrid');
+if(wcLegendGrid)for(const [color,text] of coverClasses){
+ const item=document.createElement('span');item.style.setProperty('--swatch','#'+color);item.textContent=text;wcLegendGrid.append(item)
+}
+function toggleWcLegend(show){
+ if(!wcLegendEl)return;
+ wcLegendEl.hidden=!show;
+ if(show){
+  if(!wcLegendEl.dataset.placed){
+   wcLegendEl.dataset.placed='1';
+   restoreFloating(wcLegendEl,'geo.wcLegendPos',()=>placeFloating(wcLegendEl,16,Math.max(64,innerHeight-wcLegendEl.offsetHeight-96)))
+  }else{const r=wcLegendEl.getBoundingClientRect();placeFloating(wcLegendEl,r.left,r.top)}
+ }
+ try{localStorage.setItem('geo.wcLegend',show?'1':'0')}catch{}
+ syncLegendButtons()
+}
+function syncLegendButtons(){
+ const open=!!wcLegendEl&&!wcLegendEl.hidden;
+ for(const btn of document.querySelectorAll('.legendBtn')){btn.classList.toggle('on',open);btn.setAttribute('aria-pressed',String(open))}
+ const pill=$('legendShortcut');if(pill){pill.setAttribute('aria-pressed',String(open));pill.textContent=open?'Скрыть легенду':'Легенда на карте'}
+}
+if(wcLegendEl){
+ makeDraggable(wcLegendEl,wcLegendEl.querySelector('.floatingLegendHead'),()=>saveFloating(wcLegendEl,'geo.wcLegendPos'));
+ $('wcLegendClose').onclick=()=>toggleWcLegend(false);
+ try{if(localStorage.getItem('geo.wcLegend')==='1')toggleWcLegend(true)}catch{}
+}
+const layerDetailsEl=$('layerDetails');
+const layerDetailsHead=layerDetailsEl?.querySelector('.libtitle');
+if(layerDetailsHead){
+ layerDetailsHead.classList.add('dragHandle');layerDetailsHead.title='Перетащите окно';
+ makeDraggable(layerDetailsEl,layerDetailsHead)
+}
+window.addEventListener('resize',()=>{
+ if(layerDetailsEl?.open){const r=layerDetailsEl.getBoundingClientRect();placeFloating(layerDetailsEl,r.left,r.top)}
+ if(wcLegendEl&&!wcLegendEl.hidden){const r=wcLegendEl.getBoundingClientRect();placeFloating(wcLegendEl,r.left,r.top)}
+});
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape')return;
+ if(layerDetailsEl?.open&&!document.querySelector('dialog[open]:not(#layerDetails)')){e.preventDefault();e.stopImmediatePropagation();layerDetailsEl.close();return}
+ if(wcLegendEl&&!wcLegendEl.hidden&&!document.querySelector('dialog[open]')){e.preventDefault();e.stopImmediatePropagation();toggleWcLegend(false)}
+},true);
 $('paperOpacity').oninput=()=>{
  const value=Number($('paperOpacity').value);
  $('paperPercent').textContent=value+'%';
  (preferences.paperOpacity??={})[paperId]=value;
  if(map.getLayer(paperId))map.setPaintProperty(paperId,'raster-opacity',value/100)
 };
-$('paperOpacity').onchange=()=>applyLayers();
+$('paperOpacity').onchange=()=>{
+ const value=Number($('paperOpacity').value);
+ (preferences.paperOpacity??={})[paperId]=value;
+ applyLayers()
+};
 function contourWidthLabel(value){return value.toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:1})+'×'}
 $('contourThickness').oninput=()=>{
  const value=Number($('contourThickness').value);
@@ -124,7 +218,7 @@ $('osm').oncontextmenu=e=>{
 };
 
 const commandGroups=[
- [['Импорт в ГИС…',()=>importLibrary()],['Экспорт в ГИС…',()=>exportLibrary()],['Мои объекты',()=>{toggleLibrary(true);if(bin)resetList()}],['Корзина',()=>{toggleLibrary(true);resetList(true)}]],
+ [{label:'Импорт в ГИС…',items:[['Таблицы и ГИС-файлы…',()=>importLibrary()],['Своё изображение на карту…',()=>typeof ImageOverlay!=='undefined'&&ImageOverlay.openImport&&ImageOverlay.openImport()]]},['Экспорт в ГИС…',()=>exportLibrary()],['Экспорт карты…',()=>typeof MapExport!=='undefined'&&MapExport.open()],['Мои объекты',()=>{toggleLibrary(true);if(bin)resetList()}],['Корзина',()=>{toggleLibrary(true);resetList(true)}]],
  [['Карта и слои',()=>layersOpen(true)],['Источники карт','sourcesBtn'],['Добавить метку','pin'],['Линия · измерить расстояние','ruler'],['Измерить путь',()=>choose('path')]],
  [['Весь мир','world'],['Север сверху','north']],
  [['Настройки приложения…',()=>openSettings()],['Управление камерой…',()=>openSettings('sensitivity')],['Сеть и хранилище…',()=>openSettings('clearCache')],['Журнал событий…',()=>typeof openLogs==='function'&&openLogs()],['Справка по управлению',()=>$('guide').showModal()],[()=>typeof updateAboutLabel==='function'?updateAboutLabel():'О GeoLoom',()=>{openSettings();setTimeout(()=>$('updateCheck')?.focus(),80)}]]
@@ -143,9 +237,33 @@ commandBar.querySelectorAll(':scope > button').forEach((button,index)=>{
   closeCommands();if(same)return;
   currentMenu=button;button.setAttribute('aria-expanded','true');
   commands.replaceChildren();
-  for(const [name,action] of commandGroups[index]){
+  for(const entry of commandGroups[index]){
+   if(entry&&entry.items){
+    const sub=document.createElement('div');sub.className='cmd-sub';
+    const toggle=document.createElement('button');toggle.type='button';toggle.setAttribute('aria-haspopup','menu');toggle.setAttribute('aria-expanded','false');
+    toggle.append(document.createTextNode(entry.label),Object.assign(document.createElement('i'),{className:'cmd-arrow',textContent:'▸'}));
+    const menu=document.createElement('div');menu.className='cmd-submenu';menu.setAttribute('role','menu');menu.hidden=true;
+    for(const [label,fn] of entry.items){
+     const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.textContent=label;
+     b.onclick=e=>{e.stopPropagation();closeCommands();fn()};menu.append(b)
+    }
+    const setOpen=open=>{sub.classList.toggle('open',open);menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open))};
+    toggle.onclick=e=>{e.stopPropagation();setOpen(true);menu.querySelector('button')?.focus()};
+    toggle.onmouseenter=()=>setOpen(true);
+    sub.onmouseleave=()=>setOpen(false);
+    toggle.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='Enter'){e.preventDefault();e.stopPropagation();setOpen(true);menu.querySelector('button')?.focus()}else if(e.key==='ArrowLeft'||e.key==='Escape'){e.preventDefault();e.stopPropagation();setOpen(false);toggle.focus()}};
+    menu.onkeydown=e=>{
+     const items=[...menu.querySelectorAll('button')],i=items.indexOf(document.activeElement);
+     if(e.key==='ArrowDown'){e.preventDefault();e.stopPropagation();items[(i+1)%items.length]?.focus()}
+     else if(e.key==='ArrowUp'){e.preventDefault();e.stopPropagation();items[(i-1+items.length)%items.length]?.focus()}
+     else if(e.key==='ArrowLeft'||e.key==='Escape'){e.preventDefault();e.stopPropagation();setOpen(false);toggle.focus()}
+    };
+    sub.append(toggle,menu);commands.append(sub);continue
+   }
+   const [name,action]=entry;
    const item=document.createElement('button');
    item.textContent=typeof name==='function'?name():name;
+   item.setAttribute('role','menuitem');
    item.onclick=()=>{closeCommands();if(typeof action==='string')$(action).click();else action()};
    commands.append(item)
   }

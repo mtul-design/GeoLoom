@@ -180,6 +180,7 @@ const Palette=(()=>{
   const hex=field('hex'),alpha=field('alpha'),opacity=field('opacity'),hue=field('hue');
   const sv=find('.sv-field'),more=find('.color-more'),custom=find('.hsv');
   const styleTabs=find('.style-tabs'),[cancel,apply]=find('.actions').children;
+  const fillKey=row.kind==='polygon'?'fillOpacity':'opacity';
   const draft={...row},touched=new Set();
   let key='color',ak='opacity',s,v,saving=false;
   function place(){
@@ -244,7 +245,7 @@ const Palette=(()=>{
    hex.value=code;opacity.value=n;render(true);
   }
   function channel(stroke){
-   key=stroke?'stroke':'color';ak=stroke?'strokeOpacity':'opacity';
+   key=stroke?'stroke':'color';ak=stroke?'strokeOpacity':fillKey;
    hex.value=validColor(draft[key])?draft[key]:validColor(draft.color)?draft.color:PALETTE[0];
    opacity.value=draft[ak]??draft.opacity??100;
    for(const [i,b] of Array.from(styleTabs.children).entries())b.setAttribute('aria-pressed',String(!!i===stroke));
@@ -300,7 +301,7 @@ const Palette=(()=>{
    if(!ok){find('.color-error').textContent='Не удалось применить цвет.';return}
    let entries=recent(),changed=false;
    for(const prop of touched){
-    const color=draft[prop],opacity=draft[prop==='color'?'opacity':'strokeOpacity'];
+    const color=draft[prop],opacity=draft[prop==='color'?fillKey:'strokeOpacity'];
     if(PALETTE.includes(color))continue;
     entries=[{color,opacity},...entries.filter(c=>c.color!==color)].slice(0,10);
     changed=true;

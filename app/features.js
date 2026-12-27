@@ -38,12 +38,12 @@ function validateObject(r){
 }
 const shapeFields=['size','width','depth','height','angle','sides','base'];
 function feature(r){
- const {id,kind,name,folder,note,favorite,hidden,level,unit,divisions,color,opacity,stroke,strokeOpacity,base,baseMode,angle}=r;
+ const {id,kind,name,folder,note,favorite,hidden,level,unit,divisions,color,opacity,fillOpacity,stroke,strokeOpacity,base,baseMode,angle}=r;
  const ms=r.kind==='pin'?rowMeasurements(r):[];
  const properties={id,kind,name,folder,note,favorite,hidden,
   value:ms.length?ms[0].value:r.value,
   type:ms.length?typeOf(ms[0].typeId)?.name??r.type:typeOf(r.typeId)?.name??r.type,
-  level,unit,divisions,color,opacity,stroke,strokeOpacity,base,baseMode,angle};
+  level,unit,divisions,color,opacity,fillOpacity,stroke,strokeOpacity,base,baseMode,angle};
  if(r.kind==='pin'&&ms.length>1){
   properties.measurements=ms.map(m=>({type:typeOf(m.typeId)?.name??'',value:m.value})).filter(m=>m.type);
  }
@@ -144,7 +144,11 @@ function parseImport(data){
     r.baseMode=p.baseMode==='sea'?'sea':'terrain';r.base=decimal(p.base??0)
    }
    for(const key of ['color','stroke'])if(validColor(p[key]))r[key]=p[key];
-   for(const key of ['opacity','strokeOpacity'])if(p[key]!=null){
+   if(r.kind==='polygon'&&p.fillOpacity==null&&p.opacity!=null){
+    delete r.fillOpacity;
+    if(p.strokeOpacity==null)delete r.strokeOpacity
+   }
+   for(const key of ['opacity','fillOpacity','strokeOpacity'])if(p[key]!=null){
     const n=decimal(p[key]);if(n<0||n>100)throw Error('Непрозрачность от 0 до 100');r[key]=n
    }
    return validateObject(upgradeRow({...r,folder:String(p.folder??'').trim().slice(0,100),note:String(p.note??'').slice(0,1500),
