@@ -1,5 +1,6 @@
 """Run one foreground RenderLab instance at a time. Never attach to Desktop."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -77,6 +78,23 @@ def memory_trend(samples, result):
     return dict(minute2=means[0], minute10=means[1], growthPct=100*(means[1]-means[0])/means[0])
 
 
+def exclusions(result, config):
+    """Minimum run checks only. Matching scene content still needs pair review."""
+    reasons = []
+    if not result["focused"]:
+        reasons.append("focus")
+    if not config["cold"] and not (result["warm"].get("replay") or {}).get("settled"):
+        reasons.append("warmup")
+    if not result["settled"]:
+        reasons.append("settle")
+    scenes = [result["warm"]["scene"], result["final"]]
+    if any(s["canvas"] != [1920, 992] or s["quality"] != config["quality"] for s in scenes):
+        reasons.append("viewport-or-quality")
+    if config["mode"] != "off" and not config["cold"] and any(not s["heights"] for s in scenes):
+        reasons.append("dem")
+    return reasons
+
+
 def execute(path, config):
     exe = path.resolve(strict=True)
     if not exe.is_relative_to(LAB) or exe.name != "GeoLoom.exe":
@@ -84,6 +102,10 @@ def execute(path, config):
     profiles = exe.parent / "profiles"
     if profiles.resolve() != profiles:
         raise ValueError("Expected isolated profiles directory")
+    # A and B have identical application version strings. Record actual inputs.
+    resources = ("GeoLoom.dll", "app/atlas.js", "app/imagery.js", "app/terrain.js",
+                 "app/logs.js", "app/index.html", "app/vendor/maplibre-gl.js")
+    hashes = {name: hashlib.sha256((exe.parent/name).read_bytes()).hexdigest() for name in resources}
     known = set(profiles.glob("*"))
     env = dict(os.environ, GEOLOOM_LAB=json.dumps(config))
     capture = None
@@ -128,13 +150,14 @@ def execute(path, config):
                 diagnostic["byChain"] = chain_summary(
                     read_events(capture.path, capture.pid), origin + result["start"], origin + result["end"])
         record["present"] = diagnostic
-    return dict(**motion_summary(result), privateTrend=memory_trend(record.get("memory", []), result),
+    return dict(resourceHashes=hashes, exclusions=exclusions(result, config),
+                **motion_summary(result), privateTrend=memory_trend(record.get("memory", []), result),
                 display=summarize(None), **record)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--a", type=Path, default=LAB/"terrain-v3-base/GeoLoom.exe")
+    parser.add_argument("--a", type=Path, required=True, help="Explicit control or single-run RenderLab executable")
     parser.add_argument("--b", type=Path)
     parser.add_argument("--pairs", type=int, default=1)
     parser.add_argument("--pitch", type=float, default=58)
@@ -151,6 +174,8 @@ def main():
         parser.error("invalid route bounds")
     config = vars(args).copy()
     a, b, pairs = config.pop("a"), config.pop("b"), config.pop("pairs")
+    if b and a.resolve() == b.resolve():
+        parser.error("A and B must be distinct builds")
     output = LAB/f"run-{time.time_ns()}.jsonl"
     print(output.name, flush=True)
     for i in range(pairs):
@@ -168,6 +193,8 @@ def main():
             r=row["result"]
             print(i+1, row["variant"],row["render"],r["final"],r["focused"],r["motion"],
                   row["peaks"],r["glStats"],flush=True)
+            if row["exclusions"]:
+                print("Excluded from comparison", row["exclusions"], flush=True)
             if args.present:
                 print("PresentMon (swapchains only)", row["present"], flush=True)
 

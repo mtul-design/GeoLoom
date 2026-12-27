@@ -15,6 +15,18 @@ class FrameMetrics(unittest.TestCase):
         self.assertIsNone(memory_trend(data[:-10], result))
         self.assertIsNone(memory_trend(data, dict(result, end=604999)))
 
+    def test_warm_run_exclusions(self):
+        from tools.render_lab.run import exclusions
+        config = dict(cold=False, quality="high", mode="full")
+        scene = dict(canvas=[1920,992], quality="high", heights=True, ready=True)
+        result = dict(final=scene, focused=True, settled=True,
+                      warm=dict(replay=dict(settled=True), scene=scene))
+        self.assertEqual(exclusions(result, config), [])
+        result.update(focused=False, warm=dict(replay=dict(settled=False), scene=scene))
+        self.assertEqual(exclusions(result, config), ["focus", "warmup"])
+        config["cold"] = True
+        self.assertEqual(exclusions(result, config), ["focus"])
+
     def test_intervals_count_gaps_not_events(self):
         stats = report.summarize([0, 10, 20, 30, 150])
         self.assertEqual(stats, dict(status="ok", intervals=4, fps=26.67,
