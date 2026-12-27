@@ -74,7 +74,7 @@ async function applyObject(r){
    if(draftShape){
     validateObject(r);pushUndo();draftShape=r;sizeStage='confirm'
    }else{
-    pushUndo();route=r.pts;draftStyle=Object.fromEntries(['color','opacity','stroke','strokeOpacity','divisions','baseMode','base','value','typeId'].filter(k=>r[k]!==undefined).map(k=>[k,r[k]]))
+    pushUndo();route=r.pts;draftStyle=Object.fromEntries(['color','opacity','stroke','strokeOpacity','divisions','showPoints','baseMode','base','value','typeId'].filter(k=>r[k]!==undefined).map(k=>[k,r[k]]))
    }
    refresh();return true
   }
@@ -477,6 +477,7 @@ function renderMoreMenu(r){
  const menu=$('editMore');menu.replaceChildren();
  const add=(label,iconKey,fn,opts)=>menu.append(moreItem(label,iconKey,()=>{closeMore(false);fn()},opts));
  if(r.kind==='line'||r.kind==='path')add('Показывать деления',null,()=>applyObject({...r,divisions:r.divisions===false}),{check:r.divisions!==false});
+ if(r.kind==='line'||r.kind==='path')add('Показывать точки',null,()=>applyObject({...r,showPoints:r.showPoints===false}),{check:r.showPoints!==false});
  if(editId){
   if(r.kind==='line')add('Преобразовать в путь','shapes',()=>applyObject({...r,kind:'path'}));
   add('Экспорт','save',()=>exportRows([r]));

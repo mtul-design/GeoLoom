@@ -65,7 +65,7 @@ function drawingFeatures(r,out){
  }
  if(!alpha)return;
  if(pts.length>1)put('path','LineString',pts);
- pts.forEach((p,index)=>put('vertex','Point',p,{index}));
+ if(r.showPoints!==false)pts.forEach((p,index)=>put('vertex','Point',p,{index}));
  if((kind==='path'||kind==='line')&&r.divisions!==false&&pts.length>1){
   const {total,divisions}=rowDistance(r,map.getZoom()),closed=meters(pts[0],pts[pts.length-1])<1e-6;
   put('label','Point',pts[0],{label:closed?fmtMeters(total):'0 м'});

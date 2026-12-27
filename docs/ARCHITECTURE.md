@@ -59,7 +59,7 @@
 | 3D-рельеф, DEM/bathy, hillshade, свет | `app/terrain.js` |
 | Изолинии (клиентская часть) | `app/contours.js` |
 | Небо за картой, атмосфера и облака над картой (WebGL2) | `app/sky.js`, `app/atmosphere.js` |
-| Метки, линии, пути, фигуры, редактор | `app/library.js` |
+| Метки, линии, пути, фигуры, редактор | `app/library.js`, `app/editor.js`, `app/drawing.js`, `app/vertices.js`; поле `showPoints:false` скрывает `vertex`-фичи и DOM-узлы `.geo-nodes` |
 | Профиль высоты и уклонов, экспорт PNG/SVG/HTML, перетаскиваемая панель | `app/profile.js`, `app/profile.css` |
 | Настройки, тема и пресеты графики | `app/settings.js` |
 | Оболочка WinForms/WebView2 | `desktop//Program.cs` |
