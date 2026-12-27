@@ -191,7 +191,14 @@ const Geo=(()=>{
  function area(pts){
   if(pts.length<3)return 0;
   const c=center({pts,kind:'polygon'});
-  return Math.abs(signedArea(pts.map(plane(c).xy)))
+  let sum=0;
+  for(let i=0;i<pts.length;i++){
+   const [lon1,lat1]=pts[i],[lon2,lat2]=pts[(i+1)%pts.length];
+   let dl=(wrap(lon2-c[0])-wrap(lon1-c[0]))*rad;
+   if(dl>Math.PI)dl-=2*Math.PI;else if(dl<-Math.PI)dl+=2*Math.PI;
+   sum+=dl*(2+Math.sin(lat1*rad)+Math.sin(lat2*rad))
+  }
+  return Math.abs(sum)*R*R/2
  }
  function validatePolygon(pts){
   if(!Array.isArray(pts)||pts.length<3||!pts.every(valid))throw Error('Нужны хотя бы три разные вершины на карте');

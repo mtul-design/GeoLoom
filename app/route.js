@@ -11,7 +11,8 @@ const Route=(()=>{
  const summaryEl=$('routeSummary'),hintEl=$('routeHint'),errorEl=$('routeError'),legsEl=$('routeLegs');
  const state={open:false,profile:'car',points:[],ids:[],pointSeq:0,markers:new Map(),rowEls:new Map(),route:null,loading:false,error:'',
   controller:null,timer:0,serial:0,dragging:false,suppressClick:0,layerReady:false,adding:false,lastHover:null,profileOn:false,
-  color:'',opacity:100,previewColor:null,previewOpacity:null,undoStack:[],redoStack:[]};
+  color:'',opacity:100,previewColor:null,previewOpacity:null,undoStack:[],redoStack:[],routeKey:'',labels:[]};
+ const routeCache=new Map(),routeGeoCache=new WeakMap();
  try{const saved=localStorage.getItem('geo.routeProfile');if(PROFILES[saved])state.profile=saved}catch{}
  try{
   const c=localStorage.getItem('geo.routeColor');if(typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c))state.color=c;
@@ -76,7 +77,8 @@ const Route=(()=>{
  function abortRequest(){clearTimer();if(state.controller){state.controller.abort();state.controller=null}}
  function clearRouteLine(){
   const source=map.getSource('route');
-  if(source)source.setData({type:'FeatureCollection',features:[]})
+  if(source)source.setData({type:'FeatureCollection',features:[]});
+  renderRouteLabels()
  }
  function routeColor(){
   const css=getComputedStyle(document.documentElement);
@@ -107,7 +109,108 @@ const Route=(()=>{
   const segments=state.route.segments?.length?state.route.segments:[{walk:false,coordinates:state.route.geometry.coordinates}];
   source.setData({type:'FeatureCollection',features:segments.map(seg=>(
    {type:'Feature',properties:{walk:!!seg.walk},geometry:{type:'LineString',coordinates:seg.coordinates}}
-  ))})
+  ))});
+  renderRouteLabels()
+ }
+ function routeGeometry(){
+  const route=state.route;if(!route)return null;
+  if(routeGeoCache.has(route))return routeGeoCache.get(route);
+  const coords=route.geometry.coordinates,segLen=[];let total=0;
+  for(let i=1;i<coords.length;i++){
+   const a=coords[i-1],b=coords[i],dLat=(b[1]-a[1])*Math.PI/180,dLon=(b[0]-a[0])*Math.PI/180;
+   const h=Math.sin(dLat/2)**2+Math.cos(a[1]*Math.PI/180)*Math.cos(b[1]*Math.PI/180)*Math.sin(dLon/2)**2;
+   const d=2*6371008.8*Math.asin(Math.min(1,Math.sqrt(h)));
+   segLen.push(d);total+=d
+  }
+  const geo={coords,segLen,total};routeGeoCache.set(route,geo);return geo
+ }
+ function pointAlong(geo,distance){
+  const {coords,segLen,total}=geo;if(!coords?.length)return null;
+  if(coords.length===1||!(total>0))return coords[0].slice();
+  let target=Math.max(0,Math.min(total,distance)),acc=0;
+  for(let i=0;i<segLen.length;i++){
+   if(acc+segLen[i]>=target||i===segLen.length-1){
+    const t=segLen[i]>0?(target-acc)/segLen[i]:0,a=coords[i],b=coords[i+1];
+    let dl=b[0]-a[0];if(dl>180)dl-=360;else if(dl<-180)dl+=360;
+    return [((a[0]+dl*t+540)%360+360)%360-180,a[1]+(b[1]-a[1])*t]
+   }
+   acc+=segLen[i]
+  }
+  return coords.at(-1).slice()
+ }
+ function lineLength(coords){
+  let total=0;
+  for(let i=1;i<coords.length;i++){
+   const a=coords[i-1],b=coords[i],dLat=(b[1]-a[1])*Math.PI/180,dLon=(b[0]-a[0])*Math.PI/180;
+   const h=Math.sin(dLat/2)**2+Math.cos(a[1]*Math.PI/180)*Math.cos(b[1]*Math.PI/180)*Math.sin(dLon/2)**2;
+   total+=2*6371008.8*Math.asin(Math.min(1,Math.sqrt(h)))
+  }
+  return total
+ }
+ function buildRouteLabels(){
+  const route=state.route,geo=routeGeometry();
+  if(!route||!geo||geo.coords.length<2||!(geo.total>0))return [];
+  const zoom=map.getZoom(),labels=[],closeMeters=24;
+  const push=(kind,text,pos,opts={})=>{
+   if(!pos)return;
+   if(labels.some(l=>lineMeters([l.pos,pos])<closeMeters))return;
+   labels.push({kind,text,pos,...opts})
+  };
+  const total=geo.total;
+  const showTime=zoom>=10&&Number.isFinite(route.duration)&&route.duration>0;
+  push('total',fmtDistance(total)+(showTime?' · '+fmtDuration(route.duration):''),pointAlong(geo,total/2));
+  if(zoom>=10&&Array.isArray(route.legs)&&route.legs.length>1){
+   const sum=route.legs.reduce((s,l)=>s+(Number(l.distance)||0),0)||total;
+   let acc=0;
+   route.legs.forEach((leg,i)=>{
+    const d=Number(leg.distance)||0;if(!(d>0))return;
+    const mid=(acc+d/2)/sum*total;acc+=d;
+    const text='Участок '+(i+1)+' · '+fmtDistance(d)+(Number(leg.duration)>0?' · '+fmtDuration(leg.duration):'');
+    push('leg',text,pointAlong(geo,mid))
+   })
+  }
+  if(zoom>=12.5){
+   const segs=(Array.isArray(route.segments)&&route.segments.length>1)?route.segments:[];
+   for(const seg of segs){
+    const c=seg?.coordinates;if(!Array.isArray(c)||c.length<2)continue;
+    const len=lineLength(c);if(!(len>0))continue;
+    if(segs.length>3&&len<total*.04)continue;
+    // Use the segment's own midpoint along its geometry.
+    let half=len/2,done=0,pos=c[0];
+    for(let i=1;i<c.length;i++){
+     const d=lineMeters([c[i-1],c[i]]);
+     if(done+d>=half){const t=d>0?(half-done)/d:0,a=c[i-1],b=c[i];let dl=b[0]-a[0];if(dl>180)dl-=360;else if(dl<-180)dl+=360;pos=[((a[0]+dl*t+540)%360+360)%360-180,a[1]+(b[1]-a[1])*t];break}
+     done+=d
+    }
+    const title=seg.walk?(route.offroad?'Без дорог':'Пешком'):(route.profile==='transit'?'Транспорт':state.profile==='bike'?'Велосипед':state.profile==='foot'?'Пешком':'Дорога');
+    push('segment',title+' · '+fmtDistance(len),pos)
+   }
+   if(!segs.length&&!(Array.isArray(route.legs)&&route.legs.length>1)&&total>300){
+    const step=Math.max(total/4,100);
+    for(let d=step;d<total*.9;d+=step){
+     if(Math.abs(d-total/2)<total*.12)continue;
+     push('progress','→ '+fmtDistance(d),pointAlong(geo,d),{muted:true})
+    }
+   }
+  }
+  return labels
+ }
+ function renderRouteLabels(){
+  if(!state.layerReady||!map.getContainer){return}
+  const wanted=(state.open&&state.route&&map.getSource('route'))?buildRouteLabels():[];
+  while(state.labels.length>wanted.length){state.labels.pop().marker.remove()}
+  wanted.forEach((label,i)=>{
+   let item=state.labels[i];
+   if(!item){
+    const el=document.createElement('div');
+    el.setAttribute('aria-hidden','true');
+    item={el,marker:new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(label.pos).addTo(map)};
+    state.labels.push(item)
+   }
+   item.el.className='routeLabel '+label.kind+(label.muted?' muted':'');
+   item.el.textContent=label.text;
+   item.marker.setLngLat(label.pos)
+  })
  }
  function clonePoints(points=state.points){return points.map(p=>[p[0],p[1]])}
  function pointSnapshot(){return {points:clonePoints(),ids:state.ids.slice()}}
@@ -252,6 +355,8 @@ const Route=(()=>{
   addPointBtn.textContent=state.adding?'Отменить добавление':'+ Добавить точку';
   $('routeClear').disabled=!state.points.length&&!state.route;
   $('routeSave').disabled=!state.route||state.loading;
+  const applyBtn=$('routeApply');
+  if(applyBtn)applyBtn.disabled=state.points.length<2;
   const profileRow=$('routeProfileRow'),profileToggle=$('routeProfileToggle');
   if(profileRow&&profileToggle){
    profileRow.hidden=!(state.route||state.loading||state.profileOn);
@@ -277,18 +382,19 @@ const Route=(()=>{
    row.append(name,meta);legsEl.append(row)
   })
  }
- function requestRoute(fit=false){
+ function requestRoute(fit=false,immediate=false){
   abortRequest();
   const serial=++state.serial;
   if(state.points.length<2){
-   state.route=null;state.loading=false;state.error='';state.profileOn=false;
+   state.route=null;state.routeKey='';state.loading=false;state.error='';state.profileOn=false;
    clearRouteLine();if(typeof Profile!=='undefined')Profile.hide('route');updateStatus();return
   }
-  state.route=null;state.loading=true;state.error='';clearRouteLine();
+  state.route=null;state.routeKey='';state.loading=true;state.error='';clearRouteLine();
   if(state.profileOn&&typeof Profile!=='undefined')Profile.loading('route','route','Построение маршрута…');
   updateStatus();
-  state.timer=setTimeout(()=>fetchRoute(serial,fit),280)
+  state.timer=setTimeout(()=>fetchRoute(serial,fit),immediate?0:280)
  }
+ function currentRouteKey(){return state.profile+'|'+state.points.map(p=>p[0].toFixed(6)+','+p[1].toFixed(6)).join(';')}
  function mergeRouteSegments(segments){
   const out=[];
   for(const seg of segments||[])for(const p of seg?.coordinates||[]){
@@ -316,7 +422,7 @@ const Route=(()=>{
  }
  async function fetchOsrm(prof,points,signal){
   const coords=points.map(([lon,lat])=>lon.toFixed(6)+','+lat.toFixed(6)).join(';');
-  const url=prof.base+coords+'?overview=full&geometries=geojson&steps=true&alternatives=false';
+  const url=prof.base+coords+'?overview=full&geometries=geojson&steps=false&alternatives=false';
   const res=await fetch(url,{signal,headers:{Accept:'application/json'}});
   if(!res.ok)throw Error('http');
   const data=await res.json();
@@ -644,6 +750,25 @@ const Route=(()=>{
  async function fetchRoute(serial,fit){
   state.timer=0;
   if(serial!==state.serial||!state.open)return;
+  const cacheKey=currentRouteKey();
+  const applyResult=result=>{
+   state.route={geometry:{type:'LineString',coordinates:result.coordinates},segments:result.segments,distance:result.distance,duration:result.duration,legs:result.legs,profile:state.profile,fallback:!!result.fallback,direct:!!result.direct,offroad:!!result.offroad};
+   state.routeKey=cacheKey;state.loading=false;state.error='';
+   drawRoute();
+   if(fit)fitRoute();
+   if(state.profileOn&&typeof Profile!=='undefined'){
+    const payload={title:'Маршрут',coords:state.route.geometry.coordinates,kind:'route'};
+    if(!Profile.update('route','route',payload))Profile.open('route','route',payload)
+   }
+   updateStatus();
+   if(typeof logEvent==='function')logEvent('info','map','Маршрут построен',{profile:state.profile,points:state.points.length,distance:Math.round(result.distance),duration:Math.round(result.duration),fallback:!!result.fallback,direct:!!result.direct})
+  };
+  const cached=routeCache.get(cacheKey);
+  if(cached){
+   routeCache.delete(cacheKey);routeCache.set(cacheKey,cached);
+   if(cached.coordinates.length>200000){routeCache.delete(cacheKey);return}
+   applyResult(cached);return
+  }
   const ctrl=new AbortController();state.controller=ctrl;
   let timedOut=false;
   const timeout=setTimeout(()=>{timedOut=true;ctrl.abort()},30000);
@@ -658,19 +783,12 @@ const Route=(()=>{
    }
    if(serial!==state.serial||!state.open)return;
    if(result.coordinates.length>200000)throw Error('bad');
-   state.route={geometry:{type:'LineString',coordinates:result.coordinates},segments:result.segments,distance:result.distance,duration:result.duration,legs:result.legs,profile:state.profile,fallback:!!result.fallback,direct:!!result.direct,offroad:!!result.offroad};
-   state.loading=false;state.error='';
-   drawRoute();
-   if(fit)fitRoute();
-   if(state.profileOn&&typeof Profile!=='undefined'){
-    const payload={title:'Маршрут',coords:state.route.geometry.coordinates,kind:'route'};
-    if(!Profile.update('route','route',payload))Profile.open('route','route',payload)
-   }
-   updateStatus();
-   if(typeof logEvent==='function')logEvent('info','map','Маршрут построен',{profile:state.profile,points:state.points.length,distance:Math.round(result.distance),duration:Math.round(result.duration),fallback:!!result.fallback,direct:!!result.direct})
+   routeCache.set(cacheKey,result);
+   if(routeCache.size>40)routeCache.delete(routeCache.keys().next().value);
+   applyResult(result)
   }catch(err){
    if(serial!==state.serial||!state.open)return;
-   state.loading=false;state.route=null;state.profileOn=false;clearRouteLine();
+   state.loading=false;state.route=null;state.routeKey='';state.profileOn=false;clearRouteLine();
    if(typeof Profile!=='undefined')Profile.hide('route');
    state.error=timedOut?'Превышено время ожидания. Попробуйте ещё раз.':
     err?.message==='no-route'?'Маршрут не найден. Проверьте точки или профиль.':
@@ -798,6 +916,15 @@ const Route=(()=>{
    }
   }catch(err){notify(err.message)}
  }
+ function applyRoute(){
+  if(!state.open)return false;
+  if(state.points.length<2){notify('Укажите минимум две точки маршрута');return false}
+  const key=currentRouteKey();
+  if(state.route&&state.routeKey===key&&!state.loading){
+   fitRoute();notify('Маршрут применён');return true
+  }
+  requestRoute(true,true);notify('Строим маршрут…');return true
+ }
  function setupMap(){
   if(!map.getSource('route'))map.addSource('route',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
   const before=map.getLayer('editor-scene')?'editor-scene':undefined;
@@ -815,6 +942,8 @@ const Route=(()=>{
    paint:{'line-color':'#1857c4','line-opacity':1,'line-width':['interpolate',['linear'],['zoom'],5,3.5,14,6.5],'line-dasharray':[1.4,1.6]}
   },before);
   state.layerReady=true;syncStyle();
+  map.on('zoomend',renderRouteLabels);
+  map.on('moveend',renderRouteLabels);
   document.addEventListener('pointermove',e=>{
    if(!state.open||!state.layerReady||e.pointerType==='touch')return;
    const el=e.target instanceof Element?e.target:null;
@@ -850,6 +979,7 @@ const Route=(()=>{
  $('routeClose').onclick=close;
  $('routeClear').onclick=clearPoints;
  $('routeAddPoint').onclick=toggleAdding;
+ $('routeApply').onclick=applyRoute;
  $('routeSave').onclick=saveRoute;
  const colorBtn=$('routeColor');
  if(colorBtn){

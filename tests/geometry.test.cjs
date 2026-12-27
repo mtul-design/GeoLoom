@@ -105,6 +105,25 @@ test('raised concave polygon has no fill over its notch in either winding',()=>{
  }
 });
 
+test('spherical polygon area matches exact formula and survives moves across latitudes',()=>{
+ const sq=[[0,0],[1,0],[1,1],[0,1]];
+ const exact=geo.area(sq);
+ const expected=(Math.PI/180)*Math.sin(Math.PI/180)*6371008.8**2;
+ near(exact,expected,Math.abs(expected)*1e-5);
+ const poly={kind:'polygon',pts:[[30,10],[30.01,10],[30.01,10.008],[30.004,10.006],[30,10.003]]};
+ const before=geo.area(poly.pts),w0=geo.bounds(poly)[0],d0=geo.bounds(poly)[1];
+ const moved=geo.move(poly,'Y',4000000);
+ const lat=geo.center(moved)[1];
+ assert.ok(lat>45&&lat<50,`lat ${lat}`);
+ near(geo.area(moved.pts)/before,1,2e-3);
+ near(geo.bounds(moved)[0]/w0,1,.02);
+ near(geo.bounds(moved)[1]/d0,1,.02);
+ // Antimeridian polygon keeps the same area as an identical nearby box.
+ const anti=geo.area([[179.99,-10],[-179.99,-10],[-179.99,-10.01],[179.99,-10.01]]);
+ const nearby=geo.area([[0,-10],[0.02,-10],[0.02,-10.01],[0,-10.01]]);
+ near(anti/nearby,1,2e-3);
+});
+
 test('upside-down and sideways bodies have valid projected GIS outlines',()=>{
  for(const axis of ['X','Y','Z'])for(const angle of [90,180,270]){
   for(const body of [cylinder,{...rect,threeD:true,height:40,base:0}]){

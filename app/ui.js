@@ -43,7 +43,12 @@ const symbols={
  plus:'M4 12H20M12 4V20',minus:'M4 12H20',
  chevron:'m6 9 6 6 6-6',dots:'M12 5v.01M12 12v.01M12 19v.01',
  grip:'M8 6h.01M16 6h.01M8 12h.01M16 12h.01M8 18h.01M16 18h.01',
- unlock:'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v10H5zM12 15v3',check:'m4 8 4 4 8-8',left:'M15 5l-7 7 7 7'
+ unlock:'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v10H5zM12 15v3',check:'m4 8 4 4 8-8',left:'M15 5l-7 7 7 7',
+ magnet:'M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4Z M5 8h4M15 8h4',
+ move:'M12 2v20M2 12h20M12 2 9 5m3-3 3 3M12 22l-3-3m3 3 3-3M2 12l3-3m-3 3 3 3M22 12l-3-3m3 3-3 3',
+ legend:'M4 5h4v4H4ZM10 7h10M4 10h4v4H4ZM10 12h10M4 15h4v4H4ZM10 17h10',
+ image:'M3 5h18v14H3Z M8 11a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3 M21 16l-5-5-7 8',
+ mapExport:'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2Z M9 3v16M15 5v16'
 };
 function icon(key){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');

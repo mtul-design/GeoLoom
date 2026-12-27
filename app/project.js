@@ -9,6 +9,12 @@ const SHAPES={circle:'Круг',square:'Квадрат',pentagon:'Пятиуго
 const BODIES={circle:'Цилиндр',square:'Квадратная призма',pentagon:'Пятиугольная призма',rectangle:'Прямоугольная призма',ngon:'N-угольная призма',sphere:'Шар'};
 const isShape=r=>Object.hasOwn(SHAPES,r.kind)||Object.hasOwn(BODIES,r.kind);
 const areaRow=r=>isShape(r)||r.kind==='polygon';
+// Free polygons default to a translucent fill while their outline stays solid.
+function rowFillAlpha(r){
+ const a=(r.opacity??100)/100;
+ if(r.kind!=='polygon'||r.threeD)return a;
+ return a*Math.max(0,Math.min(100,r.fillOpacity??32))/100
+}
 const uid=()=>crypto.randomUUID();
 // Pins keep all measurements in an array; the first one is mirrored into
 // value/typeId so older data and readers still see a valid single measurement.

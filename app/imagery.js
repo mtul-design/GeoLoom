@@ -12,7 +12,15 @@ const providers={
  topo1000:{minzoom:7,maxzoom:13,url:'nakarte://topo1000/{z}/{x}/{y}',
  attribution:'<a href="https://nakarte.me/">Nakarte.me</a> · Topo 1km (Генштаб)',exportAllowed:false},
  wikimapia:{minzoom:1,maxzoom:18,url:'wikimapia://{z}/{x}/{y}',
- attribution:'<a href="https://wikimapia.org/">Wikimapia</a> · CC BY-SA',exportAllowed:false}
+ attribution:'<a href="https://wikimapia.org/">Wikimapia</a> · CC BY-SA',exportAllowed:false},
+ opentopo:{minzoom:0,maxzoom:17,url:'https://tile.opentopomap.org/{z}/{x}/{y}.png',
+  attribution:'<a href="https://opentopomap.org/">OpenTopoMap</a> · © OpenStreetMap contributors, SRTM · CC BY-SA',exportAllowed:false},
+ cartoLight:{minzoom:0,maxzoom:19,url:'https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
+  attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>',exportAllowed:false},
+ cartoDark:{minzoom:0,maxzoom:19,url:'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
+  attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>',exportAllowed:false},
+ esriTopo:{minzoom:0,maxzoom:19,url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+  attribution:'Esri World Topographic Map · Esri, HERE, Garmin, © OpenStreetMap contributors',exportAllowed:false}
 };
 const satelliteModes=['both','sentinel','esri'];
 const satelliteModeLabels={both:'Sentinel-2 · Esri',sentinel:'Только Sentinel-2',esri:'Только Esri'};
@@ -1080,7 +1088,7 @@ map.on('move',()=>{
 map.on('moveend',()=>{if(map.getLayer('land'))satelliteDetail()});
 function refreshSatellite(){
  clearTimeout(retryTimer);retryTimer=0;
- for(const id of ['satellite','hd','hdBase',...rasterMaps,'worldcover']){
+ for(const id of ['satellite','hd','hdBase',...rasterMaps,'worldcover',...extraBaseMaps]){
   const manager=map.style?.tileManagers[id];
   if(manager)retryFailedTiles(manager)
  }
@@ -1100,7 +1108,7 @@ window.addEventListener('online',()=>{
 
 function tileFailure(id,error){
  if(!map.getSource(id))return;
- if(id==='satellite'||id==='hd'||id==='hdBase'||rasterMaps.includes(id)||id==='worldcover'){
+ if(id==='satellite'||id==='hd'||id==='hdBase'||rasterMaps.includes(id)||extraBaseMaps.includes(id)||id==='worldcover'){
   // Keep successful tiles visible while failed requests wait for a retry.
   if(retryTimer)return;
   const delay=[4,12,30][Math.min(retryStep++,2)];
@@ -1116,7 +1124,7 @@ function tileFailure(id,error){
   notify(message,'night')
  }
 }
-map.on('sourcedata',e=>{if((e.sourceId==='satellite'||e.sourceId==='hd'||e.sourceId==='worldcover'||rasterMaps.includes(e.sourceId))&&!retryTimer&&e.isSourceLoaded&&retryStep)retryStep=0});
+map.on('sourcedata',e=>{if((e.sourceId==='satellite'||e.sourceId==='hd'||e.sourceId==='worldcover'||rasterMaps.includes(e.sourceId)||extraBaseMaps.includes(e.sourceId))&&!retryTimer&&e.isSourceLoaded&&retryStep)retryStep=0});
 function handleTileError(e){
  const id=e.sourceId||e.tile?.source;
  if(id==='osm'){
@@ -1167,9 +1175,22 @@ function syncRasterOverlays(){
   if(on)map.setPaintProperty(id,'raster-opacity',paperAlpha(id)/100)
  }
 }
+function syncExtraMaps(){
+ for(const id of extraBaseMaps){
+  const on=!!preferences[id];
+  $(id).checked=on;
+  raster(id,on);
+  if(on&&map.getLayer(id))map.setPaintProperty(id,'raster-opacity',paperAlpha(id)/100)
+ }
+}
+for(const id of extraBaseMaps)$(id).onchange=()=>{
+ preferences[id]=$(id).checked;
+ if($(id).checked)for(const other of extraBaseMaps)if(other!==id)preferences[other]=false;
+ applyLayers()
+};
 for(const id of rasterMaps)$(id).onchange=()=>{preferences[id]=$(id).checked;applyLayers()};
 function applyImagery(){
- const id=preferences.base,night=!!preferences.night,wc=!!preferences.worldcover,sat=id==='satellite',paper=rasterMaps.some(key=>preferences[key]);
+ const id=preferences.base,night=!!preferences.night,wc=!!preferences.worldcover,sat=id==='satellite',paper=rasterMaps.some(key=>preferences[key])||extraBaseMaps.some(key=>preferences[key]);
  document.body.classList.toggle('onlineMap',sat||paper||usesOSM()||night||wc||!!preferences.terrain);
  $('night').checked=night;
  $('worldcover').checked=wc;
@@ -1199,7 +1220,7 @@ function applyImagery(){
  show(['land'],!sat);
  if(!sat)loadNaturalEarth('land').catch(()=>{});
  map.setPaintProperty('sea','background-color',sat?'#020617':'#28556f');
- satelliteDetail();syncRasterOverlays();raster('night',night);raster('worldcover',wc);
+ satelliteDetail();syncRasterOverlays();syncExtraMaps();raster('night',night);raster('worldcover',wc);
  const fade=['interpolate',['linear'],['zoom'],7,1,10,0];
  map.setPaintProperty('rivers','line-opacity',sat?fade:1);
  map.setPaintProperty('lakes','fill-opacity',sat?['interpolate',['linear'],['zoom'],7,.18,10,0]:(night ? .18 : 1));

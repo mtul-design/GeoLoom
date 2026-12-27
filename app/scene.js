@@ -110,7 +110,7 @@ const GeoScene=(()=>{
  }
  function emit(body,data){
   const {r,vertices:v,pts,faces,edges}=body;
-  const fill=color(r.color??'#a8390b',r.opacity??100);
+  const fill=color(r.color??'#a8390b',Math.round(rowFillAlpha(r)*100));
   const stroke=color(r.stroke??r.color??'#a8390b',r.strokeOpacity??r.opacity??100);
   const visible=new Set();
   for(const [a,b,c] of faces){

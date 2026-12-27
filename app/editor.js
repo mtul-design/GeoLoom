@@ -14,6 +14,51 @@ const AREA_UNITS=['m2','ha','km2','sotki','acre'];
 let areaUnit='m2';
 try{const saved=localStorage.getItem('geo.areaUnit');if(AREA_UNITS.includes(saved))areaUnit=saved}catch{}
 let pickerKind='', moreOpen=false, confirmEl=null;
+let snapEnabled=true;
+try{const saved=localStorage.getItem('geo.snap');if(saved!==null)snapEnabled=saved!=='0'}catch{}
+const snapIndicator=document.createElement('div');
+snapIndicator.id='snapIndicator';snapIndicator.className='snapIndicator';snapIndicator.hidden=true;
+snapIndicator.innerHTML='<i></i><b></b>';
+map.getContainer().append(snapIndicator);
+function hideSnapIndicator(){snapIndicator.hidden=true}
+function showSnapIndicator(snap){
+ if(!snap||!snap.pos){hideSnapIndicator();return}
+ const p=map.project(snap.pos);
+ snapIndicator.hidden=false;
+ snapIndicator.className='snapIndicator'+(snap.kind==='vertex'?' vertex':'');
+ snapIndicator.style.transform='translate('+p.x+'px,'+p.y+'px)';
+ snapIndicator.querySelector('b').textContent=snap.label||''
+}
+function nearestSnap(pos,point,opts={}){
+ if(!snapEnabled||!point)return null;
+ const radius=opts.radius??12,r2=radius*radius;
+ let best=null,bestD=r2;
+ const check=(p,meta)=>{
+  if(!valid(p))return;
+  if(opts.excludeRowId&&meta.rowId===opts.excludeRowId)return;
+  const q=map.project(p),dx=q.x-point.x,dy=q.y-point.y,d2=dx*dx+dy*dy;
+  if(d2<=bestD){bestD=d2;best={pos:[p[0],p[1]],...meta}}
+ };
+ for(const r of rows){
+  if(!isVisible(r))continue;
+  if(opts.excludeRowId&&r.id===opts.excludeRowId)continue;
+  if(r.kind==='pin'){check(r.pts[0],{kind:'pin',rowId:r.id,label:r.name||'точка'});continue}
+  if(vertexMode(r.kind)){for(let i=0;i<r.pts.length;i++)check(r.pts[i],{kind:'vertex',rowId:r.id,index:i,label:r.name||kindLabel(r)})}
+  else if(isShape(r)&&!r.threeD)check(r.pts[0],{kind:'vertex',rowId:r.id,label:r.name||kindLabel(r)})
+ }
+ return best
+}
+function onDraftStart(point){
+ if(!snapEnabled||!point||mode!=='polygon'||route.length<3)return false;
+ const p=map.project(route[0]);
+ return Math.hypot(p.x-point.x,p.y-point.y)<=12
+}
+function syncSnapButton(){
+ const btn=$('snapToggle');if(!btn)return;
+ btn.setAttribute('aria-pressed',String(snapEnabled));
+ btn.classList.toggle('on',snapEnabled);
+ btn.title=snapEnabled?'Привязка к вершинам и точкам включена':'Привязка к вершинам и точкам выключена'
+}
 
 function currentDraft(){
  if(!mode)return null;
@@ -33,6 +78,7 @@ function showObjects(){if(!$('mine').checked){$('mine').checked=true;applyLayers
 function resetEditor(){
  preview=draftShape=editId=null;mode=sizeStage='';route=[];draftStyle={};nodeIndex=-1;editTool='vertices';
  draftName=draftNote='';draftFavorite=false;
+ hideSnapIndicator();
  resetPinFields();
  closeEditorPopups();
 }
@@ -49,11 +95,11 @@ function choose(next){
  Palette.close();syncEditUI();draw();return true
 }
 function startShapeEdit(r){
- if(!r)return notify('Выберите объект на карте или в библиотеке');
- if(!editable(r))return notify('Сначала покажите объект и разблокируйте слой');
- if(!choose(''))return;
+ if(!r){notify('Выберите объект на карте или в списке');return false}
+ if(!editable(r)){notify('Сначала покажите объект и разблокируйте слой');return false}
+ if(!choose(''))return false;
  showObjects();editId=selected=r.id;editTool=vertexMode(r.kind)?'vertices':r.kind==='pin'?'':'move';
- layersOpen(false);refresh()
+ layersOpen(false);refresh();return true
 }
 function stopShapeEdit(){resetEditor();refresh()}
 function createPin(pos){
@@ -110,7 +156,7 @@ function addVertex(pos){
  if(route.length&&meters(route.at(-1),pos)<1e-6)return;
  const pts=[...route,pos];
  if(mode==='line'&&pts.length===2)return completeDraft({...currentDraft(),pts});
- pushUndo();route=pts;syncEditUI();draw()
+ pushUndo();route=pts;nodeIndex=pts.length-1;syncEditUI();draw()
 }
 function stepShape(pos){
  if(!draftShape){
@@ -529,18 +575,90 @@ function renderTools(r,canEdit){
   box.append(b)
  }
 }
-function renderFields(r,canEdit){
+function renderVertexCoords(r,box){
+ if(!vertexMode(r.kind)||!r.pts.length)return;
+ const idx=nodeIndex>=0&&nodeIndex<r.pts.length?nodeIndex:r.pts.length-1;
+ let row=box.querySelector('#vertexCoordRow');
+ if(!row){
+  row=document.createElement('div');row.id='vertexCoordRow';row.className='editRow vertexCoordRow';
+  const label=document.createElement('span');label.className='editRowLabel';label.id='vertexCoordLabel';
+  const fields=document.createElement('div');fields.className='editRowFields vertexCoordFields';
+  const mk=(id,title,tag)=>{const l=document.createElement('label');l.className='editMini';const s=document.createElement('span');s.textContent=tag;const i=document.createElement('input');i.id=id;i.type='text';i.inputMode='decimal';i.autocomplete='off';i.title=title;i.setAttribute('aria-label',title);l.append(s,i);return {l,i}};
+  const lat=mk('vertexLat','Широта вершины, °','Ш'),lon=mk('vertexLon','Долгота вершины, °','Д');
+  const prev=document.createElement('button');prev.type='button';prev.id='vertexPrev';prev.className='vertexStep';prev.title='Предыдущая вершина';prev.setAttribute('aria-label',prev.title);prev.textContent='‹';
+  const next=document.createElement('button');next.type='button';next.id='vertexNext';next.className='vertexStep';next.title='Следующая вершина';next.setAttribute('aria-label',next.title);next.textContent='›';
+  fields.append(lat.l,lon.l,prev,next);
+  row.append(label,fields);box.append(row);
+  for(const input of [lat.i,lon.i]){
+   input.oninput=()=>input.removeAttribute('aria-invalid');
+   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();input.blur()}};
+   input.onchange=()=>commitVertexCoords(lat.i,lon.i)
+  }
+  prev.onclick=()=>stepVertex(-1);next.onclick=()=>stepVertex(1)
+ }
+ row.dataset.index=String(idx);
+ row.querySelector('#vertexCoordLabel').textContent='Вершина '+(idx+1)+' из '+r.pts.length;
+ const lat=row.querySelector('#vertexLat'),lon=row.querySelector('#vertexLon'),pt=r.pts[idx];
+ if(document.activeElement!==lat)lat.value=String(Number(pt[1].toPrecision(10)));
+ if(document.activeElement!==lon)lon.value=String(Number(pt[0].toPrecision(10)));
+ row.querySelector('#vertexPrev').disabled=idx<=0;
+ row.querySelector('#vertexNext').disabled=idx>=r.pts.length-1
+}
+function stepVertex(delta){
+ const r=activeObject();if(!r||!vertexMode(r.kind)||!r.pts.length)return;
+ const cur=nodeIndex>=0&&nodeIndex<r.pts.length?nodeIndex:r.pts.length-1;
+ nodeIndex=Math.max(0,Math.min(r.pts.length-1,cur+delta));
+ preview=null;closeEditorPopups();paintNodes();syncEditUI();draw()
+}
+async function commitVertexCoords(latEl,lonEl){
+ const live=activeObject(),row=$('vertexCoordRow');
+ if(!live||!row||!vertexMode(live.kind))return;
+ const idx=Number(row.dataset.index);
+ if(!(idx>=0&&idx<live.pts.length))return;
+ const restore=()=>{
+  latEl.value=String(Number(live.pts[idx][1].toPrecision(10)));
+  lonEl.value=String(Number(live.pts[idx][0].toPrecision(10)));
+  latEl.removeAttribute('aria-invalid');lonEl.removeAttribute('aria-invalid')
+ };
+ let lat,lon;
+ try{
+  lat=decimal(latEl.value);
+  if(!(lat>=-90&&lat<=90)){latEl.setAttribute('aria-invalid','true');throw Error('Широта должна быть от −90 до 90')}
+  lon=decimal(lonEl.value);
+  if(!(lon>=-180&&lon<=180)){lonEl.setAttribute('aria-invalid','true');throw Error('Долгота должна быть от −180 до 180')}
+ }catch(err){
+  const badLat=latEl.hasAttribute('aria-invalid'),badLon=lonEl.hasAttribute('aria-invalid');
+  if(!badLat&&!badLon)latEl.setAttribute('aria-invalid','true');
+  restore();
+  if(badLat)latEl.setAttribute('aria-invalid','true');
+  if(badLon)lonEl.setAttribute('aria-invalid','true');
+  notify(err.message);return
+ }
+ const p=[lon,lat];
+ if(!await waitWritable()){restore();return}
+ if(!row.isConnected){return}
+ const cur=activeObject();
+ if(!cur||!vertexMode(cur.kind)||!(idx<cur.pts.length))return;
+ if(meters(cur.pts[idx],p)<1e-9)return;
+ const pts=cur.pts.map((q,i)=>i===idx?p:q);
+ try{if(cur.kind==='polygon'&&pts.length>=3)Geo.validatePolygon(pts)}catch(err){notify(err.message);restore();return}
+ await applyObject({...cur,pts})
+}
+function renderFields(r,canEdit,vertexOnly=false){
  const box=$('editFields');
- if(!canEdit){box.replaceChildren();delete box.dataset.pinKey;clearPinCoords();return}
- if(r.kind==='pin'){renderPinFields(r,box);return}
+ if(!canEdit&&!vertexOnly){box.replaceChildren();delete box.dataset.pinKey;clearPinCoords();return}
+ if(r.kind==='pin'){if(!canEdit){box.replaceChildren();delete box.dataset.pinKey;clearPinCoords();return}renderPinFields(r,box);return}
  clearPinCoords();
  delete box.dataset.pinKey;box.replaceChildren();
- const sizeBox=document.createElement('div');editDimensions(r,sizeBox);
- if(sizeBox.childElementCount)box.append(editRow('Размер',sizeBox));
- if(areaRow(r)){
-  const hBox=document.createElement('div');editHeight(r,hBox);
-  if(hBox.childElementCount)box.append(editRow('Высота',hBox))
+ if(canEdit){
+  const sizeBox=document.createElement('div');editDimensions(r,sizeBox);
+  if(sizeBox.childElementCount)box.append(editRow('Размер',sizeBox));
+  if(areaRow(r)){
+   const hBox=document.createElement('div');editHeight(r,hBox);
+   if(hBox.childElementCount)box.append(editRow('Высота',hBox))
+  }
  }
+ if(vertexMode(r.kind)&&editTool==='vertices')renderVertexCoords(r,box)
 }
 function syncProfileRow(){
  if(typeof Profile==='undefined')return;
@@ -569,6 +687,10 @@ function syncEditUI(){
  if(!r){
   if(typeof Profile!=='undefined'&&Profile.active('editor'))Profile.hide('editor');
   $('editProfileRow').hidden=true;$('editProfileToggle').checked=false;
+  syncSnapButton();
+  const selectedRow=rows.find(x=>x.id===selected);
+  $('moveShape').disabled=!selectedRow||!editable(selectedRow);
+  $('moveShape').classList.remove('on');$('moveShape').setAttribute('aria-pressed','false');
   closeEditorPopups();return
  }
  $('editKind').textContent=kindLabel(r);
@@ -586,7 +708,7 @@ function syncEditUI(){
  const hints=[];
  if(mode){
   hints.push(pin?'Укажите точку':mode==='line'?(route.length?'Выберите конец линии':'Выберите начало линии'):
-   vertexMode(mode)?'Добавьте узел · Enter — завершить':!draftShape?'Укажите центр':sizeStage==='radius'?'Задайте размер':sizeStage==='height'?'Задайте высоту':'Подтвердите фигуру','Esc — отменить')
+   vertexMode(mode)?(mode==='polygon'?'Добавьте узлы · Enter или первая вершина — завершить':'Добавьте узлы · Enter — завершить'):!draftShape?'Укажите центр':sizeStage==='radius'?'Задайте размер':sizeStage==='height'?'Задайте высоту':'Подтвердите фигуру','Esc — отменить')
  }
  if(areaRow(r)&&canEdit){
   if(!GeoScene.ready(r))hints.push('Предварительно · нет данных высоты');
@@ -595,7 +717,13 @@ function syncEditUI(){
  $('editHint').textContent=hints.join(' · ');
  renderTools(r,canEdit);
  if(canEdit)renderFields(r,canEdit);
+ else if(!!mode&&vertexMode(mode))renderFields(r,false,true);
  else{fields.replaceChildren();delete fields.dataset.pinKey;clearPinCoords()}
+ syncSnapButton();
+ const moveRow=editId?rows.find(x=>x.id===editId):rows.find(x=>x.id===selected);
+ const moveOn=!!editId&&editTool==='move';
+ $('moveShape').disabled=!moveRow||!editable(moveRow)||!!mode;
+ $('moveShape').classList.toggle('on',moveOn);$('moveShape').setAttribute('aria-pressed',String(moveOn));
  syncProfileRow();
  renderMoreMenu(r);
  $('finish').hidden=false;
@@ -619,6 +747,20 @@ document.addEventListener('profilechange',()=>{if(typeof Profile!=='undefined')s
 $('finish').onclick=()=>{closeEditorPopups();if(mode==='pin'){finishPinDraft();return}mode?completeDraft(draftShape&&preview?.id==='draft'?preview:currentDraft()):stopShapeEdit()};
 $('undo').onclick=undoLast;$('redo').onclick=redoLast;
 $('shapeEdit').onclick=()=>editId?stopShapeEdit():startShapeEdit(rows.find(r=>r.id===selected));
+$('moveShape').onclick=()=>{
+ if(mode){notify('Сначала завершите построение');return}
+ const r=editId?rows.find(x=>x.id===editId):rows.find(x=>x.id===selected);
+ if(!r){notify('Выберите объект на карте или в списке');return}
+ if(!editable(r)){notify('Сначала покажите объект и разблокируйте слой');return}
+ if(!editId&&!startShapeEdit(r))return;
+ preview=null;nodeIndex=-1;editTool='move';closeEditorPopups();syncEditUI();draw()
+};
+$('snapToggle').onclick=()=>{
+ snapEnabled=!snapEnabled;
+ try{localStorage.setItem('geo.snap',snapEnabled?'1':'0')}catch{}
+ hideSnapIndicator();syncSnapButton();
+ notify(snapEnabled?'Привязка к вершинам включена':'Привязка к вершинам выключена')
+};
 $('cancel').onclick=()=>{closeEditorPopups();choose('')};
 $('more').onclick=()=>moreOpen?closeMore(true):openMore();
 $('areaBtn').onclick=cycleAreaUnit;
@@ -691,17 +833,32 @@ $('editMore').addEventListener('keydown',e=>{
  else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeMore(true)}
 });
 map.on('mousemove',e=>{
- if(!draftShape||!['radius','height'].includes(sizeStage))return;
- const ll=surface(e.point);if(!ll)return;
- const r=sizedAt(ll.wrap().toArray());
- try{validateObject(r);previewObject(r)}catch{previewObject(null)}
+ if(draftShape&&['radius','height'].includes(sizeStage)){
+  const ll=surface(e.point);if(!ll)return;
+  const r=sizedAt(ll.wrap().toArray());
+  try{validateObject(r);previewObject(r)}catch{previewObject(null)}
+  return
+ }
+ if(vertexDrag)return;
+ if(mode&&vertexMode(mode)&&snapEnabled){
+  if(onDraftStart(e.point)){showSnapIndicator({pos:route[0],kind:'start',label:'Замкнуть полигон'});return}
+  const ll=surface(e.point);if(!ll){hideSnapIndicator();return}
+  const pos=ll.wrap().toArray();
+  if(route.length&&meters(route.at(-1),pos)<1e-6){hideSnapIndicator();return}
+  showSnapIndicator(nearestSnap(pos,e.point))
+ }else hideSnapIndicator()
 });
+map.on('mouseout',hideSnapIndicator);
 map.on('click',e=>{
  if((e.originalEvent?.button??0)!==0||vertexDrag||writing||(typeof Route!=='undefined'&&Route.active()))return;
  const ll=surface(e.point);if(!ll)return;
- const pos=ll.wrap().toArray();
+ let pos=ll.wrap().toArray();
  if(mode==='pin')createPin(pos);
- else if(vertexMode(mode))addVertex(pos);
+ else if(vertexMode(mode)){
+  if(onDraftStart(e.point)){hideSnapIndicator();completeDraft(currentDraft());return}
+  const snap=nearestSnap(pos,e.point);if(snap)pos=snap.pos;
+  addVertex(pos)
+ }
  else if(SHAPE_MODES[mode])stepShape(pos);
  else{
   const layers=[...drawingLayers.values()].flat();
