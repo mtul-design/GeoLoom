@@ -66,7 +66,7 @@ const Route=(()=>{
   const water=css.getPropertyValue('--water').trim()||'#1857c4';
   const bg=css.getPropertyValue('--bg').trim()||'#eef1ec';
   for(const id of ['route-line','route-line-walk'])if(map.getLayer(id))map.setPaintProperty(id,'line-color',water);
-  for(const id of ['route-halo','route-halo-walk'])if(map.getLayer(id))map.setPaintProperty(id,'line-color',bg)
+  if(map.getLayer('route-halo'))map.setPaintProperty('route-halo','line-color',bg)
  }
  function drawRoute(){
   const source=map.getSource('route');
@@ -552,20 +552,17 @@ const Route=(()=>{
  function setupMap(){
   if(!map.getSource('route'))map.addSource('route',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
   const before=map.getLayer('editor-scene')?'editor-scene':undefined;
+  if(map.getLayer('route-halo-walk'))map.removeLayer('route-halo-walk');
   if(!map.getLayer('route-halo'))map.addLayer({
    id:'route-halo',type:'line',source:'route',filter:['!=',['get','walk'],true],layout:{'line-cap':'round','line-join':'round'},
    paint:{'line-color':'#eef1ec','line-opacity':.9,'line-width':['interpolate',['linear'],['zoom'],5,6,14,11]}
-  },before);
-  if(!map.getLayer('route-halo-walk'))map.addLayer({
-   id:'route-halo-walk',type:'line',source:'route',filter:['==',['get','walk'],true],layout:{'line-cap':'round','line-join':'round'},
-   paint:{'line-color':'#eef1ec','line-opacity':.9,'line-width':['interpolate',['linear'],['zoom'],5,6,14,11],'line-dasharray':[1.4,1.6]}
   },before);
   if(!map.getLayer('route-line'))map.addLayer({
    id:'route-line',type:'line',source:'route',filter:['!=',['get','walk'],true],layout:{'line-cap':'round','line-join':'round'},
    paint:{'line-color':'#1857c4','line-opacity':1,'line-width':['interpolate',['linear'],['zoom'],5,3.5,14,6.5]}
   },before);
   if(!map.getLayer('route-line-walk'))map.addLayer({
-   id:'route-line-walk',type:'line',source:'route',filter:['==',['get','walk'],true],layout:{'line-cap':'round','line-join':'round'},
+   id:'route-line-walk',type:'line',source:'route',filter:['==',['get','walk'],true],layout:{'line-cap':'butt','line-join':'bevel'},
    paint:{'line-color':'#1857c4','line-opacity':1,'line-width':['interpolate',['linear'],['zoom'],5,3.5,14,6.5],'line-dasharray':[1.4,1.6]}
   },before);
   state.layerReady=true;syncStyle();

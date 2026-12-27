@@ -55,7 +55,8 @@ def route_state(page):
         hint: $('routeHint').textContent,
         summary: $('routeSummary').textContent,
         dash: map.getPaintProperty('route-line-walk','line-dasharray'),
-        haloDash: map.getPaintProperty('route-halo-walk','line-dasharray'),
+        walkCap: map.getLayoutProperty('route-line-walk','line-cap'),
+        haloWalkLayer: !!map.getLayer('route-halo-walk'),
         lineFilter: map.getLayer('route-line').filter,
         walkFilter: map.getLayer('route-line-walk').filter
       };
@@ -145,7 +146,7 @@ def run(pw, port):
         # Car leg has no route -> walking fallback, dashed line, hint and leg label.
         st = route_state(page)
         assert st['features'] and all(f['walk'] for f in st['features']), st
-        assert st['dash'] == [1.4, 1.6] and st['haloDash'] == [1.4, 1.6], st
+        assert st['dash'] == [1.4, 1.6] and st['walkCap'] == 'butt' and not st['haloWalkLayer'], st
         assert 'пешком' in st['hint'] and 'пунктиром' in st['hint'], st
         assert st['legs'] and 'пешком' in st['legs'][0], st
         assert any('/routed-car/' in u for u in reqs) and any('/routed-foot/' in u for u in reqs), reqs
