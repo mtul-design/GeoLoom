@@ -832,6 +832,7 @@ window.addEventListener('keydown',e=>{
 const toggles={city:['cities'],line:['borders']};
 let preferences={};
 try{Object.assign(preferences,JSON.parse(localStorage[layerKey]))}catch{}
+if(!preferences.satelliteMode)preferences.satelliteMode='sentinel';
 // Older versions stored city label size in application settings.
 if(!preferences.fontSize)try{preferences.fontSize=JSON.parse(localStorage.geoOptions).fontSize}catch{}
 $('fontSize').value=preferences.fontSize||'12';
