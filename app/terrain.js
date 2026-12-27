@@ -308,7 +308,7 @@ function syncTerrainLight(){
    'hillshade-accent-color':'rgba(0,0,0,0)',
    'hillshade-illumination-anchor':'viewport',
    'hillshade-illumination-direction':315
-  }},'lakes');
+  }},layerBefore('sunlight'));
   setTerrainLightVisible(!map.isMoving())
  }
  else if(map.getLayer('sunlight'))map.removeLayer('sunlight')

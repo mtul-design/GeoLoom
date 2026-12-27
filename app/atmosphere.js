@@ -190,7 +190,7 @@ const syncAtmosphere=(()=>{
    setQuality(gpu,u);
    gpu.drawArrays(gpu.TRIANGLES,0,3);
   }
- }));
+ },layerBefore('air-volume')));
  function init(){
   ctx=canvas.getContext('webgl2',{alpha:true,depth:false,antialias:false});
   if(!ctx)return;

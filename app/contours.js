@@ -382,7 +382,7 @@ function syncContours(){
   id:'contours',type:'line',source:'contours',
   paint:{'line-color':'#8b5a2b','line-opacity':['case',['get','major'],.8,.45],
    'line-width':['interpolate',['linear'],['zoom'],7,['case',['get','major'],.8,.45],14,['case',['get','major'],1.7,1]]}
- },map.getLayer('lakes')?'lakes':undefined);
+ },layerBefore('contours'));
  applyContourStyle();
  if(created||densityChanged)scheduleContours(0)
 }

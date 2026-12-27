@@ -49,7 +49,7 @@ function syncOSM(){
  map.setLayerZoomRange('cities',1.5,street?7:24);
  const style=usesOSM()?base+dark+contrast:'';
  if(style!==osmStyle){
-  for(const {id} of osmLayers)map.removeLayer(id);
+  for(const {id} of osmLayers){map.removeLayer(id);forgetLayerPriority(id)}
   osmLayers.length=0;
   if(!style)map.removeSource('osm');
   else buildOSM(street,dark,contrast);
@@ -74,8 +74,11 @@ function buildOSM(street,dark,contrast){
   attribution:'<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>'});
  function add(group,source,type,minzoom,paint,extra={},factor=1){
   const id='osm-'+group+'-'+osmLayers.length;
-  const anchor=group==='base'||street&&['showRivers','showLakes'].includes(group)?'overview':
-   ['showRivers','showLakes'].includes(group)?'borders':'cities';
+  const priority=group==='base'||street&&['showRivers','showLakes'].includes(group)?LAYER_PRIORITY.base:
+   ['showRivers','showLakes'].includes(group)?LAYER_PRIORITY.water:
+   ['buildings','roads','rail'].includes(group)?LAYER_PRIORITY.osmOverlay:LAYER_PRIORITY.osmLabels;
+  setLayerPriority(id,priority);
+  const anchor=priority===LAYER_PRIORITY.base?'overview':layerBefore(id);
   map.addLayer({id,type,source:'osm','source-layer':source,minzoom,paint,...extra},anchor);
   const prop=osmGroups.includes(group)?(type==='symbol'?'text':type)+'-opacity':null;
   osmLayers.push({id,group,prop,factor})

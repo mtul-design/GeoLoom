@@ -261,15 +261,14 @@ function removeWeatherLayer(id){
 function ensureWeatherLayer(id,data,key){
  const existing=weatherAdded.get(id);
  let layer='ecmwf-'+id;
- if(existing&&existing.key===key&&activeWeather.get(id)===data&&map.getLayer(layer)){map.moveLayer(layer);return}
+ if(existing&&existing.key===key&&activeWeather.get(id)===data&&map.getLayer(layer)){orderLayer(layer);return}
  removeWeatherLayer(id);
  const cfg=WEATHER_LAYERS[id],model=WEATHER_MODELS[ensureWeatherPrefs().model],token=++weatherLayerToken;
  data.token=token;activeWeather.set(id,data);
  const source='ecmwf-'+id,layers=layer;
  try{
   map.addSource(source,{type:'raster',tiles:['ecmwf://'+id+'/'+token+'/{z}/{x}/{y}'],tileSize:WEATHER_TILE_SIZE,minzoom:0,maxzoom:model.maxTileZoom,attribution:ECMWF_ATTRIBUTION});
-  map.addLayer({id:layers,type:'raster',source,paint:{'raster-opacity':cfg.kind==='temp'?.76:.72,'raster-fade-duration':0,'raster-resampling':'linear'}});
-  map.moveLayer(layers);
+  map.addLayer({id:layers,type:'raster',source,paint:{'raster-opacity':cfg.kind==='temp'?.76:.72,'raster-fade-duration':0,'raster-resampling':'linear'}},layerBefore(layers));
   weatherAdded.set(id,{key});
   if(typeof logEvent==='function')logEvent('info','weather','Слой погоды добавлен',{id,key})
  }catch(error){
@@ -504,7 +503,7 @@ function syncWeather(){
  for(const id of weatherLayerIds){
   if(!w.layers[id])continue;
   const added=weatherAdded.get(id);
-  if(added&&(desiredKey?added.key===desiredKey:added.key.startsWith(key+'|'))){map.moveLayer('ecmwf-'+id);continue}
+  if(added&&(desiredKey?added.key===desiredKey:added.key.startsWith(key+'|'))){orderLayer('ecmwf-'+id);continue}
   if(desiredStamp){
    const cacheKey=desiredKey+'|'+id,cached=weatherLayerCache.get(cacheKey);
    if(cached){if(typeof logEvent==='function')logEvent('debug','weather','Слой погоды из кэша',{id,key:desiredKey});ensureWeatherLayer(id,cached,desiredKey);syncWindOverlay();continue}

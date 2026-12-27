@@ -114,6 +114,7 @@ GPU не отключается (`--disable-gpu` запрещён); WebGPU по�
 - Новые сторонние JS-библиотеки, CDN и удалённый код не подключать без явного согласования.
 - Сохранять `localStorage`-ключи и формат импорта/экспорта GeoJSON.
 - После изменений `app/` поднимать `?v=` в `index.html` и `qa.html`, пересобирать/обновлять `GeoLoom/app` для локального запуска, обновлять `docs/PROGRESS.md`/`docs/README.md`/`docs/LICENSES.md`.
+- Порядок встроенных слоёв задаётся `LAYER_PRIORITY` в `app/atlas.js` (больше число — выше, пользовательские слои — `Infinity`); новые встроенные слои добавляются через `layerBefore`/`orderLayer`, а не произвольным `addLayer`/`moveLayer`.
 - Проверки: `GeoLoom.exe --qa` (Atlas QA Don), `python tools/test_startup.py`, `python tools/test_regressions.py`, замеры `python tools/perf.py`.
 
 ## Направление развития модулей

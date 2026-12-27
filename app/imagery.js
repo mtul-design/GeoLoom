@@ -1154,9 +1154,7 @@ function raster(id,active){
   };
   if(id==='hd')map.getSource(id).calculateTileZoom=esriLod;
   // Zoom changes recreate the base tiles while overlays stay mounted.
-  const overlays=['night','worldcover',...rasterMaps,'lakes'];
-  const before=overlays.slice(overlays.indexOf(id)+1).find(layer=>map.getLayer(layer));
-  map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':sat?0:120}},before)
+  map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':sat?0:120}},layerBefore(id))
  }
  if(id==='night')map.setPaintProperty('night','raster-opacity',Number($('nightOpacity').value)/100)
  if(id==='worldcover')map.setPaintProperty('worldcover','raster-opacity',Number($('worldcoverOpacity').value)/100)

@@ -825,6 +825,175 @@ def layers_dock_flow(pw, url):
     print('layers dock placement OK', flush=True)
 
 
+def layer_hierarchy_flow(pw, url):
+    """Built-in layers share one numeric hierarchy; user layers stay above."""
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    layers = {
+        'space': True, 'terrain': True, 'contours': True,
+        'base': 'satellite', 'satelliteMode': 'sentinel', 'osmTheme': 'light',
+        'osmEnabled': True, 'city': True, 'line': True, 'water': True,
+        'showRivers': True, 'showLakes': True,
+        'worldcover': True, 'night': True,
+        'ggc250': True, 'topo1000': True, 'wikimapia': True,
+    }
+    ctx = browser.new_context(viewport={'width': 1280, 'height': 720})
+    ctx.add_init_script(perf.seed_script(layers=layers))
+
+    def handler(route, request):
+        u = request.url
+        if '127.0.0.1' in u or u.startswith('file:'):
+            route.continue_()
+        elif 'vector.openstreetmap.org' in u:
+            route.fulfill(status=204, body=b'', headers={'Access-Control-Allow-Origin': '*'})
+        elif any(k in u for k in ('terrarium', 'mapterhorn', 'hotosm', 'cop-dem',
+                                  'eox.at', 'arcgisonline', 'nakarte', 'wikimapia',
+                                  'terrascope', 'worldcover')):
+            route.fulfill(status=200, body=perf.MOCK_DEM['p256'], content_type='image/png',
+                          headers={'Access-Control-Allow-Origin': '*'})
+        else:
+            route.fulfill(status=204, body=b'', headers={'Access-Control-Allow-Origin': '*'})
+
+    ctx.route('**/*', handler)
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(url, wait_until='domcontentloaded')
+    page.wait_for_function('typeof atlasReady !== "undefined"')
+    page.evaluate('atlasReady')
+    page.evaluate("map.jumpTo({center:[40,50],zoom:8,pitch:0,bearing:0})")
+    expected_layers = ['satellite', 'water-surface', 'topo1000', 'ggc250', 'wikimapia',
+                       'night', 'worldcover', 'sunlight', 'contours', 'lakes', 'rivers',
+                       'borders', 'cities', 'air-volume', 'editor-scene']
+    page.wait_for_function(
+        "ids => ids.every(id => map.getLayer(id)) && osmLayers.length > 0",
+        arg=expected_layers, timeout=10000)
+    state = page.evaluate("""() => {
+      const order = map.getLayersOrder();
+      const ids = g => osmLayers.filter(l => l.group === g).map(l => l.id);
+      const fixed = ['sea','land','overview','satellite','hd','water-surface','topo1000','ggc250','wikimapia',
+        'night','worldcover','sunlight','ecmwf-temp2m','contours','lakes','rivers','borders','cities',
+        'air-volume','editor-scene'];
+      const priorities = Object.fromEntries(fixed.map(id => {
+        const p = layerPriority(id); return [id, p === Infinity ? 'inf' : p];
+      }));
+      return {
+        order, priorities,
+        osm: {
+          lake: ids('showLakes')[0], river: ids('showRivers')[0], building: ids('buildings')[0],
+          roads: ids('roads'), rail: ids('rail')[0], city: ids('city')[0], names: ids('names')[0]
+        },
+        osmPriorities: osmLayers.map(l => [l.group, layerPriority(l.id)]),
+      };
+    }""")
+    expected_priorities = {
+        'sea': 1, 'land': 1, 'overview': 1, 'satellite': 1, 'hd': 1,
+        'water-surface': 2, 'topo1000': 3, 'ggc250': 4, 'wikimapia': 5,
+        'night': 6, 'worldcover': 7, 'sunlight': 8, 'ecmwf-temp2m': 9,
+        'contours': 10, 'lakes': 11, 'rivers': 11, 'borders': 12,
+        'cities': 15, 'air-volume': 16, 'editor-scene': 'inf',
+    }
+    assert state['priorities'] == expected_priorities, state['priorities']
+    order = state['order']
+
+    def ix(layer_id):
+        assert layer_id in order, (layer_id, order)
+        return order.index(layer_id)
+
+    osm = state['osm']
+    assert osm['lake'] and osm['river'] and osm['building'] and len(osm['roads']) == 2 and osm['rail'] and osm['city'] and osm['names'], osm
+    expected_osm = {'showLakes': 11, 'showRivers': 11, 'buildings': 13, 'roads': 13, 'rail': 13,
+                    'city': 14, 'names': 14}
+    assert all(expected_osm[g] == p for g, p in state['osmPriorities']), state['osmPriorities']
+    sequence = [
+        'overview', 'satellite', 'water-surface', 'topo1000', 'ggc250', 'wikimapia',
+        'night', 'worldcover', 'sunlight', 'contours', 'lakes', 'rivers',
+        osm['lake'], osm['river'], 'borders', osm['building'], osm['roads'][0], osm['roads'][1],
+        osm['rail'], osm['city'], osm['names'], 'cities', 'air-volume', 'editor-scene',
+    ]
+    positions = [ix(id) for id in sequence]
+    assert positions == sorted(positions) and len(set(positions)) == len(positions), (sequence, positions, order)
+    assert order[-1] == 'editor-scene', order
+    unsorted = page.evaluate("""() => {
+      const order = map.getLayersOrder();
+      return order.filter((id, i) => i && layerPriority(order[i - 1]) > layerPriority(id));
+    }""")
+    assert not unsorted, unsorted
+
+    # Enabling cartographic maps in reverse order still must yield Генштаб < ГГЦ < Викимапия.
+    reordered = page.evaluate("""() => {
+      for (const id of ['topo1000','ggc250','wikimapia']) $(id).click();
+      for (const id of ['wikimapia','ggc250','topo1000']) $(id).click();
+      const order = map.getLayersOrder();
+      return { order, missing: ['topo1000','ggc250','wikimapia'].filter(id => !map.getLayer(id)) };
+    }""")
+    assert not reordered['missing'], reordered
+    rorder = reordered['order']
+    assert rorder.index('topo1000') < rorder.index('ggc250') < rorder.index('wikimapia') < rorder.index('night'), rorder
+
+    # A weather layer moved to top must return to its band under vectors and user objects.
+    weather = page.evaluate("""() => {
+      preferences.weather = {model:'ifs025', step:'6', run:'', layers:{temp2m:true}};
+      historyExpiry.set('ifs025', Date.now() + 60000);
+      weatherAdded.set('temp2m', {key:'ifs025|6|test'});
+      activeWeather.set('temp2m', {run:{stamp:'20261227000000'}});
+      map.addLayer({id:'ecmwf-temp2m', type:'raster', source:'overview'}, layerBefore('ecmwf-temp2m'));
+      map.moveLayer('ecmwf-temp2m');
+      const moved = map.getLayersOrder();
+      const topBefore = moved[moved.length - 1] === 'ecmwf-temp2m';
+      const before = layerBefore('ecmwf-temp2m');
+      syncWeather();
+      const order = map.getLayersOrder();
+      return {
+        topBefore, before, order,
+        priority: layerPriority('ecmwf-temp2m'),
+        index: Object.fromEntries(order.map((id, i) => [id, i]))
+      };
+    }""")
+    assert weather['topBefore'] and weather['before'] == 'contours', weather
+    assert weather['priority'] == 9, weather
+    wix = weather['index']
+    assert wix['worldcover'] < wix['sunlight'] < wix['ecmwf-temp2m'] < wix['contours'] < wix['lakes'], weather['order']
+    assert wix['ecmwf-temp2m'] < wix['cities'] < wix['air-volume'] < wix['editor-scene'], weather['order']
+
+    # Esri base fallback stays under overview, detail under ocean/paper overlays.
+    esri = page.evaluate("""() => {
+      setSatelliteMode('esri');
+      const order = map.getLayersOrder();
+      return {
+        hd: !!map.getLayer('hd'), base: !!map.getLayer('hdBase'), order,
+        index: Object.fromEntries(order.map((id, i) => [id, i]))
+      };
+    }""")
+    assert esri['hd'] and esri['base'], esri
+    eix = esri['index']
+    assert eix['hdBase'] < eix['overview'] < eix['hd'] < eix['water-surface'] < eix['topo1000'], esri['order']
+    assert esri['order'][-1] == 'editor-scene', esri['order']
+    unsorted = page.evaluate("""() => {
+      const order = map.getLayersOrder();
+      return order.filter((id, i) => i && layerPriority(order[i - 1]) > layerPriority(id));
+    }""")
+    assert not unsorted, unsorted
+    # Rebuilding OSM layers on the street base clears old priorities and stays sorted.
+    street = page.evaluate("""() => {
+      $('osm').click();
+      const order = map.getLayersOrder();
+      return {
+        order, bad: order.filter((id, i) => i && layerPriority(order[i - 1]) > layerPriority(id)),
+        base: osmLayers.filter(l => l.group === 'base').length,
+        overrides: layerPriorityOverrides.size, osms: osmLayers.length,
+        water: osmLayers.filter(l => ['showLakes','showRivers'].includes(l.group))
+          .every(l => layerPriority(l.id) === 1)
+      };
+    }""")
+    assert street['base'] == 2 and street['overrides'] == street['osms'] and street['water'], street
+    assert not street['bad'], street['order']
+    assert street['order'][-1] == 'editor-scene', street['order']
+    assert not errors, errors
+    ctx.close()
+    browser.close()
+    print('layer hierarchy OK', flush=True)
+
+
 def main():
     perf.mock_assets()
     places_catalog()
@@ -836,6 +1005,7 @@ def main():
             horizon_look(pw, url)
             sky_look_seam(pw, url)
             satellite_osm_overlay(pw, url)
+            layer_hierarchy_flow(pw, url)
             cache_and_library(pw, url)
             contours_flow(pw, url)
             contour_settings_flow(pw, url)

@@ -395,7 +395,7 @@
  }
  function schedule(){if(!frame&&active())frame=requestAnimationFrame(tick)}
  mapReady.then(()=>{
-  map.addLayer(layer);
+  map.addLayer(layer,layerBefore(layer.id));
   map.on('movestart',()=>{
    if(pendingLoading||pendingUpload){
     pendingAbort?.abort();pendingAbort=null;pendingLoading=false;pendingUpload=null;pendingKey='';pendingSpec=null;requestSerial++
