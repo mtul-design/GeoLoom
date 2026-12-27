@@ -38,7 +38,10 @@ const symbols={
  profileHeight:'M3 19h18M3 19V5M6 15l4-6 4 4 4-7',
  profileSlope:'M3 19h18M3 19V5M5 17l4-6 3 5 4-9 3 4M17 7h4v4',
  profileMono:'M3 19h18M3 19V5M5 15c3-1 4-6 7-6s4 4 7 1',
- plus:'M4 12H20M12 4V20',minus:'M4 12H20'
+ plus:'M4 12H20M12 4V20',minus:'M4 12H20',
+ chevron:'m6 9 6 6 6-6',dots:'M12 5v.01M12 12v.01M12 19v.01',
+ grip:'M8 6h.01M16 6h.01M8 12h.01M16 12h.01M8 18h.01M16 18h.01',
+ unlock:'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v10H5zM12 15v3',check:'m4 8 4 4 8-8',left:'M15 5l-7 7 7 7'
 };
 function icon(key){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -52,6 +55,7 @@ for(const el of document.querySelectorAll('[data-icon]')){
  el.prepend(icon(el.dataset.icon))
 }
 function toggleLibrary(open){
+ const changed=document.body.classList.contains('fold')===!(!open);
  document.body.classList.toggle('fold',!open);
  $('panel').setAttribute('aria-expanded',String(open));
  $('hits').replaceChildren();
@@ -59,6 +63,7 @@ function toggleLibrary(open){
   layersOpen(false);
   if(typeof Route!=='undefined'&&Route.active())Route.close()
  }
+ if(changed)window.dispatchEvent(new Event('librarychange'))
 }
 $('panel').onclick=()=>toggleLibrary(document.body.classList.contains('fold'));
 $('hideLibrary').onclick=()=>toggleLibrary(false);

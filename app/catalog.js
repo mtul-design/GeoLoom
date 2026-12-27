@@ -1,26 +1,44 @@
 'use strict';
 function changeBook(fields){return commit(rows,false,true,{...book,...fields})}
 function replaceRecord(list,id,fields){return list.map(x=>x.id===id?{...x,...fields}:x)}
-function changeLayer(id,fields){return changeBook({layers:replaceRecord(book.layers,id,fields)})}
+const liveLayerName=(name,except)=>{const n=String(name??'').trim().toLowerCase();return !n||book.layers.some(l=>l!==except&&!l.deleted&&l.name.trim().toLowerCase()===n)}
+const liveFolderName=(layerId,name,except)=>{const n=String(name??'').trim().toLowerCase();return !n||book.folders.some(f=>f!==except&&!f.deleted&&f.layerId===layerId&&f.name.trim().toLowerCase()===n)}
+function changeLayer(id,fields){
+ const l=layerOf(id);if(!l)return false;
+ if('name' in fields){
+  const name=String(fields.name??'').trim();
+  if(!name){notify('Введите название слоя');return false}
+  if(liveLayerName(name,l)){notify('Слой с таким названием уже есть');return false}
+  fields={...fields,name};
+ }
+ return changeBook({layers:replaceRecord(book.layers,id,fields)})
+}
 function reorderLayer(id,index){
  const layers=book.layers.slice(),i=layers.findIndex(l=>l.id===id);
- if(i<0||index<0||index>=layers.length)return;
+ if(i<0||index<0||index>=layers.length)return false;
  layers.splice(index,0,...layers.splice(i,1));return changeBook({layers})
 }
 function newLayer(name){
- if(!name?.trim())return;
- const layer={id:uid(),name:name.trim()};
+ const n=String(name??'').trim();if(!n)return false;
+ if(liveLayerName(n)){notify('Слой с таким названием уже есть');return false}
+ const layer={id:uid(),name:n};
  return changeBook({layers:[layer,...book.layers],activeLayer:layer.id,activeFolder:''})
 }
 function newFolder(layerId,name){
- if(!name?.trim()||!canTarget(layerId,''))return;
- const f={id:uid(),layerId,name:name.trim()};
- if(book.folders.some(x=>x.layerId===layerId&&!x.deleted&&x.name===f.name))return notify('Такая папка уже есть в этом слое');
+ const n=String(name??'').trim();if(!n||!canTarget(layerId,''))return false;
+ const f={id:uid(),layerId,name:n};
+ if(book.folders.some(x=>x.layerId===layerId&&!x.deleted&&x.name.trim().toLowerCase()===n.toLowerCase())){notify('Такая папка уже есть в этом слое');return false}
  return changeBook({folders:[...book.folders,f],activeLayer:layerId,activeFolder:f.id})
 }
 function changeFolder(f,fields){
- if(layerOf(f.layerId).locked)return notify('Слой заблокирован');
- if(fields.name&&book.folders.some(x=>x!==f&&x.layerId===f.layerId&&!x.deleted&&x.name===fields.name))return notify('Такая папка уже есть');
+ const layer=f&&layerOf(f.layerId);if(!f||!layer||layer.deleted)return false;
+ if(layer.locked){notify('Слой заблокирован');return false}
+ if('name' in fields){
+  const name=String(fields.name??'').trim();
+  if(!name){notify('Введите название папки');return false}
+  if(liveFolderName(f.layerId,name,f)){notify('Такая папка уже есть');return false}
+  fields={...fields,name};
+ }
  return commit(fields.name?rows.map(r=>r.folderId===f.id?{...r,folder:fields.name}:r):rows,false,true,
   {...book,folders:replaceRecord(book.folders,f.id,fields)})
 }
@@ -31,13 +49,96 @@ async function moveRows(list,folderId,layerId,create=''){
  if([...picked].some(r=>layerOf(r.layerId).locked)){notify('Среди выбранных есть заблокированные объекты');return false}
  let folders=book.folders;
  if(create){
-  if(folders.some(f=>!f.deleted&&f.layerId===layerId&&f.name===create)){notify('Выберите существующую папку');return false}
-  folderId=uid();folders=[...folders,{id:folderId,name:create,layerId}]
+  const name=String(create).trim();
+  if(!name)return false;
+  if(folders.some(f=>!f.deleted&&f.layerId===layerId&&f.name.trim().toLowerCase()===name.toLowerCase())){notify('Выберите существующую папку');return false}
+  folderId=uid();folders=[...folders,{id:folderId,name,layerId}]
  }
- const folder=create||folderOf(folderId)?.name||'';
+ const folder=create?String(create).trim():(folderOf(folderId)?.name||'');
  const ok=await commit(rows.map(r=>picked.has(r)?{...r,folder,folderId,layerId}:r),false,false,
   {...book,folders,activeLayer:layerId,activeFolder:folderId});
  if(ok){checkedRows.clear();refresh()}
+ return ok
+}
+async function moveFolderToLayer(folderId,layerId){
+ const f=folderOf(folderId),from=f&&layerOf(f.layerId),to=layerOf(layerId);
+ if(!f||f.deleted||!from||from.deleted||from.analysis||!to||to.deleted||to.analysis||from===to)return false;
+ if(from.locked||to.locked||to.hidden||f.locked){notify('Слой или папка недоступны: проверьте видимость и блокировку');return false}
+ if(book.folders.some(x=>x!==f&&!x.deleted&&x.layerId===to.id&&x.name.trim().toLowerCase()===f.name.trim().toLowerCase())){notify('В этом слое уже есть папка с таким названием');return false}
+ const active=book.activeLayer===from.id&&book.activeFolder===f.id?{activeLayer:to.id,activeFolder:f.id}:{};
+ const ok=await commit(rows.map(r=>r.folderId===f.id?{...r,layerId:to.id}:r),false,true,
+  {...book,...active,folders:replaceRecord(book.folders,f.id,{layerId:to.id})});
+ if(ok)notify(`Папка «${f.name}» перенесена в слой «${to.name}»`);
+ return ok
+}
+async function convertFolderToLayer(folderId){
+ const f=folderOf(folderId);if(!f||f.deleted)return false;
+ const from=layerOf(f.layerId);
+ if(!from||from.deleted||from.analysis)return notify('Папка не найдена');
+ if(from.locked){notify('Слой заблокирован — сначала снимите замок');return false}
+ if(liveLayerName(f.name)){notify(`Слой «${f.name}» уже есть — переименуйте папку`);return false}
+ const layer={id:uid(),name:f.name.trim(),hidden:!!(f.hidden||from.hidden),fromFolderLayer:from.id};
+ const moved=rows.filter(r=>r.folderId===f.id&&!r.deleted).length;
+ const layers=book.layers.slice(),idx=layers.indexOf(from);
+ layers.splice(idx+1,0,layer);
+ const active=book.activeLayer===from.id&&book.activeFolder===f.id?{activeLayer:layer.id,activeFolder:''}:{};
+ const ok=await commit(rows.map(r=>r.folderId===f.id?{...r,layerId:layer.id,folderId:'',folder:''}:r),false,true,
+  {...book,...active,layers,folders:book.folders.filter(x=>x!==f)});
+ if(ok)notify(`Папка «${f.name}» превращена в слой${moved?` · объектов: ${moved}`:''}`);
+ return ok
+}
+async function convertLayerToFolder(layerId,targetLayerId){
+ const src=layerOf(layerId),dst=layerOf(targetLayerId);
+ if(!src||src.deleted||src.analysis)return notify('Этот слой нельзя превратить в папку');
+ if(!dst||dst.deleted||dst.analysis||src===dst)return notify('Выберите доступный слой для папки');
+ if(src.locked||dst.locked||dst.hidden){notify('Слой недоступен: проверьте видимость и блокировку');return false}
+ if(book.layers.filter(l=>!l.deleted&&!l.analysis).length<2){notify('Нельзя превратить единственный слой в папку');return false}
+ if(book.folders.some(f=>!f.deleted&&f.layerId===dst.id&&f.name.trim().toLowerCase()===src.name.trim().toLowerCase())){notify(`В слое «${dst.name}» уже есть папка «${src.name}»`);return false}
+ const folder={id:uid(),layerId:dst.id,name:src.name.trim(),hidden:!!src.hidden};
+ const oldFolders=new Set(book.folders.filter(f=>f.layerId===src.id).map(f=>f.id));
+ const moved=rows.filter(r=>r.layerId===src.id&&!r.deleted).length;
+ const nextRows=rows.map(r=>{
+  let trashedBy=r.trashedBy;
+  if(trashedBy&&(trashedBy===src.id||oldFolders.has(trashedBy)))trashedBy=null;
+  const hit=r.layerId===src.id;
+  if(!hit&&trashedBy===r.trashedBy)return r;
+  const next={...r};
+  if(hit){next.layerId=dst.id;next.folderId=folder.id;next.folder=folder.name}
+  if(trashedBy===null)delete next.trashedBy;else next.trashedBy=trashedBy;
+  return next;
+ });
+ const active=book.activeLayer===src.id?{activeLayer:dst.id,activeFolder:folder.id}:{};
+ const ok=await commit(nextRows,false,true,{
+  ...book,...active,
+  layers:book.layers.filter(l=>l!==src),
+  folders:[...book.folders.filter(f=>f.layerId!==src.id),folder]
+ });
+ if(ok)notify(`Слой «${src.name}» превращён в папку в слое «${dst.name}»${moved?` · объектов: ${moved}`:''}`);
+ return ok
+}
+async function detachFolder(folderId){
+ const f=folderOf(folderId);if(!f||f.deleted)return false;
+ const layer=layerOf(f.layerId);if(!layer||layer.deleted||layer.analysis)return false;
+ if(layer.locked){notify('Слой заблокирован — сначала снимите замок');return false}
+ const active=book.activeFolder===folderId?{activeFolder:''}:{};
+ const ok=await commit(rows.map(r=>r.folderId===folderId?{...r,folder:'',folderId:''}:r),false,true,
+  {...book,...active,folders:replaceRecord(book.folders,folderId,{deleted:true})});
+ if(ok)notify(`Папка «${f.name}» удалена · объекты остались в «Без папки»`);
+ return ok
+}
+async function trashLayer(l){
+ if(!l||l.deleted)return false;
+ if(l.locked){notify('Сначала разблокируйте слой');return false}
+ if(!l.analysis&&book.layers.filter(x=>!x.deleted&&!x.analysis).length<2){notify('Нельзя удалить единственный слой');return false}
+ const ids=new Set(rows.filter(r=>!r.deleted&&r.layerId===l.id).map(r=>r.id));
+ let active={};
+ if(book.activeLayer===l.id){
+  const next=book.layers.find(x=>!x.deleted&&!x.analysis&&x.id!==l.id);
+  if(next)active={activeLayer:next.id,activeFolder:''};
+ }
+ const ok=await commit(rows.map(r=>ids.has(r.id)?{...r,deleted:true,trashedBy:l.id}:r),false,true,
+  {...book,...active,layers:replaceRecord(book.layers,l.id,{deleted:true})});
+ if(ok)notify(ids.size?`Слой «${l.name}» удалён · объектов в корзине: ${ids.size}`:`Слой «${l.name}» удалён`);
  return ok
 }
 function trashGroup(g,folder=false){
@@ -146,19 +247,5 @@ function renderUserLayers(){
    ['Перенести выделенные сюда',checkedRows.size&&(()=>moveRows(selection(),'',l.id))],
    ['Экспорт',()=>exportRows(source().filter(r=>!r.folderId))]
   ],true)
- }
- const batch=$('batch');batch.hidden=bin||!checkedRows.size;
- if(!batch.hidden){
-  const move=document.createElement('select');move.setAttribute('aria-label','Перенести в папку');
-  move.add(new Option('Перенести…',''));
-  const destinations=[];
-  for(const l of live.filter(l=>!l.analysis))for(const f of [null,...book.folders.filter(f=>f.layerId===l.id&&!f.deleted)]){
-   destinations.push([f?.id||'',l.id]);move.add(new Option(l.name+' / '+(f?.name||'Без папки'),destinations.length))
-  }
-  move.onchange=()=>{if(move.value)moveRows(selection(),...destinations[Number(move.value)-1])};
-  batch.replaceChildren(String(checkedRows.size),move,actionList([
-   ['Собрать выделенные в папку',()=>{const name=prompt('Название новой папки в активном слое')?.trim();if(name)moveRows(selection(),'',book.activeLayer,name)}],
-   ['Экспорт выделения',()=>exportRows(selection())],['Снять выделение',()=>{checkedRows.clear();refresh()}]
-  ]))
  }
 }
