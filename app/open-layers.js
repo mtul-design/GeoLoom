@@ -62,7 +62,7 @@ const OPEN_RASTERS = {
   details:'Тайлы occurrence v1.4 (1984–2021, 30 м), Source: EC JRC/Google, Pekel et al. 2016. Синим — постоянная вода, красным — редкая.',
   source:'EC JRC / Google', url:'https://global-surface-water.appspot.com/',
   attribution:'Source: <a href="https://global-surface-water.appspot.com/">EC JRC/Google</a> · Global Surface Water (Pekel et al. 2016)',
-  urlTemplate:'https://storage.googleapis.com/global-surface-water/tiles2021/occurrence/{z}/{x}/{y}.png', minzoom:0, maxzoom:13
+  urlTemplate:'gsw://{z}/{x}/{y}.png', minzoom:0, maxzoom:13
  },
  soilgrids: {
   title:'SoilGrids 2.0 · SOC 0–5 см', group:'earth', preview:'soil', opacity:82,
@@ -137,6 +137,15 @@ if(typeof maplibregl!=='undefined'){
   const res=await fetch(`https://tiles.macrostrat.org/carto/${z}/${x}/${y}.png`,{signal:controller.signal});
   if(res.status===404||res.status===410)return {data:OPEN_BLANK_TILE.slice(0)};
   if(!res.ok)throw Error('Macrostrat HTTP '+res.status);
+  return {data:await res.arrayBuffer()}
+ });
+ maplibregl.addProtocol('gsw',async({url},controller)=>{
+  const m=url.match(/^gsw:\/\/(\d+)\/(\d+)\/(\d+)\.png$/);
+  if(!m)throw Error('Некорректный адрес Global Surface Water');
+  const [,z,x,y]=m;
+  const res=await fetch(`https://storage.googleapis.com/global-surface-water/tiles2021/occurrence/${z}/${x}/${y}.png`,{signal:controller.signal});
+  if(res.status===404||res.status===410)return {data:OPEN_BLANK_TILE.slice(0)};
+  if(!res.ok)throw Error('Global Surface Water HTTP '+res.status);
   return {data:await res.arrayBuffer()}
  })
 }
