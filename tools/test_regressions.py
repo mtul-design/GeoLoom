@@ -719,6 +719,38 @@ def smooth_pan_flow(pw, url):
     print('smooth LMB panning OK', flush=True)
 
 
+def layers_dock_flow(pw, url):
+    """Layers panel drops below the toggle, which hides while open and returns on close."""
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(), library=[],
+        layers={'space': False, 'terrain': False, 'contours': False}, viewport=(1100, 680))
+    page.evaluate('atlasReady')
+    page.wait_for_timeout(500)
+    closed = page.evaluate("""() => { const b=$('layersBtn'),r=b.getBoundingClientRect();
+      return {hidden:b.hidden,layerHidden:$('layers').hidden,rect:[r.left,r.top,r.right,r.bottom]}; }""")
+    assert not closed['hidden'] and closed['layerHidden'], closed
+    page.click('#layersBtn')
+    opened = page.evaluate("""() => { const b=$('layersBtn'),p=$('layers').getBoundingClientRect(),d=$('dock').getBoundingClientRect();
+      return {btnHidden:b.hidden,btnDisplay:getComputedStyle(b).display,panel:[p.left,p.top,p.right,p.bottom],
+        dockBottom:d.bottom,visible:!$('layers').hidden,open:$('dock').classList.contains('layers-open')}; }""")
+    assert opened['btnHidden'] and opened['btnDisplay'] == 'none' and opened['visible'] and opened['open'], opened
+    assert abs(opened['panel'][3] - (opened['dockBottom'] + 6)) <= 1.5 and opened['panel'][3] <= 680, opened
+    page.click('#hideLayers')
+    restored = page.evaluate("""() => { const b=$('layersBtn'),r=b.getBoundingClientRect();
+      return {hidden:b.hidden,display:getComputedStyle(b).display,layerHidden:$('layers').hidden,
+        rect:[r.left,r.top,r.right,r.bottom],open:$('dock').classList.contains('layers-open')}; }""")
+    assert not restored['hidden'] and restored['display'] != 'none' and restored['layerHidden'] and not restored['open'], restored
+    assert max(abs(a - b) for a, b in zip(closed['rect'], restored['rect'])) < .5, (closed, restored)
+    page.click('#layersBtn')
+    assert page.locator('#layersBtn').is_hidden() and page.locator('#layers').is_visible()
+    page.mouse.click(20, 300)
+    assert page.locator('#layersBtn').is_visible() and page.locator('#layers').is_hidden()
+    assert not errors, errors
+    ctx.close()
+    browser.close()
+    print('layers dock placement OK', flush=True)
+
+
 def main():
     perf.mock_assets()
     places_catalog()
@@ -737,6 +769,7 @@ def main():
             ring_lod_flow(pw, url)
             ocean_and_place_height_flow(pw, url)
             smooth_pan_flow(pw, url)
+            layers_dock_flow(pw, url)
     finally:
         srv.shutdown()
     print('Robustness regressions OK')

@@ -236,8 +236,10 @@ function applyLayers(){
 }
 function layersOpen(open){
  if(open&&innerWidth<880)toggleLibrary(false);
- $('layers').hidden=!open;$('layersBtn').setAttribute('aria-expanded',String(open));
- $('layersBtn').classList.toggle('on',open)
+ $('layers').hidden=!open;$('layersBtn').hidden=open;
+ $('layersBtn').setAttribute('aria-expanded',String(open));
+ $('layersBtn').classList.toggle('on',open);
+ $('dock').classList.toggle('layers-open',open)
 }
 $('layersBtn').onclick=()=>layersOpen($('layers').hidden);$('hideLayers').onclick=()=>layersOpen(false);
 $('resetLayers').onclick=()=>{
