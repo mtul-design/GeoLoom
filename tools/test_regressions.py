@@ -152,6 +152,80 @@ def sky_look_seam(pw, url):
     browser.close()
 
 
+def satellite_osm_overlay(pw, url):
+    """OSM water and place labels must stay above satellite imagery."""
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    layers = {
+        'space': False, 'terrain': False, 'contours': False,
+        'base': 'satellite', 'satelliteMode': 'both', 'osmTheme': 'light',
+        'osmEnabled': True, 'city': True, 'line': True, 'water': True,
+        'showRivers': True, 'showLakes': True,
+    }
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(), layers=layers,
+        options={'airQuality': 0}, viewport=(1280, 720))
+    page.evaluate('atlasReady')
+    page.evaluate("map.jumpTo({center:[40.2,43.75],zoom:11.2,pitch:0,bearing:0})")
+    page.wait_for_function("map.getLayer('hd') && osmLayers.length > 0", timeout=8000)
+    state = page.evaluate("""() => {
+      const order = map.getLayersOrder();
+      const ids = g => osmLayers.filter(l => l.group === g).map(l => l.id);
+      const lakes = ids('showLakes'), rivers = ids('showRivers'), city = ids('city');
+      return {
+        style: osmStyle, order, lakes, rivers, city,
+        visible: [...lakes, ...rivers, ...city].every(id => map.getLayoutProperty(id, 'visibility') === 'visible'),
+        lakeFill: lakes.length ? map.getPaintProperty(lakes[0], 'fill-color') : null,
+        riverColor: rivers.length ? map.getPaintProperty(rivers[0], 'line-color') : null,
+        cityText: city.length ? map.getPaintProperty(city[0], 'text-color') : null,
+        cityHalo: city.length ? map.getPaintProperty(city[0], 'text-halo-color') : null,
+        indexes: {
+          hd: order.indexOf('hd'), lake: order.indexOf(lakes[0]), river: order.indexOf(rivers[0]),
+          neLakes: order.indexOf('lakes'), neRivers: order.indexOf('rivers'), borders: order.indexOf('borders'),
+          city: order.indexOf(city[0]), cities: order.indexOf('cities')
+        }
+      };
+    }""")
+    assert state['style'].startswith('satellite'), state
+    assert len(state['lakes']) == 1 and len(state['rivers']) == 1 and len(state['city']) == 1, state
+    assert state['visible'], state
+    assert state['lakeFill'] == '#aad4e5' and state['riverColor'] == '#84bdd7', state
+    assert state['cityText'] == '#fff' and state['cityHalo'] == '#17232f', state
+    ix = state['indexes']
+    assert -1 < ix['hd'] < ix['neLakes'] < ix['neRivers'] < ix['lake'] < ix['river'] < ix['borders'], state
+    assert ix['borders'] < ix['city'] < ix['cities'], state
+    page.evaluate("$('water').click()")
+    hidden = page.evaluate("""() => osmLayers.filter(l => ['showLakes','showRivers'].includes(l.group))
+        .every(l => map.getLayoutProperty(l.id, 'visibility') === 'none')""")
+    assert hidden
+    page.evaluate("$('water').click()")
+    page.evaluate("$('osmOverlay').click()")
+    off = page.evaluate("({n: osmLayers.length, source: !!map.getSource('osm')})")
+    assert off == {'n': 0, 'source': False}, off
+    page.evaluate("$('osmOverlay').click()")
+    page.evaluate("$('osm').click()")
+    page.wait_for_function("preferences.base === 'osm' && osmLayers.length > 0")
+    street = page.evaluate("""() => {
+      const ids = g => osmLayers.filter(l => l.group === g).map(l => l.id);
+      const lakes = ids('showLakes'), rivers = ids('showRivers'), city = ids('city');
+      return {
+        baseLayers: ids('base').length, lakes: lakes.length, rivers: rivers.length, city: city.length,
+        visible: [...lakes, ...rivers, ...city].every(id => map.getLayoutProperty(id, 'visibility') === 'visible'),
+        lakeFill: lakes.length ? map.getPaintProperty(lakes[0], 'fill-color') : null,
+        riverColor: rivers.length ? map.getPaintProperty(rivers[0], 'line-color') : null,
+        cityText: city.length ? map.getPaintProperty(city[0], 'text-color') : null,
+        neRivers: map.getLayoutProperty('rivers', 'visibility'),
+        neLakes: map.getLayoutProperty('lakes', 'visibility'),
+        citiesMax: map.getLayer('cities').maxzoom
+      };
+    }""")
+    assert street['baseLayers'] == 2 and street['lakes'] == 1 and street['rivers'] == 1 and street['city'] == 1, street
+    assert street['visible'], street
+    assert street['lakeFill'] == '#aad4e5' and street['riverColor'] == '#84bdd7', street
+    assert street['cityText'] == '#293440', street
+    assert street['neRivers'] == street['neLakes'] == 'none' and street['citiesMax'] == 7, street
+    assert not errors, errors
+    browser.close()
+
+
 def cache_and_library(pw, url):
     perf.mock_assets()
     browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -761,6 +835,7 @@ def main():
             terrain_flow(pw, url)
             horizon_look(pw, url)
             sky_look_seam(pw, url)
+            satellite_osm_overlay(pw, url)
             cache_and_library(pw, url)
             contours_flow(pw, url)
             contour_settings_flow(pw, url)
