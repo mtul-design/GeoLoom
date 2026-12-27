@@ -9,7 +9,7 @@ const Route=(()=>{
  const panel=$('routePanel'),trigger=$('route'),waypointsEl=$('routeWaypoints');
  const summaryEl=$('routeSummary'),hintEl=$('routeHint'),errorEl=$('routeError'),legsEl=$('routeLegs');
  const state={open:false,profile:'car',points:[],markers:[],route:null,loading:false,error:'',
-  controller:null,timer:0,serial:0,dragging:false,suppressClick:0,layerReady:false,adding:false,lastHover:null};
+  controller:null,timer:0,serial:0,dragging:false,suppressClick:0,layerReady:false,adding:false,lastHover:null,profileOn:false};
  try{const saved=localStorage.getItem('geo.routeProfile');if(PROFILES[saved])state.profile=saved}catch{}
  const previewEl=document.createElement('div');
  previewEl.className='routeMarker preview';previewEl.hidden=true;previewEl.setAttribute('aria-hidden','true');
@@ -151,6 +151,12 @@ const Route=(()=>{
   addPointBtn.textContent=state.adding?'Отменить добавление':'+ Добавить точку';
   $('routeClear').disabled=!state.points.length&&!state.route;
   $('routeSave').disabled=!state.route||state.loading;
+  const profileRow=$('routeProfileRow'),profileToggle=$('routeProfileToggle');
+  if(profileRow&&profileToggle){
+   profileRow.hidden=!(state.route||state.loading||state.profileOn);
+   profileToggle.checked=!!state.profileOn;
+   profileToggle.disabled=!state.route&&!state.profileOn
+  }
   for(const button of panel.querySelectorAll('[data-route-profile]')){
    const on=button.dataset.routeProfile===state.profile;
    button.setAttribute('aria-pressed',String(on));button.classList.toggle('on',on)
@@ -170,9 +176,12 @@ const Route=(()=>{
   abortRequest();
   const serial=++state.serial;
   if(state.points.length<2){
-   state.route=null;state.loading=false;state.error='';clearRouteLine();updateStatus();return
+   state.route=null;state.loading=false;state.error='';state.profileOn=false;
+   clearRouteLine();if(typeof Profile!=='undefined')Profile.hide('route');updateStatus();return
   }
-  state.route=null;state.loading=true;state.error='';clearRouteLine();updateStatus();
+  state.route=null;state.loading=true;state.error='';clearRouteLine();
+  if(state.profileOn&&typeof Profile!=='undefined')Profile.loading('route','route','Построение маршрута…');
+  updateStatus();
   state.timer=setTimeout(()=>fetchRoute(serial,fit),280)
  }
  async function fetchOsrm(prof,signal){
@@ -240,11 +249,16 @@ const Route=(()=>{
    state.loading=false;state.error='';
    drawRoute();
    if(fit)fitRoute();
+   if(state.profileOn&&typeof Profile!=='undefined'){
+    const payload={title:'Маршрут',coords:state.route.geometry.coordinates,kind:'route'};
+    if(!Profile.update('route','route',payload))Profile.open('route','route',payload)
+   }
    updateStatus();
    if(typeof logEvent==='function')logEvent('info','map','Маршрут построен',{profile:state.profile,points:state.points.length,distance:Math.round(result.distance),duration:Math.round(result.duration)})
   }catch(err){
    if(serial!==state.serial||!state.open)return;
-   state.loading=false;state.route=null;clearRouteLine();
+   state.loading=false;state.route=null;state.profileOn=false;clearRouteLine();
+   if(typeof Profile!=='undefined')Profile.hide('route');
    state.error=timedOut?'Превышено время ожидания. Попробуйте ещё раз.':
     err?.message==='no-route'?'Маршрут не найден. Проверьте точки или профиль.':
     err?.message==='http'?'Сервис маршрутов временно недоступен. Попробуйте позже.':
@@ -305,7 +319,8 @@ const Route=(()=>{
  function clearPoints(){
   if(!state.points.length&&!state.route&&!state.error&&!state.adding)return;
   abortRequest();state.serial++;
-  state.points=[];state.route=null;state.loading=false;state.error='';state.adding=false;
+  state.points=[];state.route=null;state.loading=false;state.error='';state.adding=false;state.profileOn=false;
+  if(typeof Profile!=='undefined')Profile.hide('route');
   hidePreview();removeMarkers();clearRouteLine();updateStatus();updateCursor()
  }
  function setProfile(next){
@@ -333,7 +348,8 @@ const Route=(()=>{
  function close(){
   if(!state.open)return;
   state.open=false;abortRequest();state.serial++;
-  state.points=[];state.route=null;state.loading=false;state.error='';state.adding=false;
+  state.points=[];state.route=null;state.loading=false;state.error='';state.adding=false;state.profileOn=false;
+  if(typeof Profile!=='undefined')Profile.hide('route');
   hidePreview();removeMarkers();clearRouteLine();
   panel.hidden=true;
   trigger.classList.remove('on');trigger.setAttribute('aria-pressed','false');
@@ -356,8 +372,12 @@ const Route=(()=>{
   }
   if(clean.length<2)clean.push(coords.at(-1));
   const r={...item('path',clean,nextRouteName()),color:'#2563eb',opacity:100,divisions:true};
+  const keepProfile=state.profileOn;
   try{
-   if(await completeDraft(r)){notify('Маршрут сохранён в «Мои объекты»');close()}
+   if(await completeDraft(r)){
+    notify('Маршрут сохранён в «Мои объекты»');close();
+    if(keepProfile&&typeof Profile!=='undefined'&&editId)Profile.open('editor',String(editId),{title:r.name,coords:r.pts,kind:'path'})
+   }
   }catch(err){notify(err.message)}
  }
  function setupMap(){
@@ -408,6 +428,22 @@ const Route=(()=>{
  $('routeClear').onclick=clearPoints;
  $('routeAddPoint').onclick=toggleAdding;
  $('routeSave').onclick=saveRoute;
+ $('routeProfileToggle').onchange=()=>{
+  const toggle=$('routeProfileToggle');
+  if(toggle.checked){
+   if(!state.route||typeof Profile==='undefined'){toggle.checked=false;return}
+   state.profileOn=true;
+   if(!Profile.open('route','route',{title:'Маршрут',coords:state.route.geometry.coordinates,kind:'route'})){
+    state.profileOn=false;toggle.checked=false
+   }
+  }else{
+   state.profileOn=false;if(typeof Profile!=='undefined')Profile.hide('route');updateStatus()
+  }
+ };
+ document.addEventListener('profilechange',()=>{
+  if(typeof Profile==='undefined')return;
+  if(!Profile.active('route','route')&&state.profileOn){state.profileOn=false;updateStatus()}
+ });
  for(const button of panel.querySelectorAll('[data-route-profile]')){
   button.append(icon(button.dataset.routeProfile));
   button.onclick=()=>setProfile(button.dataset.routeProfile)

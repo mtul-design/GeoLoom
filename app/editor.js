@@ -93,11 +93,16 @@ async function completeDraft(r,catalog){
   validateObject(r);
   if(areaRow(r)&&!GeoScene.ready(r))throw Error('Предварительный вид. Дождитесь высот рельефа')
  }catch(err){notify(err.message);return false}
+ const keepDraftProfile=typeof Profile!=='undefined'&&r.id==='draft'&&Profile.active('editor','draft');
  const created={...item(r.kind,r.pts,r.name.trim()),...r,id:uid(),note:(r.note||'').trim(),favorite:!!r.favorite};
  if(!await commit([created,...rows],false,false,catalog||book))return false;
  resetEditor();selected=created.id;editId=created.id;
  editTool=vertexMode(created.kind)?'vertices':created.kind==='pin'?'':'move';
- refresh();return true
+ refresh();
+ if(keepDraftProfile&&typeof Profile!=='undefined'&&(created.kind==='line'||created.kind==='path')&&created.pts.length>=2){
+  Profile.open('editor',String(created.id),{title:created.name||kindLabel(created),coords:created.pts,kind:created.kind})
+ }
+ return true
 }
 function addVertex(pos){
  if(!vertexMode(mode)&&!choose('path'))return;
@@ -534,13 +539,35 @@ function renderFields(r,canEdit){
   if(hBox.childElementCount)box.append(editRow('Высота',hBox))
  }
 }
+function syncProfileRow(){
+ if(typeof Profile==='undefined')return;
+ const live=activeObject(),r=preview?.id===live?.id&&preview||live;
+ const row=$('editProfileRow'),toggle=$('editProfileToggle');
+ if(!row||!toggle)return;
+ const canEdit=!!editId||!!draftShape||mode==='pin'||r?.id==='draft';
+ const canProfile=!!r&&canEdit&&(r.kind==='line'||r.kind==='path')&&Array.isArray(r.pts)&&r.pts.length>=2;
+ row.hidden=!canProfile;
+ if(!canProfile){
+  toggle.checked=false;
+  if(Profile.active('editor'))Profile.hide('editor');
+  return
+ }
+ const key=String(r.id),on=Profile.active('editor',key);
+ if(Profile.active('editor')&&!on)Profile.hide('editor');
+ toggle.checked=Profile.active('editor',key);
+ if(toggle.checked)Profile.update('editor',key,{title:r.name||kindLabel(r),coords:r.pts,kind:r.kind});
+}
 function syncEditUI(){
  $('undo').disabled=!undoStack.length;$('redo').disabled=!redoStack.length;
  const live=activeObject(),r=preview?.id===live?.id&&preview||live,bar=$('editorBar');
  bar.hidden=!r;
  for(const id of ['pin','ruler','shapes','shapeEdit'])$(id).classList.toggle('on',id==='shapeEdit'?!!editId:id==='shapes'?!!mode:mode===(id==='ruler'?'line':id));
  map.getCanvas().style.cursor=mode?'crosshair':'';
- if(!r){closeEditorPopups();return}
+ if(!r){
+  if(typeof Profile!=='undefined'&&Profile.active('editor'))Profile.hide('editor');
+  $('editProfileRow').hidden=true;$('editProfileToggle').checked=false;
+  closeEditorPopups();return
+ }
  $('editKind').textContent=kindLabel(r);
  $('metric').textContent=metricSummary(r);
  renderArea(r);
@@ -566,6 +593,7 @@ function syncEditUI(){
  renderTools(r,canEdit);
  if(canEdit)renderFields(r,canEdit);
  else{fields.replaceChildren();delete fields.dataset.pinKey;clearPinCoords()}
+ syncProfileRow();
  renderMoreMenu(r);
  $('finish').hidden=false;
  $('finish').disabled=!!mode&&!pin&&(vertexMode(mode)?route.length<(mode==='polygon'?3:2):!draftShape);
@@ -575,6 +603,16 @@ function updateMetric(){syncEditUI();draw()}
 
 // ---------- Editor events ----------
 $('ruler').onclick=()=>choose('line');$('pin').onclick=()=>choose('pin');
+$('editProfileToggle').onchange=()=>{
+ const r=activeObject(),toggle=$('editProfileToggle');
+ if(!r||typeof Profile==='undefined'){toggle.checked=false;return}
+ if(toggle.checked){
+  if((r.kind==='line'||r.kind==='path')&&Array.isArray(r.pts)&&r.pts.length>=2){
+   if(!Profile.open('editor',String(r.id),{title:r.name||kindLabel(r),coords:r.pts,kind:r.kind}))toggle.checked=false
+  }else toggle.checked=false
+ }else Profile.hide('editor')
+};
+document.addEventListener('profilechange',()=>{if(typeof Profile!=='undefined')syncProfileRow()});
 $('finish').onclick=()=>{closeEditorPopups();if(mode==='pin'){finishPinDraft();return}mode?completeDraft(draftShape&&preview?.id==='draft'?preview:currentDraft()):stopShapeEdit()};
 $('undo').onclick=undoLast;$('redo').onclick=redoLast;
 $('shapeEdit').onclick=()=>editId?stopShapeEdit():startShapeEdit(rows.find(r=>r.id===selected));

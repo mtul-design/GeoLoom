@@ -1,7 +1,7 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="ui.css?v=50">
-<link rel="stylesheet" href="editor.css?v=13"><link rel="stylesheet" href="palette.css?v=5"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=1"><link rel="stylesheet" href="scene.css?v=4"><link rel="stylesheet" href="route.css?v=1"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="editor.css?v=13"><link rel="stylesheet" href="palette.css?v=5"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=1"><link rel="stylesheet" href="scene.css?v=4"><link rel="stylesheet" href="route.css?v=1"><link rel="stylesheet" href="profile.css?v=1"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='light'?'light':'dark'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -167,6 +167,7 @@
   <div id="editHint" role="status"></div>
   <div id="editModes" role="group" aria-label="Инструмент на карте" hidden></div>
   <div id="editFields"></div>
+  <label class="profileToggle" id="editProfileRow" hidden><input type="checkbox" id="editProfileToggle"><span>Показать профиль</span></label>
  </div>
  <div class="editMain">
   <button id="barColor" type="button" aria-label="Цвет" title="Цвет"><span></span></button>
@@ -197,6 +198,7 @@
   <div id="routeHint" class="routeHint">Кликните по карте, чтобы поставить первую точку.</div>
   <div id="routeError" class="routeError" role="alert" hidden></div>
   <div id="routeLegs" class="routeLegs" hidden></div>
+  <label class="profileToggle" id="routeProfileRow" hidden><input type="checkbox" id="routeProfileToggle"><span>Показать профиль</span></label>
  </div>
  <div class="routeFoot">
   <button type="button" id="routeClear" class="routeGhost" disabled>Очистить</button>
@@ -204,6 +206,49 @@
   <button type="button" id="routeSave" class="routePrimary" disabled>Сохранить как путь</button>
  </div>
  <div class="routeAttribution">© OpenStreetMap contributors · OSRM / FOSSGIS · Transitous</div>
+</section>
+<section id="profilePanel" class="profilePanel" data-private aria-label="Профиль высоты и уклонов" hidden>
+ <div class="profileHead">
+  <div class="profileTitle">
+   <span class="profileGlyph" aria-hidden="true"></span>
+   <div class="profileTitleText"><h2 id="profileTitle">Профиль</h2><small id="profileSubtitle">Высоты рельефа</small></div>
+  </div>
+  <div class="profileModes" role="group" aria-label="Вид профиля">
+   <button type="button" data-profile-mode="height" aria-pressed="true" title="Высота · градиент и максимум" aria-label="Высота · градиент и максимум"></button>
+   <button type="button" data-profile-mode="slope" aria-pressed="false" title="Уклоны · градиент и экстремумы" aria-label="Уклоны · градиент и экстремумы"></button>
+   <button type="button" data-profile-mode="mono" aria-pressed="false" title="Моно · линия одним цветом" aria-label="Моно · линия одним цветом"></button>
+  </div>
+  <div class="profileActions">
+   <button type="button" id="profileExport" class="profileIconBtn" title="Экспорт профиля" aria-label="Экспорт профиля" aria-haspopup="dialog" aria-expanded="false" disabled></button>
+   <button type="button" id="profileClose" class="profileIconBtn" title="Скрыть профиль" aria-label="Скрыть профиль"></button>
+  </div>
+ </div>
+ <div class="profileBody">
+  <div id="profileSummary" class="profileSummary" aria-live="polite"></div>
+  <div id="profileChart" class="profileChart" tabindex="0" role="img" aria-label="График профиля" hidden></div>
+  <div id="profileStatus" class="profileStatus" role="status">Загрузка высот рельефа…</div>
+ </div>
+ <div id="profileExportMenu" class="profileExportMenu" role="dialog" aria-label="Экспорт профиля" hidden>
+  <div class="profileExportSection">
+   <span class="profileLabel">Формат</span>
+   <div class="profileSeg" role="group" aria-label="Формат экспорта">
+    <button type="button" data-profile-format="png" aria-pressed="true">PNG</button>
+    <button type="button" data-profile-format="svg" aria-pressed="false">SVG</button>
+    <button type="button" data-profile-format="html" aria-pressed="false">HTML</button>
+   </div>
+  </div>
+  <div class="profileExportSection">
+   <span class="profileLabel">Соотношение сторон</span>
+   <div class="profileSeg" role="group" aria-label="Соотношение сторон">
+    <button type="button" data-profile-ratio="16:9" aria-pressed="true">16:9</button>
+    <button type="button" data-profile-ratio="3:2" aria-pressed="false">3:2</button>
+    <button type="button" data-profile-ratio="4:3" aria-pressed="false">4:3</button>
+    <button type="button" data-profile-ratio="1:1" aria-pressed="false">1:1</button>
+   </div>
+   <div class="profileCustomRatio"><span>Своё</span><input id="profileRatioW" type="number" min="1" max="99" step="1" value="16" aria-label="Ширина соотношения сторон"><span>:</span><input id="profileRatioH" type="number" min="1" max="99" step="1" value="9" aria-label="Высота соотношения сторон"></div>
+  </div>
+  <button type="button" id="profileDownload" class="profileExportBtn">Скачать</button>
+ </div>
 </section>
 <div id="status" role="status">Загрузка атласа…</div>
 <dialog id="options">
@@ -318,4 +363,4 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=8"></script><script src="settings.js?v=33"></script><script src="atlas.js?v=34"></script><script src="menus.js?v=15"></script><script src="osm.js?v=30"></script><script src="project.js?v=5"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=1"></script><script src="library.js?v=50"></script><script src="features.js?v=2"></script><script src="exchange.js?v=1"></script><script src="navigation.js?v=30"></script><script src="ui.js?v=34"></script><script src="analysis-core.js?v=1"></script><script src="analysis.js?v=1"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=4"></script><script src="palette.js?v=6"></script><script src="properties.js?v=9"></script><script src="editor.js?v=12"></script><script src="vertices.js?v=2"></script><script src="terrain.js?v=46"></script><script src="contours.js?v=36"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=28"></script><script src="water.js?v=7"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=10"></script><script src="imagery.js?v=72"></script><script src="route.js?v=1"></script><script src="update.js?v=3"></script></body></html>
+<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=8"></script><script src="settings.js?v=33"></script><script src="atlas.js?v=34"></script><script src="menus.js?v=15"></script><script src="osm.js?v=30"></script><script src="project.js?v=5"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=1"></script><script src="library.js?v=50"></script><script src="features.js?v=2"></script><script src="exchange.js?v=1"></script><script src="navigation.js?v=30"></script><script src="ui.js?v=35"></script><script src="analysis-core.js?v=1"></script><script src="analysis.js?v=1"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=4"></script><script src="palette.js?v=6"></script><script src="properties.js?v=9"></script><script src="editor.js?v=13"></script><script src="vertices.js?v=2"></script><script src="terrain.js?v=46"></script><script src="profile.js?v=1"></script><script src="contours.js?v=36"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=28"></script><script src="water.js?v=7"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=10"></script><script src="imagery.js?v=72"></script><script src="route.js?v=2"></script><script src="update.js?v=3"></script></body></html>
