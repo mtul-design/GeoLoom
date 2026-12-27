@@ -175,9 +175,13 @@ def route(pw, port):
         page.wait_for_function("$('routeSummary').textContent.includes('30 мин') && !$('routeSave').disabled", timeout=8000)
         assert len(reqs) == 6 and 'api.transitous.org' in reqs[4] and 'api.transitous.org' in reqs[5], reqs
         assert page.evaluate("localStorage.getItem('geo.routeProfile')") == 'transit'
-        transit = page.evaluate("""() => { const d=map.getSource('route')._data; const g=(d.geojson||d).features[0].geometry;
-          return {points:g.coordinates.length,legs:[...document.querySelectorAll('.routeLeg')].map(e=>e.textContent)};}""")
-        assert transit['points'] >= 3 and len(transit['legs']) == 2, transit
+        transit = page.evaluate("""() => { const d=map.getSource('route')._data; const fs=(d.geojson||d).features;
+          return {features:fs.map(f=>({walk:!!f.properties.walk,points:f.geometry.coordinates.length})),
+            legs:[...document.querySelectorAll('.routeLeg')].map(e=>e.textContent),
+            dash:map.getPaintProperty('route-line-walk','line-dasharray')};}""")
+        assert sum(f['points'] for f in transit['features']) >= 3 and len(transit['legs']) == 2, transit
+        assert any(f['walk'] for f in transit['features']) and any(not f['walk'] for f in transit['features']), transit
+        assert transit['dash'] == [1.4, 1.6], transit
         paths = Path(perf.ROOT / 'artifacts' / 'route')
         page.wait_for_timeout(450)
         page.screenshot(path=str(paths / 'transit-dark.png'))
