@@ -96,7 +96,7 @@
 
 ## Проверки и откат
 
-Планируемый интерфейс после этапа 0 — `rtk bypass python -m unittest discover -s tests/render_lab -p test_report.py` и `rtk bypass python tools/render_lab/run.py --a artifacts/render-lab/terrain-v3-base/GeoLoom.exe --b artifacts/render-lab/terrain-v3/GeoLoom.exe --pairs 5`. Контроль публиковать той же командой, что B, из базы с идентичной обвязкой в отдельный каталог `terrain-v3-base`. До реализации эти две команды недоступны.
+Команды стенда для 1.0.7 — `rtk bypass python -m unittest discover -s tests/render_lab -p test_report.py` и `rtk bypass python tools/render_lab/run.py --a artifacts/render-lab/new-a/GeoLoom.exe --b artifacts/render-lab/terrain-v3/GeoLoom.exe --pairs 5`. Контроль публиковать той же командой, что B, из базы с идентичной обвязкой в отдельный каталог `new-a`. Перед запуском сверить контроль с f90011a и выключить автообновление в RenderLab. Старый каталог terrain-v3-base относится к 1.0.6.
 
 Из корня worktree, графические команды по очереди. Результаты новых запусков хранить отдельно от старых. Для SDK 10 использовать пользовательский dotnet. Команды для последующей реализации и проверки будут выполняться после согласования.
 
