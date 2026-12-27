@@ -39,6 +39,7 @@ button:hover{background:var(--bg)}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.search-box:focus-within{outline:2px solid var(--water);outline-offset:1px}
 [hidden]{display:none!important}
 .ic{width:16px;height:16px;display:block;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.dots{stroke-width:2.8}
 
 /* Map context */
 .map-bg{position:fixed;inset:0;z-index:0;background:#274332;overflow:hidden}
@@ -73,8 +74,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  transition:transform .22s cubic-bezier(.2,.7,.2,1),opacity .2s;
 }
 .library.off{transform:translateX(-101%);opacity:.5;pointer-events:none}
-#listView,.card-view{display:flex;flex-direction:column;flex:1;min-height:0}
-.card-view{background:var(--glass)}
+#listView{display:flex;flex-direction:column;flex:1;min-height:0}
+.edit-card{position:fixed;z-index:9;width:min(380px,calc(100vw - 24px));max-height:calc(100dvh - 100px);display:flex;flex-direction:column;overflow:hidden;border-radius:16px;border:1px solid var(--panel-border);background:var(--glass);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);box-shadow:var(--panel-shadow);color:var(--text);font:12px/1.4 var(--ui)}
+.edit-card .card-head{border-radius:16px 16px 0 0}
+.edit-card .card-body{flex:1;min-height:0;overflow:auto}
 .drawer-head{flex:none;display:flex;flex-direction:column;gap:8px;padding:12px 12px 10px;border-bottom:1px solid var(--rule);background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 92%,var(--water) 5%),transparent)}
 .search-row{display:flex;align-items:center;gap:6px;min-width:0}
 .search-box{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:36px;padding:0 9px;border:1px solid var(--rule);border-radius:10px;background:color-mix(in srgb,var(--bg) 78%,var(--surface));color:var(--muted);transition:border-color .15s,box-shadow .15s}
@@ -127,6 +130,84 @@ h2{margin:0;font-size:15.5px;line-height:1.2;font-weight:600;letter-spacing:-.01
 .pop-check{width:13px;height:13px;color:var(--water);opacity:0;flex:none}
 .filter-pop button.on .pop-check{opacity:1}
 .pop-count{margin-left:auto;font:10px var(--mono);color:var(--muted)}
+/* Fixed popovers (menus, pickers, confirms) */
+.pop-menu{position:fixed;z-index:120;width:228px;max-height:min(440px,calc(100dvh - 24px));overflow:auto;overscroll-behavior:contain;padding:5px;display:flex;flex-direction:column;gap:1px;border:1px solid var(--panel-border);border-radius:12px;background:var(--surface);box-shadow:var(--panel-shadow);color:var(--text);font:12px/1.4 var(--ui);scrollbar-width:thin}
+.pop-menu.wide{width:288px}
+.pop-title{padding:5px 8px 6px;font:600 9.5px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pop-note{padding:4px 8px 5px;font-size:10.5px;line-height:1.4;color:var(--muted)}
+.pick-item{width:100%;min-height:31px;justify-content:flex-start;gap:7px;padding:0 8px;border-radius:8px;background:transparent;color:var(--text);font:500 11.5px var(--ui);text-align:left}
+.pick-item:hover{background:var(--bg)}
+.pick-item.on{background:var(--bg)}
+.pick-item.danger{color:var(--danger)}
+.pick-item:disabled{opacity:.42;cursor:default}
+.pick-item:disabled:hover{background:transparent}
+.pick-check{width:13px;height:13px;display:grid;place-items:center;color:var(--water);flex:none}
+.pick-check svg{width:12px;height:12px;opacity:0}
+.pick-item.on .pick-check svg{opacity:1}
+.pick-item.no-check{padding-left:8px}
+.pick-item>.ic{width:14px;height:14px;color:var(--muted);flex:none}
+.pick-item.on>.ic{color:var(--water)}
+.pick-item.danger>.ic{color:currentColor}
+.pick-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick-count{margin-left:auto;font:10px var(--mono);color:var(--muted);flex:none}
+.pick-item.pick-sub{padding-left:22px}
+.pick-item.pick-layer{font-weight:600}
+.pick-item.pick-layer .pick-check{visibility:hidden}
+.pick-item.pick-layer.on .pick-check{visibility:visible}
+.pop-sep{height:1px;margin:4px 3px;background:var(--rule);flex:none}
+.pick-new{gap:7px}
+.pick-create{display:flex;flex-direction:column;gap:5px;padding:4px 3px 3px}
+.pick-create-row{display:flex;align-items:center;gap:5px}
+.pick-create input,.pick-create select{flex:1;min-width:0;width:100%;height:30px;padding:0 8px;border:1px solid var(--rule);border-radius:7px;background:var(--bg);color:var(--text);font:11.5px var(--ui);outline:0}
+.pick-create select{padding:0 5px}
+.pick-create input:focus,.pick-create select:focus{border-color:var(--water)}
+.pick-create input[aria-invalid=true]{border-color:var(--danger);box-shadow:0 0 0 2px color-mix(in srgb,var(--danger) 14%,transparent)}
+.pick-create button{flex:none;height:30px;min-height:30px;padding:0 9px;border-radius:7px;background:var(--water);color:var(--on);font:600 11px var(--ui);white-space:nowrap}
+.pick-create button:hover{background:color-mix(in srgb,var(--water) 86%,var(--surface))}
+.pop-confirm{padding:9px 9px 6px}
+.pop-confirm .ci{width:27px;height:27px;margin-bottom:8px;display:grid;place-items:center;border-radius:8px;background:color-mix(in srgb,var(--danger) 12%,var(--surface));color:var(--danger)}
+.pop-confirm .ci svg{width:15px;height:15px}
+.pop-confirm strong{display:block;margin-bottom:2px;font-size:12.5px;font-weight:600}
+.pop-confirm p{margin:0;font-size:11px;line-height:1.45;color:var(--muted)}
+/* Layers and folders organizer */
+#organizerView{display:flex;flex-direction:column;flex:1;min-height:0}
+.org-head{flex:none;display:flex;align-items:center;gap:6px;padding:12px 10px 10px;border-bottom:1px solid var(--rule);background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 92%,var(--water) 5%),transparent)}
+.org-head h2{flex:1;min-width:0}
+.org-hint{flex:none;padding:8px 12px 2px;font-size:10.5px;line-height:1.45;color:var(--muted)}
+.org-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:6px 8px 10px;display:flex;flex-direction:column;gap:7px}
+.org-new-row{display:flex;align-items:center;gap:5px;padding:6px;border:1px solid color-mix(in srgb,var(--water) 35%,var(--rule));border-radius:11px;background:color-mix(in srgb,var(--water) 7%,var(--surface))}
+.org-new-row input{flex:1;min-width:0;height:30px;padding:0 8px;border:1px solid var(--rule);border-radius:7px;background:var(--bg);outline:0;font:11.5px var(--ui);color:var(--text)}
+.org-new-row input:focus{border-color:var(--water)}
+.org-new-row input[aria-invalid=true]{border-color:var(--danger)}
+.org-new-row .create-btn{flex:none;height:30px;min-height:30px;padding:0 10px;border-radius:7px;background:var(--water);color:var(--on);font:600 11px var(--ui)}
+.org-new-row .cancel-btn{width:28px;height:30px;min-width:28px;min-height:30px;padding:0}
+.org-layer{border:1px solid var(--rule);border-radius:12px;background:color-mix(in srgb,var(--surface) 55%,transparent);overflow:hidden;transition:border-color .14s,background .14s}
+.org-layer.drop-over{border-color:color-mix(in srgb,var(--water) 55%,var(--rule));background:color-mix(in srgb,var(--water) 7%,var(--surface))}
+.org-layer-head{display:flex;align-items:center;gap:3px;min-height:38px;padding:4px 5px 4px 4px}
+.org-grip{width:20px;height:28px;min-height:28px;min-width:20px;padding:0;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:grab;flex:none;opacity:.7}
+.org-grip:hover{background:var(--bg);opacity:1}
+.org-grip svg{width:11px;height:16px}
+.org-grip:active{cursor:grabbing}
+.org-layer-name{flex:1;min-width:0;height:28px;min-height:28px;justify-content:flex-start;padding:0 4px;border-radius:6px;background:transparent;text-align:left;font-size:12px;font-weight:600;color:var(--text);gap:5px}
+.org-layer-name:hover{background:var(--bg);color:var(--water)}
+.org-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.org-layer-name .org-sub{font:500 9px var(--mono);color:var(--muted);flex:none}
+.org-folders{border-top:1px solid var(--rule);padding:4px 5px 6px 8px;display:flex;flex-direction:column;gap:2px}
+.org-folder{display:flex;align-items:center;gap:3px;min-height:32px;padding:1px 2px;border:1px solid transparent;border-radius:8px}
+.org-folder:hover{background:color-mix(in srgb,var(--water) 5%,var(--surface));border-color:color-mix(in srgb,var(--rule) 65%,transparent)}
+.org-folder .org-grip{width:16px;min-width:16px}
+.org-folder-name{flex:1;min-width:0;height:26px;min-height:26px;justify-content:flex-start;gap:6px;padding:0 4px;border-radius:6px;background:transparent;color:var(--text);font-size:11.5px;font-weight:500;text-align:left}
+.org-folder-name:hover{color:var(--water)}
+.org-folder-name svg{width:12px;height:12px;color:var(--muted);flex:none}
+.org-folder-name span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.org-folder.is-locked{opacity:.65}
+.org-add-folder{align-self:flex-start;height:26px;min-height:26px;padding:0 7px;margin-left:2px;gap:4px;border-radius:7px;background:transparent;color:var(--water);font-size:10.5px;font-weight:600}
+.org-add-folder:hover{background:color-mix(in srgb,var(--water) 9%,var(--surface))}
+.org-add-folder svg{width:12px;height:12px}
+.org-nofolder{padding:2px 8px 1px;font:10px var(--mono);color:var(--muted)}
+.org-foot{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid var(--rule);background:color-mix(in srgb,var(--surface) 55%,transparent)}
+.org-foot span{flex:1;min-width:0;font-size:10.5px;line-height:1.35;color:var(--muted)}
+.org-foot button{flex:none;height:32px;min-height:32px;padding:0 15px;border-radius:9px;border:1px solid var(--primary);background:var(--primary);color:var(--on);font-size:11.5px;font-weight:600}
 .selection-bar{display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:7px 8px 7px 10px;border-radius:10px;background:color-mix(in srgb,var(--water) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--water) 25%,var(--rule));font-size:11.5px}
 .selection-bar strong{font-weight:600;color:var(--water);white-space:nowrap}
 .selection-bar .spacer{flex:1}
@@ -142,15 +223,38 @@ h2{margin:0;font-size:15.5px;line-height:1.2;font-weight:600;letter-spacing:-.01
 .empty strong{font-size:13px;color:var(--text);font-weight:600}
 .empty p{margin:0;font-size:11.5px;line-height:1.5;max-width:240px}
 .empty button{margin-top:8px;height:32px;min-height:32px;padding:0 12px;border-radius:9px;border:1px solid color-mix(in srgb,var(--water) 35%,var(--rule));color:var(--water);background:color-mix(in srgb,var(--water) 9%,var(--surface));font-size:11.5px;font-weight:600}
-.group{margin-top:3px}.group:first-child{margin-top:0}
-.group-head{position:sticky;top:-3px;z-index:2;width:100%;height:24px;min-height:24px;padding:0 5px;margin-bottom:1px;border-radius:6px;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(8px);color:var(--muted);font-size:8.5px;font-weight:600;letter-spacing:.055em;text-transform:uppercase;justify-content:flex-start;text-align:left;gap:5px}
-.group-head:hover{background:var(--bg);color:var(--text)}
-.group-head .caret{width:10px;height:10px;transition:transform .15s;color:var(--water)}
-.group.collapsed .caret{transform:rotate(-90deg)}
-.group-head .g-count{margin-left:auto;font:500 9px var(--mono);letter-spacing:0;color:var(--muted);background:var(--bg);border-radius:99px;padding:0 4px}
 .group-items{display:flex;flex-direction:column;gap:1px}
-.group.collapsed .group-items{display:none}
+.layer-group{margin-top:4px}.layer-group:first-child{margin-top:0}
+.layer-head{position:sticky;top:-3px;z-index:3;display:flex;align-items:center;gap:2px;height:27px;padding:0 2px 0 1px;margin-bottom:1px;border-radius:7px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(8px)}
+.layer-toggle{flex:1;min-width:0;height:25px;min-height:25px;justify-content:flex-start;gap:5px;padding:0 4px;border-radius:6px;background:transparent;color:var(--text);font-size:10px;font-weight:600;letter-spacing:.035em;text-transform:uppercase;text-align:left}
+.layer-toggle:hover{background:var(--bg)}
+.layer-toggle .caret,.folder-toggle .caret{width:10px;height:10px;transition:transform .15s;color:var(--water);flex:none}
+.layer-group.collapsed>.layer-head .caret,.folder.collapsed>.folder-head .caret{transform:rotate(-90deg)}
+.layer-toggle>.ic{width:12px;height:12px;color:var(--muted)}
+.layer-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head-count{flex:none;min-width:16px;padding:0 4px;height:16px;display:inline-grid;place-items:center;border-radius:99px;background:var(--bg);color:var(--muted);font:500 9px/1 var(--mono);letter-spacing:0;text-transform:none}
+.head-btn{width:22px;height:22px;min-width:22px;min-height:22px;padding:0;border-radius:6px;color:var(--muted);background:transparent;opacity:.72;flex:none}
+.head-btn svg{width:12px;height:12px}
+.head-btn.dots{font-weight:700}
+.head-btn:hover{background:var(--surface);color:var(--text);opacity:1}
+.head-btn.off{color:var(--water);opacity:1}
+.head-btn.locked{color:var(--warning);opacity:1}
+.layer-group.collapsed>.layer-body{display:none}
+.layer-group.is-hidden>.layer-head .layer-toggle,.folder.is-hidden>.folder-head .folder-toggle{opacity:.55}
+.layer-head.drop-over,.folder-head.drop-over{background:color-mix(in srgb,var(--water) 14%,var(--surface));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--water) 45%,var(--rule))}
+.layer-actions,.folder-actions{display:flex;align-items:center;gap:0;flex:none}
+.folder{margin-top:1px}
+.folder-head{display:flex;align-items:center;gap:2px;height:23px;padding:0 2px 0 10px;border-radius:6px}
+.folder-head:hover{background:color-mix(in srgb,var(--surface) 55%,transparent)}
+.folder-toggle{flex:1;min-width:0;height:21px;min-height:21px;justify-content:flex-start;gap:4px;padding:0 3px;border-radius:5px;background:transparent;color:var(--muted);font-size:10px;font-weight:600;letter-spacing:.01em;text-align:left}
+.folder-toggle:hover{background:transparent;color:var(--text)}
+.folder-toggle>.ic{width:11px;height:11px;flex:none;color:color-mix(in srgb,var(--muted) 80%,var(--text))}
+.folder-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.folder-items{display:flex;flex-direction:column;gap:1px}
+.folder.collapsed>.folder-items{display:none}
+.folder.no-folder>.folder-head .folder-toggle{font-style:italic;font-weight:500}
 .obj{display:flex;align-items:center;gap:5px;padding:3px 4px 3px 6px;border:1px solid transparent;border-radius:8px;transition:background .14s,border-color .14s,opacity .16s;cursor:pointer;min-height:36px}
+.obj.dragging,.org-folder.dragging,.org-layer.dragging{opacity:.45}
 .obj:hover{background:color-mix(in srgb,var(--water) 5%,var(--surface));border-color:color-mix(in srgb,var(--rule) 70%,transparent)}
 .obj.selected{background:color-mix(in srgb,var(--water) 10%,var(--surface));border-color:color-mix(in srgb,var(--water) 40%,var(--rule));box-shadow:0 1px 6px #00000010}
 .obj.is-hidden .obj-info,.obj.is-hidden .obj-check{opacity:.48}
@@ -184,21 +288,31 @@ h2{margin:0;font-size:15.5px;line-height:1.2;font-weight:600;letter-spacing:-.01
 .foot-action.primary svg{color:var(--water)}
 
 /* Object card inside drawer */
-.card-head{display:flex;align-items:center;gap:6px;padding:10px 8px 8px 8px;border-bottom:1px solid var(--rule);background:color-mix(in srgb,var(--bg) 58%,transparent);flex:none}
-.card-back{width:30px;height:30px;min-width:30px;min-height:30px;padding:0;border-radius:9px;border:1px solid var(--rule);background:color-mix(in srgb,var(--surface) 55%,transparent)}
+.card-head{display:flex;align-items:center;gap:7px;padding:8px 8px 8px 4px;border-bottom:1px solid var(--rule);background:color-mix(in srgb,var(--bg) 58%,transparent);flex:none}
+.card-head-actions{display:flex;align-items:center;gap:2px;flex:none}
+.edit-card.confirming .card-body,.edit-card.confirming .card-foot{opacity:.35;pointer-events:none}
+.card-grip{width:22px;height:30px;min-width:22px;min-height:30px;padding:0;display:grid;place-items:center;border:0;border-radius:7px;background:transparent;color:var(--muted);cursor:grab;touch-action:none}
+.card-grip:hover{background:var(--surface);color:var(--text)}
+.card-grip:active{cursor:grabbing}
+.card-grip svg{width:12px;height:17px}
+.profile-check{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--text);cursor:pointer;padding:2px 0}
+.profile-check input{width:15px;height:15px;margin:0;accent-color:var(--water);flex:none}
 .card-identity{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .card-kind-row{display:flex;align-items:center;gap:6px;min-width:0}
-.card-kind{font-size:14px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-kind{font-size:14px;line-height:1.15;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-metric-row{display:flex;align-items:center;gap:6px;min-height:19px;min-width:0}
 .area-pill{flex:none;height:19px;padding:0 6px;display:inline-flex;align-items:center;border:1px solid var(--rule);border-radius:5px;background:var(--bg);color:var(--text);font:500 9.5px/1 var(--mono);white-space:nowrap}
 .card-metric{font:10px/1.35 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.015em}
-.coord-bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:8px 10px 9px;border-bottom:1px solid var(--rule);background:color-mix(in srgb,var(--bg) 38%,transparent);flex:none}
-.coord-field{flex:1 1 110px;min-width:0;height:30px;display:flex;align-items:center;border:1px solid var(--rule);border-radius:8px;background:var(--bg);padding:0 4px 0 8px}
-.coord-field span{flex:none;font-size:9px;font-weight:600;color:var(--muted);margin-right:4px}
-.coord-field input{flex:1;min-width:0;width:100%;height:100%;outline:0;background:transparent;font:11px var(--mono);color:var(--text)}
-.coord-sep{font:10px var(--mono);color:var(--muted);opacity:.6}
-.coord-btn{width:26px;height:30px;min-width:26px;min-height:30px;padding:0;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--muted);flex:none}
-.coord-btn:hover{color:var(--water);border-color:color-mix(in srgb,var(--water) 45%,var(--rule))}
-.coord-btn svg{width:13px;height:13px}
+.coord-bar{display:flex;align-items:center;gap:3px;height:22px;min-width:0}
+.coord-field{flex:1 1 0;min-width:0;height:22px;display:flex;align-items:center;border:1px solid transparent;border-radius:5px;background:transparent;padding:0}
+.coord-field:hover{background:color-mix(in srgb,var(--bg) 70%,transparent)}
+.coord-field:focus-within{border-color:color-mix(in srgb,var(--water) 60%,transparent);background:var(--bg)}
+.coord-field span{flex:none;font-size:9px;font-weight:600;color:var(--muted);padding-left:4px;letter-spacing:0}
+.coord-field input{flex:1;min-width:0;width:100%;height:100%;outline:0;background:transparent;font:10px var(--mono);color:var(--text);letter-spacing:-.02em;padding:0 3px}
+.coord-sep{font:10px var(--mono);color:var(--muted);opacity:.65}
+.coord-btn{width:22px;height:22px;min-width:22px;min-height:22px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--muted);flex:none}
+.coord-btn:hover{background:var(--bg);color:var(--water)}
+.coord-btn svg{width:12px;height:12px}
 .card-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:10px 12px 11px;display:flex;flex-direction:column;gap:8px}
 .card-meta{display:flex;flex-direction:column;gap:6px}
 .name-row,.tools-row{display:flex;align-items:center;gap:6px;min-width:0}
@@ -258,7 +372,6 @@ h2{margin:0;font-size:15.5px;line-height:1.2;font-weight:600;letter-spacing:-.01
 .confirm-actions button{height:30px;min-height:30px;padding:0 11px;border-radius:8px;border:1px solid var(--rule);background:var(--surface);color:var(--text);font-size:11px;font-weight:600}
 .confirm-actions .delete{background:var(--danger);border-color:var(--danger);color:var(--on)}
 .confirm-actions .delete:hover{background:color-mix(in srgb,var(--danger) 86%,var(--surface));color:var(--on)}
-.card-view{position:relative}
 
 /* Toast and modal */
 #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,10px);z-index:99;max-width:calc(100vw - 24px);padding:8px 13px;border-radius:10px;background:var(--surface);border:1px solid var(--panel-border);box-shadow:var(--panel-shadow);font-size:12px;font-weight:500;color:var(--text);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
@@ -319,7 +432,7 @@ h2{margin:0;font-size:15.5px;line-height:1.2;font-weight:600;letter-spacing:-.01
    <div class="search-row">
     <label class="search-box">
      <svg class="ic" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
-     <input id="search" type="search" autocomplete="off" placeholder="Найти объект, папку или тип" aria-label="Поиск по объектам">
+     <input id="search" type="search" autocomplete="off" placeholder="Найти объект, папку или слой" aria-label="Поиск по объектам">
      <button class="search-clear" id="clearSearch" type="button" hidden aria-label="Очистить поиск" title="Очистить"><svg class="ic" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
     </label>
     <button class="icon-btn" id="collapseBtn" type="button" title="Свернуть панель" aria-label="Свернуть панель"><svg class="ic" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
@@ -341,12 +454,11 @@ h2{margin:0;font-size:15.5px;line-height:1.2;font-weight:600;letter-spacing:-.01
    </div>
    <div class="filters" id="filterRow">
     <div class="folder-filter">
-     <button class="filter-btn" id="folderBtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="folderPop">
+     <button class="filter-btn" id="folderBtn" type="button" aria-haspopup="dialog">
       <svg class="ic" viewBox="0 0 24 24"><path d="M2 6V4h9l3 3h8v13H2z"/></svg>
       <span id="folderBtnLabel">Все папки</span>
       <svg class="ic chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
      </button>
-     <div class="filter-pop" id="folderPop" role="listbox" aria-label="Папка" hidden></div>
     </div>
     <button class="filter-btn" id="sortBtn" type="button" title="Порядок сортировки">
      <svg class="ic" viewBox="0 0 24 24"><path d="M7 4v16M7 4 4 8M7 4l3 4M17 20V4M17 20l-3-4M17 20l3-4"/></svg>
@@ -355,14 +467,29 @@ h2{margin:0;font-size:15.5px;line-height:1.2;font-weight:600;letter-spacing:-.01
     <button class="filter-btn on" id="mapToggle" type="button" aria-pressed="true" title="Показывать объекты на карте" aria-label="Показывать объекты на карте">
      <svg class="ic" viewBox="0 0 24 24"><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/></svg>
     </button>
+    <button class="filter-btn" id="manageBtn" type="button" title="Слои и папки" aria-label="Слои и папки">
+     <svg class="ic" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
+    </button>
    </div>
    <div class="selection-bar" id="selectionBar" hidden></div>
   </div>
   <div class="list-scroll" id="list"></div>
   <div class="drawer-foot" id="drawerFoot"></div>
  </div>
- <div class="card-view" id="cardView" hidden></div>
+ <div id="organizerView" hidden>
+  <div class="org-head">
+   <button class="icon-btn" id="orgBack" type="button" title="Назад к объектам" aria-label="Назад к объектам"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+   <h2>Слои и папки</h2>
+   <button class="select-btn" id="orgAddLayer" type="button" title="Создать новый слой"><svg class="ic" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg> Слой</button>
+  </div>
+  <div class="org-hint">Видимость, замок и порядок. Папки и объекты можно перетаскивать; нажмите на название, чтобы открыть его объекты в списке.</div>
+  <div class="org-scroll" id="orgList"></div>
+  <div class="org-foot"><span>Замок запрещает менять объекты и папки слоя.</span><button type="button" id="orgDone">Готово</button></div>
+ </div>
 </aside>
+
+<div class="pop-menu" id="pop" hidden role="dialog"></div>
+<section class="edit-card" id="editCard" hidden aria-label="Редактирование объекта"></section>
 
 <div id="toast" role="status" aria-live="polite"></div>
 
@@ -373,11 +500,11 @@ h2{margin:0;font-size:15.5px;line-height:1.2;font-weight:600;letter-spacing:-.01
    <button class="icon-btn" type="button" data-close-modal="helpModal" aria-label="Закрыть"><svg class="ic" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
   </div>
   <div class="modal-body">
-   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg><span><b>Поиск и фильтры.</b> Поиск сверху, иконки-вкладки «Все / Точки / Фигуры / ★» со счётчиками, поповер папок, сортировка и компактный переключатель карты.</span></div>
-   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span><b>Группы по папкам.</b> Список собран в сворачиваемые группы «Экспедиция», «Склад», «Без папки»; счётчики и метрики — моношрифтом.</span></div>
-   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><path d="M19 10Q19 15 12 22 5 15 5 10a7 7 0 1 1 14 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg><span><b>Клик по строке</b> подсвечивает объект и центрирует его на карте — drawer остаётся открытым. <b>Двойной клик</b> или карандаш открывает карточку внутри того же drawer с кнопкой «Назад».</span></div>
-   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 2.5 2.5L16 9"/></svg><span><b>Выбор нескольких.</b> Кнопка «Выбрать» или Ctrl-клик включает чекбоксы и панель «Выбрано N»: в папку, скрыть, экспорт, в корзину, снять.</span></div>
-   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3"/></svg><span><b>Карточка и корзина.</b> В карточке правятся название, папка, заметка, звезда, видимость и измерения; для точки координаты и высота над уровнем моря. Корзина открывается в этом же drawer.</span></div>
+   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg><span><b>Поиск и фильтры.</b> Поиск сверху, иконки-вкладки «Все / Точки / Фигуры / ★» со счётчиками, фильтр по слоям и папкам, сортировка, компактный переключатель карты и вход в «Слои и папки».</span></div>
+   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span><b>Слои и папки.</b> Список собран в дерево «слой → папка → объекты» со сворачиваемыми группами. Объекты и папки перетаскиваются в списке, папки и слои создаются, переименовываются, скрываются, блокируются и удаляются через «⋯» и раздел «Слои и папки».</span></div>
+   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><path d="M19 10Q19 15 12 22 5 15 5 10a7 7 0 1 1 14 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg><span><b>Клик по строке</b> подсвечивает объект и центрирует его на карте — drawer остаётся открытым. <b>Двойной клик</b> или карандаш открывает плавающую карточку объекта поверх карты, как в компоненте #editorBar; её можно перетаскивать за ручку, а список остаётся открытым.</span></div>
+   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 2.5 2.5L16 9"/></svg><span><b>Выбор нескольких.</b> Кнопка «Выбрать» или Ctrl-клик включает чекбоксы и панель «Выбрано N»: в папку (с выбором слоя или созданием новой папки), скрыть, экспорт, в корзину, снять.</span></div>
+   <div class="help-item"><svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3"/></svg><span><b>Карточка и корзина.</b> В карточке название, звезда, папка и слой выбираются иконками, новая папка или слой создаются прямо в меню; есть заметка, измерения, координаты и высота для точки. Корзина открывается в этом же drawer.</span></div>
   </div>
   <div class="modal-foot"><button type="button" data-close-modal="helpModal">Понятно</button></div>
  </div>
@@ -409,6 +536,7 @@ const ICONS={
  download:'M12 2v14M6 10l6 6 6-6M3 16v5h18v-5',
  sliders:'M4 7h10M18 7h2M4 17h2M10 17h10M16 5a2 2 0 1 0 0 4 2 2 0 1 0 0-4M8 15a2 2 0 1 0 0 4 2 2 0 1 0 0-4',
  lock:'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15v3',
+ unlock:'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v10H5zM12 15v3',
  copy:'M8 8h12v12H8zM4 16V4h12',
  paste:'M9 3h6v3H9zM9 4.5H6V21h12V4.5h-3M12 10v7M9.5 14.5 12 17l2.5-2.5',
  vertices:'M5 18 10 7l5 7 4-6M3.4 18a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0M8.4 7a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0M17.4 15a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0',
@@ -416,53 +544,437 @@ const ICONS={
  rotate:'M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5',
  size:'M4 20 20 4M4 14v6h6M20 10V4h-6',
  plus:'M4 12h16M12 4v16',
- left:'M15 5l-7 7 7 7'
+ left:'M15 5l-7 7 7 7',
+ close:'M5 5l14 14M19 5 5 19',
+ dot:'M12 5v.01M12 12v.01M12 19v.01',
+ grip:'M8 6h.01M16 6h.01M8 12h.01M16 12h.01M8 18h.01M16 18h.01',
+ search:'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13M15.5 15.5 21 21'
 };
-const icon=(key,size=16)=>`<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24"><path d="${ICONS[key]||ICONS.objects}"/></svg>`;
-const FOLDERS={exp:'Экспедиция',warehouse:'Склад',home:'Без папки'};
+const icon=(key,size=16,cls='')=>`<svg class="ic${cls?' '+cls:''}" width="${size}" height="${size}" viewBox="0 0 24 24"><path d="${ICONS[key]||ICONS.objects}"/></svg>`;
 const COLORS=['#86b4ff','#ff9a6b','#e6b85c','#86cf98','#c4b5fd','#f472b6','#67e8f9','#fbbf24','#2563eb','#0891b2'];
 let uidSeq=1;
+const initialLayers=[
+ {id:'field',name:'Полевые работы',hidden:false,locked:false},
+ {id:'stock',name:'Склад и логистика',hidden:false,locked:false}
+];
+const initialFolders=[
+ {id:'exp',layerId:'field',name:'Экспедиция',hidden:false},
+ {id:'routes',layerId:'field',name:'Маршруты',hidden:false},
+ {id:'warehouse',layerId:'stock',name:'Склад',hidden:false}
+];
 const initial=[
- {id:'pin4',kind:'pin',kindLabel:'Точка',name:'Точка 4',folder:'exp',favorite:false,hidden:false,color:'#86b4ff',
+ {id:'pin4',kind:'pin',kindLabel:'Точка',name:'Точка 4',layerId:'field',folderId:'exp',favorite:false,hidden:false,color:'#86b4ff',
   meta:'Точка · 215 м над у.м.',time:8,lat:'55,751244',lon:'37,618423',elevation:'215',measureValue:'12,5',measureType:'Температура, °C',note:'Вода у берега',x:777,y:356},
- {id:'poly2',kind:'polygon',kindLabel:'Полигон',name:'Полигон 2',folder:'exp',favorite:true,hidden:false,color:'#ff9a6b',
+ {id:'poly2',kind:'polygon',kindLabel:'Полигон',name:'Полигон 2',layerId:'field',folderId:'exp',favorite:true,hidden:false,color:'#ff9a6b',
   meta:'Полигон · 7,59 км · 51 т. · 243,3 га',area:'243,3 га',time:7,dims:[['X','1,25 км'],['Y','1,44 км']],note:'Участок у реки',x:620,y:545},
- {id:'line9',kind:'line',kindLabel:'Линия',name:'Линия 9',folder:'exp',favorite:false,hidden:false,color:'#e6b85c',
+ {id:'line9',kind:'line',kindLabel:'Линия',name:'Линия 9',layerId:'field',folderId:'routes',favorite:false,hidden:false,color:'#e6b85c',
   meta:'Линия · 23,14 км · 2 т.',time:6,length:'23.14',note:'',x:900,y:300},
- {id:'route1',kind:'path',kindLabel:'Путь',name:'Маршрут экспедиции',folder:'exp',favorite:true,hidden:false,color:'#f472b6',
+ {id:'route1',kind:'path',kindLabel:'Путь',name:'Маршрут экспедиции',layerId:'field',folderId:'routes',favorite:true,hidden:false,color:'#f472b6',
   meta:'Путь · 14,8 км · 9 т.',time:5,length:'14.8',note:'Полевой выезд',x:740,y:670},
- {id:'rect2',kind:'rectangle',kindLabel:'Прямоугольник',name:'Прямоугольник 2',folder:'warehouse',favorite:true,hidden:false,color:'#86cf98',
+ {id:'rect2',kind:'rectangle',kindLabel:'Прямоугольник',name:'Прямоугольник 2',layerId:'stock',folderId:'warehouse',favorite:true,hidden:false,color:'#86cf98',
   meta:'Прямоугольник · 1,42×1,71 км',area:'243,3 га',time:4,width:'1420',depth:'1710',baseMode:'terrain',base:'50',note:'Складская зона',x:1080,y:540},
- {id:'circle1',kind:'circle',kindLabel:'Круг',name:'Круг 1',folder:'warehouse',favorite:false,hidden:true,color:'#c4b5fd',
+ {id:'circle1',kind:'circle',kindLabel:'Круг',name:'Круг 1',layerId:'stock',folderId:'warehouse',favorite:false,hidden:true,color:'#c4b5fd',
   meta:'Круг · R 500 м · 78,5 га',area:'78,5 га',time:3,radius:'500',note:'',x:1160,y:330},
- {id:'cyl1',kind:'circle3d',kindLabel:'Цилиндр',name:'Цилиндр 1',folder:'home',favorite:false,hidden:false,color:'#67e8f9',
+ {id:'cyl1',kind:'circle3d',kindLabel:'Цилиндр',name:'Цилиндр 1',layerId:'stock',folderId:'',favorite:false,hidden:false,color:'#67e8f9',
   meta:'Цилиндр · R 200 м · H 50 м',time:2,radius:'200',diameter:'400',height:'50',baseMode:'terrain',base:'0',note:'',x:930,y:170},
- {id:'sample',kind:'pin',kindLabel:'Точка',name:'Проба №3',folder:'home',favorite:false,hidden:false,color:'#fbbf24',
+ {id:'sample',kind:'pin',kindLabel:'Точка',name:'Проба №3',layerId:'field',folderId:'',favorite:false,hidden:false,color:'#fbbf24',
   meta:'Точка · 12,5 °C',time:1,lat:'55,760',lon:'37,635',elevation:'198',measureValue:'12,5',measureType:'Температура, °C',note:'Температура воды',x:670,y:300}
 ];
 const initialTrash=[
- {id:'old1',kind:'polygon',kindLabel:'Полигон',name:'Полигон 1',folder:'home',favorite:false,hidden:false,color:'#94a3b8',meta:'Полигон · 2,1 га · удалён вчера',time:-1,note:'Старая версия',x:640,y:500},
- {id:'old2',kind:'pin',kindLabel:'Точка',name:'Старая точка',folder:'home',favorite:false,hidden:false,color:'#94a3b8',meta:'Точка · удалена 24 дек',time:-2,note:'',x:700,y:380},
- {id:'old3',kind:'path',kindLabel:'Путь',name:'Черновой путь',folder:'warehouse',favorite:false,hidden:false,color:'#94a3b8',meta:'Путь · 3,2 км · удалён 20 дек',time:-3,note:'',x:820,y:600}
+ {id:'old1',kind:'polygon',kindLabel:'Полигон',name:'Полигон 1',layerId:'field',folderId:'',favorite:false,hidden:false,color:'#94a3b8',meta:'Полигон · 2,1 га · удалён вчера',time:-1,note:'Старая версия',x:640,y:500},
+ {id:'old2',kind:'pin',kindLabel:'Точка',name:'Старая точка',layerId:'field',folderId:'exp',favorite:false,hidden:false,color:'#94a3b8',meta:'Точка · удалена 24 дек',time:-2,note:'',x:700,y:380},
+ {id:'old3',kind:'path',kindLabel:'Путь',name:'Черновой путь',layerId:'stock',folderId:'warehouse',favorite:false,hidden:false,color:'#94a3b8',meta:'Путь · 3,2 км · удалён 20 дек',time:-3,note:'',x:820,y:600}
 ];
 const state={
- theme:'dark',query:'',type:'all',folder:'',sort:'new',mapVisible:true,bin:false,
- drawerOpen:true,selected:null,selecting:false,checked:new Set(),collapsed:new Set(),editing:null,cardTool:'move',
+ theme:'dark',query:'',type:'all',dest:'',sort:'new',mapVisible:true,bin:false,
+ view:'objects',drawerOpen:true,selected:null,selecting:false,checked:new Set(),collapsed:new Set(),
+ editing:null,cardTool:'move',cardPos:null,cardMoved:false,
+ orgNewLayer:false,orgNewFolder:null,
+ layers:structuredClone(initialLayers),folders:structuredClone(initialFolders),
  objs:structuredClone(initial),trash:structuredClone(initialTrash)
 };
 let toastTimer=0;
-function toast(text){clearTimeout(toastTimer);const el=$('toast');el.textContent=text;el.classList.add('show');toastTimer=setTimeout(()=>el.classList.remove('show'),2200)}
+function toast(text){clearTimeout(toastTimer);const el=$('toast');el.textContent=text;el.classList.add('show');toastTimer=setTimeout(()=>el.classList.remove('show'),2600)}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function folderName(id){return FOLDERS[id]||'Без папки'}
-function iconKey(o){return o.kind==='pin'?'pin':o.kind==='line'?'line':o.kind==='path'?'path':o.kind==='polygon'?'polygon':o.kind==='circle'?'circle':o.kind==='rectangle'?'rectangle':o.kind==='square'?'rectangle':'body'}
+
+/* Layers and folders model */
+function layerOf(id){return state.layers.find(l=>l.id===id)}
+function folderOf(id){return state.folders.find(f=>f.id===id)}
+function folderName(id){return folderOf(id)?.name||''}
+function layerLocked(o){return !!layerOf(o.layerId)?.locked}
+function effectiveHidden(o){return !!(o.hidden||layerOf(o.layerId)?.hidden||folderOf(o.folderId)?.hidden)}
+function layerCount(id){return state.objs.filter(o=>o.layerId===id).length}
+function folderCount(id){return state.objs.filter(o=>o.folderId===id).length}
+function noFolderCount(id){return state.objs.filter(o=>o.layerId===id&&!o.folderId).length}
+function destMatches(o){
+ const d=state.dest;if(!d)return true;
+ const i=d.indexOf(':'),t=d.slice(0,i),id=d.slice(i+1);
+ if(t==='L')return o.layerId===id;
+ if(t==='N')return o.layerId===id&&!o.folderId;
+ if(t==='F')return o.folderId===id;
+ return true;
+}
+function destLabel(){
+ const d=state.dest;if(!d)return 'Все папки';
+ const i=d.indexOf(':'),t=d.slice(0,i),id=d.slice(i+1);
+ if(t==='L')return layerOf(id)?.name||'Все папки';
+ if(t==='N')return 'Без папки';
+ if(t==='F')return folderOf(id)?.name||'Все папки';
+ return 'Все папки';
+}
+function destTitle(){
+ const d=state.dest;if(!d)return 'Фильтр по папкам: все объекты';
+ const i=d.indexOf(':'),t=d.slice(0,i),id=d.slice(i+1);
+ if(t==='L')return 'Слой: '+(layerOf(id)?.name||'');
+ if(t==='N')return 'Слой: '+(layerOf(id)?.name||'')+' / Без папки';
+ if(t==='F'){const f=folderOf(id);return f?('Слой: '+(layerOf(f.layerId)?.name||'')+' / '+f.name):'Фильтр по папкам'}
+ return 'Фильтр по папкам';
+}
+function ensureDestValid(){
+ const d=state.dest;if(!d)return;
+ const i=d.indexOf(':'),t=d.slice(0,i),id=d.slice(i+1);
+ if((t==='L'||t==='N')&&!layerOf(id))state.dest='';
+ if(t==='F'&&!folderOf(id))state.dest='';
+}
+function createLayer(name){
+ const n=(name||'').trim();
+ if(!n)return 'Введите название слоя';
+ if(state.layers.some(l=>l.name.toLowerCase()===n.toLowerCase()))return 'Слой с таким названием уже есть';
+ const layer={id:'l'+(uidSeq++),name:n,hidden:false,locked:false};
+ state.layers.push(layer);return layer;
+}
+function createFolder(layerId,name){
+ const l=layerOf(layerId);if(!l)return 'Слой не найден';
+ if(l.locked)return 'Слой заблокирован — сначала снимите замок';
+ const n=(name||'').trim();if(!n)return 'Введите название папки';
+ if(state.folders.some(f=>f.layerId===layerId&&f.name.toLowerCase()===n.toLowerCase()))return 'Такая папка уже есть в этом слое';
+ const f={id:'f'+(uidSeq++),layerId,name:n,hidden:false};
+ state.folders.push(f);return f;
+}
+function renameLayer(id,name){
+ const l=layerOf(id);if(!l)return 'Слой не найден';
+ if(l.locked)return 'Слой заблокирован — сначала снимите замок';
+ const n=(name||'').trim();if(!n)return 'Введите название слоя';
+ if(state.layers.some(x=>x!==l&&x.name.toLowerCase()===n.toLowerCase()))return 'Слой с таким названием уже есть';
+ l.name=n;render();if(!$('editCard').hidden)renderCard();return true;
+}
+function renameFolder(id,name){
+ const f=folderOf(id),l=f&&layerOf(f.layerId);if(!f||!l)return 'Папка не найдена';
+ if(l.locked)return 'Слой заблокирован — сначала снимите замок';
+ const n=(name||'').trim();if(!n)return 'Введите название папки';
+ if(state.folders.some(x=>x!==f&&x.layerId===f.layerId&&x.name.toLowerCase()===n.toLowerCase()))return 'Такая папка уже есть в этом слое';
+ f.name=n;render();if(!$('editCard').hidden)renderCard();return true;
+}
+function toggleLayerHidden(id){const l=layerOf(id);if(!l)return;l.hidden=!l.hidden;closePop();render();toast(l.hidden?`Слой «${l.name}» скрыт на карте`:`Слой «${l.name}» показан на карте`)}
+function toggleLayerLocked(id){
+ const l=layerOf(id);if(!l)return;l.locked=!l.locked;
+ if(l.locked&&state.editing&&state.editing.layerId===id)closeEditCard();
+ closePop();render();toast(l.locked?`Слой «${l.name}» заблокирован`:`Слой «${l.name}» разблокирован`);
+}
+function toggleFolderHidden(id){const f=folderOf(id);if(!f)return;f.hidden=!f.hidden;closePop();render();toast(f.hidden?`Папка «${f.name}» скрыта на карте`:`Папка «${f.name}» показана на карте`)}
+function moveLayerBy(id,delta){
+ const i=state.layers.findIndex(l=>l.id===id),j=i+delta;
+ if(i<0||j<0||j>=state.layers.length)return;
+ const [l]=state.layers.splice(i,1);state.layers.splice(j,0,l);closePop();render();
+}
+function moveLayerBefore(id,beforeId){
+ const from=state.layers.findIndex(l=>l.id===id);if(from<0||id===beforeId)return;
+ const [l]=state.layers.splice(from,1);const to=state.layers.findIndex(x=>x.id===beforeId);
+ state.layers.splice(to<0?state.layers.length:to,0,l);render();
+}
+function deleteLayer(id){
+ const l=layerOf(id);if(!l)return;
+ if(state.layers.length===1){toast('Нельзя удалить единственный слой');return}
+ if(l.locked){toast('Слой заблокирован — сначала снимите замок');return}
+ const removedFolders=state.folders.filter(f=>f.layerId===id).map(f=>f.id);
+ const objs=state.objs.filter(o=>o.layerId===id);
+ const t=Math.min(0,...state.trash.map(x=>x.time));
+ objs.forEach((o,i)=>state.trash.unshift({...o,time:t-1-i}));
+ state.objs=state.objs.filter(o=>o.layerId!==id);
+ state.folders=state.folders.filter(f=>f.layerId!==id);
+ state.layers=state.layers.filter(x=>x!==l);
+ objs.forEach(o=>state.checked.delete(o.id));
+ if(state.selected&&objs.some(o=>o.id===state.selected))state.selected=null;
+ if(state.editing&&(state.editing.layerId===id||objs.some(o=>o.id===state.editing.id))){state.editing=null;state.cardPos=null;state.cardMoved=false;$('editCard').hidden=true;focusMapOnSelected()}
+ const d=state.dest;
+ if(d){const [tk,did]=d.split(':');if((tk==='L'||tk==='N')&&did===id)state.dest='';if(tk==='F'&&removedFolders.includes(did))state.dest=''}
+ closePop();render();
+ toast(objs.length?`Слой «${l.name}» удалён · объектов в корзине: ${objs.length}`:`Слой «${l.name}» удалён`);
+}
+function deleteFolder(id){
+ const f=folderOf(id);if(!f)return;const l=layerOf(f.layerId);
+ if(l?.locked){toast('Слой заблокирован — сначала снимите замок');return}
+ const objs=state.objs.filter(o=>o.folderId===id);
+ objs.forEach(o=>o.folderId='');
+ state.folders=state.folders.filter(x=>x!==f);
+ if(state.dest==='F:'+id)state.dest='';
+ if(state.editing&&state.editing.folderId===id){state.editing.folderId='';if(!$('editCard').hidden)renderCard()}
+ closePop();render();
+ toast(objs.length?`Папка «${f.name}» удалена · объекты остались в «Без папки»`:`Папка «${f.name}» удалена`);
+}
+function moveFolderToLayer(folderId,layerId){
+ const f=folderOf(folderId),from=f&&layerOf(f.layerId),to=layerOf(layerId);
+ if(!f||!from||!to||from===to)return false;
+ if(from.locked||to.locked){toast('Слой заблокирован — сначала снимите замок');return false}
+ if(state.folders.some(x=>x.layerId===to.id&&x.name.toLowerCase()===f.name.toLowerCase())){toast('В этом слое уже есть папка с таким названием');return false}
+ f.layerId=to.id;
+ state.objs.forEach(o=>{if(o.folderId===f.id)o.layerId=to.id});
+ if(state.editing&&state.editing.folderId===f.id)state.editing.layerId=to.id;
+ closePop();render();if(!$('editCard').hidden)renderCard();
+ toast(`Папка «${f.name}» перенесена в слой «${to.name}»`);
+ return true;
+}
+function moveObjectsTo(ids,layerId,folderId=''){
+ const layer=layerOf(layerId);if(!layer)return false;
+ let folder=folderId?folderOf(folderId):null;
+ if(folder&&folder.layerId!==layerId)folder=null;
+ const objs=ids.map(id=>state.objs.find(o=>o.id===id)).filter(Boolean);
+ if(!objs.length)return false;
+ if(layer.locked||objs.some(o=>layerLocked(o))){toast('Слой заблокирован — сначала снимите замок');return false}
+ const fid=folder?folder.id:'';
+ if(objs.every(o=>o.layerId===layerId&&(o.folderId||'')===fid))return false;
+ objs.forEach(o=>{o.layerId=layerId;o.folderId=fid});
+ if(state.editing&&objs.some(o=>o.id===state.editing.id)){state.editing.layerId=layerId;state.editing.folderId=fid}
+ render();if(!$('editCard').hidden)renderCard();
+ toast(`Перемещено: ${objs.length} → ${layer.name} / ${folder?folder.name:'Без папки'}`);
+ return true;
+}
+function moveCheckedTo(layerId,folderId=''){
+ const ids=[...state.checked];
+ if(!moveObjectsTo(ids,layerId,folderId))return;
+ state.checked.clear();state.selecting=false;render();
+}
+
+/* Global fixed popovers */
+let popAnchor=null,popKey='',popCtx=null;
+function isPopOpen(){return !$('pop').hidden}
+function focusPopFirst(){
+ if(popKey==='form')return;
+ requestAnimationFrame(()=>{const pop=$('pop');if(pop.hidden)return;const t=pop.querySelector('button:not(:disabled),input,select');t?.focus();});
+}
+function openPop(anchor,key,ctx={}){
+ if(isPopOpen()&&popAnchor===anchor&&popKey===key){closePop(true);return false}
+ popAnchor=anchor;popKey=key;popCtx=ctx;
+ const pop=$('pop');pop.className='pop-menu'+(ctx.wide?' wide':'');pop.hidden=false;
+ renderPop();positionPop();focusPopFirst();return true;
+}
+function setPop(key,ctx={}){
+ popKey=key;popCtx=ctx;
+ const pop=$('pop');pop.className='pop-menu'+(ctx.wide?' wide':'');renderPop();positionPop();focusPopFirst();
+}
+function closePop(restore=false){
+ const pop=$('pop');if(pop.hidden)return;
+ pop.hidden=true;pop.innerHTML='';
+ const anchor=popAnchor;popAnchor=null;popKey='';popCtx=null;
+ if(restore&&anchor&&document.contains(anchor))anchor.focus();
+}
+function positionPop(){
+ const pop=$('pop');if(pop.hidden||!popAnchor||!document.contains(popAnchor))return;
+ const r=popAnchor.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight;
+ pop.style.left=Math.min(Math.max(8,r.left),Math.max(8,innerWidth-w-8))+'px';
+ let top=r.bottom+6;
+ if(top+h>innerHeight-8)top=Math.max(8,r.top-h-6);
+ pop.style.top=top+'px';
+}
+function renderPop(){
+ const pop=$('pop');if(pop.hidden)return;
+ pop.innerHTML='';
+ switch(popKey){
+  case 'filter':buildFilterPop(pop);break;
+  case 'cardFolder':buildCardFolderPop(pop);break;
+  case 'cardLayer':buildCardLayerPop(pop);break;
+  case 'cardMore':buildCardMorePop(pop);break;
+  case 'selDest':buildSelDestPop(pop);break;
+  case 'layerMenu':buildLayerMenu(pop,popCtx.layerId);break;
+  case 'folderMenu':buildFolderMenu(pop,popCtx.folderId);break;
+  case 'pickLayer':buildPickLayerPop(pop,popCtx.folderId);break;
+  case 'form':buildFormPop(pop);break;
+  case 'confirm':buildConfirmPop(pop);break;
+ }
+}
+function pickItem(html,onClick,{cls='',on=false,disabled=false,title='',check=true}={}){
+ const b=document.createElement('button');b.type='button';
+ b.className='pick-item'+(on?' on':'')+(cls?' '+cls:'')+(check?'':' no-check');
+ b.disabled=disabled;if(title)b.title=title;
+ b.innerHTML=(check?`<span class="pick-check">${icon('check',12)}</span>`:'')+html;
+ if(!disabled)b.onclick=e=>{e.stopPropagation();onClick?.(e)};
+ return b;
+}
+function sep(pop){const s=document.createElement('div');s.className='pop-sep';pop.append(s)}
+function buildFormPop(pop){
+ const c=popCtx;
+ const title=document.createElement('div');title.className='pop-title';title.textContent=c.title||'';pop.append(title);
+ const form=document.createElement('form');form.className='pick-create';
+ let html='';
+ if(c.select)html+=`<select id="popSelect" aria-label="${esc(c.selectLabel||'Назначение')}">${c.select.map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join('')}</select>`;
+ html+=`<div class="pick-create-row"><input id="popInput" maxlength="64" autocomplete="off" placeholder="${esc(c.placeholder||'Название')}" aria-label="${esc(c.placeholder||'Название')}" value="${esc(c.value||'')}"><button type="submit">${esc(c.submit||'Создать')}</button></div>`;
+ form.innerHTML=html;pop.append(form);
+ const input=form.querySelector('#popInput');
+ if(c.select&&c.selected!=null)form.querySelector('#popSelect').value=c.selected;
+ form.onsubmit=e=>{
+  e.preventDefault();
+  const sel=form.querySelector('#popSelect');
+  const err=c.onSubmit(input.value,sel?sel.value:null);
+  if(typeof err==='string'&&err){input.setAttribute('aria-invalid','true');toast(err);input.focus();input.select();return}
+  closePop(true);
+ };
+ input.oninput=()=>input.removeAttribute('aria-invalid');
+ requestAnimationFrame(()=>{if(document.contains(input)){input.focus();if(c.value)input.select()}});
+}
+function showForm(title,opts){setPop('form',{...opts,title})}
+function buildConfirmPop(pop){
+ const c=popCtx;
+ const box=document.createElement('div');box.className='pop-confirm';
+ box.innerHTML=`<div class="ci">${icon('trash',15)}</div><strong>${esc(c.title||'Удалить?')}</strong><p>${esc(c.text||'')}</p><div class="confirm-actions"><button type="button" id="popCancel">Отмена</button><button type="button" class="delete" id="popConfirmBtn">${esc(c.label||'Удалить')}</button></div>`;
+ pop.append(box);
+ box.querySelector('#popCancel').onclick=()=>closePop(true);
+ box.querySelector('#popConfirmBtn').onclick=()=>{const fn=c.onConfirm;closePop();fn?.()};
+}
+function showConfirm(title,text,label,onConfirm){setPop('confirm',{title,text,label,onConfirm,wide:true})}
+
+/* Popover contents */
+function buildFilterPop(pop){
+ const title=document.createElement('div');title.className='pop-title';title.textContent='Фильтр по папкам';pop.append(title);
+ pop.append(pickItem(`<span class="pick-name">Все объекты</span><span class="pick-count">${state.objs.length}</span>`,()=>{state.dest='';closePop();render()},{on:state.dest===''}));
+ sep(pop);
+ for(const l of state.layers){
+  pop.append(pickItem(`${icon('layers',14)}<span class="pick-name">${esc(l.name)}</span><span class="pick-count">${layerCount(l.id)}</span>`,()=>{state.dest='L:'+l.id;closePop();render()},{cls:'pick-layer',on:state.dest==='L:'+l.id,title:'Все объекты слоя «'+l.name+'»'}));
+  for(const f of state.folders.filter(f=>f.layerId===l.id)){
+   pop.append(pickItem(`<span class="pick-name">${esc(f.name)}</span><span class="pick-count">${folderCount(f.id)}</span>`,()=>{state.dest='F:'+f.id;closePop();render()},{cls:'pick-sub',on:state.dest==='F:'+f.id,title:l.name+' / '+f.name}));
+  }
+  pop.append(pickItem(`<span class="pick-name">Без папки</span><span class="pick-count">${noFolderCount(l.id)}</span>`,()=>{state.dest='N:'+l.id;closePop();render()},{cls:'pick-sub',on:state.dest==='N:'+l.id,title:l.name+' / Без папки'}));
+ }
+ sep(pop);
+ pop.append(pickItem(`${icon('layers',14)}<span class="pick-name">Слои и папки…</span>`,()=>{closePop();openOrganizer()},{check:false}));
+}
+function buildCardFolderPop(pop){
+ const d=state.editing;if(!d){closePop();return}
+ const layer=layerOf(d.layerId);if(!layer){closePop();return}
+ const title=document.createElement('div');title.className='pop-title';title.textContent='Папка · '+layer.name;pop.append(title);
+ pop.append(pickItem('<span class="pick-name">Без папки</span>',()=>{d.folderId='';closePop();renderCard()},{on:!d.folderId}));
+ for(const f of state.folders.filter(f=>f.layerId===layer.id)){
+  pop.append(pickItem(`<span class="pick-name">${esc(f.name)}</span>`,()=>{d.folderId=f.id;closePop();renderCard()},{on:d.folderId===f.id}));
+ }
+ sep(pop);
+ pop.append(pickItem(`${icon('plus',14)}<span class="pick-name">Новая папка…</span>`,()=>{
+  const layerId=layer.id;
+  showForm('Новая папка · '+layer.name,{placeholder:'Название папки',submit:'Создать',onSubmit:value=>{
+   const res=createFolder(layerId,value);if(typeof res==='string')return res;
+   if(state.editing)toggleCollapsed('layer:'+layerId,false);
+   state.editing.folderId=res.id;renderCard();toast(`Папка «${res.name}» создана`);return true;
+  }});
+ },{cls:'pick-new',check:false}));
+}
+function buildCardLayerPop(pop){
+ const d=state.editing;if(!d){closePop();return}
+ const title=document.createElement('div');title.className='pop-title';title.textContent='Слой объекта';pop.append(title);
+ for(const l of state.layers){
+  pop.append(pickItem(`<span class="pick-name">${esc(l.name)}</span>${l.locked?`<span class="pick-count" title="Слой заблокирован">${icon('lock',12)}</span>`:''}`,()=>{
+   d.layerId=l.id;d.folderId='';closePop();renderCard();toast(`Слой: ${l.name}`);
+  },{on:d.layerId===l.id,disabled:l.locked,title:l.locked?'Слой заблокирован':'Перейти в слой «'+l.name+'»'}));
+ }
+ sep(pop);
+ pop.append(pickItem(`${icon('plus',14)}<span class="pick-name">Новый слой…</span>`,()=>{
+  showForm('Новый слой',{placeholder:'Название слоя',submit:'Создать',onSubmit:value=>{
+   const res=createLayer(value);if(typeof res==='string')return res;
+   state.editing.layerId=res.id;state.editing.folderId='';renderCard();toast(`Слой «${res.name}» создан`);return true;
+  }});
+ },{cls:'pick-new',check:false}));
+}
+function buildCardMorePop(pop){
+ pop.append(pickItem(`${icon('download',14)}<span class="pick-name">Экспорт</span>`,()=>{closePop();toast('Экспорт — заглушка прототипа')},{check:false}));
+ pop.append(pickItem(`${icon('trash',14)}<span class="pick-name">В корзину</span>`,()=>{closePop();$('cardConfirm').hidden=false},{cls:'danger',check:false}));
+}
+function buildSelDestPop(pop){
+ const title=document.createElement('div');title.className='pop-title';title.textContent='Переместить в папку';pop.append(title);
+ const openLayers=state.layers.filter(l=>!l.locked);
+ if(!openLayers.length)pop.append(pickItem('<span class="pick-name">Нет доступных слоёв</span>',null,{disabled:true,check:false}));
+ for(const l of openLayers){
+  const sub=document.createElement('div');sub.className='pop-title';sub.style.paddingTop='7px';sub.textContent=l.name;pop.append(sub);
+  for(const f of state.folders.filter(f=>f.layerId===l.id)){
+   pop.append(pickItem(`${icon('folder',14)}<span class="pick-name">${esc(f.name)}</span>`,()=>moveCheckedTo(l.id,f.id),{check:false}));
+  }
+  pop.append(pickItem(`${icon('folder',14)}<span class="pick-name">Без папки</span>`,()=>moveCheckedTo(l.id,''),{check:false}));
+ }
+ sep(pop);
+ pop.append(pickItem(`${icon('plus',14)}<span class="pick-name">Новая папка…</span>`,()=>{
+  const select=openLayers.map(l=>[l.id,l.name]);
+  showForm('Новая папка и перенос',{placeholder:'Название папки',submit:'Создать',select,selectLabel:'Слой',selected:openLayers[0]?.id,onSubmit:(value,layerId)=>{
+   const res=createFolder(layerId,value);if(typeof res==='string')return res;
+   const ids=[...state.checked];
+   state.objs.forEach(o=>{if(ids.includes(o.id)){o.layerId=res.layerId;o.folderId=res.id}});
+   state.checked.clear();state.selecting=false;
+   render();toast(`Создана папка «${res.name}» · перенесено: ${ids.length}`);return true;
+  }});
+ },{cls:'pick-new',check:false}));
+}
+function buildLayerMenu(pop,layerId){
+ const l=layerOf(layerId);if(!l){closePop();return}
+ const title=document.createElement('div');title.className='pop-title';title.textContent=l.name;pop.append(title);
+ pop.append(pickItem(`${icon('plus',14)}<span class="pick-name">Новая папка…</span>`,()=>{
+  showForm('Новая папка · '+l.name,{placeholder:'Название папки',submit:'Создать',onSubmit:value=>{
+   const res=createFolder(l.id,value);if(typeof res==='string')return res;
+   toggleCollapsed('layer:'+l.id,false);state.collapsed.delete('folder:'+res.id);
+   render();toast(`Папка «${res.name}» создана`);return true;
+  }});
+ },{cls:'pick-new',check:false,disabled:l.locked,title:l.locked?'Слой заблокирован':''}));
+ pop.append(pickItem(`${icon('edit',14)}<span class="pick-name">Переименовать…</span>`,()=>{
+  showForm('Переименовать слой',{value:l.name,placeholder:'Название слоя',submit:'Сохранить',onSubmit:value=>{
+   const res=renameLayer(l.id,value);if(res!==true)return res;closePop();toast('Слой переименован');return true;
+  }});
+ },{check:false,disabled:l.locked,title:l.locked?'Слой заблокирован':''}));
+ pop.append(pickItem(`${icon(l.hidden?'eye':'hidden',14)}<span class="pick-name">${l.hidden?'Показать слой':'Скрыть слой'}</span>`,()=>toggleLayerHidden(l.id),{check:false}));
+ pop.append(pickItem(`${icon(l.locked?'unlock':'lock',14)}<span class="pick-name">${l.locked?'Разблокировать слой':'Заблокировать слой'}</span>`,()=>toggleLayerLocked(l.id),{check:false}));
+ const idx=state.layers.indexOf(l);
+ pop.append(pickItem('<span class="pick-name">Выше</span>',()=>moveLayerBy(l.id,-1),{check:false,disabled:idx<=0}));
+ pop.append(pickItem('<span class="pick-name">Ниже</span>',()=>moveLayerBy(l.id,1),{check:false,disabled:idx>=state.layers.length-1}));
+ sep(pop);
+ const n=layerCount(l.id),fCount=state.folders.filter(f=>f.layerId===l.id).length;
+ pop.append(pickItem(`${icon('trash',14)}<span class="pick-name">Удалить слой…</span>`,()=>{
+  showConfirm(`Удалить слой «${l.name}»?`,n?`Объекты слоя (${n}) и его папки (${fCount}) переместятся в корзину.`:'Пустой слой будет удалён.', 'Удалить слой',()=>deleteLayer(l.id));
+ },{cls:'danger',check:false,disabled:l.locked,title:l.locked?'Сначала снимите замок':''}));
+}
+function buildFolderMenu(pop,folderId){
+ const f=folderOf(folderId);if(!f){closePop();return}
+ const l=layerOf(f.layerId),locked=!!l?.locked;
+ const title=document.createElement('div');title.className='pop-title';title.textContent=(l?.name||'')+' / '+f.name;pop.append(title);
+ pop.append(pickItem(`${icon('edit',14)}<span class="pick-name">Переименовать…</span>`,()=>{
+  showForm('Переименовать папку',{value:f.name,placeholder:'Название папки',submit:'Сохранить',onSubmit:value=>{
+   const res=renameFolder(f.id,value);if(res!==true)return res;closePop();toast('Папка переименована');return true;
+  }});
+ },{check:false,disabled:locked,title:locked?'Слой заблокирован':''}));
+ pop.append(pickItem(`${icon('layers',14)}<span class="pick-name">Переместить в слой…</span>`,()=>setPop('pickLayer',{folderId:f.id}),{check:false,disabled:locked,title:locked?'Слой заблокирован':''}));
+ pop.append(pickItem(`${icon(f.hidden?'eye':'hidden',14)}<span class="pick-name">${f.hidden?'Показать папку':'Скрыть папку'}</span>`,()=>toggleFolderHidden(f.id),{check:false}));
+ sep(pop);
+ const n=folderCount(f.id);
+ pop.append(pickItem(`${icon('trash',14)}<span class="pick-name">Удалить папку…</span>`,()=>{
+  showConfirm(`Удалить папку «${f.name}»?`,n?`Объекты папки (${n}) останутся в слое «${l?.name||''}» без папки.`:'Папка пуста и будет удалена.','Удалить папку',()=>deleteFolder(f.id));
+ },{cls:'danger',check:false,disabled:locked,title:locked?'Сначала снимите замок':''}));
+}
+function buildPickLayerPop(pop,folderId){
+ const f=folderOf(folderId);if(!f){closePop();return}
+ const title=document.createElement('div');title.className='pop-title';title.textContent='Перенести «'+f.name+'» в слой';pop.append(title);
+ const others=state.layers.filter(l=>l.id!==f.layerId);
+ if(!others.length)pop.append(pickItem('<span class="pick-name">Других слоёв нет</span>',null,{disabled:true,check:false}));
+ for(const l of others){
+  pop.append(pickItem(`${icon('layers',14)}<span class="pick-name">${esc(l.name)}</span>${l.locked?`<span class="pick-count">${icon('lock',12)}</span>`:''}`,()=>moveFolderToLayer(f.id,l.id),{check:false,disabled:l.locked,title:l.locked?'Слой заблокирован':'Перенести в «'+l.name+'»'}));
+ }
+ sep(pop);
+ pop.append(pickItem(`${icon('left',14)}<span class="pick-name">Назад</span>`,()=>setPop('folderMenu',{folderId}),{check:false}));
+}
+
+/* Header, selection, list */
 function matches(o){
  const q=state.query.trim().toLowerCase();
- if(q&&![o.name,o.kindLabel,o.meta,folderName(o.folder),o.note,folderName(o.folder)].join(' ').toLowerCase().includes(q))return false;
+ if(q){
+  const hay=[o.name,o.kindLabel,o.meta,o.note,layerOf(o.layerId)?.name||'',folderName(o.folderId)||''].join(' ').toLowerCase();
+  if(!hay.includes(q))return false;
+ }
  if(state.bin)return true;
  if(state.type==='pin'&&o.kind!=='pin')return false;
  if(state.type==='shape'&&o.kind==='pin')return false;
  if(state.type==='favorite'&&!o.favorite)return false;
- if(state.folder&&o.folder!==state.folder)return false;
+ if(!destMatches(o))return false;
  return true;
 }
 function pool(){return state.bin?state.trash:state.objs}
@@ -475,8 +987,12 @@ function counts(){
  const o=state.objs;
  return {all:o.length,pin:o.filter(x=>x.kind==='pin').length,shape:o.filter(x=>x.kind!=='pin').length,favorite:o.filter(x=>x.favorite).length};
 }
-
+function toggleCollapsed(key,force){
+ if(force===true||force===false){if(force)state.collapsed.add(key);else state.collapsed.delete(key);return}
+ if(state.collapsed.has(key))state.collapsed.delete(key);else state.collapsed.add(key);
+}
 function renderHeader(){
+ ensureDestValid();
  const c=counts();
  $('panelTitle').textContent=state.bin?'Корзина':'Мои объекты';
  $('countPill').textContent=state.bin?state.trash.length:c.all;
@@ -487,24 +1003,24 @@ function renderHeader(){
  $('selectModeBtn').hidden=state.bin;
  $('selectModeBtn').classList.toggle('on',state.selecting);
  $('selectModeLabel').textContent=state.selecting?'Готово':'Выбрать';
- $('folderBtnLabel').textContent=state.folder?folderName(state.folder):'Все папки';
- $('folderBtn').classList.toggle('on',!!state.folder);
+ $('folderBtnLabel').textContent=destLabel();
+ $('folderBtn').classList.toggle('on',!!state.dest);
+ $('folderBtn').title=destTitle();
  $('sortLabel').textContent=state.sort==='name'?'А–Я':'Новые';
  $('mapToggle').classList.toggle('on',state.mapVisible);
  $('mapToggle').setAttribute('aria-pressed',String(state.mapVisible));
  $('mapToggle').innerHTML=icon(state.mapVisible?'eye':'hidden',14);
- $('mapToggle').title=state.mapVisible?'Показать объекты на карте':'Скрыть объекты с карты';
+ $('mapToggle').title=state.mapVisible?'Скрыть объекты с карты':'Показать объекты на карте';
  $('mapToggle').setAttribute('aria-label',$('mapToggle').title);
  $('clearSearch').hidden=!state.query;
 }
-
 function renderSelection(){
  const bar=$('selectionBar');
- if(!state.selecting||state.bin){bar.hidden=true;return}
+ if(!state.selecting||state.bin||state.view==='organizer'){bar.hidden=true;return}
  bar.hidden=false;
  const n=state.checked.size,dis=n?'':'disabled';
  bar.innerHTML=`<strong>Выбрано ${n}</strong><span class="spacer"></span>
-  <span class="folder-pick"><button type="button" id="selFolder" ${dis} title="Переместить в папку">${icon('folder',12)} В папку</button><div class="filter-pop" id="selFolderPop" hidden></div></span>
+  <span class="folder-pick"><button type="button" id="selFolder" ${dis} title="Переместить в папку">${icon('folder',12)} В папку</button></span>
   <button type="button" id="selHide" ${dis}>Скрыть</button>
   <button type="button" id="selExport" ${dis}>Экспорт</button>
   <button type="button" class="danger" id="selTrash" ${dis}>В корзину</button>
@@ -512,30 +1028,37 @@ function renderSelection(){
  $('selClear').onclick=()=>{state.selecting=false;state.checked.clear();render()};
  if(!n)return;
  $('selExport').onclick=()=>toast(`Экспортировано объектов: ${n}`);
- $('selHide').onclick=()=>{for(const id of state.checked){const o=state.objs.find(x=>x.id===id);if(o)o.hidden=true}const k=n;state.checked.clear();state.selecting=false;render();toast(`Скрыто на карте: ${k}`)};
+ $('selHide').onclick=()=>{
+  const objs=[...state.checked].map(id=>state.objs.find(x=>x.id===id)).filter(Boolean);
+  if(objs.some(o=>layerLocked(o))){toast('Слой заблокирован — сначала снимите замок');return}
+  objs.forEach(o=>o.hidden=true);
+  const k=n;state.checked.clear();state.selecting=false;render();toast(`Скрыто на карте: ${k}`);
+ };
  $('selTrash').onclick=()=>{
   const moved=state.objs.filter(o=>state.checked.has(o.id));
+  if(moved.some(o=>layerLocked(o))){toast('Слой заблокирован — сначала снимите замок');return}
+  const t=Math.min(0,...state.trash.map(x=>x.time));
   state.objs=state.objs.filter(o=>!state.checked.has(o.id));
-  state.trash=[...moved,...state.trash];
+  state.trash=[...moved.map((o,i)=>({...o,time:t-1-i})),...state.trash];
   state.checked.clear();state.selecting=false;
-  if(state.selected&&!state.objs.some(o=>o.id===state.selected))state.selected=null;
+  if(state.selected&&moved.some(o=>o.id===state.selected))state.selected=null;
   render();toast(`Перенесено в корзину: ${moved.length}`);
  };
- $('selFolder').onclick=e=>{e.stopPropagation();const p=$('selFolderPop');if(!p.hidden){p.hidden=true;return}buildFolderPop(p,id=>{
-  for(const oid of state.checked){const o=state.objs.find(x=>x.id===oid);if(o)o.folder=id}
-  const k=n;state.checked.clear();state.selecting=false;p.hidden=true;render();toast(`Перемещено в папку «${folderName(id)}»: ${k}`);
- });p.hidden=false};
+ $('selFolder').onclick=e=>{e.stopPropagation();openPop($('selFolder'),'selDest')};
 }
-
 function renderList(){
  const list=$('list');const items=filtered();
  if(!items.length){
   const box=document.createElement('div');box.className='empty';
   box.innerHTML=`<span class="empty-ico">${icon(state.bin?'trash':'search',20)}</span>
    <strong>${state.bin?'Корзина пуста':'Ничего не найдено'}</strong>
-   <p>${state.bin?'Удалённые объекты появятся здесь — их можно восстановить.':'Попробуйте изменить запрос или сбросить фильтры.'}</p>`;
+   <p>${state.bin?'Удалённые объекты появятся здесь — их можно восстановить.':'Попробуйте изменить запрос, тип или фильтр по папкам.'}</p>`;
   const b=document.createElement('button');b.type='button';b.textContent=state.bin?'К объектам':'Сбросить фильтры';
-  b.onclick=()=>{if(state.bin){state.bin=false}else{state.query='';$('search').value='';state.type='all';state.folder='';state.selecting=false;state.checked.clear()}render()};
+  b.onclick=()=>{
+   if(state.bin){state.bin=false}
+   else{state.query='';$('search').value='';state.type='all';state.dest='';state.selecting=false;state.checked.clear()}
+   render();
+  };
   box.append(b);list.replaceChildren(box);return;
  }
  const frag=document.createDocumentFragment();
@@ -544,57 +1067,112 @@ function renderList(){
   for(const o of items)wrap.append(rowEl(o));
   frag.append(wrap);
  }else{
-  const groups=new Map();
-  for(const o of items){const k=o.folder||'home';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o)}
-  for(const key of [...groups.keys()].sort((a,b)=>['exp','warehouse','home'].indexOf(a)-['exp','warehouse','home'].indexOf(b))){
-   const group=document.createElement('section');group.className='group'+(state.collapsed.has(key)?' collapsed':'');
-   const head=document.createElement('button');head.type='button';head.className='group-head';head.setAttribute('aria-expanded',String(!state.collapsed.has(key)));
-   head.innerHTML=`<span class="caret">${icon('chevron',11)}</span><span>${esc(folderName(key))}</span><span class="g-count">${groups.get(key).length}</span>`;
-   head.onclick=()=>{state.collapsed.has(key)?state.collapsed.delete(key):state.collapsed.add(key);renderList()};
-   const itemsEl=document.createElement('div');itemsEl.className='group-items';
-   for(const o of groups.get(key))itemsEl.append(rowEl(o));
-   group.append(head,itemsEl);frag.append(group);
+  for(const l of state.layers){
+   const lItems=items.filter(o=>o.layerId===l.id);
+   if(!lItems.length)continue;
+   const lk='layer:'+l.id,lCol=state.collapsed.has(lk);
+   const group=document.createElement('section');
+   group.className='layer-group'+(lCol?' collapsed':'')+(l.hidden?' is-hidden':'')+(l.locked?' is-locked':'');
+   group.dataset.layerId=l.id;
+   const head=document.createElement('div');head.className='layer-head';
+   const toggle=document.createElement('button');toggle.type='button';toggle.className='layer-toggle';toggle.setAttribute('aria-expanded',String(!lCol));toggle.title=(lCol?'Развернуть':'Свернуть')+' слой «'+l.name+'»';
+   toggle.innerHTML=`<span class="caret">${icon('chevron',10)}</span>${icon('layers',12)}<span class="layer-name">${esc(l.name)}</span><span class="head-count">${lItems.length}</span>`;
+   toggle.onclick=()=>{toggleCollapsed(lk);renderList()};
+   const actions=document.createElement('div');actions.className='layer-actions';
+   const eye=document.createElement('button');eye.type='button';eye.className='head-btn'+(l.hidden?' off':'');eye.title=l.hidden?'Показать слой на карте':'Скрыть слой с карты';eye.setAttribute('aria-label',eye.title);eye.setAttribute('aria-pressed',String(!l.hidden));eye.innerHTML=icon(l.hidden?'hidden':'eye',12);eye.onclick=e=>{e.stopPropagation();toggleLayerHidden(l.id)};
+   const more=document.createElement('button');more.type='button';more.className='head-btn';more.title='Действия со слоем';more.setAttribute('aria-label','Действия со слоем «'+l.name+'»');more.innerHTML=icon('dot',12,'dots');more.onclick=e=>{e.stopPropagation();openPop(more,'layerMenu',{layerId:l.id})};
+   actions.append(eye,more);head.append(toggle,actions);
+   makeDrop(head,['obj','folder'],p=>{if(p.type==='obj')moveObjectsTo(p.ids,l.id,'');else moveFolderToLayer(p.id,l.id)});
+   group.append(head);
+   const body=document.createElement('div');body.className='layer-body';
+   const addFolderSection=(f,fItems)=>{
+    const key='folder:'+(f?f.id:'none:'+l.id),col=state.collapsed.has(key);
+    const sec=document.createElement('div');sec.className='folder'+(f?'':' no-folder')+(col?' collapsed':'')+(f?.hidden?' is-hidden':'');
+    const fh=document.createElement('div');fh.className='folder-head';
+    const ft=document.createElement('button');ft.type='button';ft.className='folder-toggle';ft.setAttribute('aria-expanded',String(!col));ft.title=(col?'Развернуть':'Свернуть')+' папку';
+    ft.innerHTML=`<span class="caret">${icon('chevron',10)}</span>${icon('folder',11)}<span class="folder-name">${esc(f?f.name:'Без папки')}</span><span class="head-count">${fItems.length}</span>`;
+    ft.onclick=()=>{toggleCollapsed(key);renderList()};
+    fh.append(ft);
+    const fa=document.createElement('div');fa.className='folder-actions';
+    if(f){
+     const fe=document.createElement('button');fe.type='button';fe.className='head-btn'+(f.hidden?' off':'');fe.title=f.hidden?'Показать папку на карте':'Скрыть папку с карты';fe.setAttribute('aria-label',fe.title);fe.setAttribute('aria-pressed',String(!f.hidden));fe.innerHTML=icon(f.hidden?'hidden':'eye',12);fe.onclick=e=>{e.stopPropagation();toggleFolderHidden(f.id)};
+     const fm=document.createElement('button');fm.type='button';fm.className='head-btn';fm.title='Действия с папкой';fm.setAttribute('aria-label','Действия с папкой «'+f.name+'»');fm.innerHTML=icon('dot',12,'dots');fm.onclick=e=>{e.stopPropagation();openPop(fm,'folderMenu',{folderId:f.id})};
+     fa.append(fe,fm);
+    }
+    fh.append(fa);
+    if(f){fh.draggable=true;fh.ondragstart=e=>startDrag(e,'folder',f.id)}
+    makeDrop(fh,['obj'],p=>moveObjectsTo(p.ids,l.id,f?f.id:''));
+    const fi=document.createElement('div');fi.className='folder-items';
+    for(const o of fItems)fi.append(rowEl(o));
+    sec.append(fh,fi);body.append(sec);
+   };
+   for(const f of state.folders.filter(f=>f.layerId===l.id)){
+    const fItems=lItems.filter(o=>o.folderId===f.id);
+    if(fItems.length)addFolderSection(f,fItems);
+   }
+   const nf=lItems.filter(o=>!folderOf(o.folderId)||folderOf(o.folderId).layerId!==l.id);
+   if(nf.length)addFolderSection(null,nf);
+   group.append(body);frag.append(group);
   }
  }
  list.replaceChildren(frag);
 }
-
 function rowEl(o){
+ const locked=layerLocked(o),hid=effectiveHidden(o);
  const card=document.createElement('div');
- card.className='obj'+(state.selected===o.id?' selected':'')+(o.hidden?' is-hidden':'');
+ card.className='obj'+(state.selected===o.id?' selected':'')+(hid?' is-hidden':'');
  card.dataset.id=o.id;card.tabIndex=0;card.setAttribute('role','button');card.setAttribute('aria-label',`${o.name}. ${o.meta}`);
  card.style.setProperty('--c',o.color);
+ card.draggable=!state.bin&&!locked;
+ if(card.draggable)card.ondragstart=e=>{if(e.target.closest('button,input')){e.preventDefault();return}const ids=state.checked.has(o.id)&&state.checked.size?[...state.checked]:[o.id];startDrag(e,'obj',o.id,{ids})};
  const html=[];
  if(state.selecting&&!state.bin)html.push(`<input type="checkbox" class="obj-check" ${state.checked.has(o.id)?'checked':''} aria-label="Выделить ${esc(o.name)}">`);
  html.push(`<div class="obj-info"><div class="obj-name-line"><strong class="obj-name">${esc(o.name)}</strong>${state.bin?'':`<button type="button" class="obj-star${o.favorite?' on':''}" title="${o.favorite?'Убрать из избранного':'В избранное'}" aria-label="${o.favorite?'Убрать из избранного':'В избранное'}" aria-pressed="${o.favorite}">${icon('star',12)}</button>`}</div><span class="obj-meta">${esc(o.meta)}</span></div>`);
  if(state.bin)html.push(`<div class="obj-actions"><button type="button" class="row-btn" data-act="restore" title="Восстановить" aria-label="Восстановить ${esc(o.name)}">${icon('restore',15)}</button><button type="button" class="row-btn" data-act="purge" title="Удалить навсегда" aria-label="Удалить навсегда ${esc(o.name)}">${icon('trash',15)}</button></div>`);
- else html.push(`<div class="obj-actions"><button type="button" class="row-btn eye${o.hidden?' off':''}" data-act="eye" title="${o.hidden?'Показать на карте':'Скрыть с карты'}" aria-label="${o.hidden?'Показать на карте':'Скрыть с карты'}" aria-pressed="${!o.hidden}">${icon(o.hidden?'hidden':'eye',15)}</button><button type="button" class="row-btn edit" data-act="edit" title="Открыть карточку" aria-label="Редактировать ${esc(o.name)}">${icon('edit',15)}</button></div>`);
+ else html.push(`<div class="obj-actions"><button type="button" class="row-btn eye${hid?' off':''}" data-act="eye" title="${hid?'Показать на карте':'Скрыть с карты'}" aria-label="${hid?'Показать на карте':'Скрыть с карты'}" aria-pressed="${!hid}">${icon(hid?'hidden':'eye',15)}</button><button type="button" class="row-btn edit" data-act="edit" title="${locked?'Слой заблокирован':'Открыть карточку'}" aria-label="Редактировать ${esc(o.name)}">${icon('edit',15)}</button></div>`);
  card.innerHTML=html.join('');
  const check=card.querySelector('.obj-check');
  if(check)check.onclick=e=>{e.stopPropagation();check.checked?state.checked.add(o.id):state.checked.delete(o.id);renderSelection()};
  const star=card.querySelector('.obj-star');
- if(star)star.onclick=e=>{e.stopPropagation();o.favorite=!o.favorite;render();toast(o.favorite?'Добавлено в избранное':'Убрано из избранного')};
+ if(star)star.onclick=e=>{e.stopPropagation();if(locked){toast('Слой заблокирован — сначала снимите замок');return}o.favorite=!o.favorite;render();toast(o.favorite?'Добавлено в избранное':'Убрано из избранного')};
  card.onclick=e=>{
   const act=e.target.closest('[data-act]')?.dataset.act;
-  if(act==='restore'){state.trash=state.trash.filter(x=>x!==o);o.time=Math.max(...state.objs.map(x=>x.time),0)+1;state.objs.push(o);render();toast(`Восстановлено: ${o.name}`);return}
+  if(act==='restore'){restoreTrash(o);return}
   if(act==='purge'){state.trash=state.trash.filter(x=>x!==o);render();toast(`Удалено навсегда: ${o.name}`);return}
-  if(act==='eye'){o.hidden=!o.hidden;render();toast(o.hidden?`Скрыто на карте: ${o.name}`:`Показано на карте: ${o.name}`);return}
+  if(act==='eye'){
+   const ownHidden=o.hidden;
+   const containerHidden=!!layerOf(o.layerId)?.hidden||!!folderOf(o.folderId)?.hidden;
+   if(!ownHidden&&containerHidden){toast('Слой или папка скрыты — включите видимость в заголовке');return}
+   if(ownHidden&&(layerOf(o.layerId)?.hidden||folderOf(o.folderId)?.hidden)){toast('Сначала включите видимость слоя и папки');return}
+   o.hidden=!o.hidden;render();toast(o.hidden?`Скрыто на карте: ${o.name}`:`Показано на карте: ${o.name}`);return;
+  }
   if(act==='edit'){openCard(o);return}
   if(state.bin)return;
   if(state.selecting||e.ctrlKey||e.metaKey||e.shiftKey){
-   if(!state.selecting){state.selecting=true;render()}
+   if(!state.selecting){state.selecting=true}
    if(state.checked.has(o.id))state.checked.delete(o.id);else state.checked.add(o.id);
-   renderList();renderSelection();renderHeader();
+   render();
+   return;
+  }
+  if(!$('editCard').hidden){
+   if(state.selected!==o.id){state.selected=o.id;openCard(o)}
    return;
   }
   if(state.selected!==o.id){state.selected=o.id;render();focusMapOnSelected()}else focusMapOnSelected();
  };
- card.ondblclick=e=>{if(e.target.closest('[data-act],.obj-check,.obj-star'))return;if(state.bin)return;if(state.selecting){state.selecting=false;state.checked.clear()}openCard(o)};
- card.onkeydown=e=>{if(e.target!==card)return;if(e.key==='Enter'){e.preventDefault();state.selected=o.id;render();focusMapOnSelected()}if(e.key===' '){e.preventDefault();rowElClickCheck(card)} };
- function rowElClickCheck(){if(state.bin)return;state.selecting=true;state.checked.add(o.id);render()}
+ card.ondblclick=e=>{if(e.target.closest('[data-act],.obj-check,.obj-star'))return;if(state.bin)return;if(locked){toast('Слой заблокирован — сначала снимите замок');return}openCard(o)};
+ card.onkeydown=e=>{if(e.target!==card)return;if(e.key==='Enter'){e.preventDefault();state.selected=o.id;render();focusMapOnSelected()}if(e.key===' '){e.preventDefault();if(state.bin)return;state.selecting=true;state.checked.add(o.id);render()}};
  return card;
 }
-
+function restoreTrash(o){
+ state.trash=state.trash.filter(x=>x!==o);
+ let fallback=false;
+ if(!layerOf(o.layerId)){o.layerId=state.layers[0]?.id||'';o.folderId='';fallback=true}
+ if(o.folderId&&folderOf(o.folderId)?.layerId!==o.layerId){o.folderId='';fallback=true}
+ o.time=Math.max(0,...state.objs.map(x=>x.time))+1;
+ state.objs.push(o);render();
+ toast(`Восстановлено: ${o.name}`+(fallback?` · слой «${layerOf(o.layerId)?.name||'—'}»`:''));
+}
 function renderFoot(){
  const foot=$('drawerFoot');
  if(state.bin){
@@ -606,55 +1184,173 @@ function renderFoot(){
  foot.innerHTML=`<button class="trash-btn" id="trashBtn" type="button" title="Открыть корзину">${icon('trash',14)} Корзина <span class="n">${state.trash.length}</span></button><span class="spacer"></span>
   <button class="foot-action" id="importBtn" type="button">${icon('upload',13)} Импорт</button>
   <button class="foot-action primary" id="exportBtn" type="button">${icon('download',13)} Экспорт</button>`;
- $('trashBtn').onclick=()=>{state.bin=true;state.selecting=false;state.checked.clear();render()};
+ $('trashBtn').onclick=()=>{state.bin=true;state.selecting=false;state.checked.clear();closePop();render()};
  $('importBtn').onclick=()=>toast('Импорт — заглушка прототипа');
  $('exportBtn').onclick=()=>toast(`Экспортировано объектов: ${state.objs.length}`);
 }
 
-function renderFolderPop(){
- const pop=$('folderPop');
- const options=[['','Все папки'],['exp','Экспедиция'],['warehouse','Склад'],['home','Без папки']];
- pop.innerHTML='';
- for(const [id,name] of options){
-  const count=id?state.objs.filter(o=>o.folder===id).length:state.objs.length;
-  const b=document.createElement('button');b.type='button';b.setAttribute('role','option');b.setAttribute('aria-selected',String(state.folder===id));b.className=state.folder===id?'on':'';
-  b.innerHTML=`<span class="pop-check">${icon('check',13)}</span><span>${esc(name)}</span><span class="pop-count">${count}</span>`;
-  b.onclick=()=>{state.folder=id;closeFolderPop();render()};pop.append(b);
- }
+/* Drag and drop */
+let dragPayload=null;
+function startDrag(e,type,id,extra={}){
+ dragPayload={type,id,...extra};
+ try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(id))}catch{}
+ const src=e.target.closest?.('.obj,.org-folder,.org-layer');
+ if(src)setTimeout(()=>src.classList.add('dragging'),0);
 }
-function buildFolderPop(pop,cb,current){
- pop.innerHTML='';
- for(const [id,name] of [['exp','Экспедиция'],['warehouse','Склад'],['home','Без папки']]){
-  const b=document.createElement('button');b.type='button';b.className=id===current?'on':'';
-  b.innerHTML=`<span class="pop-check">${icon('check',13)}</span><span>${esc(name)}</span>`;
-  b.onclick=e=>{e.stopPropagation();cb(id)};pop.append(b);
- }
+function endDrag(){
+ dragPayload=null;
+ document.querySelectorAll('.dragging,.drop-over').forEach(x=>x.classList.remove('dragging','drop-over'));
 }
-function openFolderPop(){renderFolderPop();$('folderPop').hidden=false;$('folderBtn').setAttribute('aria-expanded','true')}
-function closeFolderPop(){$('folderPop').hidden=true;$('folderBtn').setAttribute('aria-expanded','false')}
+function makeDrop(el,types,onDrop){
+ el.addEventListener('dragover',e=>{
+  if(!dragPayload||!types.includes(dragPayload.type))return;
+  e.preventDefault();e.stopPropagation();
+  if(e.dataTransfer)e.dataTransfer.dropEffect='move';
+  el.classList.add('drop-over');
+ });
+ el.addEventListener('dragleave',e=>{if(!el.contains(e.relatedTarget))el.classList.remove('drop-over')});
+ el.addEventListener('drop',e=>{
+  if(!dragPayload||!types.includes(dragPayload.type))return;
+  e.preventDefault();e.stopPropagation();
+  const payload=dragPayload;el.classList.remove('drop-over');endDrag();
+  onDrop(payload);
+ });
+}
+document.addEventListener('dragend',endDrag);
 
-/* Card state inside the drawer */
-function openCard(o){
- state.selecting=false;state.checked.clear();state.editing=structuredClone(o);
- state.cardTool=o.kind==='pin'?'move':'move';
- $('listView').hidden=true;$('cardView').hidden=false;
- renderCard();
- focusMapOnSelected();
+/* Organizer view */
+function openOrganizer(){
+ state.view='organizer';state.selecting=false;state.checked.clear();
+ state.orgNewLayer=false;state.orgNewFolder=null;closePop();render();
+ requestAnimationFrame(()=>$('orgBack')?.focus());
 }
-function backToList(){state.editing=null;$('cardView').hidden=true;$('listView').hidden=false;render();focusMapOnSelected()}
+function closeOrganizer(){
+ state.view='objects';state.orgNewLayer=false;state.orgNewFolder=null;closePop();render();
+}
+function openDest(token){state.dest=token;state.bin=false;state.view='objects';state.orgNewLayer=false;state.orgNewFolder=null;closePop();render()}
+function inlineCreate(placeholder,onSubmit,onCancel){
+ const row=document.createElement('div');row.className='org-new-row';
+ row.innerHTML=`<input maxlength="64" autocomplete="off" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}"><button type="button" class="create-btn">Создать</button><button type="button" class="icon-btn cancel-btn" title="Отмена" aria-label="Отмена">${icon('close',13)}</button>`;
+ const input=row.querySelector('input');
+ const submit=()=>{const err=onSubmit(input.value);if(typeof err==='string'&&err){input.setAttribute('aria-invalid','true');toast(err);input.focus();input.select();return}onCancel?.(true)};
+ row.querySelector('.create-btn').onclick=submit;
+ row.querySelector('.cancel-btn').onclick=()=>{onCancel?.(false)};
+ input.oninput=()=>input.removeAttribute('aria-invalid');
+ input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit()}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onCancel?.(false)}};
+ requestAnimationFrame(()=>{if(document.contains(input))input.focus()});
+ return row;
+}
+function renderOrganizer(){
+ const list=$('orgList');if(!list)return;list.innerHTML='';
+ if(state.orgNewLayer){
+  list.append(inlineCreate('Название слоя',value=>{
+   const res=createLayer(value);if(typeof res==='string')return res;
+   state.orgNewLayer=false;render();toast(`Слой «${res.name}» создан`);return true;
+  },()=>{state.orgNewLayer=false;renderOrganizer()}));
+ }
+ for(const l of state.layers){
+  const card=document.createElement('section');card.className='org-layer';card.dataset.layerId=l.id;
+  const head=document.createElement('div');head.className='org-layer-head';
+  const grip=document.createElement('button');grip.type='button';grip.className='org-grip';grip.draggable=true;grip.title='Перетащите, чтобы изменить порядок слоёв';grip.setAttribute('aria-label','Перетащить слой «'+l.name+'»');grip.innerHTML=icon('grip',16,'dots');
+  grip.ondragstart=e=>startDrag(e,'layer',l.id);
+  const name=document.createElement('button');name.type='button';name.className='org-layer-name';name.title='Открыть объекты слоя «'+l.name+'» в списке';name.innerHTML=`<span class="org-name">${esc(l.name)}</span><span class="org-sub">${layerCount(l.id)}</span>`;
+  name.onclick=()=>openDest('L:'+l.id);
+  const eye=document.createElement('button');eye.type='button';eye.className='head-btn'+(l.hidden?' off':'');eye.title=l.hidden?'Показать слой на карте':'Скрыть слой с карты';eye.setAttribute('aria-label',eye.title);eye.setAttribute('aria-pressed',String(!l.hidden));eye.innerHTML=icon(l.hidden?'hidden':'eye',13);eye.onclick=()=>toggleLayerHidden(l.id);
+  const lock=document.createElement('button');lock.type='button';lock.className='head-btn'+(l.locked?' locked':'');lock.title=l.locked?'Разблокировать слой':'Заблокировать слой';lock.setAttribute('aria-label',lock.title);lock.setAttribute('aria-pressed',String(l.locked));lock.innerHTML=icon(l.locked?'lock':'unlock',13);lock.onclick=()=>toggleLayerLocked(l.id);
+  const more=document.createElement('button');more.type='button';more.className='head-btn';more.title='Действия со слоем';more.setAttribute('aria-label','Действия со слоем «'+l.name+'»');more.innerHTML=icon('dot',13,'dots');more.onclick=e=>{e.stopPropagation();openPop(more,'layerMenu',{layerId:l.id})};
+  head.append(grip,name,eye,lock,more);
+  card.append(head);
+  const folders=document.createElement('div');folders.className='org-folders';
+  for(const f of state.folders.filter(f=>f.layerId===l.id)){
+   const row=document.createElement('div');row.className='org-folder'+(l.locked?' is-locked':'');row.dataset.folderId=f.id;row.draggable=!l.locked;
+   if(!l.locked)row.ondragstart=e=>{if(e.target.closest('button')){e.preventDefault();return}startDrag(e,'folder',f.id)};
+   const fgrip=document.createElement('span');fgrip.className='org-grip';fgrip.setAttribute('aria-hidden','true');fgrip.innerHTML=icon('grip',14,'dots');
+   const fname=document.createElement('button');fname.type='button';fname.className='org-folder-name';fname.title='Открыть объекты папки «'+f.name+'» в списке';fname.innerHTML=`${icon('folder',12)}<span>${esc(f.name)}</span>`;
+   fname.onclick=()=>openDest('F:'+f.id);
+   const fcount=document.createElement('span');fcount.className='head-count';fcount.textContent=folderCount(f.id);
+   const feye=document.createElement('button');feye.type='button';feye.className='head-btn'+(f.hidden?' off':'');feye.title=f.hidden?'Показать папку на карте':'Скрыть папку с карты';feye.setAttribute('aria-label',feye.title);feye.setAttribute('aria-pressed',String(!f.hidden));feye.innerHTML=icon(f.hidden?'hidden':'eye',12);feye.onclick=()=>toggleFolderHidden(f.id);
+   const fmore=document.createElement('button');fmore.type='button';fmore.className='head-btn';fmore.title='Действия с папкой';fmore.setAttribute('aria-label','Действия с папкой «'+f.name+'»');fmore.innerHTML=icon('dot',12,'dots');fmore.onclick=e=>{e.stopPropagation();openPop(fmore,'folderMenu',{folderId:f.id})};
+   row.append(fgrip,fname,fcount,feye,fmore);folders.append(row);
+  }
+  if(state.orgNewFolder===l.id){
+   folders.append(inlineCreate('Название папки',value=>{
+    const res=createFolder(l.id,value);if(typeof res==='string')return res;
+    state.orgNewFolder=null;state.collapsed.delete('folder:'+res.id);toggleCollapsed('layer:'+l.id,false);
+    render();toast(`Папка «${res.name}» создана`);return true;
+   },()=>{state.orgNewFolder=null;renderOrganizer()}));
+  }
+  const add=document.createElement('button');add.type='button';add.className='org-add-folder';add.innerHTML=`${icon('plus',12)} Папка`;add.title=l.locked?'Слой заблокирован':'Создать папку в слое «'+l.name+'»';add.disabled=!!l.locked;
+  add.onclick=()=>{if(l.locked){toast('Слой заблокирован — сначала снимите замок');return}state.orgNewFolder=l.id;state.orgNewLayer=false;renderOrganizer()};
+  const nf=document.createElement('div');nf.className='org-nofolder';nf.textContent='Без папки · '+noFolderCount(l.id);
+  folders.append(add,nf);card.append(folders);
+  makeDrop(card,['folder','layer'],p=>{
+   if(p.type==='folder')moveFolderToLayer(p.id,l.id);
+   else if(p.type==='layer'&&p.id!==l.id)moveLayerBefore(p.id,l.id);
+  });
+  list.append(card);
+ }
+}
+
+/* Floating object editor card (same component as in the app / design system) */
+function openCard(o){
+ if(layerLocked(o)){toast('Слой заблокирован — сначала снимите замок в «Слоях и папках»');return}
+ const wasOpen=!$('editCard').hidden;
+ const hadSelection=state.selecting||state.checked.size;
+ state.selecting=false;state.checked.clear();state.editing=structuredClone(o);
+ state.cardTool='move';
+ if(hadSelection)render();
+ if(!wasOpen){state.cardMoved=false;state.cardPos=null}
+ const el=$('editCard');el.hidden=false;el.classList.remove('confirming');
+ positionEditCard(!wasOpen);renderCard();focusMapOnSelected();
+}
+function closeEditCard(){
+ state.editing=null;state.cardPos=null;state.cardMoved=false;
+ const el=$('editCard');if(el)el.hidden=true;
+ render();focusMapOnSelected();
+}
+function backToList(){closeEditCard()}
+function positionEditCard(reset=false){
+ const el=$('editCard');if(!el||el.hidden)return;
+ const w=el.offsetWidth||Math.min(380,innerWidth-24);
+ const defaultX=state.drawerOpen?Math.min(368,innerWidth)+12:12;
+ if(reset||!state.cardMoved||!state.cardPos)state.cardPos={x:defaultX,y:94};
+ state.cardPos.x=Math.max(8,Math.min(innerWidth-w-8,state.cardPos.x));
+ state.cardPos.y=Math.max(38,Math.min(innerHeight-140,state.cardPos.y));
+ el.style.left=state.cardPos.x+'px';el.style.top=state.cardPos.y+'px';
+}
+function bindCardDrag(){
+ const grip=$('cardGrip'),card=$('editCard');if(!grip||!card)return;
+ grip.onpointerdown=e=>{if(e.button)return;e.preventDefault();grip.setPointerCapture?.(e.pointerId);const r=card.getBoundingClientRect();card._drag={id:e.pointerId,dx:e.clientX-r.left,dy:e.clientY-r.top}};
+ grip.onpointermove=e=>{const d=card._drag;if(!d||d.id!==e.pointerId)return;state.cardMoved=true;state.cardPos={x:e.clientX-d.dx,y:e.clientY-d.dy};positionEditCard(false)};
+ const end=e=>{if(card._drag&&card._drag.id===e.pointerId)card._drag=null};
+ grip.onpointerup=end;grip.onpointercancel=end;
+ grip.onkeydown=e=>{
+  if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+  e.preventDefault();state.cardMoved=true;const d=12;
+  if(!state.cardPos)positionEditCard(true);
+  state.cardPos.x+=e.key==='ArrowRight'?d:e.key==='ArrowLeft'?-d:0;
+  state.cardPos.y+=e.key==='ArrowDown'?d:e.key==='ArrowUp'?-d:0;
+  positionEditCard(false);
+ };
+}
 function renderCard(){
  const d=state.editing;if(!d)return;
- const kind=d.kindLabel;
- const isPin=d.kind==='pin';
- const area=d.area?`<span class="area-pill">${esc(d.area)}</span>`:'';
- const metric=isPin?`${esc(d.elevation)} м над у.м.`:'';
+ const kind=d.kindLabel,isPin=d.kind==='pin';
+ const layer=layerOf(d.layerId);
+ const folder=d.folderId?folderOf(d.folderId):null;
+ const folderLabel=(layer?.name||'—')+' / '+(folder?folder.name:'Без папки');
+ const layerLabel=layer?.name||'—';
+ let metricText=String(d.meta||'');
+ const prefix=kind+' · ';if(metricText.startsWith(prefix))metricText=metricText.slice(prefix.length);
+ if(d.area&&metricText.endsWith(' · '+d.area))metricText=metricText.slice(0,-(' · '+d.area).length);
+ const area=!isPin&&d.area?`<span class="area-pill">${esc(d.area)}</span>`:'';
  let coords='';
  if(isPin)coords=`<div class="coord-bar">
   <span class="coord-field"><span>Широта</span><input id="cardLat" inputmode="decimal" value="${esc(d.lat||'')}" aria-label="Широта"></span>
   <span class="coord-sep">·</span>
   <span class="coord-field"><span>Долгота</span><input id="cardLon" inputmode="decimal" value="${esc(d.lon||'')}" aria-label="Долгота"></span>
-  <button class="coord-btn" id="cardPaste" type="button" title="Вставить координаты из буфера" aria-label="Вставить координаты из буфера">${icon('paste',13)}</button>
-  <button class="coord-btn" id="cardCopy" type="button" title="Копировать координаты" aria-label="Копировать координаты">${icon('copy',13)}</button>
+  <button class="coord-btn" id="cardPaste" type="button" title="Вставить координаты из буфера" aria-label="Вставить координаты из буфера">${icon('paste',12)}</button>
+  <button class="coord-btn" id="cardCopy" type="button" title="Копировать координаты" aria-label="Копировать координаты">${icon('copy',12)}</button>
  </div>`;
  let tools='';
  if(!isPin){
@@ -682,32 +1378,36 @@ function renderCard(){
   fields+=row('Размер',`<div class="mini"><span>Радиус</span><input value="${esc(d.radius||'')}" aria-label="Радиус"><u>м</u></div><div class="mini"><span>Диаметр</span><input value="${esc(d.diameter||'')}" aria-label="Диаметр"><u>м</u></div><div class="mini"><span>Высота</span><input value="${esc(d.height||'')}" aria-label="Высота"><u>м</u></div>`);
   fields+=row('Высота',`<div class="mini select"><b>${d.baseMode==='sea'?'Море':'Рельеф'}</b>${icon('chevron',12)}</div><div class="mini"><span>Смещение</span><input value="${esc(d.base||'0')}" aria-label="Смещение"><u>м</u></div>`);
  }
- $('cardView').innerHTML=`
+ const profileCheck=(d.kind==='line'||d.kind==='path')?`<label class="profile-check"><input type="checkbox" id="cardProfile" ${d.showProfile?'checked':''}> Показать профиль</label>`:'';
+ const metricRow=isPin?'':`<div class="card-metric-row"><span class="card-metric">${esc(metricText)}</span>${area}</div>`;
+ $('editCard').innerHTML=`
  <div class="card-head">
-  <button class="card-back" id="cardBack" type="button" title="Назад к списку" aria-label="Назад к списку">${icon('left',15)}</button>
+  <button class="card-grip" id="cardGrip" type="button" title="Перетащите окно или используйте стрелки" aria-label="Переместить окно">${icon('grip',16,'dots')}</button>
   <div class="card-identity">
-   <div class="card-kind-row"><span class="title-icon" style="color:${d.color};background:color-mix(in srgb,${d.color} 15%,var(--surface));border-color:color-mix(in srgb,${d.color} 28%,var(--rule))">${icon(iconKey(d),13)}</span><strong class="card-kind">${esc(kind)}</strong>${area}</div>
-   ${metric?`<span class="card-metric">${metric}</span>`:''}
+   <div class="card-kind-row"><strong class="card-kind">${esc(kind)}</strong></div>
+   ${isPin?coords:metricRow}
   </div>
-  <button class="icon-btn" id="cardEye" type="button" title="${d.hidden?'Показать на карте':'Скрыть с карты'}" aria-label="${d.hidden?'Показать на карте':'Скрыть с карты'}">${icon(d.hidden?'hidden':'eye',15)}</button>
-  <button class="icon-btn danger" id="cardDelete" type="button" title="Удалить объект" aria-label="Удалить объект">${icon('trash',15)}</button>
+  <div class="card-head-actions">
+   <button class="icon-btn" id="cardEye" type="button" title="${effectiveHidden(d)?'Показать на карте':'Скрыть с карты'}" aria-label="${effectiveHidden(d)?'Показать на карте':'Скрыть с карты'}" aria-pressed="${!effectiveHidden(d)}">${icon(effectiveHidden(d)?'hidden':'eye',15)}</button>
+   <button class="icon-btn danger" id="cardDelete" type="button" title="Удалить объект" aria-label="Удалить объект">${icon('trash',15)}</button>
+  </div>
  </div>
- ${coords}
  <div class="card-body">
   <div class="card-meta">
    <div class="name-row"><input class="name-input" id="cardName" maxlength="100" value="${esc(d.name)}" placeholder="Название объекта" aria-label="Название"><button class="fav-btn${d.favorite?' on':''}" id="cardFavorite" type="button" title="${d.favorite?'Убрать из избранного':'В избранное'}" aria-label="${d.favorite?'Убрать из избранного':'В избранное'}" aria-pressed="${d.favorite}">${icon('star',16)}</button></div>
    <div class="tools-row">
-    <span class="pick-wrap"><button class="pick-btn" id="cardFolderBtn" type="button" title="Папка: ${esc(folderName(d.folder))}" aria-haspopup="listbox" aria-expanded="false">${icon('folder',15)}</button><div class="filter-pop" id="cardFolderPop" hidden></div></span>
-    <button class="pick-btn" id="cardLayerBtn" type="button" title="Слой: Мои объекты" aria-label="Слой: Мои объекты">${icon('layers',15)}</button>
+    <button class="pick-btn" id="cardFolderBtn" type="button" title="Папка: ${esc(folderLabel)}" aria-label="Папка: ${esc(folderLabel)}" aria-haspopup="dialog">${icon('folder',15)}</button>
+    <button class="pick-btn" id="cardLayerBtn" type="button" title="Слой: ${esc(layerLabel)}" aria-label="Слой: ${esc(layerLabel)}" aria-haspopup="dialog">${icon('layers',15)}</button>
     <textarea class="note-input" id="cardNote" rows="1" maxlength="500" placeholder="Добавьте описание…" aria-label="Заметка">${esc(d.note||'')}</textarea>
    </div>
   </div>
   ${tools}
   <div class="card-fields">${fields}</div>
+  ${profileCheck}
  </div>
  <div class="card-foot">
   <button class="card-color" id="cardColor" title="Цвет" aria-label="Цвет"><i style="background:${d.color}"></i></button>
-  <span class="card-more"><button id="cardMore" type="button" aria-expanded="false">Ещё ${icon('chevron',12)}</button><div class="card-more-menu" id="cardMoreMenu" hidden></div></span>
+  <button id="cardMore" type="button" aria-haspopup="dialog">Ещё ${icon('chevron',12)}</button>
   <span class="spacer"></span>
   <button class="cancel" id="cardCancel" type="button">Отмена</button>
   <button class="done" id="cardDone" type="button">Готово</button>
@@ -718,27 +1418,31 @@ function renderCard(){
   <p>Объект «${esc(d.name)}» будет перемещён в корзину. Его можно вернуть.</p>
   <div class="confirm-actions"><button type="button" id="confirmCancel">Отмена</button><button type="button" class="delete" id="confirmDelete">Удалить</button></div>
  </div>`;
- $('cardBack').onclick=backToList;
  $('cardCancel').onclick=backToList;
  $('cardDone').onclick=saveCard;
+ $('cardProfile')?.addEventListener('change',()=>{state.editing.showProfile=$('cardProfile').checked});
  $('cardName').oninput=()=>{state.editing.name=$('cardName').value};
  $('cardNote').oninput=()=>{state.editing.note=$('cardNote').value};
  $('cardFavorite').onclick=()=>{state.editing.favorite=!state.editing.favorite;renderCard()};
- $('cardEye').onclick=()=>{state.editing.hidden=!state.editing.hidden;renderCard()};
- $('cardDelete').onclick=()=>{$('cardConfirm').hidden=false};
- $('confirmCancel').onclick=()=>{$('cardConfirm').hidden=true};
+ $('cardEye').onclick=()=>{
+  const d=state.editing;
+  if(!d.hidden&&(layerOf(d.layerId)?.hidden||folderOf(d.folderId)?.hidden)){toast('Слой или папка скрыты — включите видимость в списке');return}
+  d.hidden=!d.hidden;renderCard();
+ };
+ $('cardDelete').onclick=()=>{$('cardConfirm').hidden=false;$('editCard').classList.add('confirming')};
+ $('confirmCancel').onclick=()=>{$('cardConfirm').hidden=true;$('editCard').classList.remove('confirming')};
  $('confirmDelete').onclick=()=>{
   const o=state.editing;
+  const t=Math.min(0,...state.trash.map(x=>x.time));
   state.objs=state.objs.filter(x=>x.id!==o.id);
-  state.trash.unshift({...o,time:Math.min(...state.trash.map(x=>x.time),0)-1});
-  state.editing=null;state.selected=null;state.checked.delete(o.id);
-  $('cardView').hidden=true;$('listView').hidden=false;
-  render();toast(`Перенесено в корзину: ${o.name}`);focusMapOnSelected();
+  state.trash.unshift({...o,time:t-1});
+  state.selected=null;state.checked.delete(o.id);
+  closeEditCard();toast(`Перенесено в корзину: ${o.name}`);
  };
- $('cardFolderBtn').onclick=e=>{e.stopPropagation();const p=$('cardFolderPop');if(!p.hidden){p.hidden=true;$('cardFolderBtn').setAttribute('aria-expanded','false');return}buildFolderPop(p,id=>{state.editing.folder=id;p.hidden=true;$('cardFolderBtn').setAttribute('aria-expanded','false');$('cardFolderBtn').title='Папка: '+folderName(id)},state.editing.folder);p.hidden=false;$('cardFolderBtn').setAttribute('aria-expanded','true')};
- $('cardLayerBtn').onclick=()=>toast('Слой: «Мои объекты» — заглушка прототипа');
+ $('cardFolderBtn').onclick=e=>{e.stopPropagation();openPop($('cardFolderBtn'),'cardFolder')};
+ $('cardLayerBtn').onclick=e=>{e.stopPropagation();openPop($('cardLayerBtn'),'cardLayer')};
  $('cardColor').onclick=()=>{const i=COLORS.indexOf(state.editing.color);state.editing.color=COLORS[(i+1)%COLORS.length];renderCard()};
- $('cardMore').onclick=e=>{e.stopPropagation();const m=$('cardMoreMenu');if(!m.hidden){m.hidden=true;return}m.innerHTML=`<button type="button" id="moreExport">${icon('download',14)} Экспорт</button><button type="button" class="danger" id="moreTrash">${icon('trash',14)} В корзину</button>`;m.hidden=false;$('moreExport').onclick=()=>{m.hidden=true;toast('Экспорт — заглушка прототипа')};$('moreTrash').onclick=()=>{m.hidden=true;$('cardConfirm').hidden=false}};
+ $('cardMore').onclick=e=>{e.stopPropagation();openPop($('cardMore'),'cardMore')};
  if(isPin){
   $('cardPaste').onclick=()=>{$('cardLat').value='55,751244';$('cardLon').value='37,618423';state.editing.lat='55,751244';state.editing.lon='37,618423';toast('Координаты вставлены')};
   $('cardCopy').onclick=async()=>{const text=`${$('cardLat').value}, ${$('cardLon').value}`;try{await navigator.clipboard.writeText(text);toast('Координаты скопированы')}catch{toast('Координаты: '+text)}};
@@ -752,15 +1456,21 @@ function renderCard(){
  $('cardLength')?.addEventListener('input',()=>{state.editing.length=$('cardLength').value});
  $('cardWidth')?.addEventListener('input',()=>{state.editing.width=$('cardWidth').value});
  $('cardDepth')?.addEventListener('input',()=>{state.editing.depth=$('cardDepth').value});
- for(const b of $('cardView').querySelectorAll('[data-tool]'))b.onclick=()=>{state.cardTool=b.dataset.tool;for(const x of $('cardView').querySelectorAll('[data-tool]')){const on=x.dataset.tool===state.cardTool;x.classList.toggle('on',on);x.setAttribute('aria-pressed',String(on))}};
+ for(const b of $('editCard').querySelectorAll('[data-tool]'))b.onclick=()=>{state.cardTool=b.dataset.tool;for(const x of $('editCard').querySelectorAll('[data-tool]')){const on=x.dataset.tool===state.cardTool;x.classList.toggle('on',on);x.setAttribute('aria-pressed',String(on))}};
+ bindCardDrag();
+ positionEditCard(false);
 }
 function saveCard(){
  const d=state.editing;if(!d)return;
  if(!d.name.trim()){const el=$('cardName');el.focus();toast('Укажите название объекта');return}
+ const o=state.objs.find(x=>x.id===d.id);if(!o){closeEditCard();return}
+ const targetLayer=layerOf(d.layerId),sourceLayer=layerOf(o.layerId);
+ if(!targetLayer){toast('Выберите слой объекта');return}
+ if(sourceLayer?.locked||targetLayer.locked){toast('Слой заблокирован — сначала снимите замок');return}
+ if(d.folderId&&folderOf(d.folderId)?.layerId!==d.layerId)d.folderId='';
  d.name=d.name.trim();
- const o=state.objs.find(x=>x.id===d.id);if(o)Object.assign(o,d);
- state.editing=null;$('cardView').hidden=true;$('listView').hidden=false;
- render();toast('Сохранено');focusMapOnSelected();
+ Object.assign(o,d);
+ closeEditCard();toast('Сохранено');
 }
 
 /* Map */
@@ -780,9 +1490,9 @@ function focusMapOnSelected(){
   const p=Math.min(1,(now-start)/280),e=1-Math.pow(1-p,3);
   currentView={x:from.x+(t.x-from.x)*e,y:from.y+(t.y-from.y)*e,w:from.w+(t.w-from.w)*e,h:from.h+(t.h-from.h)*e};
   $('map').setAttribute('viewBox',`${currentView.x} ${currentView.y} ${currentView.w} ${currentView.h}`);
-  if(p<1)viewAnim=requestAnimationFrame(step)
+  if(p<1)viewAnim=requestAnimationFrame(step);
  };
- viewAnim=requestAnimationFrame(step)
+ viewAnim=requestAnimationFrame(step);
 }
 function renderTerrain(){
  if(renderTerrain.done)return;renderTerrain.done=true;
@@ -818,7 +1528,7 @@ function renderMap(){
  renderTerrain();
  const g=$('mapObjects');g.innerHTML='';
  if(!state.mapVisible)return;
- for(const o of state.objs.filter(o=>!o.hidden&&typeof o.x==='number')){
+ for(const o of state.objs.filter(o=>!effectiveHidden(o)&&typeof o.x==='number')){
   const wrap=document.createElementNS('http://www.w3.org/2000/svg','g');
   wrap.setAttribute('class','map-obj'+(state.selected===o.id?' selected':''));wrap.dataset.id=o.id;
   const c=o.color;let body='';
@@ -840,19 +1550,20 @@ function renderMap(){
   }
   wrap.innerHTML=body;
   wrap.onclick=()=>{
-   if($('cardView').hidden===false)return;
+   if(!$('editCard').hidden)return;
    if(state.bin){toast('Объект в корзине');return}
    if(state.selected!==o.id){
     state.selected=o.id;
-    if(!filtered().some(x=>x.id===o.id)){state.query='';$('search').value='';state.type='all';state.folder='';state.collapsed.delete(o.folder||'home')}
-    state.collapsed.delete(o.folder||'home');
+    if(!filtered().some(x=>x.id===o.id)){state.query='';$('search').value='';state.type='all';state.dest=''}
+    toggleCollapsed('layer:'+o.layerId,false);toggleCollapsed('folder:'+o.folderId,false);
+    if(state.view==='organizer'){state.view='objects';state.orgNewLayer=false;state.orgNewFolder=null}
     render();focusMapOnSelected();
     document.querySelector(`.obj[data-id="${o.id}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'});
    }
   };
   g.append(wrap);
  }
- const sel=state.objs.find(o=>o.id===state.selected&&!o.hidden&&typeof o.x==='number');
+ const sel=state.objs.find(o=>o.id===state.selected&&!effectiveHidden(o)&&typeof o.x==='number');
  if(sel&&state.mapVisible){
   const cap=document.createElementNS('http://www.w3.org/2000/svg','g');cap.setAttribute('class','map-caption');
   const w=Math.max(84,sel.name.length*7.4+24);const cx=Math.max(w/2+8,Math.min(1440-w/2-8,sel.x)),cy=Math.max(48,sel.y-96);
@@ -861,7 +1572,11 @@ function renderMap(){
  }
 }
 function render(){
- renderHeader();renderSelection();renderList();renderFoot();renderMap();
+ const org=state.view==='organizer';
+ $('listView').hidden=org;$('organizerView').hidden=!org;
+ if(org)renderOrganizer();
+ else{renderHeader();renderSelection();renderList();renderFoot()}
+ renderMap();
 }
 
 /* Events */
@@ -870,36 +1585,45 @@ $('clearSearch').onclick=()=>{$('search').value='';state.query='';$('search').fo
 document.querySelectorAll('#typeTabs [data-type]').forEach(b=>b.onclick=()=>{state.type=b.dataset.type;render()});
 $('sortBtn').onclick=()=>{state.sort=state.sort==='new'?'name':'new';render()};
 $('mapToggle').onclick=()=>{state.mapVisible=!state.mapVisible;render();toast(state.mapVisible?'Объекты показаны на карте':'Объекты скрыты с карты')};
-$('folderBtn').onclick=e=>{e.stopPropagation();if($('folderPop').hidden)openFolderPop();else closeFolderPop()};
+$('folderBtn').onclick=e=>{e.stopPropagation();openPop($('folderBtn'),'filter')};
+$('manageBtn').onclick=()=>openOrganizer();
+$('orgBack').onclick=closeOrganizer;
+$('orgDone').onclick=closeOrganizer;
+$('orgAddLayer').onclick=()=>{state.orgNewLayer=true;state.orgNewFolder=null;renderOrganizer()};
 $('selectModeBtn').onclick=()=>{
  if(state.selecting){state.selecting=false;state.checked.clear()}else{state.selecting=true;state.selected=null}
- render();focusMapOnSelected()
+ render();focusMapOnSelected();
 };
-$('collapseBtn').onclick=()=>{state.drawerOpen=false;$('library').classList.add('off');state.selecting=false;state.checked.clear();render();focusMapOnSelected()};
-$('objectsTab').onclick=()=>{if(!state.drawerOpen){state.drawerOpen=true;$('library').classList.remove('off');render();focusMapOnSelected()}else toast('Панель уже открыта')};
+$('collapseBtn').onclick=()=>{
+ state.drawerOpen=false;$('library').classList.add('off');state.selecting=false;state.checked.clear();closePop();
+ if(!$('editCard').hidden){if(state.cardMoved)positionEditCard(false);else positionEditCard(true)}
+ render();focusMapOnSelected();
+};
+$('objectsTab').onclick=()=>{
+ if(!state.drawerOpen){state.drawerOpen=true;$('library').classList.remove('off');if(!$('editCard').hidden){if(state.cardMoved)positionEditCard(false);else positionEditCard(true)}render();focusMapOnSelected()}
+ else toast('Панель уже открыта');
+};
 $('mapSearchTab').onclick=()=>toast('Поиск на карте — вне прототипа');
 $('themeBtn').onclick=()=>{state.theme=state.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=state.theme;$('themeBtn').textContent=state.theme==='dark'?'Светлая тема':'Тёмная тема'};
 $('helpBtn').onclick=()=>{$('helpModal').hidden=false};
 document.querySelectorAll('[data-close-modal]').forEach(b=>b.onclick=()=>{$(b.dataset.closeModal).hidden=true});
 $('helpModal').addEventListener('pointerdown',e=>{if(e.target===$('helpModal'))$('helpModal').hidden=true});
 document.addEventListener('pointerdown',e=>{
- if(!$('folderPop').hidden&&!$('folderPop').contains(e.target)&&!$('folderBtn').contains(e.target))closeFolderPop();
- const sf=$('selFolderPop');if(sf&&!sf.hidden&&!sf.contains(e.target)&&!$('selFolder').contains(e.target))sf.hidden=true;
- const cf=$('cardFolderPop');if(cf&&!cf.hidden&&!cf.contains(e.target)&&!$('cardFolderBtn').contains(e.target)){cf.hidden=true;$('cardFolderBtn').setAttribute('aria-expanded','false')}
- const cm=$('cardMoreMenu');if(cm&&!cm.hidden&&!cm.contains(e.target)&&!$('cardMore').contains(e.target))cm.hidden=true;
+ if(isPopOpen()&&!$('pop').contains(e.target)&&!(popAnchor&&popAnchor.contains(e.target)))closePop();
 },true);
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){
   if(!$('helpModal').hidden){$('helpModal').hidden=true;return}
-  if(!$('cardView').hidden){const cf=$('cardConfirm');if(cf&&!cf.hidden){cf.hidden=true;return}backToList();return}
-  if(!$('folderPop').hidden){closeFolderPop();$('folderBtn').focus();return}
+  if(isPopOpen()){closePop(true);return}
+  if(!$('editCard').hidden){const cf=$('cardConfirm');if(cf&&!cf.hidden){cf.hidden=true;$('editCard').classList.remove('confirming');return}backToList();return}
+  if(state.view==='organizer'){closeOrganizer();return}
   if(state.selecting){state.selecting=false;state.checked.clear();render();return}
   if($('search').value){$('search').value='';state.query='';render();return}
   if(state.drawerOpen){$('collapseBtn').click();return}
  }
- if(e.key==='/'&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')){e.preventDefault();if(!state.drawerOpen)$('objectsTab').click();$('search').focus()}
+ if(e.key==='/'&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')&&!document.activeElement?.isContentEditable){e.preventDefault();if(!state.drawerOpen)$('objectsTab').click();if(state.view==='organizer')closeOrganizer();$('search').focus()}
 });
-window.addEventListener('resize',()=>{if(state.selected)focusMapOnSelected()});
+window.addEventListener('resize',()=>{if(!$('editCard').hidden)positionEditCard(false);if(isPopOpen())positionPop();if(state.selected)focusMapOnSelected()});
 focusMapOnSelected();
 render();
 </script>
