@@ -12,14 +12,14 @@ def run(pw, url):
     ev = p.evaluate
     ev('atlasReady')
     p.wait_for_function('typeof map !== "undefined" && map.loaded()')
-    ev("map.jumpTo({center:[40,50],zoom:8,pitch:0,bearing:0})")
+    ev("map.jumpTo({center:[40,50],zoom:8,pitch:0,bearing:0}); 0")
     p.wait_for_timeout(120)
     p.click('#layersBtn')
     assert p.locator('#layers').is_visible()
 
     # Quick legend access in the WorldCover row (group is collapsed by default).
-    p.locator('#overlays > details.layer-group > summary', has_text='Данные и освещение').click()
-    wc_row = p.locator('.layer-row', has=p.locator('input#worldcover'))
+    p.locator('.lui-qgroup[data-qgroup="data"]>summary').click()
+    wc_row = p.locator('.lui-qrow[data-layer="worldcover"]')
     assert wc_row.locator('.legendBtn').is_visible()
     wc_row.locator('.legendBtn').click()
     p.wait_for_selector('#wcLegend:not([hidden])')
@@ -40,7 +40,7 @@ def run(pw, url):
     if not p.locator('#layers').is_visible():
         p.click('#layersBtn')
         p.wait_for_selector('#layers:not([hidden])')
-    wc_row.locator('button:not(.legendBtn)').click()
+    wc_row.locator('[data-quick-settings="worldcover"]').click()
     p.wait_for_selector('#layerDetails[open]')
     assert ev("$('layerDetails').matches(':modal')===false"), 'layer settings must be non-modal'
     assert p.locator('#legendShortcut').get_attribute('aria-pressed') == 'true'

@@ -43,7 +43,7 @@ def run(pw, port):
         page.route('https://routing.openstreetmap.de/**', handler)
         ev = page.evaluate
         ev('atlasReady')
-        ev("map.jumpTo({center:[40,50],zoom:13,pitch:0,bearing:0})")
+        ev("map.jumpTo({center:[40,50],zoom:13,pitch:0,bearing:0}); 0")
         page.click('#route')
         assert page.locator('#routePanel').is_visible()
         assert page.locator('#routeApply').is_disabled()
@@ -55,7 +55,7 @@ def run(pw, port):
         page.click('#routeApply')
         page.wait_for_function("$('routeSummary').textContent.includes('мин') && !$('routeSave').disabled", timeout=8000)
         assert len(reqs) == 1 and 'steps=false' in reqs[0] and '&alternatives=false' in reqs[0], reqs
-        ev("map.jumpTo({center:[40,50],zoom:14,pitch:0,bearing:0})")
+        ev("map.jumpTo({center:[40,50],zoom:14,pitch:0,bearing:0}); 0")
         page.wait_for_function("document.querySelectorAll('.routeLabel.total').length===1")
         labels = ev("""() => ({
           total:[...document.querySelectorAll('.routeLabel.total')].map(e=>e.textContent),
@@ -73,7 +73,7 @@ def run(pw, port):
         geom = ev("""()=>{const el=document.querySelector('.routeLabel.total'),r=el.getBoundingClientRect(),c=getComputedStyle(el);return {pos:c.position,w:r.width,h:r.height,cls:el.className}}""")
         assert geom['pos'] == 'absolute' and 20 < geom['w'] < 360 and geom['h'] < 40 and 'maplibregl-marker' in geom['cls'], geom
         # Zoom out: only the general total distance remains.
-        ev("map.jumpTo({center:[40,50],zoom:8,pitch:0,bearing:0})")
+        ev("map.jumpTo({center:[40,50],zoom:8,pitch:0,bearing:0}); 0")
         page.wait_for_function("document.querySelectorAll('.routeLabel.total').length===1 && document.querySelectorAll('.routeLabel.progress,.routeLabel.leg,.routeLabel.segment').length===0")
         low = ev("document.querySelector('.routeLabel.total').textContent")
         assert 'км' in low and 'мин' not in low, low
@@ -82,13 +82,13 @@ def run(pw, port):
         page.mouse.click(620, 330)
         page.wait_for_function("document.querySelectorAll('.routeLeg').length===2 && $('routeSummary').textContent.includes('мин') && !$('routeSave').disabled", timeout=8000)
         assert len(reqs) == 2 and reqs[1].count(';') == 2 and 'steps=false' in reqs[1], reqs
-        ev("map.jumpTo({center:[40,50],zoom:11,pitch:0,bearing:0})")
+        ev("map.jumpTo({center:[40,50],zoom:11,pitch:0,bearing:0}); 0")
         page.wait_for_function("document.querySelectorAll('.routeLabel.leg').length===2")
         leg_texts = ev("[...document.querySelectorAll('.routeLabel.leg')].map(e=>e.textContent)")
         assert all('Участок' in t and 'км' in t for t in leg_texts), leg_texts
         # Apply on an already built route just refits without extra network.
         before = len(reqs)
-        page.evaluate("map.jumpTo({center:[30,45],zoom:5})")
+        page.evaluate("map.jumpTo({center:[30,45],zoom:5}); 0")
         page.click('#routeApply')
         page.wait_for_function("map.getZoom()>7")
         page.wait_for_timeout(300)

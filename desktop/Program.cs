@@ -206,6 +206,7 @@ internal static class Program
                     "https://registry.opendata.aws/terrain-tiles/", "https://nakarte.me/",
                     "https://opentopomap.org/", "https://www.arcgis.com/",
                     "https://wikimapia.org/", "https://esa-worldcover.org/", "https://earthdata.nasa.gov/",
+                    "https://cloudless.eox.at/",
                     "https://www.openstreetmap.org/copyright", "https://creativecommons.org/licenses/by-sa/3.0/",
                     "https://earthdata.nasa.gov/gibs",
                     "https://opentopomap.org/about", "https://mapterhorn.com/attribution",

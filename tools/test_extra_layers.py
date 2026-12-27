@@ -1,4 +1,4 @@
-"""Additional basemaps live in the cartographic overlays group; CARTO removed."""
+"""OpenTopoMap lives in the layer library; legacy CARTO/Esri/GGC basemaps are gone."""
 import perf
 from playwright.sync_api import sync_playwright
 
@@ -14,22 +14,23 @@ def run(pw, url):
     ev = p.evaluate
     ev('atlasReady')
     p.wait_for_function('typeof map !== "undefined" && map.loaded()')
-    ev("map.jumpTo({center:[40,50],zoom:8,pitch:0,bearing:0})")
+    ev("map.jumpTo({center:[40,50],zoom:8,pitch:0,bearing:0}); 0")
+    assert p.locator('#extraMaps, #overlays').count() == 0
+    assert ev("typeof extraBaseMaps==='undefined' && typeof rasterMaps==='undefined'") is True
+    assert ev("!['cartoLight','cartoDark','esriTopo','ggc250','topo1000','wikimapia'].some(id=>providers[id]||document.getElementById(id))") is True
+    assert ev("LayersUI.layers.length===30 && LayersUI.layers.some(l=>l.id==='opentopo')") is True
     p.click('#layersBtn')
-    assert p.locator('#extraMaps').count() == 0
-    assert p.locator('.layer-row', has_text='CARTO').count() == 0
-    assert ev("Object.keys(providers).some(k=>/carto/i.test(k))") is False
-    # 17 previous overlays + OpenTopoMap + Esri Topo inside the cartographic group.
-    assert ev("document.querySelectorAll('#overlays input[type=checkbox]').length") == 19
-    # Switch to Esri Topo inside the collapsed 'Картографические подложки' group.
-    p.locator('#overlays > details.layer-group > summary', has_text='Картографические подложки').click()
-    group = p.locator('#overlays > details.layer-group', has_text='Картографические подложки')
-    assert 'OpenTopoMap' in group.inner_text() and 'Esri Топо' in group.inner_text()
-    p.locator('.layer-row', has=p.locator('input#esriTopo')).click()
-    p.wait_for_function("!!map.getSource('esriTopo') && !!map.getLayer('esriTopo') && preferences.esriTopo===true")
-    p.locator('.layer-row', has=p.locator('input#opentopo')).click()
-    p.wait_for_function("!!map.getSource('opentopo') && !map.getSource('esriTopo') && preferences.opentopo===true && !preferences.esriTopo")
+    assert p.locator('.lui-qrow[data-layer="esriTopo"], .lui-qrow[data-layer="ggc250"]').count() == 0
+    p.click('#moreLayersBtn')
+    p.locator('#layerLibrary[open]').wait_for(state='visible')
+    p.locator('#luiCats [data-cat="basemaps"]').click()
+    assert p.locator('#luiCards .lui-card').count() == 1
+    card = p.locator('#luiCards .lui-card[data-id="opentopo"]')
+    assert 'OpenTopoMap' in card.inner_text()
+    card.locator('[data-action="toggle"]').click()
+    p.wait_for_function("!!map.getSource('opentopo') && !!map.getLayer('opentopo') && preferences.opentopo===true")
     assert ev("JSON.parse(localStorage['geo.layers']).opentopo") is True
+    p.click('#luiDone')
     ev("layerDetails('opentopo')")
     p.wait_for_selector('#layerDetails[open]')
     assert ev("$('layerDetails').matches(':modal')===false")

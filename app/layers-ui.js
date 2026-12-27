@@ -192,9 +192,13 @@
  /* ---------- quick panel ---------- */
  function quickRowHTML(layer) {
   const on = isLayerOn(layer.id);
+  const legendOn = layer.id === 'worldcover' && !document.getElementById('wcLegend')?.hidden;
+  const legend = layer.id === 'worldcover'
+   ? `<button class="lui-qrow-more legendBtn${legendOn ? ' on' : ''}" type="button" data-wc-legend title="Показать или скрыть легенду WorldCover" aria-label="Показать или скрыть легенду WorldCover" aria-pressed="${legendOn}">▦</button>`
+   : '';
   return `<div class="lui-qrow ${on ? 'is-on' : ''}" data-layer="${layer.id}">
     <label><input type="checkbox" class="lui-q-check" data-layer="${layer.id}" ${on ? 'checked' : ''}><span class="lui-qrow-name">${esc(layer.title)}</span></label>
-    <button class="lui-qrow-more" type="button" data-quick-settings="${layer.id}" title="Настройки слоя «${esc(layer.title)}»" aria-label="Настройки слоя «${esc(layer.title)}»">⋯</button>
+    ${legend}<button class="lui-qrow-more" type="button" data-quick-settings="${layer.id}" title="Настройки слоя «${esc(layer.title)}»" aria-label="Настройки слоя «${esc(layer.title)}»">⋯</button>
   </div>`;
  }
  function quickGroupHTML(group, layers) {
@@ -429,6 +433,8 @@
    if (t.matches('input.lui-q-check')) setLayerOn(t.dataset.layer, t.checked);
   });
   panel.addEventListener('click', (e) => {
+   const legend = e.target.closest('[data-wc-legend]');
+   if (legend) { e.preventDefault(); if (typeof toggleWcLegend === 'function') toggleWcLegend(document.getElementById('wcLegend')?.hidden); return; }
    const settings = e.target.closest('[data-quick-settings]');
    if (settings) { e.preventDefault(); if (typeof layerDetails === 'function') layerDetails(settings.dataset.quickSettings); return; }
    const pin = e.target.closest('[data-quick-pin]');
