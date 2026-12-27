@@ -260,6 +260,17 @@ function handleTerrainError(e){
 function addTerrainSource(){
  const d=activeDem();
  map.addSource('heightmap',{type:'raster-dem',encoding:'terrarium',tileSize:d.tileSize,maxzoom:d.maxzoom,tiles:['dem://{z}/{x}/{y}'],attribution:d.attribution});
+ // In MapLibre 5.15 a style reload fetches a DEM but skips decoding
+ // when the tile already owns an actor, leaving it stuck in reloading.
+ // This source is immutable. Provider changes create a fresh source.
+ const source=map.getSource('heightmap'),load=source.loadTile;
+ source.loadTile=async function(tile,...args){
+  if(tile.state==='reloading'&&tile.actor&&tile.dem&&!tile.aborted){
+   tile.state='loaded';
+   return
+  }
+  return load.call(this,tile,...args)
+ };
  // The pinned MapLibre patch reads this before constructing the RTT pool.
  map.getSource('heightmap').geoLoomRttSize=terrainTextureSize();
  map.getSource('heightmap').calculateTileZoom=(zoom,distance,height,centerDistance)=>{

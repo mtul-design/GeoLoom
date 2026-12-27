@@ -58,6 +58,18 @@ def main():
             assert not errors, errors
             for r in results:
                 assert r['initial'] >= 12 and r['levels'] == [r['initial']] and r['final']==r['initial'], r
+            # Reproduce MapLibre's style reload on an already decoded DEM.
+            reload = page.evaluate('''async()=>{
+              const manager=map.style.tileManagers.heightmap;
+              const key=manager.getRenderableIds().find(id=>manager.getTileByID(id)?.dem);
+              const tile=manager.getTileByID(key),dem=tile.dem,actor=tile.actor;
+              const requests=__perfSnapshot().dem.requests;
+              await manager._reloadTile(key,'reloading');
+              return {state:tile.state,reused:!!actor&&tile.actor===actor&&tile.dem===dem,
+                requests:__perfSnapshot().dem.requests-requests};
+            }''')
+            print('DEM style reload',reload)
+            assert reload == dict(state='loaded',reused=True,requests=0), reload
             orbit = page.evaluate("""async ()=>{
               const draw=map.getSource('draw'), setData=draw.setData;
               let writes=0;
