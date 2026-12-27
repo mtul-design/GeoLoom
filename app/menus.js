@@ -142,7 +142,6 @@ for(const group of layerGroups){
  }else for(const id of group.ids)body.append(layerRow(id));
  $('overlays').append(box)
 }
-function resetLayerGroups(){for(const box of document.querySelectorAll('#overlays .layer-group'))box.open=box.dataset.defaultOpen==='true'}
 const satMenu=$('satelliteMenu');
 function syncSatelliteMenu(){
  const mode=typeof satelliteMode==='function'?satelliteMode():'sentinel';
