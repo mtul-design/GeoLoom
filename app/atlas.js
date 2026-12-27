@@ -67,7 +67,7 @@ const builtInLayerPriority={
  hdBase:LAYER_PRIORITY.base, satellite:LAYER_PRIORITY.base, hd:LAYER_PRIORITY.base,
  'water-surface':LAYER_PRIORITY.oceanSurface,
  topo1000:LAYER_PRIORITY.topo1000, ggc250:LAYER_PRIORITY.ggc250, wikimapia:LAYER_PRIORITY.wikimapia,
- opentopo:1.5, cartoLight:1.5, cartoDark:1.5, esriTopo:1.5,
+ opentopo:1.5, esriTopo:1.5,
  night:LAYER_PRIORITY.night, worldcover:LAYER_PRIORITY.worldcover, sunlight:LAYER_PRIORITY.sunlight,
  contours:LAYER_PRIORITY.contours, lakes:LAYER_PRIORITY.water, rivers:LAYER_PRIORITY.water,
  borders:LAYER_PRIORITY.borders, cities:LAYER_PRIORITY.cities, 'air-volume':LAYER_PRIORITY.atmosphere

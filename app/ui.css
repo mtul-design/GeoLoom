@@ -310,6 +310,18 @@ footer{gap:8px;background:none;border:0;border-radius:0;box-shadow:none;padding:
 #menubar button:hover,#menubar [aria-expanded=true],.layer-row:hover{background:color-mix(in srgb,var(--water) 10%,var(--surface))}
 #commands{position:absolute;top:30px;width:278px;max-width:calc(100vw - 12px);padding:5px;border:1px solid var(--rule);border-radius:0 0 8px 8px;box-shadow:var(--panel-shadow)}
 #commands button{justify-content:flex-start;width:100%;min-height:33px}
+#commands .cmd-sub{position:relative}
+#commands .cmd-sub>button{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#commands .cmd-arrow{font-style:normal;font-size:10px;color:var(--muted);margin-left:auto}
+#commands .cmd-submenu{
+ position:absolute;left:calc(100% + 2px);top:-5px;width:236px;padding:5px;z-index:10;
+ background:var(--glass,var(--surface));border:1px solid var(--rule);border-radius:8px;box-shadow:var(--panel-shadow);
+ backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)
+}
+#commands .cmd-submenu button{display:flex;align-items:center;width:100%;min-height:33px;text-align:left}
+#commands .cmd-sub:is(:hover,:focus-within,.open)>.cmd-submenu{display:block}
+#commands .cmd-sub.open>button{background:color-mix(in srgb,var(--water) 10%,var(--surface))}
+@media(max-width:720px){#commands .cmd-submenu{left:18px;top:100%;width:100%}}
 #commands .scene-panel{border-top:1px solid var(--rule);margin-top:5px;padding:5px 3px 3px}
 #commands .scene-panel .check-row{padding:5px 6px;min-height:34px}
 #commands .scene-panel .panel-note{padding:0 6px 5px}
@@ -407,9 +419,6 @@ aside,#shapeMenu{top:94px;max-height:calc(100dvh - 144px)}
 .floatingLegendGrid span:before{content:'';flex:none;width:11px;height:11px;border:1px solid var(--rule);background:var(--swatch);border-radius:3px}
 @media(max-width:420px){.floatingLegendGrid{grid-template-columns:1fr}}
 .legendPill[aria-pressed=true]{background:color-mix(in srgb,var(--water) 20%,var(--surface))}
-.extra-maps{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;padding:0 4px 4px}
-.extra-maps .layer-row label{padding:0 4px}
-@media(max-width:400px){.extra-maps{grid-template-columns:1fr}}
 #legend .legendPill{margin-top:10px}
 
 #layerDetails label{margin:0;padding:6px 2px;min-height:34px}

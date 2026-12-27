@@ -117,8 +117,12 @@
 }
 #editModes svg{width:15px;height:15px}
 #editFields{display:flex;flex-direction:column;gap:7px;margin-top:8px;padding-top:9px;border-top:1px solid var(--rule)}
+#vertexCoordRow.editRow{grid-template-columns:minmax(0,1fr);gap:4px}
+#vertexCoordRow .editRowLabel{white-space:nowrap;font-size:9px;letter-spacing:.045em;line-height:1.2}
+#vertexCoordRow .vertexCoordFields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px 28px;gap:4px;flex-wrap:nowrap}
+#vertexCoordRow .vertexCoordFields .editMini{min-width:0;width:100%}
 .vertexCoordFields{gap:5px}
-.vertexCoordFields .editMini{min-width:92px}
+.vertexCoordFields .editMini{min-width:0}
 .vertexStep{width:28px;height:28px;min-width:28px;min-height:28px;padding:0;display:grid;place-items:center;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--text);font-size:17px;line-height:1}
 .vertexStep:hover:not(:disabled){border-color:color-mix(in srgb,var(--water) 55%,var(--rule));color:var(--water)}
 .vertexStep:disabled{opacity:.35;cursor:default}

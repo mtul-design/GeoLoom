@@ -14,73 +14,6 @@ const AREA_UNITS=['m2','ha','km2','sotki','acre'];
 let areaUnit='m2';
 try{const saved=localStorage.getItem('geo.areaUnit');if(AREA_UNITS.includes(saved))areaUnit=saved}catch{}
 let pickerKind='', moreOpen=false, confirmEl=null;
-let snapEnabled=true;
-try{const saved=localStorage.getItem('geo.snap');if(saved!==null)snapEnabled=saved!=='0'}catch{}
-const snapIndicator=document.createElement('div');
-snapIndicator.id='snapIndicator';snapIndicator.className='snapIndicator';snapIndicator.hidden=true;
-snapIndicator.innerHTML='<i></i><b></b>';
-map.getContainer().append(snapIndicator);
-function hideSnapIndicator(){snapIndicator.hidden=true}
-function showSnapIndicator(snap){
- if(!snap||!snap.pos){hideSnapIndicator();return}
- const p=map.project(snap.pos);
- snapIndicator.hidden=false;
- snapIndicator.className='snapIndicator'+(snap.kind==='vertex'?' vertex':'');
- snapIndicator.style.transform='translate('+p.x+'px,'+p.y+'px)';
- snapIndicator.querySelector('b').textContent=snap.label||''
-}
-// Screen buckets are valid for one camera and immutable project snapshot.
-let snapGrid=null;
-function resetSnapGrid(){snapGrid=null;hideSnapIndicator()}
-map.on('move',resetSnapGrid);map.on('resize',resetSnapGrid);
-map.on('sourcedata',e=>{if(map.terrain&&e.sourceId===map.getTerrain()?.source)resetSnapGrid()});
-function snapBuckets(){
- if(snapGrid&&snapGrid.rows===rows&&snapGrid.book===book)return snapGrid.buckets;
- const buckets=new Map(),cell=24;
- for(const r of rows){
-  if(!isVisible(r)||!rowVisiblePaint(r))continue;
-  const pin=r.kind==='pin',vertices=vertexMode(r.kind);
-  if(!pin&&!vertices&&(!isShape(r)||r.threeD))continue;
-  if((r.kind==='path'||r.kind==='line')&&r.showPoints===false)continue;
-  const label=r.name||(pin?'точка':kindLabel(r));
-  for(let i=0;i<(vertices?r.pts.length:1);i++){
-   const p=r.pts[i];
-   if(!valid(p)||map.transform.isLocationOccluded(maplibregl.LngLat.convert(p)))continue;
-   const q=map.project(p);
-   if(q.x<0||q.y<0||q.x>innerWidth||q.y>innerHeight)continue;
-   const key=Math.floor(q.x/cell)+','+Math.floor(q.y/cell);
-   if(!buckets.has(key))buckets.set(key,[]);
-   buckets.get(key).push({x:q.x,y:q.y,pos:p,rowId:r.id,index:i,label,kind:pin?'pin':'vertex'})
-  }
- }
- snapGrid={rows,book,buckets};return buckets
-}
-function nearestSnap(pos,point,opts={}){
- if(!snapEnabled||!point||!$('mine').checked)return null;
- const radius=opts.radius??12,buckets=snapBuckets();
- let best=null,bestD=radius*radius;
- for(let x=Math.floor((point.x-radius)/24);x<=Math.floor((point.x+radius)/24);x++){
-  for(let y=Math.floor((point.y-radius)/24);y<=Math.floor((point.y+radius)/24);y++){
-   for(const q of buckets.get(x+','+y)||[]){
-    if(q.rowId===opts.excludeRowId)continue;
-    const d=(q.x-point.x)**2+(q.y-point.y)**2;
-    if(d<=bestD){bestD=d;best=q}
-   }
-  }
- }
- return best?{...best,pos:best.pos.slice()}:null
-}
-function onDraftStart(point){
- if(!snapEnabled||!point||mode!=='polygon'||route.length<3||map.transform.isLocationOccluded(maplibregl.LngLat.convert(route[0])))return false;
- const p=map.project(route[0]);
- return Math.hypot(p.x-point.x,p.y-point.y)<=12
-}
-function syncSnapButton(){
- const btn=$('snapToggle');if(!btn)return;
- btn.setAttribute('aria-pressed',String(snapEnabled));
- btn.classList.toggle('on',snapEnabled);
- btn.title=snapEnabled?'Привязка к вершинам и точкам включена':'Привязка к вершинам и точкам выключена'
-}
 
 function currentDraft(){
  if(!mode)return null;
@@ -100,7 +33,6 @@ function showObjects(){if(!$('mine').checked){$('mine').checked=true;applyLayers
 function resetEditor(){
  preview=draftShape=editId=null;mode=sizeStage='';route=[];draftStyle={};nodeIndex=-1;editTool='vertices';
  draftName=draftNote='';draftFavorite=false;
- hideSnapIndicator();
  resetPinFields();
  closeEditorPopups();
 }
@@ -707,10 +639,6 @@ function syncEditUI(){
  if(!r){
   if(typeof Profile!=='undefined'&&Profile.active('editor'))Profile.hide('editor');
   $('editProfileRow').hidden=true;$('editProfileToggle').checked=false;
-  syncSnapButton();
-  const selectedRow=rows.find(x=>x.id===selected);
-  $('moveShape').disabled=!selectedRow||!editable(selectedRow);
-  $('moveShape').classList.remove('on');$('moveShape').setAttribute('aria-pressed','false');
   closeEditorPopups();return
  }
  $('editKind').textContent=kindLabel(r);
@@ -739,11 +667,6 @@ function syncEditUI(){
  if(canEdit)renderFields(r,canEdit);
  else if(!!mode&&vertexMode(mode))renderFields(r,false,true);
  else{fields.replaceChildren();delete fields.dataset.pinKey;clearPinCoords()}
- syncSnapButton();
- const moveRow=editId?rows.find(x=>x.id===editId):rows.find(x=>x.id===selected);
- const moveOn=!!editId&&editTool==='move';
- $('moveShape').disabled=!moveRow||!editable(moveRow)||!!mode;
- $('moveShape').classList.toggle('on',moveOn);$('moveShape').setAttribute('aria-pressed',String(moveOn));
  syncProfileRow();
  renderMoreMenu(r);
  $('finish').hidden=false;
@@ -767,20 +690,6 @@ document.addEventListener('profilechange',()=>{if(typeof Profile!=='undefined')s
 $('finish').onclick=()=>{closeEditorPopups();if(mode==='pin'){finishPinDraft();return}mode?completeDraft(draftShape&&preview?.id==='draft'?preview:currentDraft()):stopShapeEdit()};
 $('undo').onclick=undoLast;$('redo').onclick=redoLast;
 $('shapeEdit').onclick=()=>editId?stopShapeEdit():startShapeEdit(rows.find(r=>r.id===selected));
-$('moveShape').onclick=()=>{
- if(mode){notify('Сначала завершите построение');return}
- const r=editId?rows.find(x=>x.id===editId):rows.find(x=>x.id===selected);
- if(!r){notify('Выберите объект на карте или в списке');return}
- if(!editable(r)){notify('Сначала покажите объект и разблокируйте слой');return}
- if(!editId&&!startShapeEdit(r))return;
- preview=null;nodeIndex=-1;editTool='move';closeEditorPopups();syncEditUI();draw()
-};
-$('snapToggle').onclick=()=>{
- snapEnabled=!snapEnabled;
- try{localStorage.setItem('geo.snap',snapEnabled?'1':'0')}catch{}
- hideSnapIndicator();syncSnapButton();
- notify(snapEnabled?'Привязка к вершинам включена':'Привязка к вершинам выключена')
-};
 $('cancel').onclick=()=>{closeEditorPopups();choose('')};
 $('more').onclick=()=>moreOpen?closeMore(true):openMore();
 $('areaBtn').onclick=cycleAreaUnit;
@@ -857,28 +766,14 @@ map.on('mousemove',e=>{
   const ll=surface(e.point);if(!ll)return;
   const r=sizedAt(ll.wrap().toArray());
   try{validateObject(r);previewObject(r)}catch{previewObject(null)}
-  return
  }
- if(vertexDrag)return;
- if(mode&&vertexMode(mode)&&snapEnabled){
-  if(onDraftStart(e.point)){showSnapIndicator({pos:route[0],kind:'start',label:'Замкнуть полигон'});return}
-  const ll=surface(e.point);if(!ll){hideSnapIndicator();return}
-  const pos=ll.wrap().toArray();
-  if(route.length&&meters(route.at(-1),pos)<1e-6){hideSnapIndicator();return}
-  showSnapIndicator(nearestSnap(pos,e.point))
- }else hideSnapIndicator()
 });
-map.on('mouseout',hideSnapIndicator);
 map.on('click',e=>{
  if((e.originalEvent?.button??0)!==0||vertexDrag||writing||(typeof Route!=='undefined'&&Route.active()))return;
  const ll=surface(e.point);if(!ll)return;
- let pos=ll.wrap().toArray();
+ const pos=ll.wrap().toArray();
  if(mode==='pin')createPin(pos);
- else if(vertexMode(mode)){
-  if(onDraftStart(e.point)){hideSnapIndicator();completeDraft(currentDraft());return}
-  const snap=nearestSnap(pos,e.point);if(snap)pos=snap.pos;
-  addVertex(pos)
- }
+ else if(vertexMode(mode))addVertex(pos);
  else if(SHAPE_MODES[mode])stepShape(pos);
  else{
   const layers=[...drawingLayers.values()].flat();

@@ -1,5 +1,5 @@
 const naturalEarth='https://www.naturalearthdata.com/';
-const extraBaseMaps=['opentopo','cartoLight','cartoDark','esriTopo'];
+const extraBaseMaps=['opentopo','esriTopo'];
 const layerCatalog={
  osmOverlay:['OpenStreetMap','https://www.openstreetmap.org/','Оранжевые линии — главные дороги. Пунктир — железные дороги. При приближении видны здания и названия улиц.'],
  city:['Города и природа','https://www.geonames.org/','Города, сёла, реки, озёра, горы, острова и другие природные объекты. На схеме при приближении используются подписи OpenStreetMap.'],
@@ -10,8 +10,6 @@ const layerCatalog={
  topo1000:['Генштаб 1 км','https://nakarte.me/','Топографические листы · 1 см соответствует 1 км. Синий — вода, зелёный — лес, коричневый — рельеф. Покрытие неполное.'],
  wikimapia:['Викимапия','https://wikimapia.org/','Контуры обозначают территории и объекты, отмеченные участниками Викимапии.'],
  opentopo:['OpenTopoMap','https://opentopomap.org/','Топографическая карта мира: рельеф, высоты, лес и дороги. © OpenStreetMap contributors, SRTM · CC BY-SA.'],
- cartoLight:['CARTO Светлая','https://carto.com/','Светлая минималистичная подложка для схем и презентаций. © OpenStreetMap contributors © CARTO.'],
- cartoDark:['CARTO Тёмная','https://carto.com/','Тёмная минималистичная подложка для вечерних сцен. © OpenStreetMap contributors © CARTO.'],
  esriTopo:['Esri Топо','https://www.arcgis.com/','Топографическая карта Esri World Topographic Map с рельефом и подписями.'],
  worldcover:['ESA WorldCover · 2021','https://esa-worldcover.org/','Земной покров · разрешение 10 м.'],
  night:['Ночные огни · 2012','https://earthdata.nasa.gov/','VIIRS · Чем светлее участок, тем ярче ночное освещение.'],
@@ -226,7 +224,7 @@ function layerRow(id){
 }
 const layerGroups=[
  {title:'Векторные слои',ids:['osmOverlay','city','line','water','contours']},
- {title:'Картографические подложки',ids:['ggc250','topo1000','wikimapia']},
+ {title:'Картографические подложки',ids:['topo1000','ggc250','opentopo','esriTopo','wikimapia']},
  {title:'Данные и освещение',ids:['worldcover','night']},
  {title:'Погода · ECMWF Open Data',open:true,weather:true}
 ];
@@ -249,8 +247,6 @@ for(const group of layerGroups){
  }else for(const id of group.ids)body.append(layerRow(id));
  $('overlays').append(box)
 }
-const extraMaps=$('extraMaps');
-if(extraMaps)for(const id of extraBaseMaps)extraMaps.append(layerRow(id));
 const satMenu=$('satelliteMenu');
 function syncSatelliteMenu(){
  const mode=typeof satelliteMode==='function'?satelliteMode():'sentinel';
@@ -282,7 +278,7 @@ $('osm').oncontextmenu=e=>{
 };
 
 const commandGroups=[
- [['Импорт в ГИС…',()=>importLibrary()],['Экспорт в ГИС…',()=>exportLibrary()],['Экспорт карты…',()=>typeof MapExport!=='undefined'&&MapExport.open()],['Мои объекты',()=>{toggleLibrary(true);if(bin)resetList()}],['Корзина',()=>{toggleLibrary(true);resetList(true)}]],
+ [{label:'Импорт в ГИС…',items:[['Таблицы и ГИС-файлы…',()=>importLibrary()],['Своё изображение на карту…',()=>typeof ImageOverlay!=='undefined'&&ImageOverlay.openImport&&ImageOverlay.openImport()]]},['Экспорт в ГИС…',()=>exportLibrary()],['Экспорт карты…',()=>typeof MapExport!=='undefined'&&MapExport.open()],['Мои объекты',()=>{toggleLibrary(true);if(bin)resetList()}],['Корзина',()=>{toggleLibrary(true);resetList(true)}]],
  [['Карта и слои',()=>layersOpen(true)],['Источники карт','sourcesBtn'],['Добавить метку','pin'],['Линия · измерить расстояние','ruler'],['Измерить путь',()=>choose('path')]],
  [['Весь мир','world'],['Север сверху','north']],
  [['Настройки приложения…',()=>openSettings()],['Управление камерой…',()=>openSettings('sensitivity')],['Сеть и хранилище…',()=>openSettings('clearCache')],['Журнал событий…',()=>typeof openLogs==='function'&&openLogs()],['Справка по управлению',()=>$('guide').showModal()],[()=>typeof updateAboutLabel==='function'?updateAboutLabel():'О GeoLoom',()=>{openSettings();setTimeout(()=>$('updateCheck')?.focus(),80)}]]
@@ -301,9 +297,33 @@ commandBar.querySelectorAll(':scope > button').forEach((button,index)=>{
   closeCommands();if(same)return;
   currentMenu=button;button.setAttribute('aria-expanded','true');
   commands.replaceChildren();
-  for(const [name,action] of commandGroups[index]){
+  for(const entry of commandGroups[index]){
+   if(entry&&entry.items){
+    const sub=document.createElement('div');sub.className='cmd-sub';
+    const toggle=document.createElement('button');toggle.type='button';toggle.setAttribute('aria-haspopup','menu');toggle.setAttribute('aria-expanded','false');
+    toggle.append(document.createTextNode(entry.label),Object.assign(document.createElement('i'),{className:'cmd-arrow',textContent:'▸'}));
+    const menu=document.createElement('div');menu.className='cmd-submenu';menu.setAttribute('role','menu');menu.hidden=true;
+    for(const [label,fn] of entry.items){
+     const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.textContent=label;
+     b.onclick=e=>{e.stopPropagation();closeCommands();fn()};menu.append(b)
+    }
+    const setOpen=open=>{sub.classList.toggle('open',open);menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open))};
+    toggle.onclick=e=>{e.stopPropagation();setOpen(true);menu.querySelector('button')?.focus()};
+    toggle.onmouseenter=()=>setOpen(true);
+    sub.onmouseleave=()=>setOpen(false);
+    toggle.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='Enter'){e.preventDefault();e.stopPropagation();setOpen(true);menu.querySelector('button')?.focus()}else if(e.key==='ArrowLeft'||e.key==='Escape'){e.preventDefault();e.stopPropagation();setOpen(false);toggle.focus()}};
+    menu.onkeydown=e=>{
+     const items=[...menu.querySelectorAll('button')],i=items.indexOf(document.activeElement);
+     if(e.key==='ArrowDown'){e.preventDefault();e.stopPropagation();items[(i+1)%items.length]?.focus()}
+     else if(e.key==='ArrowUp'){e.preventDefault();e.stopPropagation();items[(i-1+items.length)%items.length]?.focus()}
+     else if(e.key==='ArrowLeft'||e.key==='Escape'){e.preventDefault();e.stopPropagation();setOpen(false);toggle.focus()}
+    };
+    sub.append(toggle,menu);commands.append(sub);continue
+   }
+   const [name,action]=entry;
    const item=document.createElement('button');
    item.textContent=typeof name==='function'?name():name;
+   item.setAttribute('role','menuitem');
    item.onclick=()=>{closeCommands();if(typeof action==='string')$(action).click();else action()};
    commands.append(item)
   }

@@ -38,6 +38,14 @@ EXPORT_INFO_JS = r"""async () => {
   };
 }"""
 
+EXPORT_HASH_JS = r"""async () => {
+  const blob = await MapExport.exportBlob();
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let hash = 2166136261;
+  for (let i = 0; i < buf.length; i++) hash = Math.imul(hash ^ buf[i], 16777619) >>> 0;
+  return {size: buf.length, hash};
+}"""
+
 
 def png_size(data):
     assert data[:8] == b'\x89PNG\r\n\x1a\n', data[:16]
@@ -58,6 +66,31 @@ def wait_preview(page):
         timeout=15000,
     )
     page.wait_for_timeout(60)
+
+
+def set_camera(page, mode):
+    page.select_option('#mapExportCamera', mode)
+    page.wait_for_function(
+        """(mode) => {
+          const l = document.getElementById('mapExportLoading');
+          const info = MapExport.snapshotInfo();
+          return l && l.hidden && info.ready && info.camera === mode;
+        }""",
+        arg=mode,
+        timeout=15000,
+    )
+    page.wait_for_timeout(80)
+
+
+def set_range(page, selector, value):
+    page.evaluate(
+        """([sel, val]) => {
+          const el = document.querySelector(sel);
+          el.value = String(val);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }""",
+        [selector, value],
+    )
 
 
 def run(pw, port):
@@ -83,15 +116,26 @@ def run(pw, port):
     assert p.evaluate("document.getElementById('mapExportDialog').tagName") == 'DIALOG'
     formats = p.eval_on_selector_all('#mapExportFormat option', 'els => els.map(e => e.value)')
     assert formats == ['A3', 'A4', 'A5', 'Letter'], formats
-    for sel in ('#mapExportOrientation', '#mapExportDpi', '#mapExportTitle', '#mapExportSubtitle',
-                '#mapExportAuthor', '#mapExportPaper', '#mapExportMargin', '#mapExportBorder',
-                '#mapExportLegend', '#mapExportScale', '#mapExportNorth',
+    for sel in ('#mapExportStyle', '#mapExportCamera', '#mapExportShiftX', '#mapExportShiftY',
+                '#mapExportMapScale', '#mapExportOrientation', '#mapExportDpi', '#mapExportTitle',
+                '#mapExportSubtitle', '#mapExportAuthor', '#mapExportPaper', '#mapExportMargin',
+                '#mapExportBorder', '#mapExportLegend', '#mapExportScale', '#mapExportNorth',
                 '#mapExportOverflow', '#mapExportOverflowOffset'):
         assert p.locator(sel).count() == 1, sel
     orient = p.eval_on_selector_all('#mapExportOrientation option', 'els => els.map(e => e.value)')
     assert orient == ['portrait', 'landscape'], orient
     dpi = p.eval_on_selector_all('#mapExportDpi option', 'els => els.map(e => e.value)')
     assert dpi == ['150', '300'], dpi
+    styles = p.eval_on_selector_all('#mapExportStyle option', 'els => els.map(e => e.value)')
+    assert styles == ['modern', 'vintage', 'relief', 'classic', 'block3d', 'decorative', 'soviet'], styles
+    style_labels = p.eval_on_selector_all('#mapExportStyle option', 'els => els.map(e => e.textContent.trim())')
+    assert len(style_labels) >= 6 and all(style_labels)
+    assert all(any('а' <= ch.lower() <= 'я' for ch in label) for label in style_labels), style_labels
+    cameras = p.eval_on_selector_all('#mapExportCamera option', 'els => els.map(e => e.value)')
+    assert cameras == ['top', 'tilt'], cameras
+    camera_labels = p.eval_on_selector_all('#mapExportCamera option', 'els => els.map(e => e.textContent.trim())')
+    assert camera_labels == ['Строго сверху вниз', 'Обычный вид камеры'], camera_labels
+    assert 'обязательное правило' in p.inner_text('#mapExportNorthNote')
     for sel in ('#mapExportClose', '#mapExportCancel', '#mapExportDownload', '#mapExportRefresh'):
         assert p.get_attribute(sel, 'type') == 'button', sel
     # Accessibility: every control has a label or accessible name.
@@ -110,6 +154,113 @@ def run(pw, port):
     assert s0['transparent'] == 0, s0
     assert s0['colors'] >= 20, s0
     assert s0['variance'] > 150, s0
+
+    # Defaults for new style/camera/composition fields and top-down relief info.
+    st = p.evaluate('MapExport.state()')
+    assert (st['style'], st['camera']) == ('modern', 'top'), st
+    assert st['mapShiftX'] == 0 and st['mapShiftY'] == 0 and st['mapScale'] == 1, st
+    info = p.evaluate('MapExport.snapshotInfo()')
+    assert info['bearing'] == 0 and info['pitch'] == 0 and info['camera'] == 'top', info
+    assert info['northUp'] is True and info['reliefActive'] is False, info
+    legend = p.evaluate('MapExport.legendModel()')
+    assert legend['topoActive'] is True and legend['grid'] is True, legend
+    assert legend['gridLabel'] == 'Координатная сетка', legend
+    assert legend['elevation'] and legend['elevation']['title'] == 'Высоты', legend
+    assert len(legend['elevation']['ramp']) >= 4 and len(legend['elevation']['ticks']) >= 2, legend
+    entry_labels = [row['label'] for row in legend['entries']]
+    assert 'Координатная сетка' in entry_labels and 'Высоты' in entry_labels, entry_labels
+    coord_labels = p.evaluate('MapExport.labels()')
+    assert coord_labels and any(('°' in s or '′' in s) for s in coord_labels), coord_labels
+
+    # All style presets switch preview, state and preset paper color.
+    expected_papers = {
+        'modern': '#f5f0e3', 'vintage': '#f1e7d0', 'relief': '#f3f7f4',
+        'classic': '#fbf8ef', 'block3d': '#202428', 'decorative': '#f6eee0',
+        'soviet': '#efe4c8',
+    }
+    style_hashes = set()
+    for style, paper in expected_papers.items():
+        p.select_option('#mapExportStyle', style)
+        cur = stats(p)
+        assert cur['hash'] not in style_hashes, 'each style preset must be visually distinct: ' + style
+        style_hashes.add(cur['hash'])
+        st = p.evaluate('MapExport.state()')
+        assert st['style'] == style and st['paper'] == paper, (style, st)
+        assert p.input_value('#mapExportStyle') == style and p.input_value('#mapExportPaper') == paper
+    p.select_option('#mapExportStyle', 'modern')
+    assert p.evaluate('MapExport.state().paper') == '#f5f0e3'
+    before_paper = stats(p)['hash']
+    p.evaluate("""() => {
+      const el = document.getElementById('mapExportPaper');
+      el.value = '#e8ddc4';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }""")
+    assert p.evaluate('MapExport.state().paper') == '#e8ddc4'
+    assert stats(p)['hash'] != before_paper, 'paper override must redraw preview'
+    p.evaluate("""() => {
+      const el = document.getElementById('mapExportPaper');
+      el.value = '#f5f0e3';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }""")
+
+    # North-up invariant and camera modes: top forces pitch 0, tilt keeps pitch, both force bearing 0.
+    p.evaluate("""() => {
+      const c = map.getCenter();
+      map.jumpTo({center: [c.lng, c.lat], zoom: map.getZoom(), pitch: 38, bearing: 52});
+    }""")
+    p.evaluate("""() => new Promise(r => {
+      const t = setTimeout(r, 600);
+      if (map.loaded()) { clearTimeout(t); r(); }
+      else map.once('idle', () => { clearTimeout(t); r(); });
+    })""")
+    p.evaluate('MapExport.open()')
+    wait_preview(p)
+    top_hash = stats(p)['hash']
+    info = p.evaluate('MapExport.snapshotInfo()')
+    assert info['ready'] and info['camera'] == 'top' and info['bearing'] == 0, info
+    assert abs(info['pitch']) < 1e-6 and info['northUp'] is True, info
+    cam = p.evaluate('({pitch: map.getPitch(), bearing: map.getBearing()})')
+    assert abs(cam['pitch'] - 38) < 0.75 and abs(cam['bearing'] - 52) < 0.75, cam
+    legend = p.evaluate('MapExport.legendModel()')
+    assert legend['topoActive'] is True and legend['grid'] is True, legend
+    assert legend['elevation'] and legend['elevation']['title'] == 'Высоты', legend
+    coord_labels = p.evaluate('MapExport.labels()')
+    assert coord_labels and any(('°' in s or '′' in s) for s in coord_labels), coord_labels
+
+    set_camera(p, 'tilt')
+    tilt_hash = stats(p)['hash']
+    assert tilt_hash != top_hash, 'tilt camera must change preview'
+    info = p.evaluate('MapExport.snapshotInfo()')
+    assert info['camera'] == 'tilt' and info['bearing'] == 0, info
+    assert abs(info['pitch'] - 38) < 0.75, info
+    legend = p.evaluate('MapExport.legendModel()')
+    assert legend['topoActive'] is False and legend['elevation'] is None and legend['labels'] == [], legend
+    assert not p.evaluate('MapExport.labels()')
+    cam = p.evaluate('({pitch: map.getPitch(), bearing: map.getBearing()})')
+    assert abs(cam['pitch'] - 38) < 0.75 and abs(cam['bearing'] - 52) < 0.75, cam
+
+    set_camera(p, 'top')
+    p.evaluate('preferences.terrain = true')
+    p.evaluate('MapExport.open()')
+    wait_preview(p)
+    info = p.evaluate('MapExport.snapshotInfo()')
+    assert info['camera'] == 'top' and info['bearing'] == 0 and info['reliefActive'] is True, info
+    legend = p.evaluate('MapExport.legendModel()')
+    assert legend['topoActive'] is False and legend['elevation'] is None and legend['labels'] == [], legend
+    entry_labels = [row['label'] for row in legend['entries']]
+    assert 'Координатная сетка' not in entry_labels, entry_labels
+    assert not p.evaluate('MapExport.labels()')
+    p.evaluate('preferences.terrain = false')
+    p.evaluate("""() => {
+      const c = map.getCenter();
+      map.jumpTo({center: [c.lng, c.lat], zoom: map.getZoom(), pitch: 0, bearing: 0});
+    }""")
+    p.evaluate('MapExport.open()')
+    wait_preview(p)
+    info = p.evaluate('MapExport.snapshotInfo()')
+    assert info['reliefActive'] is False and info['camera'] == 'top' and info['bearing'] == 0, info
+    legend = p.evaluate('MapExport.legendModel()')
+    assert legend['topoActive'] is True and legend['elevation'] is not None, legend
 
     # Live preview updates on every setting change.
     p.select_option('#mapExportFormat', 'A3')
@@ -170,6 +321,24 @@ def run(pw, port):
     assert p.evaluate('MapExport.state().overflowOffset') == 20
     assert p.inner_text('#mapExportOverflowOffsetOut') == '20 мм'
 
+    # Composition sliders crop/scale the map inside the frame without distortion.
+    base_comp = stats(p)['hash']
+    set_range(p, '#mapExportMapScale', 1.6)
+    assert p.evaluate('MapExport.state().mapScale') == 1.6
+    assert p.inner_text('#mapExportMapScaleOut') == '160%'
+    h_scale = stats(p)['hash']
+    assert h_scale != base_comp, 'map scale must redraw preview'
+    set_range(p, '#mapExportShiftX', 60)
+    assert p.evaluate('MapExport.state().mapShiftX') == 60
+    assert p.inner_text('#mapExportShiftXOut') == '60%'
+    h_x = stats(p)['hash']
+    assert h_x != h_scale, 'horizontal shift must redraw preview'
+    set_range(p, '#mapExportShiftY', -50)
+    assert p.evaluate('MapExport.state().mapShiftY') == -50
+    assert p.inner_text('#mapExportShiftYOut') == '-50%'
+    h_y = stats(p)['hash']
+    assert h_y != h_x, 'vertical shift must redraw preview'
+
     # WorldCover legend switches to the 11-class legend.
     p.evaluate("preferences.worldcover=true;applyLayers();MapExport.open()")
     assert 'WorldCover' in p.evaluate("MapExport.snapshotInfo().credits")
@@ -184,6 +353,8 @@ def run(pw, port):
     assert stored['format'] == 'A3' and stored['orientation'] == 'landscape'
     assert stored['title'] == 'Окрестности озера' and stored['paper'] == '#dbe7f0'
     assert stored['overflow'] is True and stored['overflowOffset'] == 20
+    assert stored['style'] == 'modern' and stored['camera'] == 'top', stored
+    assert stored['mapShiftX'] == 60 and stored['mapShiftY'] == -50 and stored['mapScale'] == 1.6, stored
 
     # Export A3 landscape at 150 DPI: PNG signature and exact dimensions.
     p.select_option('#mapExportFormat', 'A3')
@@ -194,6 +365,16 @@ def run(pw, port):
     assert res['sig'] == [137, 80, 78, 71, 13, 10, 26, 10], res
     assert (res['width'], res['height']) == (2480, 1754), res
     assert res['size'] > 20000, res
+
+    # Composition controls change the exported PNG pixels too.
+    h1 = p.evaluate(EXPORT_HASH_JS)
+    set_range(p, '#mapExportShiftX', -60)
+    h2 = p.evaluate(EXPORT_HASH_JS)
+    assert h1['size'] > 20000 and h2['size'] > 20000, (h1, h2)
+    assert h1['hash'] != h2['hash'], 'map shift must change exported PNG'
+    set_range(p, '#mapExportMapScale', 1.0)
+    h3 = p.evaluate(EXPORT_HASH_JS)
+    assert h3['size'] > 20000 and h3['hash'] != h2['hash'], 'map scale must change exported PNG'
 
     # Download button produces a valid named PNG.
     with p.expect_download(timeout=30000) as dl:
@@ -260,8 +441,42 @@ def run(pw, port):
     p.wait_for_function("!document.getElementById('mapExportDialog').open")
     p.wait_for_function("document.getElementById('mapExportPreview').width === 0")
 
+    # New settings persist across reload, including a custom paper override.
+    p.evaluate('MapExport.open()')
+    wait_preview(p)
+    p.select_option('#mapExportStyle', 'vintage')
+    assert p.evaluate('MapExport.state().paper') == '#f1e7d0'
+    p.evaluate("""() => {
+      const el = document.getElementById('mapExportPaper');
+      el.value = '#eadfc8';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }""")
+    set_camera(p, 'tilt')
+    set_range(p, '#mapExportShiftX', 35)
+    set_range(p, '#mapExportShiftY', -20)
+    set_range(p, '#mapExportMapScale', 1.75)
+    st = p.evaluate('MapExport.state()')
+    assert (st['style'], st['camera'], st['paper']) == ('vintage', 'tilt', '#eadfc8'), st
+    assert st['mapShiftX'] == 35 and st['mapShiftY'] == -20 and st['mapScale'] == 1.75, st
+    stored = p.evaluate("JSON.parse(localStorage.getItem('geo.mapExport'))")
+    assert stored['style'] == 'vintage' and stored['camera'] == 'tilt' and stored['paper'] == '#eadfc8', stored
+    assert stored['mapShiftX'] == 35 and stored['mapShiftY'] == -20 and stored['mapScale'] == 1.75, stored
+    p.reload()
+    p.evaluate('atlasReady')
+    p.evaluate('MapExport.open()')
+    p.locator('#mapExportDialog[open]').wait_for(state='visible')
+    wait_preview(p)
+    st = p.evaluate('MapExport.state()')
+    assert (st['style'], st['camera'], st['paper']) == ('vintage', 'tilt', '#eadfc8'), st
+    assert st['mapShiftX'] == 35 and st['mapShiftY'] == -20 and st['mapScale'] == 1.75, st
+    assert p.input_value('#mapExportStyle') == 'vintage' and p.input_value('#mapExportCamera') == 'tilt'
+    assert p.input_value('#mapExportShiftX') == '35' and p.input_value('#mapExportShiftY') == '-20'
+    assert p.input_value('#mapExportMapScale') == '1.75' and p.input_value('#mapExportPaper') == '#eadfc8'
+    p.evaluate('MapExport.close()')
+    p.wait_for_function("!document.getElementById('mapExportDialog').open")
+
     # Invalid stored values are sanitized and cannot pollute prototypes.
-    p.evaluate(r"""() => localStorage.setItem('geo.mapExport', '{"format":"B0","orientation":"diagonal","dpi":9999,"title":"A\\u0000B","paper":"red","margin":999,"border":"yes","overflow":1,"overflowOffset":-50,"__proto__":{"polluted":"x"}}')""")
+    p.evaluate(r"""() => localStorage.setItem('geo.mapExport', '{"style":"neon","camera":"sideways","format":"B0","orientation":"diagonal","dpi":9999,"title":"A\\u0000B","paper":"red","margin":999,"border":"yes","overflow":1,"overflowOffset":-50,"mapShiftX":999,"mapShiftY":"left","mapScale":99,"__proto__":{"polluted":"x"}}')""")
     p.reload()
     p.evaluate('atlasReady')
     assert p.evaluate("({}).polluted === undefined")
@@ -272,6 +487,8 @@ def run(pw, port):
     assert st['title'] == 'A B' and st['paper'] == '#f5f0e3', st
     assert st['margin'] == 30 and st['overflowOffset'] == 0, st
     assert st['border'] is True and st['overflow'] is False, st
+    assert st['style'] == 'modern' and st['camera'] == 'top', st
+    assert st['mapShiftX'] == 100 and st['mapShiftY'] == 0 and st['mapScale'] == 3, st
     assert len(st['subtitle']) == 0 and len(st['author']) == 0
     p.evaluate('MapExport.close()')
 

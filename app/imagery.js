@@ -15,10 +15,6 @@ const providers={
  attribution:'<a href="https://wikimapia.org/">Wikimapia</a> · CC BY-SA',exportAllowed:false},
  opentopo:{minzoom:0,maxzoom:17,url:'https://tile.opentopomap.org/{z}/{x}/{y}.png',
   attribution:'<a href="https://opentopomap.org/">OpenTopoMap</a> · © OpenStreetMap contributors, SRTM · CC BY-SA',exportAllowed:false},
- cartoLight:{minzoom:0,maxzoom:19,url:'https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-  attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>',exportAllowed:false},
- cartoDark:{minzoom:0,maxzoom:19,url:'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-  attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>',exportAllowed:false},
  esriTopo:{minzoom:0,maxzoom:19,url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
   attribution:'Esri World Topographic Map · Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS User Community',exportAllowed:false}
 };

@@ -50,17 +50,14 @@ nodes.onpointerdown=e=>{
 nodes.onpointermove=e=>{
  const h=vertexDrag;if(!h||h.id!==e.pointerId)return;
  const pt=xy(e),ll=surface(pt);
- if(!ll||(!h.insert&&pt.dist(h.start)<1)){previewObject(null);hideSnapIndicator();return}
- let pos=ll.wrap().toArray(),snap=null;
- if(snapEnabled){snap=nearestSnap(pos,pt,{excludeRowId:h.r.id});if(snap)pos=snap.pos}
- showSnapIndicator(snap);
+ if(!ll||(!h.insert&&pt.dist(h.start)<1)){previewObject(null);return}
+ const pos=ll.wrap().toArray();
  const pts=h.r.pts.slice();pts.splice(h.i,h.insert?0:1,pos);
  previewObject({...h.r,pts})
 };
 function cancelVertex(){
  const h=vertexDrag;if(!h)return;
  vertexDrag=null;
- hideSnapIndicator();
  if(nodes.hasPointerCapture(h.id))nodes.releasePointerCapture(h.id);
  previewObject(null);syncEditUI()
 }

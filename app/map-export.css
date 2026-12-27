@@ -74,7 +74,7 @@
 }
 #mapExportDialog .mx-range-row{display:flex;align-items:center;gap:8px;min-height:34px}
 #mapExportDialog .mx-out{
-  flex:none;min-width:42px;text-align:right;font:500 11px/1.2 var(--mono);color:var(--muted);
+  flex:none;min-width:48px;text-align:right;font:500 11px/1.2 var(--mono);color:var(--muted);
 }
 #mapExportDialog .mx-checks{display:grid;gap:3px}
 #mapExportDialog label.mx-check{
@@ -101,8 +101,14 @@
   flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;
   font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);
 }
+#mapExportDialog .mx-preview-label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+#mapExportDialog .mx-north-note{
+  padding:2px 8px;border:1px solid color-mix(in srgb,var(--water) 34%,var(--rule));border-radius:999px;
+  background:color-mix(in srgb,var(--water) 8%,var(--surface));
+  font:500 10px/1.35 var(--ui);letter-spacing:0;text-transform:none;color:var(--text);white-space:nowrap;
+}
 #mapExportDialog #mapExportStatus{
-  padding:2px 8px;border:1px solid var(--rule);border-radius:999px;
+  flex:none;padding:2px 8px;border:1px solid var(--rule);border-radius:999px;
   background:var(--surface);font:500 10.5px/1.4 var(--mono);letter-spacing:0;text-transform:none;color:var(--muted);
 }
 #mapExportDialog #mapExportStatus.is-busy{color:var(--water)}
