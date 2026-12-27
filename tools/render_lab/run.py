@@ -54,6 +54,11 @@ def chain_summary(events, start_ms, end_ms):
     return stats
 
 
+def motion_summary(result):
+    bounds = dict(start_ms=result["start"], end_ms=result["end"])
+    return dict(render=summarize(result["times"], **bounds), raf=summarize(result["raf"], **bounds))
+
+
 def execute(path, config):
     exe = path.resolve(strict=True)
     if not exe.is_relative_to(LAB) or exe.name != "GeoLoom.exe":
@@ -105,7 +110,7 @@ def execute(path, config):
                 diagnostic["byChain"] = chain_summary(
                     read_events(capture.path, capture.pid), origin + result["start"], origin + result["end"])
         record["present"] = diagnostic
-    return dict(render=summarize(result["times"]), raf=summarize(result["raf"]),
+    return dict(**motion_summary(result),
                 display=summarize(None), **record)
 
 

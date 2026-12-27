@@ -13,6 +13,14 @@ class FrameMetrics(unittest.TestCase):
                                      p50=10, p95=120, p99=120, worst=120,
                                      over50=1, over100=1))
 
+    def test_each_clock_must_bracket_motion(self):
+        from tools.render_lab.run import motion_summary
+        result = motion_summary(dict(start=120, end=180,
+                                     times=[0, 110, 150, 300, 600], raf=[130, 170, 190]))
+        self.assertEqual(result["render"]["worst"], 150)
+        self.assertEqual(result["render"]["intervals"], 2)
+        self.assertIsNone(result["raf"]["fps"])
+
     def test_strict_thresholds_and_nearest_rank(self):
         # 17 small gaps followed by 50, 100, 101
         stats = report.summarize([*range(18), 67, 167, 268])

@@ -55,14 +55,20 @@ async function main(){
  };
  async function settle(){
   const start=performance.now();
-  do{
-   await wait(150);
-   if(performance.now()-start>2000&&!activeTiles&&!activeDemTiles&&!tileQueue.length&&!demPending.size)break
-  }while(!map.areTilesLoaded()&&performance.now()-start<10000);
-  return performance.now()-start
+  let idleSince=null;
+  for(;;){
+   const now=performance.now(),ms=now-start;
+   const idle=map.areTilesLoaded()&&!activeTiles&&!activeDemTiles&&!tileQueue.length&&!demPending.size;
+   if(!idle)idleSince=null;
+   else idleSince??=now;
+   if(ms>=10000)return {ms,settled:false};
+   if(idleSince!==null&&now-idleSince>=300)return {ms,settled:true};
+   await wait(100)
+  }
  }
- await settle();
- if(!cfg.cold){await move();await settle()}
+ const initial=await settle();
+ let replay=null;
+ if(!cfg.cold){await move();replay=await settle()}
  if(cfg.present){
   chrome.webview.postMessage({type:'labCapture'});
   await wait(1000);
@@ -72,11 +78,27 @@ async function main(){
   marker.animate([{left:'0px'},{left:'200px'}],2000);
   await wait(2000);marker.remove()
  }
- const warm={scene:scene(),network};
- network={};keys.clear();
- const events={},times=[],long=[],raf=[],glStats={},before=__perfSnapshot();
+ // Bracket movement with actual samples from each clock, even on an idle map.
+ const times=[],raf=[];
  let focused=true,active=true;
- const observer=new PerformanceObserver(list=>{for(const t of list.getEntries())long.push(t.duration)});
+ const record=()=>{times.push(performance.now());focused&&=document.hasFocus()&&!document.hidden};
+ map.on('render',record);
+ const firstRender=map.once('render');
+ map.triggerRepaint();
+ const firstRaf=new Promise(resolve=>{
+  requestAnimationFrame(function tick(t){
+   if(!active)return;
+   raf.push(t);
+   if(raf.length===1)resolve();
+   requestAnimationFrame(tick)
+  })
+ });
+ await Promise.all([firstRender,firstRaf]);
+ const warm={scene:scene(),network,initial,replay};
+ network={};keys.clear();
+ const events={},long=[],glStats={},before=__perfSnapshot();
+ const collect=entries=>{for(const t of entries)long.push(t.duration)};
+ const observer=new PerformanceObserver(list=>collect(list.getEntries()));
  observer.observe({entryTypes:['longtask']});
  if(cfg.trace){
   for(const name of ['drawElements','drawArrays','texImage2D','texSubImage2D','createTexture','deleteTexture','createFramebuffer','readPixels']){
@@ -95,19 +117,23 @@ async function main(){
   for(const name of ['move','moveend','zoom','zoomend','pitch','rotate','sourcedata'])
    map.on(name,()=>events[name]=(events[name]||0)+1);
  }
- const record=()=>{times.push(performance.now());focused&&=document.hasFocus()&&!document.hidden};
- map.on('render',record);
- requestAnimationFrame(function tick(t){if(active){raf.push(t);requestAnimationFrame(tick)}});
  const stopDiagnostics=cfg.trace?labDiagnostics(map,gl):null;
  const start=performance.now();
  await move();
  const end=performance.now();
- await map.once("render");
+ const lastRender=map.once('render');
+ map.triggerRepaint();
+ await lastRender;
+ map.off('render',record);
  const diagnostics=stopDiagnostics?.();
- active=false;map.off('render',record);observer.disconnect();
  const after=__perfSnapshot(),final=scene(),motion=structuredClone(network);
- const settleMs=await settle();
- send({diagnostics,warm,final,focused,times,raf,start,end,timeOrigin:performance.timeOrigin,events,long,glStats,
-  before,after,motion,settleMs,settled:map.areTilesLoaded(),network})
+ const counters=structuredClone({events,glStats});
+ // rAF uses the start of the frame, which can precede moveend in the same frame.
+ while(raf.at(-1)<end)await new Promise(resolve=>requestAnimationFrame(resolve));
+ active=false;
+ collect(observer.takeRecords());observer.disconnect();
+ const {ms:settleMs,settled}=await settle();
+ send({diagnostics,warm,final,focused,times,raf,start,end,timeOrigin:performance.timeOrigin,...counters,long,
+  before,after,motion,settleMs,settled,network})
 }
 window.addEventListener('load',()=>main().catch(e=>send({error:String(e).slice(0,250)})),{once:true});
