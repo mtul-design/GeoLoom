@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=48">
+<link rel="stylesheet" href="ui.css?v=49">
 <link rel="stylesheet" href="editor.css?v=13"><link rel="stylesheet" href="palette.css?v=5"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=1"><link rel="stylesheet" href="scene.css?v=4"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='light'?'light':'dark'}catch{}</script>
 <body class="fold" inert>
@@ -41,11 +41,43 @@
 <div id="shapeMenu" hidden></div>
 <aside id="library" aria-label="Мои объекты">
 <div class="lib-head">
- <div class="libtitle"><div class="lib-heading"><h2 id="libHeading">Мои объекты</h2><span id="amount">0</span></div><button id="hideLibrary" class="icon-btn" data-icon="cross" title="Свернуть библиотеку"></button></div>
- <div class="search" data-icon="search"><input type="search" id="query" placeholder="Найти в библиотеке" aria-label="Поиск в библиотеке"></div>
- <select id="objectType" aria-label="Тип объектов"><option value="all">Все объекты</option><option value="pin">Метки</option><option value="path">Линии и фигуры</option><option value="star">Избранное</option></select>
- <div class="filters"><select id="group" aria-label="Папка"></select><button id="order" title="Порядок сортировки">Новые ↓</button></div>
- <label class="visibility-switch"><span>Показывать объекты на карте</span><input id="mine" type="checkbox" checked></label>
+ <div class="lib-top">
+  <div class="search" data-icon="search">
+   <input type="search" id="query" placeholder="Найти объект, папку или тип" aria-label="Поиск по объектам" autocomplete="off">
+   <button type="button" id="clearQuery" class="search-clear" title="Очистить поиск" aria-label="Очистить поиск" hidden><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+  </div>
+  <button id="hideLibrary" class="icon-btn" data-icon="cross" title="Свернуть библиотеку" aria-label="Свернуть библиотеку"></button>
+ </div>
+ <div class="libtitle">
+  <div class="lib-heading">
+   <span class="lib-title-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg></span>
+   <h2 id="libHeading">Мои объекты</h2><span id="amount">0</span>
+  </div>
+ </div>
+ <div class="lib-tabs" id="objectTypeTabs" role="tablist" aria-label="Тип объектов">
+  <button type="button" role="tab" data-filter="all" class="on">Все <span class="n" data-count="all">0</span></button>
+  <button type="button" role="tab" data-filter="pin">Точки <span class="n" data-count="pin">0</span></button>
+  <button type="button" role="tab" data-filter="path">Фигуры <span class="n" data-count="path">0</span></button>
+  <button type="button" role="tab" data-filter="star">Избранное <span class="n" data-count="star">0</span></button>
+ </div>
+ <select id="objectType" aria-label="Тип объектов" hidden><option value="all">Все объекты</option><option value="pin">Метки</option><option value="path">Линии и фигуры</option><option value="star">Избранное</option></select>
+ <div class="lib-filters" id="libFilters">
+  <div class="folder-filter">
+   <button type="button" class="lib-filter" id="folderFilterBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="folderFilterMenu" title="Фильтр по папке">
+    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2 6V4h7l3 3h10v13H2z"/></svg>
+    <span id="folderFilterLabel">Все папки</span>
+    <svg class="chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+   </button>
+   <div id="folderFilterMenu" class="folder-menu" role="listbox" aria-label="Папка" hidden></div>
+  </div>
+  <button id="order" type="button" title="Порядок сортировки"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 4 4 8M7 4l3 4M17 20V4M17 20l-3-4M17 20l3-4"/></svg><span id="orderLabel">Новые</span></button>
+  <label class="map-toggle" title="Показывать объекты на карте">
+   <input id="mine" type="checkbox" checked aria-label="Показывать объекты на карте">
+   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/></svg>
+   <span>На карте</span>
+  </label>
+  <select id="group" aria-label="Папка" hidden></select>
+ </div>
 </div>
 <div id="batch" hidden></div><div id="groupTrash"></div><div id="objects"></div>
 <div class="lib-foot">
