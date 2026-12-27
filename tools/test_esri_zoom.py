@@ -51,7 +51,7 @@ def main():
         browser = pw.chromium.launch(channel='msedge')
         for terrain in (False, True):
             ctx, page, errors = perf.open_page(browser, f'http://127.0.0.1:{port}/index.html',
-                perf.Recorder(), layers=dict(base='satellite', satelliteMode='esri',
+                perf.Recorder(), layers=dict(base='satellite', satelliteMode='esri', modeVersion=2,
                 terrain=terrain, space=False, contours=False), extra_init=INIT,
                 options=dict(graphicsQuality='medium'), viewport=(1920, 960))
             perf.wait_ready_idle(page)

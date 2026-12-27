@@ -558,7 +558,7 @@ def scenario_network(pw, url, runs, delay=240):
         browser = pw.chromium.launch(channel='msedge', headless=True, args=['--enable-precise-memory-info'])
         for leg in NETWORK_LEGS:
             rec = Recorder()
-            layers = {'space': False, 'base': 'satellite', 'satelliteMode': leg['mode'],
+            layers = {'space': False, 'base': 'satellite', 'satelliteMode': leg['mode'], 'modeVersion': 2,
                       'terrain': leg['terrain'], 'contours': False}
             ctx, page, errors = open_page(
                 browser, url, rec, layers=layers,

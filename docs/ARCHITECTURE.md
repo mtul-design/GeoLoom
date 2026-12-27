@@ -6,8 +6,8 @@
 ┌──────────────────────────────────────────────────────────────────────┐
 │ 1. КЛИЕНТ · WebGL2 (MapLibre GL JS 5.15, патч через tools/vendor.py) │
 │ Камера, глобус, LOD (viewLod), GPU-сцена, слои, UI и библиотека      │
-│ atlas.js · navigation.js · imagery.js · osm.js · terrain.js          │
-│ contours.js · sky.js · library.js · settings.js · ui.js · index.html │
+│ atlas.js · navigation.js · imagery.js · open-layers.js · layers-ui.js │
+│ osm.js · terrain.js · contours.js · sky.js · library.js · ui.js        │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │ map protocols, GeoJSON/Blob URL,
                                 │ worker postMessage, feature-state
@@ -15,8 +15,8 @@
 │ 2. МЕНЕДЖЕР ТАЙЛОВ И ДАННЫХ                                          │
 │ Приоритеты, отмена, декодирование, кэши и фоновые worker'ы           │
 │ MapLibre TileManagers + calculateTileZoom/viewLod                    │
-│ протоколы: sentinel:// nakarte:// wikimapia:// worldcover://         │
-│            dem:// bathy://                                           │
+│ протоколы: sentinel:// worldcover:// macrostrat:// dem://            │
+│ открытые растры: XYZ/WMTS/WMS/ArcGIS ImageServer (bbox-шаблоны)       │
 │ декодирование: createImageBitmap + OffscreenCanvas, блоб-Worker      │
 │ изолиний (пул до 4), ленивый загрузчик Natural Earth (idle-гейт)      │
 │ кэши: reserve/hdReserve LRU 8/16/24 и 12/24/32 МиБ · demSamples 16 МиБ│
@@ -26,9 +26,10 @@
                                 │ (HTTP/2–3, диск-кэш WebView2)
 ┌───────────────────────────────▼──────────────────────────────────────┐
 │ 3. СЕТЬ И ВНЕШНИЕ API (без собственного сервера/CDN)                 │
-│ EOX Sentinel-2 WMTS · Esri World Imagery · OSM Shortbread v1        │
-│ Nakarte (GGC/Topo) · Wikimapia · ESA WorldCover WMS                  │
-│ DEM: Mapzen → Mapterhorn → Copernicus GLO-30                         │
+│ EOX Sentinel-2 WMTS · OSM Shortbread v1 · ESA WorldCover WMS         │
+│ OpenTopoMap · Mapterhorn Imagery · NASA GIBS MODIS · GEBCO · EMODnet │
+│ JRC GSW · SoilGrids · Macrostrat · ETOPO · DWD ICON · Köppen · WorldPop │
+│ OurAirports (локально) · USGS Earthquakes · DEM: Mapzen → Mapterhorn → Copernicus │
 │ локально: https://atlas.geoloom.local → app/ (DenyCors),          │
 │ геопоиск по places.json без удалённого API; online-восстановление    │
 │ OSM/растров/DEM/изолиний; повторы 4/12/30 с и 5/15/30 с для DEM      │
@@ -36,8 +37,8 @@
                                 │
 ┌───────────────────────────────▼──────────────────────────────────────┐
 │ 4. ХРАНИЛИЩЕ ГЕОДАННЫХ И ПРОФИЛЯ                                     │
-│ app/data: EOX z0–6 (5461 JPEG), Natural Earth JSON, icy-bay.bin, │
-│ sky/moon, шрифты; data/sentinel, data/sky                               │
+│ app/data: EOX z0–6 (5461 JPEG), Natural Earth JSON, airports.json,  │
+│ icy-bay.bin, sky/moon, шрифты; data/sentinel, data/sky                  │
 │ профиль WebView2: localStorage geo.library.v3, geo.layers,           │
 │ geoOptions, geoView; IndexedDB geoloom-tiles-xyz v2 (tiles/meta/index)│
 │ журнал событий: IndexedDB geoloom-logs (events, до 20 000 / 8 МБ)     │
@@ -54,6 +55,8 @@
 | Карта, стиль, слои, первичная сцена | `app/atlas.js` |
 | Камера, глобус/полюса, орбита и Ctrl+ЛКМ | `app/navigation.js` |
 | Подложки, протоколы, кэш тайлов, online/retry | `app/imagery.js` |
+| Открытые слои библиотеки (растры, OurAirports, USGS) | `app/open-layers.js`, `app/data/airports.json`, `tools/prepare_airports.py` |
+| Компактная панель «Карта и слои» и библиотека слоёв | `app/layers-ui.js`, `app/layers-ui.css` |
 | Меню команд, каталог слоёв и легенды | `app/menus.js` |
 | OSM Shortbread и переключатели деталей | `app/osm.js` |
 | 3D-рельеф, DEM/bathy, hillshade, свет | `app/terrain.js` |

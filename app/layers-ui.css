@@ -1,0 +1,260 @@
+/* Layer panel and library — compact, design-system styling.
+   Scoped under #layers and #layerLibrary so legacy window styles stay untouched. */
+:root{--lui-rule-strong:color-mix(in srgb,var(--border) 54%,var(--surface));--lui-faint:var(--muted);--lui-panel-shadow:0 26px 70px #0009,0 3px 12px #0007}
+:root[data-theme=light]{--lui-panel-shadow:0 22px 56px #101a152e,0 2px 8px #101a1518}
+
+/* ---------- Quick panel ---------- */
+#layers{width:min(372px,calc(100vw - 16px));max-height:min(640px,calc(100vh - 140px - var(--creditGap,0px)));margin-bottom:-6px;border-radius:16px;border:1px solid var(--panel-border);box-shadow:var(--panel-shadow);background:var(--glass);backdrop-filter:blur(18px) saturate(1.05);overflow:hidden;display:flex;flex-direction:column}
+#layers .panel-head{align-items:center;justify-content:space-between;gap:8px;padding:10px 10px 6px 15px;flex:none}
+#layers .panel-head h2{margin:0;font-size:16px;font-weight:600;letter-spacing:-.02em}
+#layers .panel-head .icon-btn{width:30px;height:30px;min-width:30px;min-height:30px;border-radius:8px;padding:0;color:var(--muted)}
+#layers .panel-head .icon-btn:hover{background:var(--surface-2,var(--bg));color:var(--text)}
+#layers #myLayers{padding:0 12px 5px;flex:none}
+#layers #myLayers .catalogTitle{padding:0 3px 3px;font-size:11.5px;color:var(--muted)}
+#layers #addLayer{width:auto;min-width:0;min-height:27px;padding:0 9px;border-radius:8px;border:1px solid var(--rule);background:color-mix(in srgb,var(--surface) 55%,transparent);color:var(--text);font-size:11.5px;font-weight:500}
+#layers #myLayers .catalogRow{min-height:29px;padding:0 3px 0 1px}
+#layers #myLayers .catalogRow.sub{min-height:26px}
+#layers #myLayers .catalogRow button{min-width:26px;min-height:26px;padding:4px}
+#layers #myLayers .catalogRow .destination{font-size:12px}
+#layers #myLayers .catalogRow.sub .destination{font-size:11.5px}
+#layers #myLayers .catalogRow select{min-height:26px}
+#layers #myLayers .catalogRow>svg{width:13px;height:13px}
+#layers .map-scroll{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--rule-strong) transparent;overscroll-behavior:contain;padding:0 12px 2px}
+.lui-quick-section{padding:0}
+.lui-sec-title{margin:8px 4px 4px;color:var(--muted);font-size:11px;font-weight:600}
+#layerBaseList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#layers #satellite,#layers #osm{display:flex;align-items:center;justify-content:flex-start;gap:7px;min-height:53px;padding:5px 7px 5px 5px;border:1px solid var(--rule);border-radius:10px;background:color-mix(in srgb,var(--surface) 45%,transparent);color:var(--text);text-align:left;width:100%;min-width:0;box-shadow:none;transition:border-color .18s,background .18s}
+#layers #satellite:hover,#layers #osm:hover{border-color:var(--lui-rule-strong);background:color-mix(in srgb,var(--surface) 70%,transparent);color:var(--text)}
+#layers #satellite.on,#layers #osm.on{border-color:color-mix(in srgb,var(--water) 58%,var(--rule));background:color-mix(in srgb,var(--water) 9%,var(--surface));color:var(--text);box-shadow:none}
+#layers .lui-base-card .layer-thumb{position:relative;width:42px;height:40px;border-radius:7px;flex:0 0 auto;border:1px solid var(--rule);overflow:hidden;background-color:var(--surface-3,var(--bg));box-shadow:none}
+#layers #satellite .layer-thumb{background:#17342e url("data/sentinel/5/19/10.jpg") center/cover no-repeat}
+#layers #osm .layer-thumb{background:linear-gradient(34deg,transparent 42%,#f1ab3f 42% 47%,transparent 47%),linear-gradient(132deg,transparent 56%,#8fcfec 56% 72%,transparent 72%),repeating-linear-gradient(0deg,transparent 0 11px,#ffffffb3 11px 12px),repeating-linear-gradient(90deg,transparent 0 12px,#ffffff99 12px 13px),#dbe5d1}
+#layers #satellite .layer-thumb::after,#layers #osm .layer-thumb::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(5,11,8,.35));pointer-events:none}
+#layers .lui-base-card.on .layer-thumb::before{content:"✓";position:absolute;z-index:2;top:2px;left:2px;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;background:var(--water);color:#0d1a12;border:2px solid var(--surface);font:700 9px var(--ui)}
+#layers .lui-base-card .layer-copy{display:grid;gap:2px;min-width:0;text-align:left}
+#layers .lui-base-card .layer-copy strong{font-size:12px;line-height:1.2;font-weight:600}
+#layers .lui-base-card .layer-copy small{color:var(--muted);font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#layerBaseNote{border:0;background:none;padding:0;margin:7px 3px 0;font-size:11px;line-height:1.4;color:var(--warning)}
+#layerBaseNote[hidden]{display:none!important}
+.lui-note{margin:7px 3px 0;font-size:11px;line-height:1.4;color:var(--warning)}
+.lui-q-link{color:var(--water);font-size:11px;font-weight:600;border-bottom:1px solid color-mix(in srgb,var(--water) 45%,transparent);padding:0 0 1px;min-height:0;min-width:0;background:transparent;display:inline}
+.lui-q-link:hover{background:transparent;border-color:var(--water)}
+.lui-qgroup{margin-top:6px;border:1px solid var(--rule);border-radius:10px;background:color-mix(in srgb,var(--surface) 42%,transparent);overflow:hidden}
+.lui-qgroup+.lui-qgroup{margin-top:5px}
+.lui-qgroup>summary{list-style:none;min-height:34px;padding:6px 9px;display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;border-radius:9px}
+.lui-qgroup>summary::-webkit-details-marker{display:none}
+.lui-qgroup>summary:hover{background:color-mix(in srgb,var(--surface) 58%,transparent)}
+.lui-q-chev{display:inline-grid;place-items:center;color:var(--water);flex:0 0 auto;transition:transform .18s}
+.lui-q-chev svg{width:12px;height:12px}
+.lui-qgroup[open]>summary .lui-q-chev{transform:rotate(90deg)}
+.lui-qg-name{flex:1;min-width:0;font-size:10px;font-weight:600;letter-spacing:.045em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lui-qg-dot{width:6px;height:6px;border-radius:50%;background:var(--muted);opacity:.55;flex:0 0 auto}
+.lui-qg-dot.on{background:var(--success);opacity:1;box-shadow:0 0 0 3px color-mix(in srgb,var(--success) 16%,transparent)}
+.lui-qg-count{font:600 10px var(--mono);color:var(--muted);min-width:19px;text-align:center;border-radius:99px;padding:1px 5px;background:color-mix(in srgb,var(--bg) 45%,transparent);border:1px solid var(--rule)}
+.lui-qgroup-body{padding:0 4px 4px}
+.lui-qrow{display:flex;align-items:center;gap:3px;border-radius:6px;min-height:28px;padding:0 2px 0 3px}
+.lui-qrow:hover{background:color-mix(in srgb,var(--surface) 60%,transparent)}
+.lui-qrow label{flex:1;min-width:0;display:flex;align-items:center;gap:7px;cursor:pointer;font-size:12px;padding:4px 2px;min-height:0;background:transparent}
+.lui-qrow label:hover{background:transparent}
+.lui-qrow input[type="checkbox"]{width:14px;height:14px;margin:0;accent-color:var(--water);flex:0 0 auto;cursor:pointer}
+.lui-qrow-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.lui-qrow:not(.is-on) .lui-qrow-name{color:var(--muted)}
+.lui-qrow-more{width:26px;height:26px;min-width:26px;min-height:26px;padding:0;border-radius:7px;color:var(--muted);font-size:15px;line-height:1;flex:0 0 auto;background:transparent}
+.lui-qrow-more:hover{background:var(--surface);color:var(--text)}
+.lui-qsub{margin:3px 3px 2px;border:1px solid var(--rule);border-radius:8px;background:color-mix(in srgb,var(--bg) 38%,transparent);overflow:hidden}
+.lui-qsub>summary{list-style:none;min-height:31px;padding:6px 8px;display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11.5px;color:var(--muted);font-weight:500}
+.lui-qsub>summary::-webkit-details-marker{display:none}
+.lui-qsub>summary::before{content:"▸";color:var(--water);font-size:10px;transition:transform .15s}
+.lui-qsub[open]>summary::before{transform:rotate(90deg)}
+.lui-qsub>summary span{margin-left:auto;font:500 10.5px var(--mono);color:var(--muted)}
+.lui-qsub-body{padding:0 4px 4px}
+.lui-weather-host .weather-controls{display:grid;gap:1px;padding:2px 3px 4px}
+.lui-weather-host .weather-controls label{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:27px;padding:0 4px;font-size:11px;color:var(--muted);cursor:default}
+.lui-weather-host .weather-controls label:hover{background:none}
+.lui-weather-host .weather-controls select{max-width:66%;min-height:25px;background:var(--surface);color:var(--text);border:1px solid var(--rule);border-radius:6px;padding:1px 5px;font-size:11px}
+#layers .lui-weather-host #ecmwfStatus{display:block;padding:1px 4px 2px;font-size:10.5px;color:var(--muted);white-space:normal}
+.lui-pinned-empty{margin-top:8px;padding:15px 12px;text-align:center;border:1px dashed var(--lui-rule-strong);border-radius:11px;color:var(--muted);font-size:12px;line-height:1.5}
+.lui-pinned-empty .lui-q-link{margin-top:7px;display:inline-block}
+.lui-quick-more{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 8px 5px 13px;border-top:1px solid var(--rule);flex:none}
+.lui-pinned-meta{display:inline-flex;align-items:center;gap:5px;color:var(--water);font:500 10.5px var(--mono);white-space:nowrap}
+.lui-pinned-meta svg{width:13px;height:13px}
+.lui-pinned-meta span{color:var(--muted)}
+#moreLayersBtn{min-height:28px;padding:0 8px;min-width:0;border-radius:7px;flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:500;color:var(--muted);background:transparent;border:0;transition:background .16s,color .16s}
+#moreLayersBtn:hover{color:var(--water);background:color-mix(in srgb,var(--water) 10%,transparent)}
+#moreLayersBtn:active{background:color-mix(in srgb,var(--water) 15%,transparent)}
+#moreLayersBtn svg{width:14px;height:14px}
+#layers>.panel-foot{flex:none;display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:5px 13px 6px;border-top:1px solid var(--rule);background:color-mix(in srgb,var(--surface) 58%,transparent)}
+#layers #sourcesBtn{color:var(--water);font-size:11.5px;font-weight:600;padding:4px 0;min-height:28px;min-width:0;background:transparent}
+#layers #sourcesBtn:hover{text-decoration:underline;background:transparent}
+
+/* ---------- Library ---------- */
+#layerLibrary.lui-library{width:min(1400px,calc(100vw - 32px));height:min(900px,calc(100dvh - 32px));max-width:none;max-height:none;padding:0;border:0;background:transparent;color:var(--text);overflow:visible;border-radius:22px;margin:auto;box-shadow:none}
+#layerLibrary.lui-library::backdrop{background:rgba(3,9,6,.58);backdrop-filter:blur(6px) saturate(.85)}
+.lui-shell{width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--surface);border:1px solid var(--panel-border);border-radius:22px;box-shadow:var(--lui-panel-shadow);animation:luiLibIn .22s cubic-bezier(.2,.7,.2,1)}
+@keyframes luiLibIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+.lui-lib-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 16px 9px 22px}
+.lui-title-wrap{display:flex;align-items:center;gap:12px;min-width:0}
+.lui-mark{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--water);border:1px solid color-mix(in srgb,var(--water) 34%,transparent);background:linear-gradient(145deg,color-mix(in srgb,var(--water) 18%,var(--surface)),color-mix(in srgb,var(--surface) 70%,transparent));flex:0 0 auto}
+.lui-mark svg{width:19px;height:19px}
+.lui-lib-head h1{margin:0;font-size:19px;font-weight:600;letter-spacing:-.02em;line-height:1.2}
+.lui-lib-head p{margin:2px 0 0;font-size:12px;color:var(--muted)}
+.lui-lib-close{width:34px;height:34px;min-width:34px;min-height:34px;padding:0;border-radius:9px;display:grid;place-items:center;color:var(--muted);flex:0 0 auto}
+.lui-lib-close svg{width:16px;height:16px}
+.lui-lib-close:hover{background:var(--surface-2,var(--bg));color:var(--text)}
+.lui-search-row{flex:none;display:flex;align-items:center;gap:10px;padding:2px 22px 12px}
+.lui-search{position:relative;flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:42px;padding:0 10px;border:1px solid var(--rule);border-radius:11px;background:var(--bg);color:var(--muted);cursor:text}
+.lui-search:focus-within{border-color:var(--water);box-shadow:0 0 0 3px color-mix(in srgb,var(--water) 15%,transparent)}
+.lui-search>svg{width:16px;height:16px;flex:none}
+.lui-search input{flex:1;min-width:0;height:100%;outline:0;border:0;background:transparent;color:var(--text);font-size:13px}
+.lui-search-clear{width:24px;height:24px;min-width:24px;min-height:24px;padding:0;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
+.lui-search-clear svg{width:12px;height:12px}
+.lui-search-clear:hover{background:var(--surface);color:var(--text)}
+.lui-search-kbd{font:600 10px var(--mono);color:var(--muted);border:1px solid var(--rule);border-radius:5px;padding:1px 6px;background:var(--surface)}
+.lui-filter-switch{position:relative;display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 12px;border:1px solid var(--rule);border-radius:11px;background:color-mix(in srgb,var(--surface) 55%,transparent);font-size:12px;color:var(--muted);white-space:nowrap;cursor:pointer;flex:none}
+.lui-filter-switch input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.lui-slider{position:relative;width:30px;height:17px;border-radius:99px;background:var(--bg);border:1px solid var(--rule);transition:background .16s,border-color .16s;flex:none}
+.lui-slider::after{content:"";position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:var(--muted);transition:transform .16s,background .16s}
+.lui-filter-switch input:checked+.lui-slider{background:var(--water);border-color:var(--water)}
+.lui-filter-switch input:checked+.lui-slider::after{transform:translateX(13px);background:var(--surface)}
+.lui-filter-switch:has(input:focus-visible){outline:2px solid var(--water);outline-offset:1px}
+.lui-body{flex:1;min-height:0;display:grid;grid-template-columns:236px minmax(0,1fr);border-top:1px solid var(--rule)}
+.lui-side{display:flex;flex-direction:column;gap:0;border-right:1px solid var(--rule);padding:12px 10px;overflow-y:auto;scrollbar-width:thin;background:color-mix(in srgb,var(--surface) 55%,transparent);min-height:0}
+.lui-side-label{font:600 10.5px var(--ui);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:2px 8px 8px}
+.lui-cats{display:flex;flex-direction:column;gap:2px}
+.lui-cat{width:100%;min-width:0;min-height:36px;padding:0 9px;display:flex;align-items:center;gap:8px;border-radius:9px;color:var(--muted);font-size:12.5px;font-weight:500;text-align:left;background:transparent;border:1px solid transparent;justify-content:flex-start}
+.lui-cat:hover{background:color-mix(in srgb,var(--water) 6%,transparent);color:var(--text)}
+.lui-cat.active{background:color-mix(in srgb,var(--water) 11%,var(--surface));border-color:color-mix(in srgb,var(--water) 24%,transparent);color:var(--water);font-weight:600}
+.lui-cat-ic{width:16px;height:16px;display:grid;place-items:center;flex:none}
+.lui-cat-ic svg{width:15px;height:15px}
+.lui-cat-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lui-cat-count{font:600 10.5px var(--mono);color:var(--muted);flex:none}
+.lui-cat.active .lui-cat-count{color:var(--water)}
+.lui-content{min-width:0;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:14px 20px 20px}
+.lui-content-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:12px}
+.lui-content-head h2{margin:0;font-size:18px;font-weight:600;letter-spacing:-.015em}
+.lui-content-head p{margin:4px 0 0;font-size:12px;line-height:1.45;color:var(--muted);max-width:780px}
+.lui-result-count{font:500 10.5px var(--mono);color:var(--muted);white-space:nowrap}
+.lui-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;align-items:start}
+.lui-card{border:1px solid var(--rule);border-radius:14px;background:color-mix(in srgb,var(--surface) 82%,transparent);padding:13px 13px 12px;min-width:0;transition:border-color .16s,background .16s}
+.lui-card.is-pinned{border-color:color-mix(in srgb,var(--water) 26%,var(--rule))}
+.lui-card.is-expanded{background:var(--surface);border-color:color-mix(in srgb,var(--water) 34%,var(--rule))}
+.lui-main{display:flex;align-items:flex-start;gap:12px}
+.lui-card-copy{flex:1;min-width:0}
+.lui-badges{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:6px}
+.lui-badge{font:500 9.5px var(--mono);letter-spacing:.02em;color:var(--muted);border:1px solid var(--rule);border-radius:99px;padding:2px 6px;background:color-mix(in srgb,var(--bg) 45%,transparent);white-space:nowrap}
+.lui-badge.on{color:var(--success);border-color:color-mix(in srgb,var(--success) 34%,transparent);background:color-mix(in srgb,var(--success) 9%,transparent)}
+.lui-badge.off{color:var(--muted)}
+.lui-card h3{margin:0 0 4px;font-size:14.5px;line-height:1.25;font-weight:600;letter-spacing:-.01em}
+.lui-card-desc{margin:0 0 10px;font-size:12px;line-height:1.45;color:var(--muted)}
+.lui-card-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.lui-pin-toggle{width:32px;height:32px;min-width:32px;min-height:32px;padding:0;border-radius:9px;border:1px solid var(--rule);display:grid;place-items:center;color:var(--muted);background:color-mix(in srgb,var(--surface) 55%,transparent);flex:none;transition:color .16s,border-color .16s,background .16s}
+.lui-pin-toggle svg{width:15px;height:15px}
+.lui-pin-toggle:hover{color:var(--text);border-color:var(--lui-rule-strong);background:var(--surface)}
+.lui-pin-toggle.active{color:var(--water);border-color:color-mix(in srgb,var(--water) 46%,transparent);background:color-mix(in srgb,var(--water) 12%,transparent)}
+.lui-vis-toggle,.lui-base-action{min-height:32px;padding:0 9px;border-radius:9px;border:1px solid var(--rule);display:inline-flex;align-items:center;justify-content:center;gap:6px;color:var(--muted);font-size:11.5px;font-weight:500;white-space:nowrap;background:color-mix(in srgb,var(--surface) 55%,transparent);transition:color .16s,border-color .16s,background .16s}
+.lui-vis-toggle:hover,.lui-base-action:hover{color:var(--text);border-color:var(--lui-rule-strong);background:var(--surface)}
+.lui-vis-toggle[aria-checked="true"]{color:var(--text);border-color:color-mix(in srgb,var(--water) 36%,var(--rule));background:color-mix(in srgb,var(--water) 8%,var(--surface))}
+.lui-switch-ui{position:relative;width:26px;height:15px;border-radius:99px;background:var(--bg);border:1px solid var(--rule);flex:none;transition:background .16s,border-color .16s}
+.lui-switch-ui::after{content:"";position:absolute;top:2px;left:2px;width:9px;height:9px;border-radius:50%;background:var(--muted);transition:transform .16s,background .16s}
+.lui-vis-toggle[aria-checked="true"] .lui-switch-ui{background:var(--water);border-color:var(--water)}
+.lui-vis-toggle[aria-checked="true"] .lui-switch-ui::after{transform:translateX(11px);background:var(--surface)}
+.lui-base-action.is-active{color:var(--water);border-color:color-mix(in srgb,var(--water) 46%,transparent);background:color-mix(in srgb,var(--water) 11%,transparent);font-weight:600}
+.lui-details-toggle{margin-left:auto;min-height:32px;min-width:0;padding:0 6px;border-radius:9px;border:1px solid transparent;display:inline-flex;align-items:center;gap:3px;color:var(--muted);font-size:11.5px;font-weight:500;background:transparent;white-space:nowrap}
+.lui-details-toggle svg{width:12px;height:12px;transition:transform .18s}
+.lui-details-toggle:hover{color:var(--text);background:var(--surface)}
+.lui-card.is-expanded .lui-details-toggle svg{transform:rotate(180deg)}
+.lui-preview{width:104px;height:78px;border-radius:10px;flex:0 0 auto;border:1px solid var(--rule);position:relative;overflow:hidden;background-color:var(--bg);background-position:center;background-size:cover;background-repeat:no-repeat}
+.lui-more{margin-top:10px;padding-top:10px;border-top:1px solid var(--rule);display:grid;gap:9px}
+.lui-more[hidden]{display:none!important}
+.lui-more-row{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.lui-block{min-width:0}
+.lui-more-label{display:block;font:600 9.5px var(--ui);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.lui-block p{margin:0;font-size:11.5px;line-height:1.45;color:var(--muted)}
+.lui-block a{color:var(--water)}
+.lui-opacity{display:grid;gap:4px;font-size:11.5px;color:var(--muted);min-height:0;padding:0;cursor:default}
+.lui-opacity:hover{background:transparent}
+.lui-opacity span{display:flex;justify-content:space-between;gap:8px}
+.lui-opacity output{font:500 11px var(--mono);color:var(--water)}
+.lui-opacity input{width:100%;margin:0;accent-color:var(--water)}
+.lui-btn{min-height:32px;min-width:0;padding:0 12px;border-radius:9px;border:1px solid var(--rule);display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:12px;font-weight:600;color:var(--text);background:transparent;white-space:nowrap}
+.lui-btn:hover{background:var(--surface-2,var(--bg))}
+.lui-btn.lui-small{min-height:28px;padding:0 9px;font-size:11px;font-weight:500}
+.lui-btn.lui-primary{background:var(--text);color:var(--surface);border-color:var(--text);min-width:92px}
+.lui-btn.lui-primary:hover{opacity:.9;background:var(--text)}
+.lui-empty{padding:40px 20px;text-align:center;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px}
+.lui-empty[hidden]{display:none!important}
+.lui-empty strong{color:var(--text);font-size:14px}
+.lui-empty .lui-btn{margin-top:4px}
+.lui-foot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 18px 11px 22px;border-top:1px solid var(--rule);background:color-mix(in srgb,var(--surface) 84%,var(--bg))}
+.lui-foot-info{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0;font-size:11.5px;color:var(--muted)}
+.lui-foot-info strong{color:var(--text);font-weight:600}
+.lui-foot-dot{width:6px;height:6px;border-radius:50%;background:var(--success);box-shadow:0 0 0 3px color-mix(in srgb,var(--success) 16%,transparent);flex:none}
+.lui-foot-sep{opacity:.5}
+
+/* Previews */
+.lui-pv-satellite{background:#17342e url("data/sentinel/5/19/10.jpg") center/cover no-repeat}
+.lui-pv-osm{background:linear-gradient(34deg,transparent 42%,#f1ab3f 42% 47%,transparent 47%),linear-gradient(132deg,transparent 56%,#8fcfec 56% 72%,transparent 72%),repeating-linear-gradient(0deg,transparent 0 11px,#ffffffb3 11px 12px),repeating-linear-gradient(90deg,transparent 0 12px,#ffffff99 12px 13px),#dbe5d1}
+.lui-pv-vector{background:linear-gradient(24deg,transparent 40%,#f2a54a 40% 44%,transparent 44%),repeating-linear-gradient(32deg,transparent 0 15px,#ffffff5c 15px 16px),repeating-linear-gradient(-32deg,transparent 0 18px,#ffffff3d 18px 19px),linear-gradient(135deg,#33594a,#18271f)}
+.lui-pv-cities{background:radial-gradient(circle at 24% 34%,#ffd27a 0 3px,transparent 4px),radial-gradient(circle at 54% 58%,#fff 0 2.5px,transparent 3.5px),radial-gradient(circle at 76% 28%,#ffd27a 0 2px,transparent 3px),radial-gradient(circle at 36% 76%,#fff 0 2px,transparent 3px),linear-gradient(135deg,#2e5a51,#1a2823)}
+.lui-pv-borders{background:linear-gradient(74deg,transparent 45%,#f2d68a 45% 47%,transparent 47%),linear-gradient(152deg,transparent 55%,#f2d68a 55% 57%,transparent 57%),linear-gradient(134deg,#32554c,#1b2824)}
+.lui-pv-water{background:linear-gradient(128deg,transparent 38%,#7cd2ff 38% 41%,transparent 41%),linear-gradient(52deg,transparent 46%,#59b8ee 46% 49%,transparent 49%),linear-gradient(164deg,transparent 56%,#93ddff 56% 59%,transparent 59%),linear-gradient(135deg,#2d6e5d,#17362f)}
+.lui-pv-contours{background:repeating-radial-gradient(ellipse at 40% 55%,transparent 0 9px,#e4c28c8c 10px 11px,transparent 12px 20px),repeating-radial-gradient(ellipse at 76% 35%,transparent 0 8px,#d4b07966 9px 10px,transparent 11px 19px),linear-gradient(135deg,#647c5d,#2c3d33)}
+.lui-pv-opentopo{background:linear-gradient(32deg,transparent 40%,#e07338 40% 44%,transparent 44%),radial-gradient(ellipse at 24% 30%,#95b678 0 24%,transparent 25%),radial-gradient(ellipse at 78% 70%,#a8c884 0 24%,transparent 25%),repeating-radial-gradient(ellipse at 56% 50%,transparent 0 9px,#8a6b4680 10px 11px,transparent 12px 20px),linear-gradient(135deg,#f3ebd1,#d6ddbd)}
+.lui-pv-landcover{background:radial-gradient(ellipse at 22% 32%,#1f7a3d 0 20%,transparent 21%),radial-gradient(ellipse at 62% 64%,#d9c84a 0 21%,transparent 22%),radial-gradient(ellipse at 82% 26%,#d4823a 0 15%,transparent 16%),radial-gradient(ellipse at 34% 80%,#4d9ac2 0 13%,transparent 14%),linear-gradient(135deg,#3f6a50,#20372b)}
+.lui-pv-night{background:radial-gradient(circle at 24% 42%,#ffe5a6 0 2px,#ffb65a66 3px 11px,transparent 17px),radial-gradient(circle at 58% 62%,#fff0c0 0 3px,#ffcb6a59 4px 15px,transparent 22px),radial-gradient(circle at 78% 32%,#ffe5a6 0 2px,#ffb65a4d 3px 9px,transparent 15px),linear-gradient(135deg,#17203a,#090d16)}
+.lui-pv-temp{background:radial-gradient(ellipse at 26% 32%,#3a70db 0 23%,transparent 24%),radial-gradient(ellipse at 62% 66%,#e8d45c 0 24%,transparent 25%),radial-gradient(ellipse at 84% 28%,#e8673c 0 18%,transparent 19%),linear-gradient(135deg,#264f75,#6c7d3d)}
+.lui-pv-wind{background:repeating-linear-gradient(120deg,transparent 0 11px,#ffffff8c 12px 13px,transparent 14px 24px),repeating-linear-gradient(55deg,transparent 0 14px,#a8e2ff66 15px 16px,transparent 17px 28px),linear-gradient(135deg,#235368,#24363d)}
+.lui-pv-mapterhorn{background:#24433b url("data/sentinel/4/9/5.jpg") center/cover no-repeat;position:relative}
+.lui-pv-mapterhorn::after{content:"";position:absolute;inset:0;background:linear-gradient(145deg,#ffce8a4a,transparent 45%,#67c8ff3d)}
+.lui-pv-nasa{background:linear-gradient(135deg,#1b3a5c,#2c6a7a 45%,#2c5a3e);position:relative}
+.lui-pv-nasa::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(165deg,transparent 0 15px,#ffffff42 16px 20px,transparent 21px 37px),radial-gradient(ellipse at 65% 45%,#ffffff66 0 12%,transparent 13%)}
+.lui-pv-gebco{background:radial-gradient(ellipse at 70% 28%,#9ad4e2 0 20%,transparent 21%),repeating-radial-gradient(ellipse at 35% 62%,transparent 0 8px,#e6f5fb59 9px 10px,transparent 11px 19px),linear-gradient(150deg,#1a6a92,#0d3153 55%,#1c747c)}
+.lui-pv-emodnet{background:linear-gradient(160deg,#1a3f6e,#20609a 42%,#44b8c2 68%,#d3e6b7 72%,#e4efe0)}
+.lui-pv-ocean{background:radial-gradient(circle at 22% 36%,#e07a8277 0 14%,transparent 15%),radial-gradient(circle at 68% 64%,#d2547b66 0 17%,transparent 18%),repeating-radial-gradient(ellipse at 48% 50%,transparent 0 11px,#86c9ff2e 12px 13px,transparent 14px 24px),linear-gradient(135deg,#14345c,#1e5b7a)}
+.lui-pv-soil{background:repeating-linear-gradient(174deg,transparent 0 9px,#5a3b2266 10px 12px,transparent 13px 24px),radial-gradient(ellipse at 22% 30%,#d8b175 0 16%,transparent 17%),radial-gradient(ellipse at 74% 68%,#7f5733 0 20%,transparent 21%),linear-gradient(145deg,#b88a52,#6c4728 45%,#3c2a1d)}
+.lui-pv-geology{background:radial-gradient(ellipse at 22% 34%,#f4c64f 0 19%,transparent 20%),radial-gradient(ellipse at 56% 62%,#db6e82 0 20%,transparent 21%),radial-gradient(ellipse at 80% 28%,#72bde0 0 17%,transparent 18%),radial-gradient(ellipse at 32% 78%,#6ac092 0 15%,transparent 16%),linear-gradient(135deg,#b98d57,#4e4535)}
+.lui-pv-relief{background:radial-gradient(ellipse at 28% 68%,#25688f 0 25%,transparent 26%),radial-gradient(ellipse at 66% 36%,#d9c48e 0 22%,transparent 23%),repeating-radial-gradient(ellipse at 56% 52%,transparent 0 8px,#ffffff4f 9px 10px,transparent 11px 19px),linear-gradient(135deg,#8ba07f,#4b5f4c)}
+.lui-pv-chelsa{background:repeating-linear-gradient(110deg,transparent 0 12px,#84d4ff42 13px 17px,transparent 18px 32px),radial-gradient(ellipse at 30% 34%,#5db8d6 0 22%,transparent 23%),radial-gradient(ellipse at 74% 68%,#c5e59d 0 24%,transparent 25%),linear-gradient(135deg,#2e5a67,#20333b)}
+.lui-pv-koppen{background:radial-gradient(ellipse at 19% 56%,#ec5a44 0 16%,transparent 17%),radial-gradient(ellipse at 40% 24%,#f0b74e 0 15%,transparent 16%),radial-gradient(ellipse at 66% 51%,#6fb86a 0 16%,transparent 17%),radial-gradient(ellipse at 88% 72%,#58a8d9 0 13%,transparent 14%),linear-gradient(135deg,#78785d,#2c3d39)}
+.lui-pv-population{background:radial-gradient(circle at 22% 35%,#fff 0 1.5px,transparent 2.5px),radial-gradient(circle at 30% 46%,#ffe6a0 0 1.5px,transparent 2.5px),radial-gradient(circle at 42% 29%,#fff 0 2px,transparent 3px),radial-gradient(circle at 62% 37%,#fff 0 2px,transparent 3px),radial-gradient(circle at 76% 68%,#ffe6a0 0 2px,transparent 3px),radial-gradient(ellipse at 52% 48%,#a66bdc,#5c2f9e 55%,#231c4a)}
+.lui-pv-airports{background:linear-gradient(149deg,transparent 46%,#d8efff9c 46% 48%,transparent 48%),linear-gradient(28deg,transparent 64%,#8cc9ee87 64% 66%,transparent 66%),radial-gradient(circle at 43% 46%,#fff 0 3px,transparent 5px),radial-gradient(circle at 73% 27%,#bfe6ff 0 2px,transparent 3.5px),radial-gradient(circle at 22% 70%,#bfe6ff 0 2px,transparent 3.5px),linear-gradient(135deg,#1f4565,#10283e)}
+.lui-pv-quake{background:repeating-radial-gradient(circle at 58% 46%,transparent 0 7px,#ffba70cc 8px 9px,transparent 10px 19px),radial-gradient(circle at 58% 46%,#ff845e 0 2.5px,transparent 4px),radial-gradient(circle at 24% 28%,#ffc97c99 0 1.5px,transparent 3px),radial-gradient(circle at 82% 74%,#ffc97c8f 0 1.5px,transparent 3px),linear-gradient(135deg,#392120,#1c1214)}
+
+@media(max-width:920px){
+ #layerLibrary.lui-library{width:calc(100vw - 12px);height:calc(100dvh - 12px);border-radius:16px}
+ .lui-shell{border-radius:16px}
+ .lui-lib-head{padding:11px 8px 7px 12px;gap:8px}
+ .lui-mark{width:34px;height:34px;border-radius:10px}
+ .lui-title-wrap{gap:9px}
+ .lui-lib-head h1{font-size:17px;white-space:nowrap}
+ .lui-lib-head p{font-size:10.5px;white-space:nowrap}
+ .lui-search-row{padding:2px 12px 10px;gap:8px;flex-wrap:wrap}
+ .lui-search{flex-basis:100%;height:40px}
+ .lui-filter-switch{height:34px;font-size:11.5px}
+ .lui-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+ .lui-side{flex-direction:row;align-items:center;overflow-x:auto;overflow-y:hidden;padding:7px 10px;border-right:0;border-bottom:1px solid var(--rule);gap:0}
+ .lui-side-label{display:none}
+ .lui-cats{flex-direction:row;gap:4px}
+ .lui-cat{width:auto;min-height:33px;padding:0 9px;flex:0 0 auto;gap:6px;font-size:11.5px;border-color:var(--rule);background:color-mix(in srgb,var(--surface) 42%,transparent)}
+ .lui-cat-ic svg{width:14px;height:14px}
+ .lui-cat-label{max-width:130px}
+ .lui-content{padding:10px 12px 14px}
+ .lui-content-head h2{font-size:16px}
+ .lui-cards{grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:9px}
+ .lui-card{padding:11px}
+ .lui-preview{width:84px;height:68px}
+ .lui-foot{padding:9px 12px 10px 14px}
+ .lui-foot-extra,.lui-foot-sep{display:none}
+}
+@media(max-width:600px){
+ .lui-cards{grid-template-columns:minmax(0,1fr)}
+ .lui-card h3{font-size:13.5px}
+ .lui-card-desc{font-size:11.5px}
+ .lui-foot{flex-wrap:wrap}
+ .lui-foot .lui-btn.lui-primary{width:100%}
+ .lui-content-head{flex-wrap:wrap;gap:4px}
+ #layers{max-height:calc(100dvh - 180px - var(--creditGap,0px))}
+}
+@media(max-height:720px) and (min-width:601px){
+ #layers{max-height:calc(100dvh - 120px - var(--creditGap,0px))}
+}

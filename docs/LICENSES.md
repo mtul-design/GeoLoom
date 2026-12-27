@@ -76,13 +76,19 @@ IBM Plex Sans и IBM Plex Mono из Google Fonts поставляются лок
 
 ## Спутник · Esri World Imagery и Sentinel-2 · 24.12.2026
 
+С 28.12.2026 Esri-режимы убраны из интерфейса «Спутник»: меню выбора режима удалено, старые профили переводятся на Sentinel-2. Описанный ниже механизм остаётся внутренним для диагностических проверок и в пользовательском сценарии не выбирается.
+
 [Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer) — слой «Спутник»: выше 100 км (и начиная с z7) по запросу загружаются тайлы Sentinel-2, на высоте 100 км и ниже — Esri World Imagery до z19 (карта ограничена z16). Водные онлайн-тайлы EOX Sentinel-2 с однотонными синими заглушками или цветовыми швами в открытом океане в режимах «Sentinel-2 и Esri» и «Только Esri» заменяются тайлами Esri World Imagery; при недоступности Esri и в строгом режиме «Только Sentinel-2» используется кадрированный родительский тайл EOX (без обращения к Esri). На обзорных z0–6 остаётся локальная подложка EOX Sentinel-2. Атрибуция Esri, Maxar, Earthstar Geographics и сообщества GIS User Community выводится на карте. Условия Esri ограничивают использование и распространение снимков: перед коммерческим использованием, кэшированием или распространением проверить актуальные условия Esri для World Imagery. Экспорт растра отключён; сервис получает номера запрошенных тайлов и IP-адрес. Для маски водной поверхности используется векторный слой `ocean` из [OpenStreetMap Shortbread v1](https://vector.openstreetmap.org/shortbread_v1/tilejson.json) — © OpenStreetMap contributors, ODbL 1.0; запрашиваются только тайлы видимой области.
 
 ## GGC 250m, Topo 1km · Nakarte.me · 24.12.2026
 
+С 28.12.2026 слои удалены из приложения: права на исходные карты не подтверждены.
+
 Публичные тайлы сервиса [Nakarte.me](https://nakarte.me/), исходники слоёв: [wladich/nakarte](https://github.com/wladich/nakarte). Схема TMS: `https://tiles.nakarte.me/ggc250|topo1000/{z}/{x}/{-y}` (y снизу). GGC 250m — карты ГосГИСЦентра (ГГЦ), Topo 1km — топографические карты Генштаба. Покрытие неполное: отсутствующие тайлы (404) заменяются прозрачным тайлом и показывают подложку. Правообладатели и условия распространения исходных карт не подтверждены; до публичного или коммерческого распространения проверить права у первоисточников. Экспорт растров отключён; сервис получает IP-адрес и номера запрошенных тайлов только при выборе слоя.
 
 ## Викимапия · Wikimapia · 24.12.2026
+
+С 28.12.2026 слой удалён из приложения.
 
 Тайлы [Wikimapia](https://wikimapia.org/): `https://i0…i15.wikimapia.org/?x={x}&y={y}&zoom={z}`, поддомен вычисляется из координат тайла по правилу сервиса. Данные сообщества Wikimapia распространяются под [CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/); перед публичным использованием проверить актуальные условия и атрибуцию сервиса. Загружаются только видимые тайлы, экспорт растров отключён.
 
@@ -122,5 +128,26 @@ Icy Bay terrain produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 a
 Лицензиар, участники программы Copernicus и поставщики данных не несут ответственности за Copernicus WorldDEM™-90.
 
 В v14 изменён порядок загрузки локальных данных Natural Earth и спутниковых тайлов. Состав поставляемых данных, атрибуция и разрешения на экспорт не изменились.
+
+## Открытые слои библиотеки · 28.12.2026
+
+Добавлены в библиотеку «Карта и слои» как растровые оверлеи и векторные слои. Все онлайн-источники используют только HTTPS-шаблоны с числовыми z/x/y или bbox видимого тайла, без API-ключей; загружаются только видимые области, стандартный HTTP-кэш WebView2/браузера действует в пределах общего лимита, экспорт растров отключён. Публичные сервисы не дают SLA и могут менять условия; перед публичной или коммерческой сборкой повторно проверить условия и точную атрибуцию каждого источника.
+
+- **OpenTopoMap** — `https://tile.opentopomap.org/{z}/{x}/{y}.png`, z0–17. © OpenStreetMap contributors (ODbL 1.0), SRTM, стиль OpenTopoMap (CC BY-SA 3.0); атрибуция на карте. [opentopomap.org/about](https://opentopomap.org/about).
+- **Mapterhorn Imagery** — `https://tiles.mapterhorn.com/imagery/{z}/{x}/{y}.webp` (512 px WebP, z0–16). Атрибуция Mapterhorn и список исходных открытых наборов (Copernicus Sentinel-2, NASA Blue Marble, swisstopo и др.) — [mapterhorn.com/attribution](https://mapterhorn.com/attribution); перед коммерческим использованием сверить лицензии конкретных видимых источников.
+- **NASA GIBS · MODIS Terra** — `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/2024-07-01/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`, проверенный дневной снимок за 01.07.2024, z0–9. NASA EOSDIS GIBS; acknowledgement NASA GIBS/ESDIS; условия NASA и сторонних наборов проверить перед коммерческим распространением.
+- **GEBCO** — WMS `https://wms.gebco.net/mapserv`, слой GEBCO_LATEST (GEBCO_2026 Grid). Public domain, коммерческое использование разрешено с указанием источника и DOI; не для навигации. [gebco.net](https://www.gebco.net/).
+- **EMODnet Bathymetry** — WMS `https://ows.emodnet-bathymetry.eu/wms`, слой `emodnet:mean_multicolour`, z0–10. Обычно CC BY 4.0; проверить метаданные продукта и условия [EMODnet](https://emodnet.ec.europa.eu/en/terms-use-emodnet-online-services-data-and-data-products); не для навигации.
+- **JRC Global Surface Water** — `https://storage.googleapis.com/global-surface-water/tiles2021/occurrence/{z}/{x}/{y}.png`, z0–13, 1984–2021 (v1.4). Source: EC JRC/Google, Pekel et al. (2016), [global-surface-water.appspot.com](https://global-surface-water.appspot.com/); визуализация, не гидрологический расчёт.
+- **SoilGrids 2.0** — WMS `https://maps.isric.org/mapserv?map=/map/soc.map`, слой `soc_0-5cm_mean`, z0–10. ISRIC World Soil Information, CC BY 4.0, модельные оценки [soilgrids.org](https://soilgrids.org/).
+- **Macrostrat** — `https://tiles.macrostrat.org/carto/{z}/{x}/{y}.png`, z0–14 (пустые тайлы 404 заменяются прозрачными). Macrostrat, CC BY 4.0; цитировать Macrostrat и первоисточники [macrostrat.org](https://macrostrat.org/).
+- **ETOPO 2022** — ArcGIS ImageServer `https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_global_mosaic_hillshade/ImageServer/exportImage`, z0–10. NOAA NCEI ETOPO 2022 Color Shaded Relief, CC0/public domain; не для навигации [ncei.noaa.gov](https://www.ncei.noaa.gov/products/etopo-global-relief-model).
+- **DWD ICON** — WMS `https://maps.dwd.de/geoserver/wms`, слой `dwd:Icon_reg025_fd_sl_TOTPREC`, z0–8. Deutscher Wetterdienst, CC BY 4.0 [dwd.de](https://www.dwd.de/EN/ourservices/opendata/opendata.html); модельные прогнозы, не заменяют официальные предупреждения.
+- **Köppen–Geiger** — `https://tiles.arcgis.com/tiles/nv4hu30QaS73Lf3E/arcgis/rest/services/Beck_CurrentKoeppenClimates/MapServer/tile/{z}/{y}/{x}`, z1–7. Beck et al. (2018), CC BY 4.0; сторонний хостинг ArcGIS Online без SLA [gloh2o.org/koppen](https://www.gloh2o.org/koppen).
+- **WorldPop 1 км** — ArcGIS ImageServer `https://worldpop.arcgis.com/arcgis/rest/services/WorldPop_Total_Population_1km/ImageServer/exportImage`, z0–10. WorldPop, University of Southampton, CC BY 4.0 [worldpop.org](https://www.worldpop.org/); оценки численности, не использовать для слежки и дискриминации.
+- **OurAirports** — локальный файл `app/data/airports.json` (9 263 аэропорта с регулярным сообщением или кодом IATA), собран скриптом `tools/prepare_airports.py` из публичного CSV [OurAirports](https://ourairports.com/data/) (public domain / Unlicense). Справочник, не оперативная сводка.
+- **USGS Earthquakes** — живой GeoJSON `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson` (M2.5+ за 7 дней), запрашивается только при включённом слое. USGS Earthquake Hazards Program, public domain; не система предупреждения [earthquake.usgs.gov](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php).
+
+Не подключены в этой версии: OpenFreeMap, Protomaps, собственный Shortbread/OpenMapTiles, Overture, сырой Sentinel, Landsat 8/9, GMW, RGI, RESOLVE Ecoregions, Dynamic World, CGLS-LC100, HydroRIVERS, MERIT Hydro, ERA5, NOAA GFS, CHELSA, GHSL, Kontur, World Bank, geoBoundaries, Overture Places, NASA FIRMS (API требует MAP_KEY). Для них нужны PMTiles или собственные векторные пайплайны, мозаики, ключи либо нет публичного тайлового сервиса; Copernicus DEM и Mapterhorn Terrain уже используются как DEM для рельефа и изолиний.
 
 Сведения об источниках в интерфейсе доступны через «Карта и слои» → «Источники».

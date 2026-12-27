@@ -6,14 +6,17 @@ const providers={
  night:{maxzoom:8,url:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_CityLights_2012/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
  attribution:'VIIRS 2012 · NASA Earth Observatory / NOAA via NASA GIBS',exportAllowed:false},
  worldcover:{minzoom:0,maxzoom:15,url:'worldcover://{z}/{x}/{y}',
- attribution:'<a href="https://esa-worldcover.org/">ESA WorldCover 2021</a> · CC BY 4.0',exportAllowed:false},
- ggc250:{minzoom:7,maxzoom:15,url:'nakarte://ggc250/{z}/{x}/{y}',
- attribution:'<a href="https://nakarte.me/">Nakarte.me</a> · GGC 250m (ГосГИСЦентр)',exportAllowed:false},
- topo1000:{minzoom:7,maxzoom:13,url:'nakarte://topo1000/{z}/{x}/{y}',
- attribution:'<a href="https://nakarte.me/">Nakarte.me</a> · Topo 1km (Генштаб)',exportAllowed:false},
- wikimapia:{minzoom:1,maxzoom:18,url:'wikimapia://{z}/{x}/{y}',
- attribution:'<a href="https://wikimapia.org/">Wikimapia</a> · CC BY-SA',exportAllowed:false}
+ attribution:'<a href="https://esa-worldcover.org/">ESA WorldCover 2021</a> · CC BY 4.0',exportAllowed:false}
 };
+// Open raster layers are declared in open-layers.js. Every one is an ordinary
+// MapLibre raster overlay; 404/blank handling for partial layers lives in its protocol.
+for(const [id,cfg] of Object.entries(OPEN_RASTERS)){
+ providers[id]={minzoom:cfg.minzoom??0,maxzoom:cfg.maxzoom??18,url:cfg.urlTemplate,tileSize:cfg.tileSize??256,attribution:cfg.attribution,exportAllowed:false,paper:true,opacity:cfg.opacity??80}
+}
+const paperLayers=Object.keys(OPEN_RASTERS);
+// Esri World Imagery is no longer selectable from the satellite menu; old
+// profiles are migrated to Sentinel-2 in library.js. The internal engine stays
+// available for legacy diagnostics.
 const satelliteModes=['both','sentinel','esri'];
 const satelliteModeLabels={both:'Sentinel-2 · Esri',sentinel:'Только Sentinel-2',esri:'Только Esri'};
 function satelliteMode(){return satelliteModes.includes(preferences.satelliteMode)?preferences.satelliteMode:'sentinel'}
@@ -25,8 +28,6 @@ function setSatelliteMode(mode){
  if(typeof logEvent==='function')logEvent('info','imagery','Режим спутника: '+satelliteModeLabels[mode],{mode});
  applyLayers()
 }
-const rasterMaps=['ggc250','topo1000','wikimapia'];
-// Empty tiles outside the partial coverage of paper maps.
 const BLANK_TILE=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg=='),c=>c.charCodeAt(0)).buffer;
 async function fetchTileBuffer(url,signal){
  const res=await fetch(url,{signal});
@@ -34,18 +35,6 @@ async function fetchTileBuffer(url,signal){
  if(!res.ok)throw Error('Tile HTTP '+res.status);
  return res.arrayBuffer()
 }
-maplibregl.addProtocol('nakarte',async({url},controller)=>{
- const m=url.match(/^nakarte:\/\/(ggc250|topo1000)\/(\d+)\/(\d+)\/(\d+)$/);
- if(!m)throw Error('Некорректный адрес карты Nakarte');
- const [,layer,z,x,y]=m,tmsY=2**z-1-(+y);
- return {data:await fetchTileBuffer(`https://tiles.nakarte.me/${layer}/${z}/${x}/${tmsY}`,controller.signal)}
-});
-maplibregl.addProtocol('wikimapia',async({url},controller)=>{
- const m=url.match(/^wikimapia:\/\/(\d+)\/(\d+)\/(\d+)$/);
- if(!m)throw Error('Некорректный адрес Викимапии');
- const [,z,x,y]=m.map(Number),host='i'+((x%4)+(y%4)*4)+'.wikimapia.org';
- return {data:await fetchTileBuffer(`https://${host}/?x=${x}&y=${y}&zoom=${z}`,controller.signal)}
-});
 maplibregl.addProtocol('worldcover',async({url},controller)=>{
  const m=url.match(/^worldcover:\/\/(\d+)\/(\d+)\/(\d+)$/);
  if(!m)throw Error('Некорректный адрес WorldCover');
@@ -347,9 +336,9 @@ function detailLod(zoom,distance,height,centerDistance){
 }
 // Only the paper overlay changes tile size during zoom.
 function imageryResolution(size){
- for(const id of ['overview','satellite','hd','ggc250']){
+ for(const id of ['overview','satellite','hd']){
   const source=map.getSource(id);
-  if(source)source.tileSize=(id==='hd'||id==='satellite'||id==='overview')?graphicsPreset().restTileSize:size
+  if(source)source.tileSize=graphicsPreset().restTileSize
  }
 }
 // Keep the target resolution stable across the gesture boundary.
@@ -1080,7 +1069,7 @@ map.on('move',()=>{
 map.on('moveend',()=>{if(map.getLayer('land'))satelliteDetail()});
 function refreshSatellite(){
  clearTimeout(retryTimer);retryTimer=0;
- for(const id of ['satellite','hd','hdBase',...rasterMaps,'worldcover']){
+ for(const id of ['satellite','worldcover',...paperLayers]){
   const manager=map.style?.tileManagers[id];
   if(manager)retryFailedTiles(manager)
  }
@@ -1100,12 +1089,12 @@ window.addEventListener('online',()=>{
 
 function tileFailure(id,error){
  if(!map.getSource(id))return;
- if(id==='satellite'||id==='hd'||id==='hdBase'||rasterMaps.includes(id)||id==='worldcover'){
+ if(id==='satellite'||paperLayers.includes(id)||id==='worldcover'){
   // Keep successful tiles visible while failed requests wait for a retry.
   if(retryTimer)return;
   const delay=[4,12,30][Math.min(retryStep++,2)];
   retryTimer=setTimeout(refreshSatellite,delay*1000);
-  const name={satellite:'Sentinel-2',hd:'Esri',hdBase:'Esri',worldcover:'WorldCover'}[id]||$(id).parentElement.textContent;
+  const name={satellite:'Sentinel-2',worldcover:'WorldCover'}[id]||OPEN_RASTERS[id]?.title||id;
   const message=name+' · Ошибка загрузки тайлов. Автоматический повтор через '+delay+' с.';
   if(typeof logIssue==='function')logIssue('tile',message,error||null,{layer:id,retry:delay});
   notify(message,'raster')
@@ -1116,7 +1105,7 @@ function tileFailure(id,error){
   notify(message,'night')
  }
 }
-map.on('sourcedata',e=>{if((e.sourceId==='satellite'||e.sourceId==='hd'||e.sourceId==='worldcover'||rasterMaps.includes(e.sourceId))&&!retryTimer&&e.isSourceLoaded&&retryStep)retryStep=0});
+map.on('sourcedata',e=>{if((e.sourceId==='satellite'||e.sourceId==='worldcover'||paperLayers.includes(e.sourceId))&&!retryTimer&&e.isSourceLoaded&&retryStep)retryStep=0});
 function handleTileError(e){
  const id=e.sourceId||e.tile?.source;
  if(id==='osm'){
@@ -1143,9 +1132,8 @@ function raster(id,active){
   const sat=id==='satellite'||id==='hd';
   const preset=graphicsPreset();
   const coarse=map.isMoving()&&!sat;
-  const tileSize=sat||id==='ggc250'?(coarse?preset.zoomTileSize:preset.restTileSize):256;
-  map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':id==='hd'?'hd://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:id==='satellite'?providers.hd.attribution:config.attribution});
-  if(id==='ggc250')map.getSource(id).calculateTileZoom=viewLod;
+  const tileSize=sat?(coarse?preset.zoomTileSize:preset.restTileSize):(config.tileSize||256);
+  map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':id==='hd'?'hd://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:id==='satellite'?providers.satellite.attribution:config.attribution});
   if(id==='satellite')map.getSource(id).calculateTileZoom=(zoom,d,h,c,fov)=>{
    const level=viewLod(zoom,d,h,c,fov);
    if(!ringZoom)return level;
@@ -1158,19 +1146,20 @@ function raster(id,active){
  }
  if(id==='night')map.setPaintProperty('night','raster-opacity',Number($('nightOpacity').value)/100)
  if(id==='worldcover')map.setPaintProperty('worldcover','raster-opacity',Number($('worldcoverOpacity').value)/100)
+ if(config.paper)map.setPaintProperty(id,'raster-opacity',paperAlpha(id)/100)
 }
 function syncRasterOverlays(){
- for(const id of rasterMaps){
+ for(const id of paperLayers){
   const on=!!preferences[id];
-  $(id).checked=on;
+  const input=$(id);if(input)input.checked=on;
   raster(id,on);
   if(on)map.setPaintProperty(id,'raster-opacity',paperAlpha(id)/100)
  }
 }
-for(const id of rasterMaps)$(id).onchange=()=>{preferences[id]=$(id).checked;applyLayers()};
 function applyImagery(){
- const id=preferences.base,night=!!preferences.night,wc=!!preferences.worldcover,sat=id==='satellite',paper=rasterMaps.some(key=>preferences[key]);
- document.body.classList.toggle('onlineMap',sat||paper||usesOSM()||night||wc||!!preferences.terrain);
+ const id=preferences.base,night=!!preferences.night,wc=!!preferences.worldcover,sat=id==='satellite',paper=paperLayers.some(key=>preferences[key]);
+ const vectorsOn=typeof OPEN_VECTORS!=='undefined'&&Object.keys(OPEN_VECTORS).some(key=>preferences[key]);
+ document.body.classList.toggle('onlineMap',sat||paper||usesOSM()||night||wc||vectorsOn||!!preferences.terrain);
  $('night').checked=night;
  $('worldcover').checked=wc;
  $('worldcoverOpacity').value=preferences.worldcoverOpacity??60;$('wcPercent').textContent=$('worldcoverOpacity').value+'%';
@@ -1180,8 +1169,7 @@ function applyImagery(){
  }
  const mode=satelliteMode();
  const sub=$('satellite').querySelector('small');
- if(sub)sub.textContent=satelliteModeLabels[mode];
- if(typeof syncSatelliteMenu==='function')syncSatelliteMenu();
+ if(sub)sub.textContent=mode==='sentinel'?'Sentinel-2 · EOX 2016':satelliteModeLabels[mode];
  show(['overview'],sat&&mode!=='esri');
  // Keep a single world tile behind the detail layer across camera jumps.
  if(sat&&mode==='esri'){
@@ -1206,7 +1194,7 @@ function applyImagery(){
  map.setPaintProperty('cities','text-color',['match',['get','kind'],'water',sat||night?'#b9e2ff':'#1f5f8f','relief',sat||night?'#ffe2b5':'#6f5a45','land',sat||night?'#cdeec6':'#3f6b4a',sat||night?'#ffffff':'#152b36']);
  map.setPaintProperty('cities','text-halo-color',sat||night?'#102136':'#f1f3e7');
  map.setPaintProperty('borders','line-color',sat||night?'#f7f5de':'#493b45');
- syncTerrain();syncOSM();syncContours();level()
+ syncTerrain();syncOSM();syncContours();if(typeof syncOpenVectorLayers==='function')syncOpenVectorLayers();level()
 }
 for(const id of Object.keys(baseNames))$(id).onclick=()=>{preferences.base=id;applyLayers()};
 $('night').onchange=()=>{preferences.night=$('night').checked;applyLayers()};

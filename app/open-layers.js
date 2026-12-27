@@ -1,0 +1,227 @@
+// Open layers added in GeoLoom 1.0.8: public HTTPS tile services without API keys.
+// Metadata feeds the layer library and details dialog; imagery.js builds raster
+// providers from OPEN_RASTERS, and syncOpenVectorLayers() drives local/live GeoJSON.
+const OPEN_GROUPS = {
+ base: {label:'Основные карты', desc:'Карты, на которых строится всё остальное. Активной может быть только одна основа.'},
+ vector: {label:'Векторные слои', desc:'Подписи, границы, вода и изолинии поверх выбранной основы.'},
+ basemaps: {label:'Подложки и стили', desc:'Топографические и справочные карты, которые можно наложить на основу.'},
+ satellite: {label:'Спутниковые снимки', desc:'Открытые мозаики и дневные снимки Земли.'},
+ relief: {label:'Рельеф и океан', desc:'Батиметрия, цветовая отмывка рельефа и дно мирового океана.'},
+ earth: {label:'Земля, вода, геология', desc:'Почвы, поверхностные воды и геологические карты.'},
+ climate: {label:'Климат', desc:'Климатические классы и модельные поля погоды.'},
+ weather: {label:'Погода · ECMWF Open Data', desc:'Температура и ветер ECMWF Open Data на разных высотах.'},
+ data: {label:'Данные и освещение', desc:'Земной покров и ночные огни.'},
+ society: {label:'Население и общество', desc:'Оценки численности населения.'},
+ places: {label:'Места и объекты', desc:'Аэропорты, достопримечательности и справочные точки.'},
+ events: {label:'События', desc:'Землетрясения и другие наблюдаемые явления.'}
+};
+const OPEN_RASTERS = {
+ opentopo: {
+  title:'OpenTopoMap', group:'basemaps', preview:'opentopo', opacity:100, tileSize:256,
+  desc:'Топографическая карта мира: рельеф, высоты, лес и дороги.',
+  details:'© OpenStreetMap contributors, SRTM · стиль OpenTopoMap, CC BY-SA 3.0. Публичный сервер без SLA; тайлы z0–17.',
+  source:'OpenTopoMap · OpenStreetMap · SRTM', url:'https://opentopomap.org/about',
+  attribution:'<a href="https://opentopomap.org/">OpenTopoMap</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, SRTM · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>',
+  urlTemplate:'https://tile.opentopomap.org/{z}/{x}/{y}.png', minzoom:0, maxzoom:17
+ },
+ 'mapterhorn-imagery': {
+  title:'Mapterhorn Imagery', group:'satellite', preview:'mapterhorn', opacity:100, tileSize:512,
+  desc:'Свежая открытая мозаика: Sentinel-2 10 м на весь мир, Blue Marble и аэросъёмка Швейцарии.',
+  details:'Открытые источники Copernicus, NASA и swisstopo; полный список атрибуции — на mapterhorn.com/attribution. Тайлы WebP 512 px, z0–16.',
+  source:'Mapterhorn · Copernicus / NASA / swisstopo', url:'https://mapterhorn.com/attribution',
+  attribution:'<a href="https://mapterhorn.com/attribution">Mapterhorn Imagery</a> · открытые данные Copernicus / NASA / swisstopo и др.',
+  urlTemplate:'https://tiles.mapterhorn.com/imagery/{z}/{x}/{y}.webp', minzoom:0, maxzoom:16
+ },
+ 'nasa-gibs': {
+  title:'NASA GIBS · MODIS Terra', group:'satellite', preview:'nasa', opacity:100, tileSize:256,
+  desc:'Дневной снимок Земли MODIS Terra True Color за 1 июля 2024 года.',
+  details:'Проверенный снимок MODIS Terra Corrected Reflectance True Color (01.07.2024) через NASA GIBS, WMTS z0–9. Другие продукты GIBS (Blue Marble, VIIRS) доступны на сайте NASA.',
+  source:'NASA GIBS · ESDIS', url:'https://nasa-gibs.github.io/gibs-api-docs/',
+  attribution:'<a href="https://earthdata.nasa.gov/gibs">NASA EOSDIS GIBS</a> · MODIS Terra True Color, 01.07.2024',
+  urlTemplate:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/2024-07-01/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg', minzoom:0, maxzoom:9
+ },
+ gebco: {
+  title:'GEBCO · батиметрия', group:'relief', preview:'gebco', opacity:88,
+  desc:'Глобальная батиметрия и рельеф дна GEBCO с затенением.',
+  details:'GEBCO_2026 Grid, WMS-слой GEBCO_LATEST. Public domain; коммерческое использование разрешено с указанием источника и DOI. Не для навигации.',
+  source:'GEBCO · IHO / IOC', url:'https://www.gebco.net/data-products/gebco-web-services/web-map-service',
+  attribution:'<a href="https://www.gebco.net/">GEBCO</a> · батиметрия GEBCO_2026',
+  urlTemplate:'https://wms.gebco.net/mapserv?request=GetMap&service=WMS&version=1.1.1&layers=GEBCO_LATEST&styles=&format=image/jpeg&transparent=false&srs=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256', maxzoom:10
+ },
+ emodnet: {
+  title:'EMODnet Bathymetry', group:'relief', preview:'emodnet', opacity:88,
+  desc:'Детальная батиметрия европейских морей и прилегающих вод.',
+  details:'EMODnet Bathymetry WMS, слой emodnet:mean_multicolour. Обычно CC BY 4.0; перед публичным использованием сверить условия и метаданные продукта.',
+  source:'EMODnet · Европейская комиссия', url:'https://emodnet.ec.europa.eu/en/terms-use-emodnet-online-services-data-and-data-products',
+  attribution:'<a href="https://emodnet.ec.europa.eu/">EMODnet Bathymetry</a>',
+  urlTemplate:'https://ows.emodnet-bathymetry.eu/wms?service=WMS&version=1.1.1&request=GetMap&layers=emodnet:mean_multicolour&styles=&srs=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256&format=image/png&transparent=true', maxzoom:10
+ },
+ 'jrc-gsw': {
+  title:'JRC Global Surface Water', group:'earth', preview:'ocean', opacity:88,
+  desc:'Постоянная и сезонная вода 1984–2021: где и как часто была вода.',
+  details:'Тайлы occurrence v1.4 (1984–2021, 30 м), Source: EC JRC/Google, Pekel et al. 2016. Синим — постоянная вода, красным — редкая.',
+  source:'EC JRC / Google', url:'https://global-surface-water.appspot.com/',
+  attribution:'Source: <a href="https://global-surface-water.appspot.com/">EC JRC/Google</a> · Global Surface Water (Pekel et al. 2016)',
+  urlTemplate:'https://storage.googleapis.com/global-surface-water/tiles2021/occurrence/{z}/{x}/{y}.png', minzoom:0, maxzoom:13
+ },
+ soilgrids: {
+  title:'SoilGrids 2.0 · SOC 0–5 см', group:'earth', preview:'soil', opacity:82,
+  desc:'Содержание органического углерода в почве (0–5 см), 250 м, ISRIC.',
+  details:'SoilGrids 2.0, слой soc_0-5cm_mean (g/kg), модельные оценки. ISRIC World Soil Information, CC BY 4.0. Тайлы WMS, z0–10.',
+  source:'ISRIC World Soil Information', url:'https://www.isric.org/explore/soilgrids',
+  attribution:'<a href="https://soilgrids.org/">SoilGrids 2.0</a> · ISRIC World Soil Information · CC BY 4.0',
+  urlTemplate:'https://maps.isric.org/mapserv?map=/map/soc.map&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=soc_0-5cm_mean&STYLES=&FORMAT=image/png&TRANSPARENT=true&SRS=EPSG:3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}', maxzoom:10
+ },
+ macrostrat: {
+  title:'Macrostrat · геологическая карта', group:'earth', preview:'geology', opacity:78,
+  desc:'Геология мира из сотен региональных карт; цвет — возраст пород.',
+  details:'Macrostrat, CC BY 4.0; цитировать Macrostrat и первоисточники. Покрытие неравномерное: США и Европа детальнее. Растр carto до z14, пустые тайлы прозрачны.',
+  source:'Macrostrat', url:'https://macrostrat.org/',
+  attribution:'<a href="https://macrostrat.org/">Macrostrat</a> · CC BY 4.0',
+  urlTemplate:'macrostrat://{z}/{x}/{y}.png', minzoom:0, maxzoom:14
+ },
+ etopo: {
+  title:'ETOPO 2022 · рельеф и дно', group:'relief', preview:'relief', opacity:88,
+  desc:'Глобальная цветовая отмывка рельефа суши и батиметрии NOAA NCEI, 15″.',
+  details:'NOAA NCEI ETOPO 2022 Color Shaded Relief (CC0/public domain). Не для навигации. Тайлы запрашиваются через ArcGIS ImageServer exportImage, z0–10.',
+  source:'NOAA NCEI', url:'https://www.ncei.noaa.gov/products/etopo-global-relief-model',
+  attribution:'<a href="https://www.ncei.noaa.gov/products/etopo-global-relief-model">NOAA NCEI ETOPO 2022</a> · public domain',
+  urlTemplate:'https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_global_mosaic_hillshade/ImageServer/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png&transparent=true&f=image', maxzoom:10
+ },
+ 'dwd-icon': {
+  title:'DWD ICON · осадки', group:'climate', preview:'chelsa', opacity:82,
+  desc:'Глобальный прогноз осадков ICON от немецкой метеослужбы DWD.',
+  details:'Deutscher Wetterdienst, CC BY 4.0. WMS-слой Icon_reg025_fd_sl_TOTPREC (текущий доступный срок). Не заменяет официальные предупреждения.',
+  source:'Deutscher Wetterdienst', url:'https://www.dwd.de/EN/ourservices/opendata/opendata.html',
+  attribution:'<a href="https://www.dwd.de/">DWD ICON</a> · Deutscher Wetterdienst · CC BY 4.0',
+  urlTemplate:'https://maps.dwd.de/geoserver/wms?service=WMS&version=1.1.1&request=GetMap&layers=dwd:Icon_reg025_fd_sl_TOTPREC&styles=&format=image/png&transparent=true&srs=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256', maxzoom:8
+ },
+ koppen: {
+  title:'Köppen–Geiger · Beck et al.', group:'climate', preview:'koppen', opacity:92,
+  desc:'Климатические классы Земли по Beck et al. (1980–2016).',
+  details:'Сервис Beck_CurrentKoeppenClimates (ArcGIS Online), CC BY 4.0, Beck et al. 2018. Тайлы z1–7; на крупных масштабах растягиваются. 24 класса.',
+  source:'Beck et al. · CC BY 4.0', url:'https://www.gloh2o.org/koppen',
+  attribution:'Köppen–Geiger · H. E. Beck et al. (2018) · CC BY 4.0',
+  urlTemplate:'https://tiles.arcgis.com/tiles/nv4hu30QaS73Lf3E/arcgis/rest/services/Beck_CurrentKoeppenClimates/MapServer/tile/{z}/{y}/{x}', minzoom:1, maxzoom:7
+ },
+ worldpop: {
+  title:'WorldPop · население 1 км', group:'society', preview:'population', opacity:80,
+  desc:'Оценки численности населения WorldPop (1 км, 2000–2020) цветовой шкалой.',
+  details:'WorldPop, University of Southampton, CC BY 4.0. Слой Total Population 1 km через ArcGIS ImageServer. Не использовать для слежки и дискриминации.',
+  source:'WorldPop · University of Southampton', url:'https://www.worldpop.org/',
+  attribution:'<a href="https://www.worldpop.org/">WorldPop</a> · University of Southampton · CC BY 4.0',
+  urlTemplate:'https://worldpop.arcgis.com/arcgis/rest/services/WorldPop_Total_Population_1km/ImageServer/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png&transparent=true&f=image', maxzoom:10
+ }
+};
+const OPEN_VECTORS = {
+ ourairports: {
+  title:'OurAirports · аэропорты', group:'places', preview:'airports',
+  desc:'Аэропорты с регулярным сообщением или кодом IATA из открытого справочника OurAirports.',
+  details:'Public domain / Unlicense. Локальный срез (9 263 аэропорта) из CSV OurAirports, собран tools/prepare_airports.py. Справочник, а не оперативная сводка; подписи и статусы рейсов не показываются.',
+  source:'OurAirports', url:'https://ourairports.com/data/', attribution:'OurAirports · public domain', kind:'local', src:'data/airports.json'
+ },
+ 'usgs-quakes': {
+  title:'USGS Earthquakes · M2.5+', group:'events', preview:'quake',
+  desc:'Землетрясения магнитудой 2.5 и выше за последние 7 дней по данным USGS.',
+  details:'Живой GeoJSON-фид USGS 2.5_week.geojson, обновляется при включении. Public domain; это не система предупреждения. Размер круга зависит от магнитуды, цвет — от глубины.',
+  source:'USGS Earthquake Hazards Program', url:'https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php',
+  attribution:'<a href="https://earthquake.usgs.gov/">USGS Earthquake Hazards Program</a> · public domain', kind:'live', src:'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson'
+ }
+};
+const OPEN_BLANK_TILE=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg=='),c=>c.charCodeAt(0)).buffer;
+if(typeof maplibregl!=='undefined'){
+ maplibregl.addProtocol('macrostrat',async({url},controller)=>{
+  const m=url.match(/^macrostrat:\/\/(\d+)\/(\d+)\/(\d+)\.png$/);
+  if(!m)throw Error('Некорректный адрес Macrostrat');
+  const [,z,x,y]=m;
+  const res=await fetch(`https://tiles.macrostrat.org/carto/${z}/${x}/${y}.png`,{signal:controller.signal});
+  if(res.status===404||res.status===410)return {data:OPEN_BLANK_TILE.slice(0)};
+  if(!res.ok)throw Error('Macrostrat HTTP '+res.status);
+  return {data:await res.arrayBuffer()}
+ })
+}
+const openVectorState={data:new Map(),applied:new Map(),loadedAt:new Map(),loading:new Map(),errors:new Set()};
+function openVectorSourceId(id){return 'open-'+id}
+function openSetVectorData(id,data){
+ const source=map.getSource(openVectorSourceId(id));
+ if(!source)return;
+ if(openVectorState.applied.get(id)===data)return;
+ openVectorState.applied.set(id,data);source.setData(data)
+}
+function openAddVectorLayers(id){
+ const source=openVectorSourceId(id);
+ if(!map.getSource(source))map.addSource(source,{type:'geojson',data:{type:'FeatureCollection',features:[]},attribution:OPEN_VECTORS[id].attribution});
+ if(id==='ourairports'){
+  if(!map.getLayer('open-airports'))map.addLayer({id:'open-airports',type:'circle',source,minzoom:2,layout:{visibility:'visible'},paint:{
+   'circle-radius':['interpolate',['linear'],['zoom'],2,1.3,6,2.4,10,4.4,14,6],
+   'circle-color':'#ffd27a','circle-opacity':.9,'circle-stroke-color':'#1a1d14','circle-stroke-width':.7
+  }},layerBefore('open-airports'))
+ }else if(id==='usgs-quakes'){
+  if(!map.getLayer('open-quakes'))map.addLayer({id:'open-quakes',type:'circle',source,layout:{visibility:'visible'},paint:{
+   'circle-radius':['interpolate',['linear'],['get','mag'],2.5,2.3,4.5,5,7,11],
+   'circle-color':['interpolate',['linear'],['get','depth'],0,'#ff6b5a',70,'#ffb347',300,'#6ab0ff'],
+   'circle-opacity':.82,'circle-stroke-color':'#ffffff','circle-stroke-width':1
+  }},layerBefore('open-quakes'))
+ }
+ orderLayer(id==='ourairports'?'open-airports':'open-quakes')
+}
+function openRemoveVectorLayers(id){
+ const layer=id==='ourairports'?'open-airports':'open-quakes',source=openVectorSourceId(id);
+ if(map.getLayer(layer))map.removeLayer(layer);
+ if(map.getSource(source))map.removeSource(source);
+ openVectorState.applied.delete(id);openVectorState.errors.delete(id)
+}
+function openQuakeGeoJSON(data){
+ const features=[];
+ for(const f of Array.isArray(data?.features)?data.features:[]){
+  const c=f?.geometry?.coordinates,p=f?.properties||{};
+  if(!Array.isArray(c)||!Number.isFinite(c[0])||!Number.isFinite(c[1]))continue;
+  if(Math.abs(c[0])>180||Math.abs(c[1])>90)continue;
+  features.push({type:'Feature',geometry:{type:'Point',coordinates:[c[0],c[1]]},properties:{mag:Number(p.mag)||0,depth:Number(c[2])||0,place:String(p.place||''),time:Number(p.time)||0}})
+ }
+ return {type:'FeatureCollection',features}
+}
+function openLoadVector(id,force=false){
+ const cfg=OPEN_VECTORS[id],cached=openVectorState.data.get(id);
+ if(cached&&!force&&(cfg.kind==='local'||Date.now()-(openVectorState.loadedAt.get(id)||0)<300000))return Promise.resolve(cached);
+ if(openVectorState.loading.get(id))return openVectorState.loading.get(id);
+ const job=(async()=>{
+  const url=cfg.kind==='local'?new URL(cfg.src,location.href).href:cfg.src;
+  const res=await fetch(url,{cache:cfg.kind==='local'?'default':'no-store'});
+  if(!res.ok)throw Error('HTTP '+res.status);
+  let data=await res.json();
+  if(id==='usgs-quakes')data=openQuakeGeoJSON(data);
+  if(!data||data.type!=='FeatureCollection'||!Array.isArray(data.features))throw Error('Некорректный GeoJSON');
+  openVectorState.data.set(id,data);openVectorState.loadedAt.set(id,Date.now());openVectorState.errors.delete(id);
+  return data
+ })().catch(error=>{
+  openVectorState.errors.add(id);
+  if(typeof logIssue==='function')logIssue('data','Слой '+cfg.title+': '+error.message,error,{layer:id});
+  if(typeof notify==='function')notify(cfg.title+' · не удалось загрузить данные');
+  return null
+ }).finally(()=>openVectorState.loading.delete(id));
+ openVectorState.loading.set(id,job);
+ return job
+}
+function syncOpenVectorLayers(){
+ if(typeof map==='undefined'||!map.getStyle||!map.getStyle())return;
+ for(const id of Object.keys(OPEN_VECTORS)){
+  const on=!!preferences[id],source=openVectorSourceId(id);
+  if(!on){openRemoveVectorLayers(id);continue}
+  openAddVectorLayers(id);
+  const cached=openVectorState.data.get(id);
+  if(cached){openSetVectorData(id,cached);continue}
+  if(openVectorState.errors.has(id))continue;
+  openLoadVector(id).then(data=>{
+   if(!data||!preferences[id]||!map.getSource(source))return;
+   openSetVectorData(id,data)
+  })
+ }
+}
+window.addEventListener('online',()=>{
+ openVectorState.errors.clear();openVectorState.loadedAt.clear();
+ if(typeof map!=='undefined'&&map.getStyle&&map.getStyle())syncOpenVectorLayers()
+});
+function openLayerAttribution(id){
+ return OPEN_RASTERS[id]?.attribution||OPEN_VECTORS[id]?.attribution||''
+}

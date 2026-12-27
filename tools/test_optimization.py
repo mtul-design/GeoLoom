@@ -436,7 +436,7 @@ def mode_switch_flow(pw, url):
     browser = pw.chromium.launch(channel='msedge', headless=True)
     ctx, page, errors = perf.open_page(
         browser, url, perf.Recorder(),
-        layers={'space': False, 'base': 'satellite', 'satelliteMode': 'esri',
+        layers={'space': False, 'base': 'satellite', 'satelliteMode': 'esri', 'modeVersion': 2,
                 'terrain': False, 'contours': False},
         options={'graphicsQuality': 'medium', 'startup': 'don'}, viewport=(960, 540),
         extra_init=perf.delay_init(80) + ESRI_COUNT_INIT)
