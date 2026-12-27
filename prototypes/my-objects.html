@@ -153,11 +153,9 @@ h2{margin:0;font-size:15.5px;line-height:1.2;font-weight:600;letter-spacing:-.01
 .obj{display:flex;align-items:center;gap:5px;padding:3px 4px 3px 6px;border:1px solid transparent;border-radius:8px;transition:background .14s,border-color .14s,opacity .16s;cursor:pointer;min-height:36px}
 .obj:hover{background:color-mix(in srgb,var(--water) 5%,var(--surface));border-color:color-mix(in srgb,var(--rule) 70%,transparent)}
 .obj.selected{background:color-mix(in srgb,var(--water) 10%,var(--surface));border-color:color-mix(in srgb,var(--water) 40%,var(--rule));box-shadow:0 1px 6px #00000010}
-.obj.is-hidden .obj-icon,.obj.is-hidden .obj-info,.obj.is-hidden .obj-check{opacity:.48}
+.obj.is-hidden .obj-info,.obj.is-hidden .obj-check{opacity:.48}
 .obj.is-hidden .obj-name{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 55%,transparent)}
 .obj-check{width:14px;height:14px;min-width:14px;flex:none;margin:0 1px;accent-color:var(--water);cursor:pointer}
-.obj-icon{width:26px;height:26px;flex:none;display:grid;place-items:center;border-radius:7px;color:var(--c,var(--water));background:color-mix(in srgb,var(--c,var(--water)) 15%,var(--surface));border:1px solid color-mix(in srgb,var(--c,var(--water)) 28%,var(--rule))}
-.obj-icon svg{width:14px;height:14px}
 .obj-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .obj-name-line{display:flex;align-items:center;gap:2px;min-width:0}
 .obj-name{font-size:11.5px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.005em}
@@ -568,7 +566,6 @@ function rowEl(o){
  card.style.setProperty('--c',o.color);
  const html=[];
  if(state.selecting&&!state.bin)html.push(`<input type="checkbox" class="obj-check" ${state.checked.has(o.id)?'checked':''} aria-label="Выделить ${esc(o.name)}">`);
- html.push(`<span class="obj-icon">${icon(iconKey(o),17)}</span>`);
  html.push(`<div class="obj-info"><div class="obj-name-line"><strong class="obj-name">${esc(o.name)}</strong>${state.bin?'':`<button type="button" class="obj-star${o.favorite?' on':''}" title="${o.favorite?'Убрать из избранного':'В избранное'}" aria-label="${o.favorite?'Убрать из избранного':'В избранное'}" aria-pressed="${o.favorite}">${icon('star',12)}</button>`}</div><span class="obj-meta">${esc(o.meta)}</span></div>`);
  if(state.bin)html.push(`<div class="obj-actions"><button type="button" class="row-btn" data-act="restore" title="Восстановить" aria-label="Восстановить ${esc(o.name)}">${icon('restore',15)}</button><button type="button" class="row-btn" data-act="purge" title="Удалить навсегда" aria-label="Удалить навсегда ${esc(o.name)}">${icon('trash',15)}</button></div>`);
  else html.push(`<div class="obj-actions"><button type="button" class="row-btn eye${o.hidden?' off':''}" data-act="eye" title="${o.hidden?'Показать на карте':'Скрыть с карты'}" aria-label="${o.hidden?'Показать на карте':'Скрыть с карты'}" aria-pressed="${!o.hidden}">${icon(o.hidden?'hidden':'eye',15)}</button><button type="button" class="row-btn edit" data-act="edit" title="Открыть карточку" aria-label="Редактировать ${esc(o.name)}">${icon('edit',15)}</button></div>`);
