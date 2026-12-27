@@ -1,7 +1,7 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="ui.css?v=50">
-<link rel="stylesheet" href="editor.css?v=13"><link rel="stylesheet" href="palette.css?v=5"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=1"><link rel="stylesheet" href="scene.css?v=4"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="editor.css?v=13"><link rel="stylesheet" href="palette.css?v=5"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=1"><link rel="stylesheet" href="scene.css?v=4"><link rel="stylesheet" href="route.css?v=1"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='light'?'light':'dark'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -30,6 +30,7 @@
 <nav aria-label="Инструменты">
 <button id="pin" data-icon="pin" title="Поставить метку"></button>
 <button id="ruler" data-icon="ruler" title="Линия · измерить расстояние"></button>
+<button id="route" data-icon="route" title="Маршрут" aria-pressed="false"></button>
 <button id="shapes" data-icon="shapes" title="Объекты" aria-expanded="false" aria-controls="shapeMenu"></button>
 <button id="shapeEdit" data-icon="edit" title="Редактировать объект на карте"></button>
 <button id="undo" data-icon="undo" title="Отменить · Ctrl+Z" disabled></button>
@@ -176,6 +177,34 @@
  </div>
  <div id="editMore" role="menu" aria-label="Действия с объектом" hidden></div>
 </section>
+<section id="routePanel" class="routePanel" data-private aria-label="Маршрут" hidden>
+ <div class="routeHead">
+  <div class="routeTitle">
+   <span class="routeGlyph" aria-hidden="true"></span>
+   <div class="routeTitleText"><h2>Маршрут</h2><small id="routeSummary">Укажите точки маршрута</small></div>
+  </div>
+  <button type="button" id="routeClose" class="routeIconBtn" title="Закрыть маршрут" aria-label="Закрыть маршрут"></button>
+ </div>
+ <div class="routeBody">
+  <div class="routeProfiles" role="group" aria-label="Профиль маршрута">
+   <button type="button" data-route-profile="car" aria-pressed="true" title="На машине" aria-label="На машине"></button>
+   <button type="button" data-route-profile="transit" aria-pressed="false" title="На общественном транспорте" aria-label="На общественном транспорте"></button>
+   <button type="button" data-route-profile="foot" aria-pressed="false" title="Пешком" aria-label="Пешком"></button>
+   <button type="button" data-route-profile="bike" aria-pressed="false" title="На велосипеде" aria-label="На велосипеде"></button>
+  </div>
+  <div id="routeWaypoints" class="routeWaypoints" aria-label="Точки маршрута"></div>
+  <button type="button" id="routeAddPoint" class="routeAdd" aria-pressed="false" hidden>+ Добавить точку</button>
+  <div id="routeHint" class="routeHint">Кликните по карте, чтобы поставить первую точку.</div>
+  <div id="routeError" class="routeError" role="alert" hidden></div>
+  <div id="routeLegs" class="routeLegs" hidden></div>
+ </div>
+ <div class="routeFoot">
+  <button type="button" id="routeClear" class="routeGhost" disabled>Очистить</button>
+  <span class="routeSpacer"></span>
+  <button type="button" id="routeSave" class="routePrimary" disabled>Сохранить как путь</button>
+ </div>
+ <div class="routeAttribution">© OpenStreetMap contributors · OSRM / FOSSGIS · Transitous</div>
+</section>
 <div id="status" role="status">Загрузка атласа…</div>
 <dialog id="options">
 <form id="settingsForm">
@@ -284,8 +313,9 @@
 <div id="placeHeight"></div>
 <button data-action="pin">Поставить метку</button>
 <button data-action="path">Добавить в путь</button>
+<button data-action="route">Добавить в маршрут</button>
 <button data-action="copy">Скопировать координаты</button>
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=8"></script><script src="settings.js?v=33"></script><script src="atlas.js?v=34"></script><script src="menus.js?v=15"></script><script src="osm.js?v=30"></script><script src="project.js?v=5"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=1"></script><script src="library.js?v=50"></script><script src="features.js?v=2"></script><script src="exchange.js?v=1"></script><script src="navigation.js?v=29"></script><script src="ui.js?v=33"></script><script src="analysis-core.js?v=1"></script><script src="analysis.js?v=1"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=4"></script><script src="palette.js?v=6"></script><script src="properties.js?v=9"></script><script src="editor.js?v=11"></script><script src="vertices.js?v=2"></script><script src="terrain.js?v=46"></script><script src="contours.js?v=36"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=28"></script><script src="water.js?v=7"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=10"></script><script src="imagery.js?v=72"></script><script src="update.js?v=3"></script></body></html>
+<script src="vendor/maplibre-gl.js?v=2"></script><script src="logs.js?v=8"></script><script src="settings.js?v=33"></script><script src="atlas.js?v=34"></script><script src="menus.js?v=15"></script><script src="osm.js?v=30"></script><script src="project.js?v=5"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=1"></script><script src="library.js?v=50"></script><script src="features.js?v=2"></script><script src="exchange.js?v=1"></script><script src="navigation.js?v=30"></script><script src="ui.js?v=34"></script><script src="analysis-core.js?v=1"></script><script src="analysis.js?v=1"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=4"></script><script src="palette.js?v=6"></script><script src="properties.js?v=9"></script><script src="editor.js?v=12"></script><script src="vertices.js?v=2"></script><script src="terrain.js?v=46"></script><script src="contours.js?v=36"></script><script src="atmosphere.js?v=28"></script><script src="sky.js?v=28"></script><script src="water.js?v=7"></script><script src="weather-core.js?v=1"></script><script src="weather.js?v=10"></script><script src="imagery.js?v=72"></script><script src="route.js?v=1"></script><script src="update.js?v=3"></script></body></html>

@@ -537,6 +537,7 @@ $('places').onclick=async e=>{
  const action=e.target.closest('button')?.dataset.action;
  if(!action||!target)return;
  const pos=target.slice();dismiss();
+ if(action==='route'){if(typeof Route!=='undefined')Route.addPoint(pos);return}
  if(action==='pin')createPin(pos);
  if(action==='path')addVertex(pos);
  if(action==='center')map.easeTo({center:pos,duration:450});

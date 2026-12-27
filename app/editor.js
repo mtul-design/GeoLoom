@@ -39,6 +39,7 @@ function resetEditor(){
 function choose(next){
  if(writing)return false;
  if(next&&!canTarget(book.activeLayer,book.activeFolder))return false;
+ if(next&&typeof Route!=='undefined'&&Route.active())Route.close();
  if(route.length||draftShape){
   if(next&&!confirm('Отменить текущее построение?'))return false;
   pushUndo()
@@ -655,7 +656,7 @@ map.on('mousemove',e=>{
  try{validateObject(r);previewObject(r)}catch{previewObject(null)}
 });
 map.on('click',e=>{
- if((e.originalEvent?.button??0)!==0||vertexDrag||writing)return;
+ if((e.originalEvent?.button??0)!==0||vertexDrag||writing||(typeof Route!=='undefined'&&Route.active()))return;
  const ll=surface(e.point);if(!ll)return;
  const pos=ll.wrap().toArray();
  if(mode==='pin')createPin(pos);
@@ -685,6 +686,7 @@ window.addEventListener('keydown',e=>{
  if(e.key==='Escape'){
   if(orbit||look)return;
   if(vertexDrag){cancelVertex();return}
+  if(typeof Route!=='undefined'&&Route.active()){e.preventDefault();Route.close();return}
   if(!$('shapeMenu').hidden){Palette.close();$('shapes').focus();return}
   if(!$('layers').hidden){layersOpen(false);return}
   if(mode||editId){closeEditorPopups();choose('');return}

@@ -27,6 +27,12 @@ const symbols={
  border:'M3 7V3h4m4 0h3m4 0h3v4m0 4v3m0 4v3h-4m-4 0h-3m-4 0H3v-4m0-4v-3',
  city:'M2 21H22M4 21V8h7v13m0-16V3h9v18M7 12v1m0 3v1M15 7h1m-1 4h1',
  focus:'M2 20C9 20 4 8 12 12S13 4 22 3',shapes:'M4 5H12V13H4Z M20 13a5 5 0 1 1-10 0a5 5 0 1 1 10 0',
+ route:'M6 19a2 2 0 1 0 0-4a2 2 0 1 0 0 4M18 9a2 2 0 1 0 0-4a2 2 0 1 0 0 4M6 15v-3a4 4 0 0 1 4-4h3M18 9v3a4 4 0 0 1-4 4h-3',
+ car:'M4 16V12l2-5h12l2 5v4M4 12h16M6 16a2 2 0 1 0 4 0a2 2 0 1 0-4 0M14 16a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+ transit:'M5 18V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v12M5 18h14M7 18v2M17 18v2M7 8h10v5H7zM8 15h.01M16 15h.01',
+ foot:'M13 5.6a1.6 1.6 0 1 0 0-3.2a1.6 1.6 0 0 0 0 3.2M13 7l-1.5 5 3 2.2 1 4.3M12.8 8.2l2.4 2 1.5-1M12.4 8.2l-2.8 2.2M11.5 12l-2.5 3.2-1.6 3.3',
+ bike:'M5.5 21a3.5 3.5 0 1 0 0-7a3.5 3.5 0 1 0 0 7M18.5 21a3.5 3.5 0 1 0 0-7a3.5 3.5 0 1 0 0 7M15 6a1 1 0 1 0 0-2a1 1 0 1 0 0 2M12 17.5V14l-3-3 4-3 2 3h2',
+ up:'M6 14l6-6 6 6',down:'M6 10l6 6 6-6',
  plus:'M4 12H20M12 4V20',minus:'M4 12H20'
 };
 function icon(key){
@@ -44,7 +50,10 @@ function toggleLibrary(open){
  document.body.classList.toggle('fold',!open);
  $('panel').setAttribute('aria-expanded',String(open));
  $('hits').replaceChildren();
- if(open)layersOpen(false);
+ if(open){
+  layersOpen(false);
+  if(typeof Route!=='undefined'&&Route.active())Route.close()
+ }
 }
 $('panel').onclick=()=>toggleLibrary(document.body.classList.contains('fold'));
 $('hideLibrary').onclick=()=>toggleLibrary(false);

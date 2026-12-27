@@ -96,6 +96,7 @@ GPU не отключается (`--disable-gpu` запрещён); WebGPU по�
 | Wikimapia | `i0–i15.wikimapia.org` | `wikimapia://` |
 | ESA WorldCover 2021 | `mapproxy.terrascope.be` | `worldcover://` WMS |
 | Рельеф | Mapzen → Mapterhorn → Copernicus GLO-30 | `terrain.js`, `dem://`/`bathy://` |
+| Маршруты | FOSSGIS OSRM (`routing.openstreetmap.de`) и Transitous/MOTIS (`api.transitous.org`) | `route.js`: GET `/route/v1/driving/...` для машины/велосипеда/пешком и GET `/api/v6/plan` по парам точек для общественного транспорта |
 
 Сетевые ошибки не оставляют вечный баннер: растры повторяются (4/12/30 с), DEM переключает провайдера и повторяется (5/15/30 с и по `online`), OSM пересоздаёт источник по `online`, изолинии пересчитываются. Виртуальный хост `atlas.geoloom.local` обслуживает локальные файлы с `DenyCors`; навигация и сообщения экспорта ограничены `NavigationStarting`/`WebMessageReceived`.
 
