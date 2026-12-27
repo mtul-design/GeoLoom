@@ -1,0 +1,1985 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Карта, которую можно продавать — открытые слои для GeoLoom</title>
+<meta name="description" content="Интерактивное исследование: какие открытые картографические слои можно использовать в коммерческом GeoLoom, что уже есть, что добавить и где лицензионные ловушки.">
+<meta name="color-scheme" content="dark light">
+<script>
+try {
+  const saved = localStorage.getItem("gl-article-theme");
+  if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+} catch (e) {}
+</script>
+<link rel="icon" type="image/png" href="assets/geoloom.png">
+<link rel="stylesheet" href="assets/fonts/plex.css">
+<style>
+:root {
+  --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  --bg: #0c1611;
+  --bg-soft: #101d16;
+  --surface: #15241c;
+  --surface-2: #1a2c22;
+  --surface-3: #20362a;
+  --ink: #eef4ec;
+  --muted: #a6b9ab;
+  --faint: #70877a;
+  --line: rgba(185, 210, 193, .16);
+  --line-strong: rgba(185, 210, 193, .30);
+  --water: #8db9ff;
+  --accent: #ff9b6d;
+  --green: #8bd49c;
+  --amber: #e9bd68;
+  --red: #ff958c;
+  --violet: #b9a9ff;
+  --shadow: 0 26px 70px rgba(0, 0, 0, .32);
+  --radius: 20px;
+  --radius-sm: 12px;
+  --wrap: 1180px;
+}
+html[data-theme="light"] {
+  --bg: #f1efe6;
+  --bg-soft: #e9eee6;
+  --surface: #fbfcf9;
+  --surface-2: #f2f5ef;
+  --surface-3: #e7ede4;
+  --ink: #17271f;
+  --muted: #4e6156;
+  --faint: #73857a;
+  --line: rgba(23, 39, 31, .14);
+  --line-strong: rgba(23, 39, 31, .28);
+  --water: #1f56b6;
+  --accent: #b54a1b;
+  --green: #226a3c;
+  --amber: #805700;
+  --red: #a32b23;
+  --violet: #5b45b7;
+  --shadow: 0 26px 60px rgba(46, 59, 49, .13);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; overflow-x: clip; }
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.62;
+  color: var(--ink);
+  background: var(--bg);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 65% 45% at 12% 6%, rgba(45, 123, 104, .25), transparent 65%),
+    radial-gradient(ellipse 55% 45% at 93% 2%, rgba(63, 105, 190, .20), transparent 65%),
+    radial-gradient(ellipse 60% 45% at 75% 86%, rgba(155, 86, 40, .10), transparent 70%);
+}
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .7;
+  background-image: repeating-radial-gradient(ellipse at 8% 12%, transparent 0 42px, var(--line) 43px 44px, transparent 45px 86px);
+  mask-image: linear-gradient(to bottom, black, transparent 72%);
+}
+html[data-theme="light"] body::after { opacity: .38; }
+img { max-width: 100%; display: block; }
+a { color: inherit; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+::selection { background: var(--accent); color: #101a15; }
+:focus-visible { outline: 2px solid var(--water); outline-offset: 3px; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.wrap { width: min(var(--wrap), calc(100% - 40px)); margin-inline: auto; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--muted); }
+
+/* Progress + header */
+#progress {
+  position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 90;
+  background: transparent; pointer-events: none;
+}
+#progressBar {
+  display: block; height: 100%; width: 0%; transform-origin: left;
+  background: linear-gradient(90deg, var(--green), var(--water), var(--accent));
+}
+.site-header {
+  position: sticky; top: 0; z-index: 80;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--line);
+}
+.header-inner {
+  display: flex; align-items: center; gap: 20px; min-height: 68px;
+}
+.brand {
+  display: inline-flex; align-items: center; gap: 10px; text-decoration: none;
+  font-weight: 600; letter-spacing: -.01em; white-space: nowrap;
+}
+.brand img { width: 28px; height: 28px; border-radius: 8px; }
+.brand em { font-style: normal; color: var(--faint); font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.site-nav { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.site-nav a {
+  text-decoration: none; font-size: 13.5px; color: var(--muted);
+  padding: 8px 12px; border-radius: 999px; transition: color .2s, background .2s;
+  white-space: nowrap;
+}
+.site-nav a:hover { color: var(--ink); background: var(--surface-2); }
+.site-nav a.active { color: var(--ink); background: var(--surface-2); }
+.icon-btn {
+  width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line);
+  background: var(--surface); display: inline-grid; place-items: center; flex: 0 0 auto;
+  transition: transform .2s, background .2s, border-color .2s;
+}
+.icon-btn:hover { transform: translateY(-1px); background: var(--surface-2); border-color: var(--line-strong); }
+.icon-btn svg { width: 18px; height: 18px; }
+.theme-sun { display: none; }
+html[data-theme="light"] .theme-sun { display: block; }
+html[data-theme="light"] .theme-moon { display: none; }
+
+/* Reusable */
+.kicker {
+  display: inline-flex; align-items: center; gap: 9px;
+  font: 600 11.5px var(--mono); letter-spacing: .14em; text-transform: uppercase;
+  color: var(--water); margin: 0 0 18px;
+}
+.kicker::before { content: ""; width: 24px; height: 1px; background: currentColor; opacity: .65; }
+.section { padding: clamp(76px, 9vw, 128px) 0 0; scroll-margin-top: 80px; }
+.section-head { max-width: 780px; margin-bottom: 34px; }
+h1, h2, h3 { margin: 0; line-height: 1.04; letter-spacing: -.04em; font-weight: 600; }
+h2 { font-size: clamp(2.15rem, 4.2vw, 3.9rem); }
+h3 { font-size: 1.18rem; line-height: 1.25; letter-spacing: -.02em; }
+.section-lead { margin: 18px 0 0; color: var(--muted); font-size: clamp(1rem, 1.5vw, 1.13rem); max-width: 700px; }
+.accent { color: var(--accent); }
+.water { color: var(--water); }
+.green { color: var(--green); }
+.amber { color: var(--amber); }
+.red { color: var(--red); }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  min-height: 46px; padding: 10px 20px; border-radius: 999px;
+  border: 1px solid var(--line-strong); text-decoration: none; font-weight: 600;
+  font-size: 14.5px; background: transparent; transition: transform .2s, background .2s, border-color .2s, color .2s;
+}
+.btn:hover { transform: translateY(-2px); background: var(--surface-2); }
+.btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.btn.primary:hover { background: var(--ink); opacity: .92; }
+.btn.small { min-height: 36px; padding: 6px 14px; font-size: 13px; }
+.btn svg { width: 16px; height: 16px; }
+.chip {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 999px;
+  min-height: 38px; padding: 7px 14px; font-size: 13.5px; color: var(--muted);
+  display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+  transition: background .2s, color .2s, border-color .2s, transform .2s;
+}
+.chip:hover { color: var(--ink); border-color: var(--line-strong); transform: translateY(-1px); }
+.chip.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.chip-count { font: 500 11px var(--mono); opacity: .65; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; border-radius: 999px;
+  padding: 4px 10px; font: 600 10.5px var(--mono); letter-spacing: .02em;
+  border: 1px solid transparent; white-space: nowrap;
+}
+.pill.open { background: color-mix(in srgb, var(--green) 15%, transparent); color: var(--green); border-color: color-mix(in srgb, var(--green) 34%, transparent); }
+.pill.conditional { background: color-mix(in srgb, var(--amber) 15%, transparent); color: var(--amber); border-color: color-mix(in srgb, var(--amber) 32%, transparent); }
+.pill.avoid { background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); border-color: color-mix(in srgb, var(--red) 32%, transparent); }
+.pill.branch { background: color-mix(in srgb, var(--violet) 15%, transparent); color: var(--violet); border-color: color-mix(in srgb, var(--violet) 34%, transparent); }
+.pill.neutral { background: var(--surface-2); color: var(--muted); border-color: var(--line); }
+.card-note {
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 75%, transparent);
+  border-radius: var(--radius-sm); padding: 16px 18px; color: var(--muted); font-size: 14px;
+}
+.card-note strong { color: var(--ink); }
+code {
+  font: 0.88em var(--mono); background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: 6px; padding: 2px 6px; overflow-wrap: anywhere;
+}
+.reveal { opacity: 0; transform: translateY(20px); transition: opacity .65s ease, transform .65s cubic-bezier(.2,.7,.2,1); }
+.reveal.in { opacity: 1; transform: none; }
+
+/* Hero */
+.hero {
+  display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, .96fr);
+  gap: clamp(30px, 5vw, 70px); align-items: center;
+  min-height: calc(100vh - 68px); padding-top: clamp(42px, 5vw, 70px); padding-bottom: 54px;
+}
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 9px; margin-bottom: 22px;
+  font: 500 11.5px var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--muted);
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 70%, transparent);
+  border-radius: 999px; padding: 8px 13px;
+}
+.pulse-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 18%, transparent); animation: pulse 2.6s ease-out infinite; }
+@keyframes pulse { 0%,100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 20%, transparent); } 50% { box-shadow: 0 0 0 8px transparent; } }
+.hero h1 { font-size: clamp(3.1rem, 5.2vw, 4.9rem); line-height: .94; letter-spacing: -.055em; }
+.grad {
+  background: linear-gradient(100deg, var(--green), var(--water) 48%, var(--accent));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.hero .lead { margin: 26px 0 0; max-width: 560px; color: var(--muted); font-size: clamp(1.05rem, 1.65vw, 1.25rem); line-height: 1.55; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+.hero-stats {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
+  margin-top: 42px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.hero-stat { padding: 15px 16px 15px 0; }
+.hero-stat + .hero-stat { padding-left: 16px; border-left: 1px solid var(--line); }
+.hero-stat b { display: block; font: 600 clamp(1.25rem, 2vw, 1.65rem)/1.1 var(--mono); letter-spacing: -.04em; }
+.hero-stat span { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.hero-visual { position: relative; min-height: 500px; display: grid; place-items: center; }
+.hero-orbit { position: absolute; inset: 6% 2%; border-radius: 50%; border: 1px dashed var(--line-strong); transform: rotate(-16deg); pointer-events: none; }
+.hero-orbit::before, .hero-orbit::after { content: ""; position: absolute; border-radius: 50%; border: 1px solid var(--line); }
+.hero-orbit::before { inset: 9% -5%; }
+.hero-orbit::after { inset: 22% -12%; border-style: dashed; }
+.hero-card {
+  position: relative; width: min(100%, 520px); border-radius: 26px; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow);
+  transform: rotate(2.4deg); transition: transform .5s cubic-bezier(.2,.7,.2,1);
+}
+.hero-card:hover { transform: rotate(0deg) translateY(-4px); }
+.hero-card img { width: 100%; height: 310px; object-fit: cover; object-position: 50% 46%; }
+.hero-card::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, transparent 46%, rgba(8, 16, 12, .86) 100%); }
+.hero-card-meta { position: absolute; z-index: 1; left: 20px; right: 20px; bottom: 18px; display: flex; justify-content: space-between; gap: 12px; align-items: end; color: #eef4ec; }
+.hero-card-meta b { display: block; font-size: 17px; letter-spacing: -.02em; }
+.hero-card-meta small { color: #b9cbbf; font: 500 10.5px var(--mono); }
+.hero-card-tag { font: 600 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; border: 1px solid rgba(255,255,255,.35); padding: 6px 9px; border-radius: 999px; background: rgba(8, 16, 12, .4); white-space: nowrap; }
+.float-chip {
+  position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 2px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(14px);
+  border: 1px solid var(--line-strong); border-radius: 14px; padding: 10px 13px;
+  box-shadow: 0 12px 32px rgba(0,0,0,.22); font-size: 11px; color: var(--muted);
+  animation: float 6s ease-in-out infinite;
+}
+.float-chip b { font: 600 11px var(--mono); color: var(--ink); letter-spacing: .02em; }
+.float-chip.c1 { top: 11%; left: -4%; animation-delay: -1s; }
+.float-chip.c2 { right: -4%; top: 34%; animation-delay: -3s; }
+.float-chip.c3 { left: 4%; bottom: 8%; animation-delay: -4.5s; }
+@keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+
+/* Manifesto */
+.manifesto { padding-top: 12px; }
+.manifesto-inner {
+  display: grid; grid-template-columns: 1fr 1fr; gap: clamp(24px, 5vw, 70px); align-items: start;
+  padding: clamp(24px, 4vw, 42px); border-radius: 26px; border: 1px solid var(--line);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--surface) 88%, transparent), color-mix(in srgb, var(--bg-soft) 74%, transparent));
+}
+.manifesto h2 { font-size: clamp(1.7rem, 2.8vw, 2.55rem); }
+.manifesto p { margin: 0; color: var(--muted); font-size: 1.05rem; }
+.manifesto p + p { margin-top: 14px; }
+.manifesto p strong { color: var(--ink); font-weight: 600; }
+
+/* Audit */
+.audit-toolbar, .catalog-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 20px;
+}
+.toolbar-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-left: auto; }
+.switch { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; cursor: pointer; user-select: none; }
+.switch input { position: absolute; opacity: 0; pointer-events: none; }
+.switch-track { width: 36px; height: 21px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line-strong); position: relative; transition: background .2s; flex: 0 0 auto; }
+.switch-track::after { content: ""; position: absolute; width: 15px; height: 15px; border-radius: 50%; top: 2px; left: 2px; background: var(--muted); transition: transform .2s, background .2s; }
+.switch input:checked + .switch-track { background: color-mix(in srgb, var(--water) 35%, var(--surface)); }
+.switch input:checked + .switch-track::after { transform: translateX(15px); background: var(--ink); }
+.switch input:focus-visible + .switch-track { outline: 2px solid var(--water); outline-offset: 2px; }
+.result-count { font: 500 12px var(--mono); color: var(--faint); }
+.audit-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.audit-card {
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface);
+  overflow: hidden; transition: border-color .2s, transform .2s, background .2s; position: relative;
+}
+.audit-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--status-color, var(--muted)); opacity: .85; }
+.audit-card[data-status="open"] { --status-color: var(--green); }
+.audit-card[data-status="conditional"] { --status-color: var(--amber); }
+.audit-card[data-status="avoid"] { --status-color: var(--red); }
+.audit-card:hover { border-color: var(--line-strong); transform: translateY(-2px); }
+.audit-card.hidden { display: none; }
+.audit-head {
+  width: 100%; display: flex; align-items: flex-start; gap: 10px; text-align: left;
+  padding: 16px 16px 14px 19px; background: transparent; border: 0;
+}
+.audit-head-main { flex: 1; min-width: 0; }
+.audit-title { display: block; margin-top: 9px; font-size: 1rem; line-height: 1.28; font-weight: 600; letter-spacing: -.02em; }
+.audit-head small { display: block; color: var(--muted); margin-top: 5px; font-size: 12.5px; line-height: 1.4; }
+.chev { color: var(--faint); transition: transform .25s; margin-top: 3px; flex: 0 0 auto; font: 400 18px/1 var(--mono); }
+.audit-card.open .chev { transform: rotate(45deg); }
+.audit-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.audit-tag { font: 500 10px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; background: var(--surface-2); }
+.audit-body { display: none; padding: 0 16px 17px 19px; border-top: 1px solid var(--line); margin-top: 0; }
+.audit-card.open .audit-body { display: block; animation: slideDown .25s ease; }
+@keyframes slideDown { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
+.audit-body p { margin: 13px 0 0; font-size: 13.5px; color: var(--muted); line-height: 1.55; }
+.audit-body .fix { color: var(--ink); }
+.audit-body .credit { display: block; margin-top: 9px; font-size: 11.5px; line-height: 1.5; }
+.insight-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+.insight { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 20px; background: color-mix(in srgb, var(--surface) 62%, transparent); }
+.insight .num { font: 600 11px var(--mono); color: var(--accent); letter-spacing: .08em; }
+.insight h3 { margin-top: 10px; font-size: 1.04rem; }
+.insight p { color: var(--muted); font-size: 13.5px; margin: 9px 0 0; }
+
+/* Figures and feature split */
+.feature-split { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, .96fr); gap: clamp(24px, 4vw, 54px); align-items: center; padding-top: clamp(76px, 9vw, 120px); }
+.editorial-figure { margin: 0; }
+.editorial-figure .img-shell { position: relative; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--line-strong); background: var(--surface); box-shadow: var(--shadow); }
+.editorial-figure img { width: 100%; height: 100%; object-fit: cover; transition: transform .8s cubic-bezier(.2,.7,.2,1); }
+.editorial-figure:hover img { transform: scale(1.025); }
+.feature-split .img-shell { aspect-ratio: 1.42; }
+.editorial-figure figcaption { margin-top: 10px; color: var(--faint); font-size: 12px; line-height: 1.45; }
+.editorial-figure figcaption b { color: var(--muted); font-weight: 500; }
+.feature-split .btn { margin-top: 22px; }
+.feature-split h2 { font-size: clamp(2rem, 3.4vw, 3.1rem); }
+.gallery-duo { display: grid; grid-template-columns: .86fr 1.14fr; gap: 16px; padding-top: 22px; }
+.gallery-duo .img-shell { aspect-ratio: 1.06; }
+.gallery-duo figure:first-child .img-shell { aspect-ratio: .84; }
+.gallery-duo img { height: 100%; }
+
+/* License compass */
+.license-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 18px; align-items: stretch; }
+.license-tabs { display: flex; flex-direction: column; gap: 8px; }
+.license-tab {
+  width: 100%; text-align: left; padding: 15px 16px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 68%, transparent);
+  display: flex; align-items: center; gap: 11px; transition: background .2s, border-color .2s, transform .2s;
+}
+.license-tab:hover { border-color: var(--line-strong); transform: translateX(2px); }
+.license-tab.active { background: var(--surface); border-color: var(--license-color, var(--water)); box-shadow: inset 3px 0 0 var(--license-color, var(--water)); }
+.license-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--license-color, var(--water)); flex: 0 0 auto; box-shadow: 0 0 0 4px color-mix(in srgb, var(--license-color, var(--water)) 14%, transparent); }
+.license-tab b { display: block; font-size: 14px; line-height: 1.2; }
+.license-tab small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; font-family: var(--mono); }
+.license-panel {
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
+  padding: clamp(22px, 3vw, 34px); min-height: 430px; position: relative; overflow: hidden;
+}
+.license-panel::before { content: ""; position: absolute; width: 360px; height: 360px; border-radius: 50%; right: -150px; top: -170px; background: radial-gradient(circle, color-mix(in srgb, var(--license-color, var(--water)) 28%, transparent), transparent 68%); pointer-events: none; }
+.license-panel-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; position: relative; }
+.license-panel h3 { font-size: clamp(1.7rem, 3vw, 2.45rem); line-height: 1; letter-spacing: -.045em; }
+.license-tagline { color: var(--muted); margin: 10px 0 0; font-size: 14.5px; max-width: 520px; }
+.risk-meter { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: 0 0 auto; }
+.risk-meter span { font: 500 10px var(--mono); color: var(--faint); letter-spacing: .06em; text-transform: uppercase; }
+.risk-bars { display: flex; gap: 4px; }
+.risk-bars i { display: block; width: 8px; height: 22px; border-radius: 2px; background: var(--surface-3); }
+.risk-bars i.on { background: var(--license-color, var(--water)); }
+.license-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 26px; position: relative; }
+.license-box { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 17px; background: color-mix(in srgb, var(--bg-soft) 50%, transparent); }
+.license-box h4 { margin: 0 0 10px; font: 600 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.license-box ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.license-box li { position: relative; padding-left: 18px; color: var(--muted); font-size: 13.5px; line-height: 1.45; }
+.license-box li::before { content: "✓"; position: absolute; left: 0; top: 0; color: var(--green); font-weight: 700; font-size: 12px; }
+.license-box.must li::before { content: "!"; color: var(--amber); font-family: var(--mono); }
+.license-examples { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 7px; align-items: center; position: relative; }
+.license-examples-label { font: 500 11px var(--mono); color: var(--faint); margin-right: 3px; }
+.example-pill { font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; color: var(--muted); background: var(--surface-2); }
+.license-tip { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13.5px; position: relative; }
+.license-tip strong { color: var(--ink); }
+.server-callout { margin-top: 18px; display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: center; border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(120deg, color-mix(in srgb, var(--surface) 80%, transparent), color-mix(in srgb, var(--bg-soft) 80%, transparent)); padding: 22px 24px; }
+.server-side { display: flex; align-items: center; gap: 13px; }
+.server-icon { width: 42px; height: 42px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); display: grid; place-items: center; flex: 0 0 auto; color: var(--water); }
+.server-icon svg { width: 21px; height: 21px; }
+.server-side b { display: block; font-size: 14.5px; }
+.server-side span { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.4; margin-top: 3px; }
+.server-vs { width: 38px; height: 38px; border-radius: 50%; border: 1px dashed var(--line-strong); display: grid; place-items: center; font: 600 11px var(--mono); color: var(--faint); }
+.server-callout .server-note { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 13.5px; padding-top: 14px; border-top: 1px solid var(--line); }
+
+/* Catalog */
+.catalog-head-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 24px; }
+.catalog-head-row .section-head { margin-bottom: 0; }
+.catalog-controls { border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--surface) 68%, transparent); padding: 14px; margin-bottom: 20px; }
+.search-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.search-box { position: relative; flex: 1 1 270px; min-width: 0; }
+.search-box svg { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); width: 17px; height: 17px; color: var(--faint); pointer-events: none; }
+.search-box input {
+  width: 100%; min-height: 46px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--bg-soft); padding: 10px 18px 10px 43px; outline: none; font-size: 14.5px;
+  transition: border-color .2s, box-shadow .2s;
+}
+.search-box input:focus { border-color: var(--water); box-shadow: 0 0 0 3px color-mix(in srgb, var(--water) 18%, transparent); }
+.search-box input::placeholder { color: var(--faint); }
+.catalog-select {
+  min-height: 46px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-soft);
+  padding: 0 16px; color: var(--muted); font-size: 13.5px; outline: none;
+}
+.catalog-select:focus { border-color: var(--water); }
+.cat-chips { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 12px; }
+.catalog-meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.catalog-meta-row .switch { margin-right: 4px; }
+.layer-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.layer-card {
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
+  overflow: hidden; display: flex; flex-direction: column; min-width: 0;
+  transition: transform .25s cubic-bezier(.2,.7,.2,1), border-color .25s, box-shadow .25s;
+  position: relative;
+}
+.layer-card:hover { transform: translateY(-4px); border-color: var(--line-strong); box-shadow: 0 16px 40px rgba(0,0,0,.18); }
+.layer-card.selected { border-color: color-mix(in srgb, var(--green) 58%, var(--line)); }
+.layer-visual {
+  --c1: #2f6b6b; --c2: #183232;
+  position: relative; overflow: hidden; min-height: 124px; padding: 14px 16px;
+  background:
+    radial-gradient(ellipse at 83% 18%, color-mix(in srgb, var(--c1) 80%, white 0%), transparent 58%),
+    linear-gradient(135deg, var(--c1), var(--c2));
+  color: #f2f7f1;
+}
+.layer-visual::before {
+  content: ""; position: absolute; inset: 0; opacity: .55; pointer-events: none;
+  background: repeating-radial-gradient(ellipse at 78% 26%, transparent 0 17px, rgba(255,255,255,.22) 18px 19px, transparent 20px 37px);
+  mask-image: linear-gradient(90deg, transparent 15%, black);
+}
+.layer-visual::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image: linear-gradient(rgba(255,255,255,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.08) 1px, transparent 1px);
+  background-size: 34px 34px; mask-image: linear-gradient(to bottom, black, transparent 88%);
+}
+.cat-basemaps { --c1: #1d7278; --c2: #103a48; }
+.cat-imagery { --c1: #9d5d2b; --c2: #4a2923; }
+.cat-relief { --c1: #587d3f; --c2: #1f3a2a; }
+.cat-earth { --c1: #956827; --c2: #47301d; }
+.cat-climate { --c1: #316e9a; --c2: #1a344f; }
+.cat-society { --c1: #7458a8; --c2: #322856; }
+.cat-places { --c1: #a54c56; --c2: #4a212e; }
+.cat-events { --c1: #b66b20; --c2: #4d2919; }
+.visual-top { position: relative; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.visual-cat { font: 600 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.76); }
+.visual-glyph { position: absolute; z-index: 1; right: 12px; bottom: 8px; width: 86px; height: 86px; opacity: .62; color: rgba(255,255,255,.82); }
+.visual-glyph svg { width: 100%; height: 100%; }
+.visual-number { position: absolute; z-index: 1; left: 14px; bottom: 6px; font: 600 31px/1 var(--mono); letter-spacing: -.06em; color: rgba(255,255,255,.24); }
+.layer-body { display: flex; flex-direction: column; flex: 1; padding: 15px 16px 14px; }
+.layer-topline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 9px; }
+.layer-card .license-pill { font: 500 10px var(--mono); color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); padding: 4px 8px; border-radius: 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer-card .license-pill.custom { color: var(--violet); border-color: color-mix(in srgb, var(--violet) 28%, transparent); }
+.layer-card .license-pill.sharealike { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 28%, transparent); }
+.layer-card .existing-flag { font: 600 9.5px var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); border: 1px solid color-mix(in srgb, var(--green) 24%, transparent); border-radius: 6px; padding: 4px 7px; }
+.layer-card h3 { font-size: 1.12rem; line-height: 1.25; letter-spacing: -.025em; }
+.layer-card p { margin: 8px 0 14px; color: var(--muted); font-size: 13.5px; line-height: 1.48; flex: 1; }
+.layer-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.layer-region { color: var(--faint); font: 500 10.5px var(--mono); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.mini-btn {
+  border: 1px solid var(--line); background: transparent; border-radius: 8px; min-height: 32px;
+  padding: 4px 9px; font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px;
+  transition: background .2s, color .2s, border-color .2s;
+}
+.mini-btn:hover { background: var(--surface-2); color: var(--ink); border-color: var(--line-strong); }
+.mini-btn.select { border-color: color-mix(in srgb, var(--green) 34%, transparent); color: var(--green); }
+.mini-btn.select.added { background: var(--green); border-color: var(--green); color: #0d1a12; font-weight: 600; }
+.mini-btn svg { width: 13px; height: 13px; }
+.load-more-row { display: flex; justify-content: center; margin-top: 24px; }
+.empty-state { grid-column: 1 / -1; text-align: center; padding: 56px 20px; border: 1px dashed var(--line-strong); border-radius: var(--radius); color: var(--muted); }
+.empty-state b { display: block; color: var(--ink); font-size: 1.1rem; margin-bottom: 6px; }
+
+/* Red zone */
+.avoid-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.avoid-card {
+  position: relative; border: 1px solid color-mix(in srgb, var(--red) 26%, var(--line)); border-radius: var(--radius);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--red) 9%, var(--surface)), var(--surface));
+  padding: 20px 18px 17px; overflow: hidden;
+}
+.avoid-card::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 5px;
+  background: repeating-linear-gradient(-45deg, var(--red) 0 8px, transparent 8px 16px); opacity: .8;
+}
+.avoid-tag { display: inline-block; font: 600 10px var(--mono); text-transform: uppercase; letter-spacing: .03em; color: var(--red); border: 1px solid color-mix(in srgb, var(--red) 32%, transparent); border-radius: 6px; padding: 4px 7px; margin-bottom: 11px; }
+.avoid-card h3 { font-size: 1.06rem; padding-right: 6px; }
+.avoid-card p { margin: 9px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.avoid-replace { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.avoid-replace b { color: var(--green); font-weight: 600; }
+.replace-btn { border: 1px solid color-mix(in srgb, var(--green) 28%, transparent); background: color-mix(in srgb, var(--green) 9%, transparent); color: var(--green); border-radius: 7px; padding: 4px 8px; font-size: 12px; min-height: 28px; }
+.replace-btn:hover { background: color-mix(in srgb, var(--green) 18%, transparent); }
+
+/* Waves */
+.waves-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+.wave-card {
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
+  padding: 22px 18px 18px; display: flex; flex-direction: column; gap: 10px; position: relative; overflow: hidden;
+}
+.wave-card::before { content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 3px; background: var(--wave-color, var(--water)); }
+.wave-0 { --wave-color: var(--green); }
+.wave-1 { --wave-color: var(--water); }
+.wave-2 { --wave-color: var(--accent); }
+.wave-3 { --wave-color: var(--violet); }
+.wave-num { font: 600 10px var(--mono); letter-spacing: .12em; color: var(--wave-color, var(--water)); text-transform: uppercase; }
+.wave-card h3 { font-size: 1.28rem; line-height: 1.15; }
+.wave-card p { color: var(--muted); font-size: 13px; margin: 0; flex: 1; }
+.wave-list { display: flex; flex-wrap: wrap; gap: 5px; }
+.wave-item { font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 4px 7px; background: var(--surface-2); }
+.wave-card .btn { margin-top: 5px; width: 100%; }
+
+/* Checklist */
+.check-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(280px, .8fr); gap: 20px; align-items: start; }
+.checklist { display: grid; gap: 9px; }
+.check-item {
+  display: flex; align-items: flex-start; gap: 13px; padding: 15px 16px; border: 1px solid var(--line);
+  border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; transition: border-color .2s, background .2s;
+}
+.check-item:hover { border-color: var(--line-strong); }
+.check-item input { position: absolute; opacity: 0; pointer-events: none; }
+.check-box { width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid var(--line-strong); flex: 0 0 auto; display: grid; place-items: center; margin-top: 1px; transition: background .2s, border-color .2s; }
+.check-box::after { content: ""; width: 9px; height: 5px; border-left: 2px solid #0d1a12; border-bottom: 2px solid #0d1a12; transform: rotate(-45deg) translate(1px, -1px) scale(0); transition: transform .2s; }
+.check-item input:checked + .check-box { background: var(--green); border-color: var(--green); }
+.check-item input:checked + .check-box::after { transform: rotate(-45deg) translate(1px, -1px) scale(1); }
+.check-item input:focus-visible + .check-box { outline: 2px solid var(--water); outline-offset: 2px; }
+.check-item:has(input:checked) { background: color-mix(in srgb, var(--green) 7%, var(--surface)); border-color: color-mix(in srgb, var(--green) 35%, var(--line)); }
+.check-item strong { display: block; font-size: 14px; line-height: 1.35; font-weight: 600; }
+.check-item small { display: block; margin-top: 4px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.check-summary { position: sticky; top: 90px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: linear-gradient(155deg, var(--surface), var(--surface-2)); padding: 26px 24px; }
+.check-summary-top { display: flex; align-items: center; gap: 18px; }
+.ring { width: 108px; height: 108px; flex: 0 0 auto; position: relative; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 8; }
+.ring .track { stroke: var(--surface-3); }
+.ring .bar { stroke: var(--green); stroke-linecap: round; stroke-dasharray: 276.46; stroke-dashoffset: 276.46; transition: stroke-dashoffset .45s cubic-bezier(.2,.7,.2,1); }
+.ring-label { position: absolute; inset: 0; display: grid; place-items: center; font: 600 22px var(--mono); letter-spacing: -.05em; }
+.check-summary h3 { font-size: 1.2rem; }
+.check-summary .status-text { color: var(--muted); font-size: 13.5px; margin-top: 5px; }
+.check-progress { height: 5px; border-radius: 99px; background: var(--surface-3); margin: 20px 0 16px; overflow: hidden; }
+.check-progress span { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--green), var(--water)); transition: width .35s ease; }
+.check-summary .btn { width: 100%; margin-top: 10px; }
+.check-summary .signature { margin: 18px 0 0; color: var(--faint); font: 500 10.5px var(--mono); line-height: 1.55; }
+
+/* Final + footer */
+.final { padding: clamp(80px, 10vw, 140px) 0 40px; scroll-margin-top: 80px; }
+.final-card {
+  position: relative; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 28px;
+  padding: clamp(30px, 5vw, 58px); background:
+    radial-gradient(ellipse 55% 90% at 100% 0%, color-mix(in srgb, var(--water) 22%, transparent), transparent 68%),
+    radial-gradient(ellipse 50% 85% at 0% 100%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 68%),
+    var(--surface);
+}
+.final-card::after { content: "“"; position: absolute; right: 28px; bottom: -80px; font: 600 300px/1 Georgia, serif; color: var(--ink); opacity: .05; pointer-events: none; }
+.final-quote { font-size: clamp(1.65rem, 3.4vw, 3rem); line-height: 1.14; letter-spacing: -.04em; max-width: 880px; margin: 0; font-weight: 500; }
+.final-meta { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 24px; color: var(--muted); font-size: 13.5px; }
+.final-meta span { display: inline-flex; align-items: center; gap: 7px; }
+.final-meta i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); display: inline-block; }
+.footer { padding: 30px 0 100px; }
+.footer-main { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; border-top: 1px solid var(--line); padding-top: 22px; }
+.footer-brand { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+.footer-brand img { width: 22px; height: 22px; border-radius: 6px; }
+.footer-links { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12.5px; color: var(--muted); }
+.footer-links a { text-decoration: none; }
+.footer-links a:hover { color: var(--ink); text-decoration: underline; }
+.footer-note { margin-top: 15px; color: var(--faint); font-size: 11.5px; line-height: 1.6; max-width: 820px; }
+
+/* Tray + dialogs + toast */
+.stack-tray {
+  position: fixed; right: 22px; bottom: 22px; z-index: 45;
+  display: inline-flex; align-items: center; gap: 9px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--green) 40%, var(--line-strong));
+  background: color-mix(in srgb, var(--surface) 91%, transparent); backdrop-filter: blur(16px);
+  color: var(--ink); min-height: 44px; padding: 6px 8px 6px 13px; box-shadow: 0 16px 40px rgba(0,0,0,.28);
+  transition: transform .2s, border-color .2s, background .2s;
+}
+.stack-tray:hover { transform: translateY(-2px); border-color: var(--green); background: var(--surface); }
+.stack-tray svg { width: 17px; height: 17px; color: var(--green); }
+.stack-tray b { font-size: 13.5px; font-weight: 600; }
+.tray-count { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 999px; background: var(--green); color: #0c1810; font: 600 12px var(--mono); }
+dialog {
+  border: 0; padding: 0; background: transparent; color: var(--ink); max-width: none; max-height: none;
+  width: min(760px, calc(100vw - 28px)); margin: auto;
+}
+dialog::backdrop { background: rgba(4, 10, 7, .74); backdrop-filter: blur(8px); }
+.dialog-card {
+  display: flex; flex-direction: column; max-height: min(86vh, 880px); border-radius: 22px;
+  border: 1px solid var(--line-strong); background: var(--surface); box-shadow: 0 34px 90px rgba(0,0,0,.45);
+  overflow: hidden; animation: dialogIn .25s cubic-bezier(.2,.7,.2,1); position: relative;
+}
+@keyframes dialogIn { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+.dialog-close {
+  position: absolute; top: 13px; right: 13px; z-index: 4; width: 36px; height: 36px; border-radius: 50%;
+  border: 1px solid var(--line-strong); background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px);
+  display: grid; place-items: center; color: var(--ink);
+}
+.dialog-close:hover { background: var(--surface-3); }
+.dialog-close svg { width: 16px; height: 16px; }
+.layer-dialog-content { overflow: auto; }
+.detail-visual { min-height: 176px; padding: 22px 24px; position: relative; overflow: hidden; }
+.detail-visual .visual-cat { font-size: 11px; }
+.detail-visual-title { position: relative; z-index: 2; margin: 12px 0 0; padding-right: 70px; font-size: clamp(1.7rem, 4vw, 2.5rem); line-height: 1.05; letter-spacing: -.045em; max-width: 580px; color: #f4f8f3; }
+.detail-visual .visual-glyph { width: 140px; height: 140px; right: 18px; bottom: -8px; opacity: .45; }
+.detail-body { padding: 22px 24px 24px; }
+.detail-badges { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 15px; }
+.detail-summary { color: var(--ink); font-size: 1.04rem; margin: 0 0 18px; line-height: 1.5; }
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.detail-block { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 15px; background: color-mix(in srgb, var(--bg-soft) 54%, transparent); }
+.detail-block.full { grid-column: 1 / -1; }
+.detail-block h4 { margin: 0 0 7px; font: 600 10.5px var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--faint); }
+.detail-block p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.52; }
+.detail-block code { font-size: 11px; line-height: 1.5; white-space: normal; }
+.detail-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; }
+.detail-source { font-size: 12.5px; color: var(--muted); text-decoration: none; border-bottom: 1px solid var(--line-strong); padding-bottom: 2px; }
+.detail-source:hover { color: var(--water); border-color: var(--water); }
+.stack-dialog-card { width: min(680px, calc(100vw - 28px)); margin: auto; }
+.stack-body { overflow-y: auto; overflow-x: hidden; padding: 24px; }
+.stack-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-right: 30px; }
+.stack-head h2 { font-size: clamp(1.65rem, 3.2vw, 2.2rem); }
+.stack-head p { margin: 7px 0 0; color: var(--muted); font-size: 13px; }
+.stack-verdict { margin: 18px 0 0; border-radius: var(--radius-sm); padding: 13px 14px; font-size: 13px; line-height: 1.5; border: 1px solid var(--line); color: var(--muted); background: var(--bg-soft); }
+.stack-verdict.warn { border-color: color-mix(in srgb, var(--amber) 38%, transparent); color: var(--amber); background: color-mix(in srgb, var(--amber) 8%, transparent); }
+.stack-verdict.clean { border-color: color-mix(in srgb, var(--green) 36%, transparent); color: var(--green); background: color-mix(in srgb, var(--green) 8%, transparent); }
+.preset-row { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+.stack-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 17px; }
+.stack-group-label { font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); margin: 10px 0 2px; }
+.stack-item { display: flex; align-items: center; gap: 10px; min-width: 0; border: 1px solid var(--line); border-radius: 11px; background: var(--bg-soft); padding: 9px 10px; }
+.stack-item-dot { width: 9px; height: 9px; border-radius: 3px; background: var(--cat-color, var(--water)); flex: 0 0 auto; }
+.stack-item-main { flex: 1; min-width: 0; overflow: hidden; }
+.stack-item-main b { display: block; font-size: 13px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stack-item-main small { display: block; margin-top: 3px; color: var(--muted); font: 500 10.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stack-remove { border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--muted); width: 29px; height: 29px; display: grid; place-items: center; flex: 0 0 auto; }
+.stack-remove:hover { color: var(--red); border-color: color-mix(in srgb, var(--red) 40%, transparent); }
+.stack-remove svg { width: 13px; height: 13px; }
+.stack-empty { text-align: center; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); padding: 28px 18px; color: var(--muted); font-size: 13.5px; margin-top: 16px; }
+.stack-footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 16px); z-index: 100;
+  background: var(--ink); color: var(--bg); border-radius: 999px; padding: 10px 18px;
+  font-size: 13px; font-weight: 500; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
+  box-shadow: 0 14px 32px rgba(0,0,0,.25); max-width: calc(100vw - 32px); text-align: center;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.confetti { position: fixed; inset: 0; pointer-events: none; z-index: 110; overflow: hidden; }
+.confetti i { position: absolute; top: -12px; width: 7px; height: 11px; border-radius: 2px; opacity: 0; animation: confettiFall 1.5s cubic-bezier(.2,.6,.4,1) forwards; }
+@keyframes confettiFall { 0% { opacity: 1; transform: translateY(0) rotate(0deg); } 100% { opacity: 0; transform: translate(calc(var(--dx, 0) * 1px), 78vh) rotate(calc(var(--rot, 300) * 1deg)); } }
+body.dialog-open { overflow: hidden; }
+
+@media (max-width: 1020px) {
+  .site-nav { display: none; }
+  .header-inner { justify-content: space-between; }
+  .header-inner > .icon-btn { margin-left: auto; }
+  .hero { grid-template-columns: 1fr; min-height: auto; padding-top: 52px; }
+  .hero h1 { font-size: clamp(3.25rem, 8.4vw, 5.6rem); }
+  .hero-visual { min-height: 420px; margin-top: 12px; }
+  .hero-card { width: min(88%, 520px); }
+  .float-chip.c1 { left: 2%; }
+  .float-chip.c2 { right: 1%; }
+  .float-chip.c3 { left: 10%; }
+  .audit-grid, .layer-grid, .avoid-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .waves-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .insight-row { grid-template-columns: 1fr; }
+  .feature-split { grid-template-columns: 1fr; }
+  .feature-split .img-shell { aspect-ratio: 1.65; }
+  .license-layout { grid-template-columns: 1fr; }
+  .license-tabs { flex-direction: row; flex-wrap: wrap; }
+  .license-tab { flex: 1 1 170px; min-width: 0; }
+}
+@media (max-width: 720px) {
+  .wrap { width: min(var(--wrap), calc(100% - 28px)); }
+  .brand em { display: none; }
+  .hero h1 { font-size: clamp(2.9rem, 13.5vw, 4.3rem); }
+  .license-tab { flex-basis: 100%; }
+  .hero-stats { grid-template-columns: 1fr 1fr; }
+  .hero-stat:nth-child(3) { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
+  .hero-stat:nth-child(4) { border-top: 1px solid var(--line); }
+  .hero-visual { min-height: 360px; }
+  .hero-card img { height: 230px; }
+  .float-chip { padding: 8px 10px; font-size: 10px; }
+  .float-chip b { font-size: 10px; }
+  .float-chip.c1 { top: 3%; }
+  .float-chip.c2 { top: 39%; }
+  .float-chip.c3 { bottom: 1%; }
+  .manifesto-inner { grid-template-columns: 1fr; }
+  .audit-grid, .layer-grid, .avoid-grid, .waves-grid { grid-template-columns: 1fr; }
+  .license-grid, .detail-grid { grid-template-columns: 1fr; }
+  .server-callout { grid-template-columns: 1fr; }
+  .server-vs { display: none; }
+  .gallery-duo { grid-template-columns: 1fr; }
+  .gallery-duo .img-shell, .gallery-duo figure:first-child .img-shell { aspect-ratio: 1.35; }
+  .check-layout { grid-template-columns: 1fr; }
+  .check-summary { position: static; }
+  .stack-tray { left: 14px; right: 14px; bottom: 14px; justify-content: center; }
+  .toast { bottom: 78px; }
+  .detail-visual { padding: 20px 18px; }
+  .detail-body, .stack-body { padding: 18px; }
+  .catalog-head-row { align-items: flex-start; }
+  .toolbar-meta { margin-left: 0; }
+  .footer { padding-bottom: 120px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .reveal { opacity: 1; transform: none; }
+}
+</style>
+</head>
+<body>
+<div id="progress" aria-hidden="true"><span id="progressBar"></span></div>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="#top" aria-label="GeoLoom — к началу статьи">
+      <img src="assets/geoloom.png" alt="">
+      <span>GeoLoom</span><em>research · 2026</em>
+    </a>
+    <nav class="site-nav" aria-label="Разделы статьи">
+      <a href="#audit">Аудит</a>
+      <a href="#licenses">Лицензии</a>
+      <a href="#catalog">Каталог</a>
+      <a href="#red-zone">Красная зона</a>
+      <a href="#waves">План</a>
+      <a href="#checklist">Чек-лист</a>
+    </nav>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="Переключить светлую и тёмную тему" title="Сменить тему">
+      <svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.3 8.3 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"/></svg>
+      <svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+  <section class="wrap hero" id="top">
+    <div class="hero-copy">
+      <div class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span> Исследование · 27.12.2026 · 10–12 минут</div>
+      <h1>Карта, которую <span class="grad">можно продавать.</span></h1>
+      <p class="lead">Какие открытые картографические слои взять в коммерческий GeoLoom: что уже есть, что добавить и где спрятаны лицензионные мины.</p>
+      <div class="hero-actions">
+        <a class="btn primary" href="#catalog">Открыть каталог <span aria-hidden="true">↓</span></a>
+        <a class="btn" href="#audit">Что уже есть</a>
+      </div>
+      <div class="hero-stats" aria-label="Ключевые цифры исследования">
+        <div class="hero-stat"><b id="statLayers">43</b><span>слоя в каталоге</span></div>
+        <div class="hero-stat"><b id="statExisting">8</b><span>уже есть в GeoLoom</span></div>
+        <div class="hero-stat"><b>5</b><span>языков лицензий</span></div>
+        <div class="hero-stat"><b>3</b><span>волны внедрения</span></div>
+      </div>
+    </div>
+    <div class="hero-visual" aria-label="Иллюстрация: Blue Marble, NASA">
+      <div class="hero-orbit" aria-hidden="true"></div>
+      <div class="hero-card">
+        <img src="assets/hero-earth.webp" alt="Blue Marble 2002 — спутниковый портрет Земли NASA" width="1920" height="960" fetchpriority="high">
+        <div class="hero-card-meta">
+          <div><b>Земля целиком</b><small>NASA · Blue Marble 2002 · public domain</small></div>
+          <span class="hero-card-tag">6 континентов</span>
+        </div>
+      </div>
+      <div class="float-chip c1"><b>CC BY 4.0</b><span>EOX 2016 — можно</span></div>
+      <div class="float-chip c2"><b>ODbL</b><span>OSM — с ShareAlike</span></div>
+      <div class="float-chip c3"><b>CC0</b><span>ETOPO 2022 — свободно</span></div>
+    </div>
+  </section>
+
+  <section class="wrap manifesto reveal" aria-label="Главный вывод">
+    <div class="manifesto-inner">
+      <div>
+        <div class="kicker">Главный вывод</div>
+        <h2>Данные открыты. Чужой сервер — не обязан.</h2>
+      </div>
+      <div>
+        <p><strong>Полностью открытый коммерческий атлас собрать можно.</strong> В каталоге — 43 слоя: от геологии и почв до батиметрии, климата и живых землетрясений.</p>
+        <p>Но лицензия на данные не делает бесплатным и бессрочным публичный тайл-сервер. Где-то нельзя массово скачивать тайлы, где-то нужен API-ключ, а где-то — просто не забыть правильную строку атрибуции.</p>
+        <p class="muted">Ниже: аудит текущих слоёв GeoLoom, лицензионный компас, интерактивный каталог с выбором стека и чек-лист перед релизом.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap section reveal" id="audit">
+    <div class="section-head">
+      <div class="kicker">01 · Аудит</div>
+      <h2>Что уже лежит <span class="water">в GeoLoom</span></h2>
+      <p class="section-lead">Каноническая копия сейчас на ветке <code>feature/editor-usability-sprint</code> (на 7 коммитов впереди <code>origin</code>; <code>main</code> = <code>d649490</code>). Ниже — 15 слоёв и источников из текущего кода. Нажмите на карточку, чтобы увидеть, что именно поправить.</p>
+    </div>
+    <div class="audit-toolbar">
+      <div role="group" aria-label="Фильтр слоёв по статусу" style="display:flex;flex-wrap:wrap;gap:7px">
+        <button class="chip active" type="button" data-audit-filter="all">Все <span class="chip-count" data-audit-count="all">15</span></button>
+        <button class="chip" type="button" data-audit-filter="open">Можно <span class="chip-count" data-audit-count="open">0</span></button>
+        <button class="chip" type="button" data-audit-filter="conditional">Осторожно <span class="chip-count" data-audit-count="conditional">0</span></button>
+        <button class="chip" type="button" data-audit-filter="avoid">Не без прав <span class="chip-count" data-audit-count="avoid">0</span></button>
+      </div>
+      <div class="toolbar-meta">
+        <label class="switch"><input type="checkbox" id="showBranch" checked><span class="switch-track" aria-hidden="true"></span><span>Показывать слои из ветки</span></label>
+        <span class="result-count" id="auditShown" aria-live="polite">Показано 15 из 15</span>
+      </div>
+    </div>
+    <div class="audit-grid" id="auditGrid"></div>
+    <div class="insight-row">
+      <article class="insight">
+        <div class="num">НАХОДКА 01</div>
+        <h3>Ошибка в один год</h3>
+        <p>У EOX 2016 официальная строка содержит <code>2016 &amp; 2017</code> и ведёт на <code>cloudless.eox.at</code>. В коде GeoLoom сейчас только «2016». CC BY требует точной атрибуции — поправляется одной строкой.</p>
+      </article>
+      <article class="insight">
+        <div class="num">НАХОДКА 02</div>
+        <h3>Сервер ≠ лицензия</h3>
+        <p>OSM Shortbread — открытые данные, но публичный сервер OSMF не предназначен для коммерческого SLA, массовых загрузок и офлайн-архивов. Для продукта — OpenFreeMap, Protomaps или свой self-host.</p>
+      </article>
+      <article class="insight">
+        <div class="num">НАХОДКА 03</div>
+        <h3>Кредит — часть лицензии</h3>
+        <p>У Copernicus DEM, Mapterhorn и Mapzen сокращённые подписи не покрывают обязательных уведомлений. Либо показываем полный список источников, либо меняем слой на более простой по условиям.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="wrap feature-split reveal">
+    <figure class="editorial-figure">
+      <div class="img-shell"><img src="assets/geology-map.webp" alt="Карта геологических провинций мира USGS" loading="lazy" width="1200" height="637"></div>
+      <figcaption><b>Geologic provinces of the world.</b> USGS / Wikimedia Commons, public domain. Это не слой GeoLoom — но именно таким может быть следующий большой слой.</figcaption>
+    </figure>
+    <div>
+      <div class="kicker">Слой, который стоит оживить</div>
+      <h2>Геология, а не только спутник.</h2>
+      <p class="section-lead">В GeoLoom уже сильны снимки, рельеф и погода. Но для геолого-географического атласа не хватает геологии, почв и воды. <strong>Macrostrat</strong> отдаёт векторные и растровые тайлы под <strong>CC BY 4.0</strong> — коммерция разрешена, нужна лишь корректная ссылка на Macrostrat и первоисточники.</p>
+      <p class="section-lead" style="margin-top:12px">Покрытие неравномерное: США и Европа детальнее, океаны и часть стран — пробелы. Зато готовый tile server и никаких NC-ловушек.</p>
+      <button class="btn primary" type="button" data-focus-layer="macrostrat">Показать Macrostrat в каталоге <span aria-hidden="true">→</span></button>
+    </div>
+  </section>
+
+  <section class="wrap section reveal" id="licenses">
+    <div class="section-head">
+      <div class="kicker">02 · Лицензионный компас</div>
+      <h2>Пять языков <span class="accent">разрешения</span></h2>
+      <p class="section-lead">Выберите лицензию слева — компас покажет, что можно делать, что обязательно и насколько это рискованно для закрытого коммерческого продукта.</p>
+    </div>
+    <div class="license-layout">
+      <div class="license-tabs" role="tablist" aria-label="Типы лицензий" id="licenseTabs"></div>
+      <div class="license-panel" id="licensePanel" role="tabpanel" aria-live="polite"></div>
+    </div>
+    <div class="server-callout">
+      <div class="server-side">
+        <div class="server-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="7.5" ry="3"/><path d="M4.5 5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V5"/><path d="M4.5 11v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6"/></svg></div>
+        <div><b>Данные ODbL — открыты</b><span>Можно коммерчески использовать и строить карты</span></div>
+      </div>
+      <div class="server-vs" aria-hidden="true">≠</div>
+      <div class="server-side">
+        <div class="server-icon" style="color:var(--accent)" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></div>
+        <div><b>Публичный сервер OSMF — нет</b><span>Без SLA, массовых загрузок и гарантий для коммерции</span></div>
+      </div>
+      <p class="server-note">Правило GeoLoom: лицензия на данные и политика тайлового сервера — два отдельных решения. Если слой критичен для продукта, данные нужно уметь хостить самим или иметь договор с провайдером.</p>
+    </div>
+  </section>
+
+  <section class="wrap reveal" aria-label="Галерея карт">
+    <div class="gallery-duo">
+      <figure class="editorial-figure">
+        <div class="img-shell"><img src="assets/relief-map.webp" alt="Топографическая карта Адирондак с рельефом, озёрами и реками" loading="lazy" width="1100" height="1356"></div>
+        <figcaption><b>Adirondack Map.</b> Tom Patterson (shadedrelief.com), public domain, via Wikimedia Commons. Красота рельефа — то, за что хочется открыть слой DEM.</figcaption>
+      </figure>
+      <figure class="editorial-figure">
+        <div class="img-shell"><img src="assets/ocean-floor.webp" alt="Карта рельефа дна Северной Атлантики" loading="lazy" width="1400" height="1038"></div>
+        <figcaption><b>North Atlantic seafloor.</b> Tom Patterson по данным GEBCO, public domain, via Wikimedia Commons. В открытом доступе есть и сама батиметрия: GEBCO, ETOPO 2022, EMODnet.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="wrap section reveal" id="catalog">
+    <div class="catalog-head-row">
+      <div class="section-head">
+        <div class="kicker">03 · Каталог</div>
+        <h2>43 слоя, которые <span class="green">можно взять</span></h2>
+        <p class="section-lead">Ищите по названию, теме или формату. Открывайте карточку для условий и атрибуции. Кнопка «В стек» собирает ваш набор — его можно сохранить в браузере и посмотреть сводку по рискам.</p>
+      </div>
+    </div>
+    <div class="catalog-controls">
+      <div class="search-row">
+        <label class="search-box">
+          <span class="sr-only">Поиск по каталогу слоёв</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+          <input type="search" id="layerSearch" placeholder="Поиск: геология, почвы, ODbL, GEBCO…" autocomplete="off">
+        </label>
+        <select class="catalog-select" id="layerStatus" aria-label="Фильтр по статусу">
+          <option value="all">Любой статус</option>
+          <option value="open">Можно сразу</option>
+          <option value="conditional">С осторожностью</option>
+        </select>
+        <button class="btn small" id="randomBtn" type="button" title="Открыть случайный слой из текущей выборки">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1" fill="currentColor" stroke="none"/></svg>
+          Удиви меня
+        </button>
+      </div>
+      <div class="cat-chips" id="catChips" role="group" aria-label="Категории слоёв"></div>
+      <div class="catalog-meta-row">
+        <label class="switch"><input type="checkbox" id="onlyNew"><span class="switch-track" aria-hidden="true"></span><span>Только то, чего ещё нет</span></label>
+        <button class="mini-btn" id="resetFilters" type="button">Сбросить фильтры</button>
+        <span class="result-count" id="layerCount" aria-live="polite"></span>
+        <span class="result-count" style="margin-left:auto">Клик по карточке — подробности</span>
+      </div>
+    </div>
+    <div class="layer-grid" id="layerGrid"></div>
+    <div class="load-more-row"><button class="btn" id="loadMoreBtn" type="button">Показать ещё <span id="moreLabel"></span></button></div>
+  </section>
+
+  <section class="wrap section reveal" id="red-zone">
+    <div class="section-head">
+      <div class="kicker">04 · Красная зона</div>
+      <h2>Где можно случайно купить <span class="red">билет в суд</span></h2>
+      <p class="section-lead">Эти источники часто выглядят «бесплатными», но для коммерческого продукта требуют договора, разрешения или просто не подходят. У большинства есть открытая замена — нажмите на неё, чтобы открыть карточку.</p>
+    </div>
+    <div class="avoid-grid" id="avoidGrid"></div>
+  </section>
+
+  <section class="wrap section reveal" id="waves">
+    <div class="section-head">
+      <div class="kicker">05 · План</div>
+      <h2>Три волны <span class="water">внедрения</span></h2>
+      <p class="section-lead">От готового фундамента к тематике и собственному пайплайну. Кнопка на карточке добавляет всю волну в ваш стек — можно сравнить объём работ и долю ShareAlike.</p>
+    </div>
+    <div class="waves-grid" id="wavesGrid"></div>
+  </section>
+
+  <section class="wrap section reveal" id="checklist">
+    <div class="section-head">
+      <div class="kicker">06 · Перед релизом</div>
+      <h2>Чек-лист <span class="green">юридической гигиены</span></h2>
+      <p class="section-lead">Восемь пунктов, которые стоит закрыть до коммерческого релиза. Отметки сохраняются в этом браузере.</p>
+    </div>
+    <div class="check-layout">
+      <div class="checklist" id="checklistItems"></div>
+      <aside class="check-summary" aria-live="polite">
+        <div class="check-summary-top">
+          <div class="ring" aria-hidden="true">
+            <svg viewBox="0 0 108 108"><circle class="track" cx="54" cy="54" r="44"/><circle class="bar" id="ringBar" cx="54" cy="54" r="44"/></svg>
+            <span class="ring-label" id="ringLabel">0/8</span>
+          </div>
+          <div>
+            <h3 id="checkTitle">Начало пути</h3>
+            <p class="status-text" id="checkStatus">Отметьте пункты, которые уже сделаны.</p>
+          </div>
+        </div>
+        <div class="check-progress" aria-hidden="true"><span id="checkProgress"></span></div>
+        <button class="btn small" id="resetChecklist" type="button">Сбросить чек-лист</button>
+        <p class="signature">Проверено 27.12.2026 · не юридическое заключение.<br>Сохраните копии лицензий и скриншоты страниц на дату проверки.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="wrap final reveal">
+    <div class="final-card">
+      <div class="kicker">Главная мысль</div>
+      <p class="final-quote">Открытых слоёв достаточно, чтобы собрать полностью коммерческий атлас. Настоящая работа — не найти данные, а не потерять лицензию по дороге.</p>
+      <div class="final-meta">
+        <span><i></i>43 открытых источника в каталоге</span>
+        <span><i></i>15 слоёв в аудите GeoLoom</span>
+        <span><i></i>3 волны внедрения</span>
+        <span><i></i>Проверка 27.12.2026</span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap footer">
+  <div class="footer-main">
+    <div class="footer-brand"><img src="assets/geoloom.png" alt="">GeoLoom · открытые слои</div>
+    <div class="footer-links">
+      <a href="#top">Наверх ↑</a>
+      <a href="#audit">Аудит</a>
+      <a href="#catalog">Каталог</a>
+      <a href="#checklist">Чек-лист</a>
+    </div>
+  </div>
+  <p class="footer-note">Исследование подготовлено 27.12.2026 для проекта GeoLoom. Это не юридическое заключение: условия лицензий и тарифов меняются, а спорные случаи стоит согласовать с юристом. Изображения: NASA Blue Marble 2002 (public domain); USGS Geologic provinces of the world (public domain); Tom Patterson — North Atlantic seafloor и Adirondack Map (public domain), via Wikimedia Commons.</p>
+</footer>
+
+<button class="stack-tray" id="stackTray" type="button" aria-haspopup="dialog" aria-controls="stackDialog">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/></svg>
+  <b>Стек</b>
+  <span class="tray-count" id="trayCount">0</span>
+</button>
+
+<dialog id="layerDialog" aria-labelledby="layerDialogTitle">
+  <div class="dialog-card layer-dialog-card">
+    <button class="dialog-close" type="button" data-close-dialog aria-label="Закрыть окно слоя">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <div class="layer-dialog-content" id="layerDialogContent"></div>
+  </div>
+</dialog>
+
+<dialog id="stackDialog" aria-labelledby="stackDialogTitle">
+  <div class="dialog-card stack-dialog-card">
+    <button class="dialog-close" type="button" data-close-dialog aria-label="Закрыть окно стека">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <div class="stack-body" id="stackBody"></div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="confetti" id="confetti" aria-hidden="true"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ---------- tiny helpers ---------- */
+  const $ = (s, root = document) => root.querySelector(s);
+  const $$ = (s, root = document) => Array.from(root.querySelectorAll(s));
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const store = {
+    get(key, fallback) {
+      try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
+      catch (e) { return fallback; }
+    },
+    set(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+    }
+  };
+  const svgIcon = (paths, viewBox = "0 0 24 24") =>
+    `<svg viewBox="${viewBox}" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+
+  /* ---------- data: category meta ---------- */
+  const categories = {
+    basemaps: { label: "Подложки", short: "Подложки", glyph: svgIcon('<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15M15 6v15"/>'), color: "#2a9aa0" },
+    imagery:  { label: "Снимки", short: "Снимки", glyph: svgIcon('<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="12" r="3.4"/><path d="M7 5l1.4-2h7.2L17 5"/>'), color: "#c47a3e" },
+    relief:   { label: "Рельеф и океан", short: "Рельеф", glyph: svgIcon('<path d="m2 19 6.5-10 4 6 2.5-4L22 19H2Z"/><path d="m8.5 9 1.8 2.8L12 9.5"/><path d="M2 21h20"/>'), color: "#7c9d55" },
+    earth:    { label: "Земля и воды", short: "Земля и воды", glyph: svgIcon('<path d="M12 3c4.5 0 8 3.5 8 8s-3.5 8-8 8-8-3.5-8-8 3.5-8 8-8Z"/><path d="M4.2 10.5c3-1.8 4.8-1 6.6.9 1.6 1.7 4.4 1.6 8 .2M6.5 17c1-2.3 3-3 5.3-2.3 2.4.7 3.8.4 6-1"/>'), color: "#c58d41" },
+    climate:  { label: "Климат и погода", short: "Климат", glyph: svgIcon('<path d="M17.5 18H7a4 4 0 0 1-.8-7.9A5.5 5.5 0 0 1 17 8.5a4.8 4.8 0 0 1 .5 9.5Z"/><path d="M9 21l1-2M13 21l1-2M17 21l1-2"/>'), color: "#4f8bc2" },
+    society:  { label: "Люди и границы", short: "Люди", glyph: svgIcon('<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.3"/><path d="M16.5 14.6c2.5.2 4.5 2.3 4.5 5.4"/>'), color: "#9278c2" },
+    places:   { label: "Места и POI", short: "Места", glyph: svgIcon('<path d="M12 21s6-5.2 6-11a6 6 0 1 0-12 0c0 5.8 6 11 6 11Z"/><circle cx="12" cy="10" r="2.3"/>'), color: "#c26a7a" },
+    events:   { label: "Живые события", short: "События", glyph: svgIcon('<path d="M2 12h4l2.2-6 4 12 2.4-7 1.7 4H22"/>'), color: "#d0802c" }
+  };
+
+  /* ---------- data: licenses ---------- */
+  const licenseData = [
+    {
+      id: "cc0", title: "CC0 / Public Domain", short: "CC0 · PD", color: "#8bd49c", tag: "Максимальная свобода. Идеальное ядро для офлайн-сборки.",
+      tagline: "Автор заранее отказался от прав или работа создана государством США. Можно всё — кредит остаётся хорошим тоном.",
+      can: ["Коммерческое использование без разрешения", "Изменение, нарезка тайлов, переупаковка", "Офлайн-хранение и поставка в установщике", "Продажа продуктов на основе данных"],
+      must: ["Юридически — почти ничего", "Для Public Domain вне США лучше брать версию с явным CC0", "Указывать источник всё равно полезно для доверия"],
+      examples: ["ETOPO 2022", "CHELSA v2.1", "Natural Earth", "OurAirports", "Landsat", "USGS Earthquakes"],
+      risk: 1,
+      tip: "<strong>Для GeoLoom:</strong> это лучший фундамент для офлайн-пакета и функций, которые должны работать без сети. Не путайте CC0 с «бесплатно скачал»: у публичного сервера могут быть свои правила."
+    },
+    {
+      id: "ccby", title: "CC BY 4.0", short: "CC BY 4.0", color: "#8db9ff", tag: "Разрешено почти всё — если виден автор и лицензия.",
+      tagline: "Самый распространённый открытый вариант: коммерция, переработка, кэширование и распространение — да. Взамен — прозрачная атрибуция.",
+      can: ["Коммерческое использование", "Создавать производные и менять формат", "Хранить, кэшировать, включать в поставку", "Строить собственные тайлы и API"],
+      must: ["Указать автора и источник", "Дать ссылку на лицензию", "Отметить, если данные изменены", "Не намекать на одобрение автором"],
+      examples: ["ESA WorldCover", "Copernicus DEM", "Macrostrat", "SoilGrids", "GEBCO", "Köppen-Geiger", "ECMWF Open Data"],
+      risk: 2,
+      tip: "<strong>В GeoLoom:</strong> держите точную строку атрибуции рядом с описание слоя и выводите её на карте и в экспорте. Для изменённых данных используйте формулировку «Contains modified…» / «produced using…»."
+    },
+    {
+      id: "ccbysa", title: "CC BY-SA", short: "CC BY-SA", color: "#e9bd68", tag: "Можно коммерчески, но производное — под той же лицензией.",
+      tagline: "ShareAlike включает вирусную лицензию: если вы переработали карту или стиль и распространяете результат, он должен остаться открытым под совместимой лицензией.",
+      can: ["Коммерческое использование", "Печать, экспорт, адаптация стиля", "Продавать продукт с таким слоем"],
+      must: ["Атрибуция, ссылка, отметка изменений", "Производные карты/стиля — под той же или совместимой лицензией", "Не добавлять юридических или технических запретов сверх лицензии"],
+      examples: ["OpenTopoMap (CC BY-SA 3.0)", "OpenStreetMap как база — ODbL (родственный ShareAlike-режим)"],
+      risk: 4,
+      tip: "<strong>Осторожно с закрытым продуктом:</strong> показ тайлов по сети ещё не делает весь GeoLoom производным, но экспортированная композиция или перестилизованная карта могут подпасть под SA. Проще вынести такие слои в отдельную опцию."
+    },
+    {
+      id: "odbl", title: "ODbL 1.0", short: "ODbL 1.0", color: "#ff9b6d", tag: "Данные можно продавать, но улучшенную базу — делиться.",
+      tagline: "Лицензия OpenStreetMap. Коммерция разрешена; при публичном использовании производной базы данных её нужно открыть под ODbL. Картинка-результат (Produced Work) может быть под своими условиями.",
+      can: ["Коммерческие карты и сервисы на OSM", "Свои стили, подписи и композиции", "Брать плату за продукт или доступ"],
+      must: ["Атрибуция © OpenStreetMap contributors со ссылкой", "Производную БД — под ODbL и предоставить по запросу", "Сохранять уведомления лицензии", "Не смешивать с закрытой БД без анализа"],
+      examples: ["OpenStreetMap", "OpenFreeMap", "Protomaps Basemap", "Overture Base / Buildings / Transportation / Divisions"],
+      risk: 4,
+      tip: "<strong>Для GeoLoom:</strong> держите OSM/Overture-геометрию отдельным слоем и не вливайте её в проприетарную пользовательскую базу. Если делаете собственные тайлы — фиксируйте, как отдадите Derivative Database."
+    },
+    {
+      id: "custom", title: "Особая открытая", short: "Особая открытая", color: "#b9a9ff", tag: "Коммерция обычно да, но с дословными уведомлениями.",
+      tagline: "Copernicus, NASA, HydroSHEDS и другие программы дают свободный доступ по собственным правилам. Это не CC BY, хотя дух похож.",
+      can: ["Коммерческое использование, если это прямо следует из условий", "Переработка и распространение (часто)", "Кэширование и собственные тайлы — читать конкретный документ"],
+      must: ["Дословные notice и liability-фразы (Copernicus DEM)", "Указать источник и год данных", "Не использовать логотипы и не намекать на одобрение", "Проверять ограничения на перераспространение"],
+      examples: ["Sentinel Data Legal Notice", "Copernicus DEM GLO-30", "GEBCO", "NASA GIBS / FIRMS", "HydroRIVERS", "ECMWF Open Data"],
+      risk: 3,
+      tip: "<strong>В GeoLoom:</strong> Copernicus DEM и ECMWF уже такие. Для них недостаточно общей фразы «© ESA» — нужны точные строки из лицензии и отдельная оговорка об отсутствии ответственности."
+    }
+  ];
+
+  /* ---------- data: audit current GeoLoom ---------- */
+  const auditItems = [
+    {
+      id: "eox", name: "EOX Sentinel-2 cloudless 2016", status: "open", branch: false,
+      sub: "Спутник · обзор z0–6 и онлайн Sentinel-2", tags: ["CC BY 4.0", "Спутник", "GeoLoom"],
+      summary: "Коммерчески разрешённая встроенная подложка. Но текущая строка атрибуции неполная.",
+      body: "Официально для 2016 года: EOxCloudless https://cloudless.eox.at/ by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017). В app/imagery.js сейчас нет «2017» и ссылки cloudless.eox.at. Публичный endpoint — fair use, без SLA; исходные тайлы нельзя перепродавать отдельным GIS-датасетом. Выпуски 2018–2025 — CC BY-NC-SA, только некоммерчески.",
+      fix: "Исправить строку атрибуции. Для локальных z0–6 проверить, что массовая загрузка шла по согласованию/из официального источника; в идеале — собственная мозаика Sentinel-2.",
+      credit: "EOxCloudless https://cloudless.eox.at/ by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017)"
+    },
+    {
+      id: "esri", name: "Esri World Imagery", status: "avoid", branch: false,
+      sub: "Спутник ниже 100 км · режим «Только Esri»", tags: ["Проприетарно", "Спутник"],
+      summary: "Не открытая лицензия: нужны условия Esri и договор для коммерческого использования.",
+      body: "Мировая подложка Esri собирается из Maxar, Earthstar Geographics, сообществ GIS и других источников. Условия ограничивают кэширование, офлайн и распространение снимков. В открытую коммерческую сборку включать нельзя; оставлять только как опциональный слой с ключом/договором.",
+      fix: "Убрать из открытого пресета. Для открытой альтернативы — EOX 2016, Mapterhorn Imagery, собственная мозаика Sentinel-2 или NASA GIBS.",
+      credit: "—"
+    },
+    {
+      id: "osm", name: "OpenStreetMap Shortbread v1", status: "conditional", branch: false,
+      sub: "Улицы, вода, подписи · vector.openstreetmap.org", tags: ["ODbL 1.0", "OSM", "Сервер"],
+      summary: "Данные открыты, но публичный сервер OSMF не подходит для коммерческого SLA.",
+      body: "Политика vector.openstreetmap.org прямо предупреждает: сервис best effort, без SLA, массовая загрузка/офлайн запрещены, агрессивный трафик может быть заблокирован. Данные OSM под ODbL коммерчески использовать можно — с атрибуцией и ShareAlike для производной БД.",
+      fix: "Перейти на OpenFreeMap (коммерция разрешена, без ключа) или Protomaps/self-host Shortbread через tilemaker/Planetiler. На карте — © OpenStreetMap contributors со ссылкой.",
+      credit: "© OpenStreetMap contributors"
+    },
+    {
+      id: "night", name: "NASA GIBS · VIIRS City Lights 2012", status: "open", branch: false,
+      sub: "Ночные огни · WMTS NASA GIBS", tags: ["NASA", "Earth Science Data", "CC0"],
+      summary: "Коммерчески использовать можно с атрибуцией NASA/NOAA и без логотипа NASA.",
+      body: "NASA Earth Science Data в большинстве случаев распространяются как CC0, если в метаданных не указано иное. Для медиа действуют дополнительные правила: нельзя использовать логотип NASA и намекать на одобрение. Для GIBS просят acknowledgment и указывать источник слоя.",
+      fix: "Оставить, добавить стандартное acknowledgment GIBS и подпись «VIIRS 2012 · NASA Earth Observatory / NOAA». Не ставить логотип NASA.",
+      credit: "VIIRS 2012 · NASA Earth Observatory / NOAA via NASA GIBS"
+    },
+    {
+      id: "wc", name: "ESA WorldCover 2021 v200", status: "open", branch: false,
+      sub: "Земной покров 10 м · Terrascope WMS", tags: ["CC BY 4.0", "ESA", "10 м"],
+      summary: "Полностью коммерчески разрешён, но WMS — не продакшн-канал по умолчанию.",
+      body: "Лицензия CC BY 4.0: свободно, без ограничений использования, с атрибуцией и указанием изменений. Официальная строка: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. WMS Terrascope удобен, но без SLA; надёжнее COG из AWS S3.",
+      fix: "Уточнить строку с символом ©. Для продакшена — собственные тайлы из COG esa-worldcover S3, а не зависимость от mapproxy.terrascope.be.",
+      credit: "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium"
+    },
+    {
+      id: "nakarte", name: "ГГЦ 250 м и Генштаб 1 км", status: "avoid", branch: false,
+      sub: "Nakarte.me · tiles.nakarte.me", tags: ["Права не подтверждены", "Растровые карты"],
+      summary: "Открытой лицензии нет. Для коммерческого продукта использовать нельзя.",
+      body: "Это публичные тайлы сервиса Nakarte с картами ГосГИСЦентра и Генштаба. Условия распространения исходных карт не подтверждены; публичная доступность тайлов не равна разрешению на коммерческое использование. Правообладатели — не Nakarte.",
+      fix: "Отключить в коммерческой сборке. Заменить на OpenTopoMap (с учётом CC BY-SA), OSM/OpenFreeMap, Copernicus DEM + свои изолинии или собственные лицензированные листы.",
+      credit: "—"
+    },
+    {
+      id: "wiki", name: "Викимапия", status: "avoid", branch: false,
+      sub: "Контуры объектов сообщества · i0–i15.wikimapia.org", tags: ["CC BY-SA 3.0", "Риск происхождения"],
+      summary: "Формально CC BY-SA, но высокий риск для коммерческого продукта.",
+      body: "Данные сообщества заявлены как CC BY-SA 3.0, однако значительная часть контуров обводилась по снимкам Google, что создаёт неясность с производностью. Условия API исторически противоречивы (старые формулировки про non-commercial), а публичные тайлы не дают SLA.",
+      fix: "Не включать в коммерческую сборку по умолчанию. Альтернативы — OSM, Overture Places (permissive), GeoNames, Natural Earth.",
+      credit: "—"
+    },
+    {
+      id: "opentopo", name: "OpenTopoMap", status: "conditional", branch: true,
+      sub: "Топографическая карта · есть в ветке editor-usability-sprint", tags: ["CC BY-SA 3.0", "ShareAlike", "Ветка"],
+      summary: "Коммерция разрешена, но ShareAlike и нестабильный публичный сервер.",
+      body: "Онлайн-карта и стиль лицензированы CC BY-SA 3.0, данные OSM — ODbL, SRTM — public domain. Коммерческое использование разрешено с атрибуцией, но производные карты/стиль должны оставаться под той же лицензией. Публичный сервер без SLA, массовые загрузки не приветствуются; старые растровые тайлы планируют заменить векторными.",
+      fix: "Помечать как отдельный слой с ShareAlike, не смешивать с закрытой экспортируемой композицией без анализа. Для продукта — self-host; либо заменить на слои без SA.",
+      credit: "© OpenStreetMap contributors, SRTM · © OpenTopoMap (CC BY-SA)"
+    },
+    {
+      id: "carto", name: "CARTO Light / Dark", status: "avoid", branch: true,
+      sub: "Подложки CARTO · добавлены в ветке", tags: ["Проприетарно", "API-ключ", "Ветка"],
+      summary: "Не открытая лицензия. С 2026 нужен API-ключ; бесплатный коммерческий лимит — 1 млн тайлов/мес.",
+      body: "CARTO Basemaps — отдельные договорные условия. Коммерческое использование без ключа не предусмотрено; бесплатный тариф с ключом ограничен 1 млн запросов в месяц, дальше платный план от $500/мес. Текущие URL GeoLoom без ключа не являются штатным режимом по действующим условиям.",
+      fix: "Убрать из открытой сборки или получить ключ и принять условия, показывать © OpenStreetMap contributors, © CARTO. Открытая замена — OpenFreeMap / Protomaps.",
+      credit: "© OpenStreetMap contributors, © CARTO (по условиям сервиса)"
+    },
+    {
+      id: "esritopo", name: "Esri World Topographic Map", status: "avoid", branch: true,
+      sub: "Esri Топо · добавлена в ветке", tags: ["Проприетарно", "Ветка"],
+      summary: "Проприетарный слой Esri, как и World Imagery.",
+      body: "World Topographic Map собирается из Esri, HERE, Garmin, OSM и сообщества GIS. Использование тайлов ограничено условиями Esri; для коммерческого продукта нужен договор.",
+      fix: "Убрать из открытого пресета. Альтернативы — OpenTopoMap с оговоркой SA или собственный топографический стиль на OSM/OpenFreeMap + DEM.",
+      credit: "—"
+    },
+    {
+      id: "mapzen", name: "Mapzen Terrain Tiles", status: "conditional", branch: false,
+      sub: "Основной DEM · elevation-tiles-prod", tags: ["Композит", "Много лицензий"],
+      summary: "Композит из множества источников; короткой строки «© Mapzen и поставщики» недостаточно.",
+      body: "Mapzen Terrain Tiles — не один набор, а смесь ArcticDEM, EU-DEM, SRTM, GMTED2010, ETOPO1, 3DEP, национальных DEM и других данных. У каждого свои условия и обязательные уведомления; в attribution.md перечислен длинный список обязательных кредитов.",
+      fix: "Либо показывать полный список кредитов и хранить копию условий, либо сделать основным Mapterhorn Terrain / Copernicus DEM, а Mapzen убрать из критичного пути.",
+      credit: "Полный список из tilezen/joerd attribution.md"
+    },
+    {
+      id: "mapterhorn", name: "Mapterhorn Terrain", status: "open", branch: false,
+      sub: "Резервный DEM · tiles.mapterhorn.com", tags: ["Открытые источники", "Terrarium", "Атрибуция по списку"],
+      summary: "Коммерчески и офлайн разрешён, но в GeoLoom сейчас указан только «© Mapterhorn».",
+      body: "Mapterhorn собирает открытые DEM (CC BY 4.0, OGL, public domain и др.), специально отбирая лицензии не строже CC BY. Своего слоя лицензии проект не добавляет; атрибуция требуется по конкретным источникам из attribution.json. Коммерческое использование, кэш и self-host разрешены.",
+      fix: "Показывать список источников или ссылку на mapterhorn.com/attribution в карточке слоя; лучше скачать PMTiles и хостить самим. Можно сделать Mapterhorn основным DEM.",
+      credit: "Источники из https://mapterhorn.com/attribution"
+    },
+    {
+      id: "copdem", name: "Copernicus DEM GLO-30", status: "open", branch: false,
+      sub: "Второй резервный DEM · OpenAerialMap", tags: ["Свободная лицензия Copernicus", "30 м"],
+      summary: "Коммерчески разрешён, но нужны полные официальные уведомления и liability-фраза.",
+      body: "Лицензия Copernicus WorldDEM-30 разрешает воспроизведение, распространение, публичное сообщение и адаптацию по всему миру. Для изменённых данных требуется фраза «produced using Copernicus WorldDEM-30…», а в лицензии/уведомлении — оговорка, что организации Copernicus не несут ответственности.",
+      fix: "Добавить полный текст в «Источники» и экспорт; указать, что данные изменены (Terrarium-тайлы, изолинии). Сделать GLO-30 основным DEM.",
+      credit: "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved."
+    },
+    {
+      id: "ecmwf", name: "ECMWF Open Data", status: "open", branch: false,
+      sub: "Погода: температура и ветер · IFS / AIFS", tags: ["CC BY 4.0", "Terms of Use", "Погода"],
+      summary: "Коммерция разрешена с атрибуцией. Учитывайте скользящий архив и лимиты подключений.",
+      body: "ECMWF Open Data доступны под CC BY 4.0 и ECMWF Terms of Use; разрешено распространение и коммерческое использование с атрибуцией. Открытый портал хранит только последние ~12 запусков (2–3 суток) и ограничивает одновременные подключения; это не SLA и не архив.",
+      fix: "Оставить. Показывать ссылку на условия, не обещать исторический архив; для коммерческого SLA и истории — отдельный контракт/архив. Прогнозы не заменяют официальные предупреждения.",
+      credit: "ECMWF Open Data · CC BY 4.0 · ECMWF Terms of Use"
+    },
+    {
+      id: "ne", name: "Natural Earth + GeoNames", status: "open", branch: false,
+      sub: "Суша, озёра, реки, границы и подписи", tags: ["Public domain", "CC BY 4.0", "Офлайн"],
+      summary: "Чистое офлайн-ядро: Natural Earth — public domain, GeoNames — CC BY 4.0.",
+      body: "Natural Earth можно использовать без ограничений и без обязательной атрибуции (кредит «Made with Natural Earth» добровольный). GeoNames требуют атрибуции GeoNames и ссылки на CC BY 4.0. Оба уже есть в поставке GeoLoom.",
+      fix: "Оставить; для GeoNames сохранить видимую атрибуцию и ссылку. Помнить, что Natural Earth 1:10 млн обобщён и не подходит для крупных масштабов.",
+      credit: "Made with Natural Earth · GeoNames · CC BY 4.0"
+    }
+  ];
+
+  /* ---------- data: catalog rows ---------- */
+  const layerRows = [
+    ["openfreemap", "OpenFreeMap", "basemaps", "open", "sharealike", 1, false, "OSM ODbL + код MIT", "Весь мир", "Векторные тайлы / стили", "Готовая замена публичному OSMF: быстрые векторные подложки без ключа и регистрации.", "Да, коммерческое использование разрешено явно.", "Атрибуция OpenFreeMap © OpenMapTiles Data from OpenStreetMap; нет SLA; на публичном инстансе офлайн — до 3 000 тайлов / 50 МБ на загрузку, до 4 потоков, свой User-Agent.", "OpenFreeMap © OpenMapTiles Data from OpenStreetMap", "OSM ODbL: для публикуемой производной БД действует ShareAlike. Для критичного SLA — self-host.", "https://openfreemap.org/", "osm vector map style подложка openfreemap"],
+    ["protomaps", "Protomaps Basemap", "basemaps", "open", "sharealike", 1, false, "ODbL (тайлы) · CC0 (дизайн) · BSD-3 (код)", "Весь мир", "PMTiles ~120 ГБ", "Планетарный PMTiles: скачал, нарезал регион, хостишь как статический файл.", "Да, self-host и переработка разрешены.", "Тайлсет — Produced Work OSM: © OpenStreetMap contributors. Публичный hosted API бесплатен только для некоммерческого; для коммерции — спонсорство или self-host.", "© OpenStreetMap contributors", "Нужно своё хранилище/раздача PMTiles; тайлы ODbL, стиль CC0.", "https://docs.protomaps.com/basemaps/downloads", "osm vector pmtiles self-host подложка"],
+    ["osm-selfhost", "Свой Shortbread / OpenMapTiles из OSM", "basemaps", "open", "sharealike", 1, false, "OSM ODbL · Shortbread CC0", "Весь мир", "MVT / PMTiles", "Собственный пайплайн tilemaker или Planetiler: контроль над стилем, кэшем и офлайном.", "Да, с соблюдением ODbL.", "Атрибуция © OpenStreetMap contributors; производная БД — под ODbL; инструменты открытые.", "© OpenStreetMap contributors", "Дороже по инфраструктуре и времени сборки, зато нет зависимости от чужого endpoint.", "https://tilemaker.org/", "osm vector tilemaker planetiler self-host"],
+    ["overture-core", "Overture: Base, Buildings, Transportation, Divisions", "basemaps", "conditional", "sharealike", 3, false, "ODbL 1.0", "Весь мир", "GeoParquet → свои тайлы", "Здания, дороги, границы и базовая геометрия из OSM и других источников.", "Да, с ODbL.", "Атрибуция © OpenStreetMap contributors, Overture Maps Foundation; ShareAlike для производных БД; официальные PMTiles — только инспекция.", "© OpenStreetMap contributors, Overture Maps Foundation", "Огромные объёмы, ежемесячные релизы; нужен свой тайловый пайплайн и фиксация версии.", "https://docs.overturemaps.org/attribution/", "overture здания дороги границы odbl"],
+    ["opentopo", "OpenTopoMap", "basemaps", "conditional", "sharealike", 2, true, "CC BY-SA 3.0 + OSM ODbL + SRTM", "Весь мир", "Raster tiles", "Топографическая карта с рельефом, высотами, лесом и дорогами.", "Да, CC BY-SA разрешает коммерцию.", "Видимая атрибуция OSM, SRTM, OpenTopoMap и CC BY-SA; производные карты/стиль — под той же лицензией; публичный сервер без SLA, массовые загрузки не приветствуются.", "© OpenStreetMap contributors, SRTM · © OpenTopoMap (CC BY-SA)", "Уже есть в ветке GeoLoom; для закрытого продукта лучше self-host или отдельный слой с SA.", "https://opentopomap.org/about", "topo карта рельеф osm sharealike"],
+    ["eox2016", "EOX Sentinel-2 cloudless 2016", "imagery", "open", "attribution", 0, true, "CC BY 4.0", "Весь мир", "Raster z0–14", "Безоблачная мозаика Sentinel-2 2016 года; уже в поставке GeoLoom.", "Да, как встроенная подложка.", "Точная атрибуция EOxCloudless 2016 & 2017 со ссылкой; fair use публичного endpoint; не перепродавать исходные тайлы отдельно.", "EOxCloudless https://cloudless.eox.at/ by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017)", "Только 2016. Выпуски 2018–2025 — CC BY-NC-SA, без коммерции. В текущем кредите GeoLoom не хватает «2017» и ссылки.", "https://cloudless.eox.at/", "eox sentinel спутник 2016 cc by"],
+    ["mapterhorn-imagery", "Mapterhorn Imagery", "imagery", "conditional", "attribution", 2, false, "Copernicus / NASA PD / OGD", "Мир 10 м + Швейцария 10 см", "WebP tiles / PMTiles", "Новый открытый слой: Sentinel-2 10 м на весь мир, Blue Marble и аэросъёмка Швейцарии.", "Да, по лицензиям исходных наборов.", "Проверять attribution.json; кэш и коммерция допустимы.", "Источники из download.mapterhorn.com/imagery/attribution.json", "Релиз v0.0.1 от 16.12.2026 — слишком молод для единственной критичной подложки.", "https://mapterhorn.com/attribution", "mapterhorn imagery спутник sentinel open"],
+    ["sentinel-raw", "Sentinel-1/2/3 — сырые данные", "imagery", "open", "custom", 3, false, "Sentinel Data Legal Notice", "Весь мир", "GeoTIFF / SAFE / COG", "Собственная мозаика Sentinel-2 L2A 10 м или радар Sentinel-1 без зависимости от EOX.", "Да, коммерция и производные разрешены.", "Copernicus Sentinel data [год] или Contains modified Copernicus Sentinel data [год]; без гарантий и без намёка на одобрение.", "Contains modified Copernicus Sentinel data [год]", "Нужен серьёзный пайплайн облачной маски, сезонных композитов и тайлинга.", "https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice", "copernicus sentinel спутник сырые данные mosaic"],
+    ["landsat", "Landsat 8/9 Collection 2", "imagery", "open", "free", 3, false, "Public domain / CC0 (USGS)", "Весь мир", "COG / GeoTIFF 30 м", "Глобальная съёмка 30 м каждые 16 дней; чистый public domain.", "Да, без ограничений.", "Кредит USGS желателен, не обязателен.", "Landsat Collection 2 image courtesy of the U.S. Geological Survey", "30 м грубее Sentinel-2; хорош как историческая основа или дополнение.", "https://www.usgs.gov/landsat-missions/landsat-collection-2", "landsat usgs спутник 30м public domain"],
+    ["nasa-gibs", "NASA GIBS: Blue Marble, MODIS/VIIRS", "imagery", "open", "attribution", 1, false, "NASA Earth Science Data — CC0, если не указано иное", "Весь мир", "WMTS tiles", "Готовые визуализации NASA: Blue Marble, дневные снимки, ночные огни, погода и дым.", "Да, с учётом media guidelines NASA.", "Атрибуция NASA/GIBS; без логотипа NASA и без намёка на одобрение; проверять метаданные конкретного продукта.", "We acknowledge the use of imagery provided by services from NASA's GIBS, part of NASA's ESDIS.", "Публичный WMTS не даёт SLA; для тяжёлого трафика — свой кэш или снимки.", "https://nasa-gibs.github.io/gibs-api-docs/", "nasa gibs blue marble modis viirs спутник"],
+    ["cop-dem", "Copernicus DEM GLO-30 / GLO-90", "relief", "open", "custom", 0, true, "Свободная лицензия Copernicus WorldDEM", "Весь мир", "COG / Terrarium tiles", "Глобальный DSM 30/90 м — основа рельефа, изолиний и высот в GeoLoom.", "Да, включая распространение и переработку.", "Точное уведомление DLR/Airbus + «produced using…» для изменённых данных + фраза об отсутствии ответственности Copernicus; без эндорсмента.", "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved", "GLO-30 Public не покрывает небольшую часть стран; это DSM (деревья и здания в высоте). Текущий кредит GeoLoom сокращён.", "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM", "copernicus dem рельеф высоты terrarium 30м"],
+    ["mapterhorn-terrain", "Mapterhorn Terrain", "relief", "open", "attribution", 1, true, "Открытые источники (CC BY 4.0, OGL, PD и др.)", "Весь мир + нац. DEM", "Terrarium WebP 512 px / PMTiles", "Глобальные 30 м + детальные национальные DEM до 0.25–1 м; проект отбирает только permissive-лицензии.", "Да, коммерция, офлайн и self-host разрешены.", "Атрибуция по источникам из attribution.json, не только © Mapterhorn; для изменённых данных проверять требования каждого источника.", "Источники из https://mapterhorn.com/attribution", "PMTiles-планета ~331 ГиБ; публичный endpoint без SLA; в GeoLoom сейчас неполный кредит.", "https://mapterhorn.com/faq", "mapterhorn рельеф dem terrarium высоты"],
+    ["etopo", "ETOPO 2022 (NOAA)", "relief", "open", "free", 1, false, "CC0 1.0", "Весь мир", "GeoTIFF / NetCDF 15″", "Глобальная модель рельефа суши и дна 15″: около 450 м на экваторе.", "Да, для любых целей кроме навигации.", "CC0; цитирование NOAA NCEI и DOI желательно.", "NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global Relief Model. doi:10.25921/fd45-gt74", "Не для навигации и инженерных решений; для деталей шельфа лучше GEBCO/EMODnet.", "https://www.ncei.noaa.gov/products/etopo-global-relief-model", "etopo noaa батиметрия океан рельеф cc0"],
+    ["gebco", "GEBCO Grid 2025/2026", "relief", "open", "attribution", 1, false, "Public domain; коммерция явно разрешена", "Весь мир", "NetCDF / GeoTIFF / WMS 15″", "Глобальная батиметрия 15″ — лучший открытый слой для океана и глубин.", "Да, в том числе включать в продукты.", "Указать источник и DOI; не для навигации; не намекать на одобрение GEBCO/IHO/IOC.", "GEBCO Compilation Group (2025), GEBCO 2025 Grid, doi:10.5285/37c52e96-24ea-67ce-e063-7086abc05f29", "Разрешение ~450 м; в GeoLoom вода сейчас строится из DEM и OSM-маски, глубин как отдельного слоя нет.", "https://www.gebco.net/data-products/gridded-bathymetry-data/gebco2025-grid", "gebco батиметрия океан глубины дно"],
+    ["emodnet", "EMODnet Bathymetry / Geology", "relief", "conditional", "attribution", 2, false, "Обычно CC BY 4.0; проверять метаданные", "Европа и моря", "WMS / GeoTIFF / vector", "Детальная батиметрия и морская геология европейских морей.", "Как правило да; исходные наборы могут иметь свои условия.", "Атрибуция EMODnet и первоисточника из метаданных; цитировать продукт.", "This data product was created by EMODnet, owned by the EU and licensed under CC BY 4.0", "Не единая лицензия на всё: проверять каждый слой и originator.", "https://emodnet.ec.europa.eu/en/terms-use-emodnet-online-services-data-and-data-products", "emodnet европа море батиметрия геология"],
+    ["worldcover", "ESA WorldCover 2020/2021", "earth", "open", "attribution", 0, true, "CC BY 4.0", "Весь мир", "COG 10 м / WMS", "Глобальный земной покров 10 м, 11 классов; уже есть в GeoLoom.", "Да, без ограничений использования.", "© ESA WorldCover project [год] / Contains modified Copernicus Sentinel data ([год]) processed by ESA WorldCover consortium; лучше брать COG из S3, а не зависеть от WMS.", "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium", "2020 и 2021 сделаны разными версиями алгоритма; сравнение по годам требует осторожности.", "https://esa-worldcover.org/en/data-access", "esa worldcover земной покров лес 10м"],
+    ["jrc-gsw", "JRC Global Surface Water", "earth", "open", "attribution", 1, false, "Copernicus / CC BY 4.0-совместимо", "Весь мир", "GeoTIFF 30 м / свои тайлы", "Вода и её изменения за 1984–2024: постоянная, сезонная, новые водоёмы.", "Да, бесплатно и без ограничений использования.", "Атрибуция Source: EC JRC/Google; цитировать Pekel et al. 2016.", "Source: EC JRC/Google", "Снимки Landsat 30 м; мелкие реки и сезонность могут быть неполными.", "https://global-surface-water.appspot.com/", "jrc вода поверхностные воды озера реки паводки"],
+    ["soilgrids", "SoilGrids 2.0 (ISRIC)", "earth", "open", "attribution", 1, false, "CC BY 4.0", "Весь мир", "COG / WCS / WMS 250 м", "14 свойств почв (pH, углерод, глина, песок и др.) на шести глубинах.", "Да.", "Атрибуция ISRIC и цитирование Poggio et al. 2021; REST API сейчас на паузе — брать COG/WCS.", "ISRIC — World Soil Information, SoilGrids 2.0 (Poggio et al., 2021)", "Модельные оценки 250 м, не измерения; не для фундаментов и локальных инженерных задач.", "https://www.isric.org/explore/soilgrids", "soilgrids почвы isric ph углерод глина"],
+    ["macrostrat", "Macrostrat", "earth", "open", "attribution", 1, false, "CC BY 4.0", "Весь мир (покрытие неравномерно)", "Векторные и растровые тайлы / API", "Геологическая карта мира: сотни региональных карт, сведённые в единый слой.", "Да, коммерция разрешена.", "Цитировать Macrostrat и первоисточники по source_id каждого объекта; проверять покрытие региона.", "Data from Macrostrat (https://macrostrat.org), CC BY 4.0", "Покрытие геологии неравномерное: США и Европа детальнее, океаны и часть стран — пробелы; готовый tile server не даёт SLA.", "https://tiles.macrostrat.org/", "macrostrat геология карта горные породы стратиграфия"],
+    ["gmw", "Global Mangrove Watch v4.1", "earth", "open", "attribution", 2, false, "CC BY 4.0", "Тропики и субтропики", "GeoTIFF 30 м / vector", "Мангровые леса мира за 1985–2025, девять базовых лет.", "Да.", "Атрибуция Global Mangrove Watch (Aberystwyth University, soloEO, JAXA, Wetlands International, TNC); цитировать Bunting et al.", "Global Mangrove Watch (Aberystwyth University, JAXA, soloEO, Wetlands International, The Nature Conservancy)", "До 2000 года меньше снимков, выше неопределённость; тематический слой для побережий.", "https://globalmangrovewatch.org/", "мангровые леса mangrove watch побережья"],
+    ["rgi", "Randolph Glacier Inventory 7.0", "earth", "open", "attribution", 2, false, "CC BY 4.0", "Весь мир (кроме ледниковых щитов)", "Shapefile / GeoPackage / PMTiles", "Глобальный каталог контуров ледников (снимок около 2000 года).", "Да.", "Цитировать RGI 7.0 Consortium (2023), NSIDC, doi:10.5067/F6JMOVY5NAVZ.", "RGI 7.0 Consortium (2023), Randolph Glacier Inventory, NSIDC", "Это снимок ~2000 года, не текущая площадь ледников; без ледниковых щитов.", "https://rgidata.org/", "rgi ледники glaciers криосфера"],
+    ["resolve", "RESOLVE Ecoregions 2017", "earth", "open", "attribution", 2, false, "CC BY 4.0", "Весь мир", "GeoJSON / Shapefile", "846 наземных экорегионов, 14 биомов и 8 царств.", "Да.", "Цитировать Dinerstein et al. 2017.", "Dinerstein et al. (2017), BioScience 67(6), doi:10.1093/biosci/bix014", "Полигоны обобщены; границы не стоит использовать для локальных решений.", "https://ecoregions.world/", "экорегионы биомы экология resolve"],
+    ["dynamic-world", "Dynamic World", "earth", "open", "attribution", 3, false, "CC BY 4.0", "Весь мир", "Google Earth Engine / GeoTIFF 10 м", "Почти в реальном времени LULC 10 м: 9 классов и вероятности.", "Да.", "Атрибуция Dynamic World Project (Google, NGS, WRI) и Copernicus Sentinel; требуется Earth Engine или собственная выгрузка.", "This dataset is produced for the Dynamic World Project by Google in partnership with National Geographic Society and the World Resources Institute.", "Доступ в основном через Google Earth Engine; для офлайн GeoLoom — отдельный пайплайн выгрузки и осреднения.", "https://dynamicworld.app/", "dynamic world земной покров land cover google"],
+    ["cgls", "Copernicus CGLS-LC100", "earth", "open", "attribution", 3, false, "Copernicus free & open (CC BY 4.0)", "Весь мир", "GeoTIFF 100 м", "Дискретная карта и доли покрытий 2015–2019, 100 м.", "Да.", "Copernicus Service information [год] или Contains modified…; цитировать Buchhorn et al.", "Copernicus Service information [год]", "Данные 2015–2019; WorldCover 10 м обычно свежее и детальнее.", "https://land.copernicus.eu/en/products/global-dynamic-land-cover", "copernicus land cover cgls 100м земной покров"],
+    ["hydrorivers", "HydroRIVERS / HydroSHEDS", "earth", "conditional", "custom", 3, false, "HydroSHEDS License (коммерция разрешена)", "Весь мир", "Shapefile / GeoPackage / raster", "8,5 млн речных сегментов и гидрологическая сеть 15″.", "Да, по лицензионному соглашению HydroSHEDS.", "Читать Appendix A: атрибуция, ограничения на перераспространение, цитирование Lehner & Grill 2013. HydroSHEDS v2 — CC BY 4.0, но пока Америки.", "HydroRIVERS (Lehner & Grill, 2013) / HydroSHEDS", "Не CC BY: свои правила перераспределения; для простого продукта лучше OSM-вода или JRC GSW.", "https://www.hydrosheds.org/products/hydrorivers", "hydrorivers реки гидрология сток hydrosheds"],
+    ["merit-hydro", "MERIT Hydro", "earth", "conditional", "sharealike", 3, false, "Выбор: CC BY-NC 4.0 или ODbL 1.0", "Весь мир (60°N–56°S)", "GeoTIFF 3″", "Направления стока, ширина рек, HAND и водосборы 90 м.", "Только по ветке ODbL 1.0.", "Производные базы данных должны быть открыты под ODbL; artworks/produced works — по своим правилам.", "Yamazaki et al. (2019), Water Resources Research, doi:10.1029/2019WR024873", "Сложнее по юридике, чем HydroRIVERS; не подключать, если не готовы к ShareAlike.", "https://global-hydrodynamics.github.io/MERIT_Hydro/", "merit hydro реки сток водосборы odbl"],
+    ["ecmwf", "ECMWF Open Data", "climate", "open", "attribution", 0, true, "CC BY 4.0 + ECMWF Terms of Use", "Весь мир", "GRIB2 / собственные тайлы", "Прогнозы IFS и AIFS: температура, ветер, осадки, облачность, волны.", "Да, с атрибуцией.", "CC BY 4.0 + Terms; скользящий архив ~12 запусков (2–3 суток), лимиты подключений; не заменяет официальные предупреждения.", "ECMWF Open Data · CC BY 4.0 · ECMWF Terms of Use", "Публичный портал без SLA; для истории и коммерческого SLA — отдельное соглашение.", "https://www.ecmwf.int/en/forecasts/datasets/open-data", "ecmwf погода прогноз wind temperature grib"],
+    ["era5", "ERA5 / C3S / CAMS (CDS/ADS)", "climate", "open", "attribution", 2, false, "CC BY 4.0 (с 02.07.2025)", "Весь мир", "NetCDF / GRIB / Zarr", "Историческая погода, климат, атмосфера и состав воздуха.", "Да, с атрибуцией Copernicus.", "Generated using Copernicus Climate Change Service information [год] / Contains modified…; цитировать DOI; указать, что ЕС и ECMWF не отвечают за использование.", "Contains modified Copernicus Climate Change Service information [год]", "Это не тайлы: нужна собственная агрегация и тайлинг; условия разных наборов CDS проверять отдельно.", "https://cds.climate.copernicus.eu/", "era5 c3s cams климат реанализ история погоды"],
+    ["dwd-icon", "DWD ICON", "climate", "open", "attribution", 2, false, "CC BY 4.0", "Весь мир / Европа / Германия", "GRIB2", "Глобальная ICON и региональные ICON-EU/ICON-D2 от немецкой метеослужбы.", "Да, с атрибуцией.", "Source: Deutscher Wetterdienst; open data server без регистрации.", "Source: Deutscher Wetterdienst", "Нативный икосаэдральный сеточный формат — нужен декодер; в GeoLoom уже есть GRIB2-декодер для ECMWF.", "https://www.dwd.de/EN/ourservices/opendata/opendata.html", "dwd icon погода прогноз германия grib"],
+    ["noaa-gfs", "NOAA GFS", "climate", "open", "free", 2, false, "Public domain (US Government)", "Весь мир", "GRIB2", "Глобальная прогнозная модель 0.25°/0.5°, четыре запуска в сутки, до 16 дней.", "Да, без ограничений.", "Кредит NOAA желателен.", "NOAA/NCEP Global Forecast System (GFS)", "Разрешение грубее ECMWF IFS 0.1°; полезен как полностью свободный резерв.", "https://www.ncei.noaa.gov/products/weather-climate-models/global-forecast", "noaa gfs погода прогноз сша grib"],
+    ["koppen", "Köppen–Geiger (Beck et al., 2023)", "climate", "open", "attribution", 1, false, "CC BY 4.0", "Весь мир", "COG ~1 км", "Климатические классы 1901–2099: история и сценарии CMIP6.", "Да.", "Цитировать Beck et al. (2023), Scientific Data 10, 724; CC BY 4.0.", "Beck et al. (2023), High-resolution (1 km) Köppen-Geiger maps, doi:10.1038/s41597-023-02549-6", "Будущие сценарии — не прогноз, а проекции; цветовая шкала исходных карт условна.", "https://www.gloh2o.org/koppen", "кёппен климат климатические зоны koppen география"],
+    ["chelsa", "CHELSA v2.1", "climate", "open", "free", 1, false, "CC0 1.0", "Весь мир (суша)", "COG ~1 км", "Климатологии и биоклиматические переменные 1981–2010.", "Да, без юридических ограничений.", "Цитирование Karger et al. и DOI EnviDat — научная практика.", "Karger et al., CHELSA v2.1, EnviDat, doi:10.16904/envidat.228", "Это нормализованный климат, не текущая погода; разрешение ~1 км. Замена WorldClim.", "https://chelsa-climate.org/", "chelsa климат температура осадки cc0 биоклим"],
+    ["ghsl", "GHSL: GHS-POP / GHS-BUILT / GHS-SMOD", "society", "open", "attribution", 2, false, "CC BY 4.0", "Весь мир", "GeoTIFF 100 м / 1 км", "Население, застройка и типы расселения 1975–2030 от JRC.", "Да, с атрибуцией.", "Ссылаться на конкретный релиз и peer-reviewed публикацию (для GHS-POP R2023A — Schiavina et al., 2023 + DOI).", "© European Union, 1995–2025; GHSL Data Package 2023, JRC", "Модельные оценки и проекции, а не перепись; для 2030 — сценарный прогноз.", "https://ghsl.jrc.ec.europa.eu/", "ghsl население города застройка jrc люди"],
+    ["worldpop", "WorldPop", "society", "open", "attribution", 2, false, "CC BY 4.0", "Весь мир", "GeoTIFF 100 м", "Население high-resolution по странам и регионам.", "Да, с атрибуцией.", "Указывать www.worldpop.org, DOI набора; этично не использовать для слежки и дискриминации.", "WorldPop, University of Southampton, www.worldpop.org", "Оценки на основе переписей и моделей; качество зависит от страны и года.", "https://www.worldpop.org/", "worldpop население люди демография"],
+    ["kontur", "Kontur Population", "society", "open", "attribution", 2, false, "CC BY 4.0", "Весь мир", "H3-гексы 400 м / 3 км / 22 км", "Численность населения в H3-гексах — быстрый векторный слой.", "Да.", "Атрибуция Kontur / HDX; цитировать набор.", "Kontur Population, HDX", "Разрешение 400 м (или агрегаты) и модель на основе нескольких источников.", "https://data.humdata.org/dataset/kontur-population-dataset", "kontur население h3 гексы люди плотность"],
+    ["worldbank", "World Bank Data", "society", "conditional", "attribution", 2, false, "CC BY 4.0 + дополнительные условия", "Весь мир", "CSV / API (не тайлы)", "Тысячи социально-экономических показателей для картограмм.", "Да, обычно; проверять метаданные показателя.", "Атрибуция World Bank и провайдеров по формату; дополнительные условия (медиация споров); часть данных третьих сторон — по их лицензиям.", "The World Bank: [Dataset name]: [Data source]", "Не все показатели под CC BY: смотреть поле лицензии в каталоге.", "https://datacatalog.worldbank.org/public-licenses", "world bank ввп экономика статистика картограмма"],
+    ["geoboundaries", "geoBoundaries gbOpen", "society", "conditional", "sharealike", 2, false, "CC BY 4.0 или ODbL — по каждой границе", "Весь мир", "GeoJSON / Shapefile / GeoPackage", "Административные границы ADM0–ADM5 с метаданными источника и лицензии.", "Да, для gbOpen; релиз UN SALB — некоммерческий.", "Проверять лицензию конкретной границы; атрибуция geoBoundaries обязательна.", "geoBoundaries (www.geoboundaries.org)", "Не единая лицензия на весь мир; для ODbL-файлов действует ShareAlike. Альтернатива GADM.", "https://www.geoboundaries.org/", "geoboundaries границы административные регионы страны"],
+    ["overture-places", "Overture Places", "places", "open", "attribution", 2, false, "CDLA Permissive 2.0 / Apache 2.0 / CC0", "Весь мир", "GeoParquet → свои тайлы", "POI со всего мира: десятки миллионов мест, категории, адреса, бренды.", "Да, ShareAlike нет.", "Хранить источники и лицензии записей; Foursquare — Apache 2.0, AllThePlaces — CC0, остальные — CDLA; при экспорте прикладывать уведомления.", "Overture Maps Foundation / данные источников из records", "Нужен свой тайлинг из GeoParquet; POI могут содержать устаревшие или конфликтующие данные.", "https://docs.overturemaps.org/guides/places", "overture places poi точки интереса кафе бизнес"],
+    ["ourairports", "OurAirports", "places", "open", "free", 2, false, "Public domain / Unlicense", "Весь мир", "CSV (ночная выгрузка)", "Аэропорты, ВПП, навигационные средства и частоты по всему миру.", "Да, без ограничений.", "Кредит не обязателен, но приветствуется.", "OurAirports, ourairports.com", "Это справочник, а не оперативная сводка состояния аэропортов.", "https://ourairports.com/data/", "ourairports аэропорты авиация впп полеты"],
+    ["natural-earth", "Natural Earth", "places", "open", "free", 0, true, "Public domain", "Весь мир", "GeoJSON / Shapefile / raster", "Эталонная обобщённая основа 1:10–1:110 млн: суша, озёра, реки, границы.", "Да, без ограничений.", "Атрибуция «Made with Natural Earth» добровольна.", "Made with Natural Earth", "Генерализация 1:10 млн: не подходит для крупных масштабов и точных измерений. Уже в поставке GeoLoom.", "https://www.naturalearthdata.com/about/terms-of-use/", "natural earth суша озера реки границы офлайн"],
+    ["geonames", "GeoNames", "places", "open", "attribution", 0, true, "CC BY 4.0", "Весь мир", "TSV / JSON dump", "13+ млн географических названий, координаты, иерархия и альтернативные имена.", "Да, с атрибуцией.", "Атрибуция GeoNames и ссылка на лицензию.", "GeoNames · CC BY 4.0", "Названия могут устаревать; для поиска и подписей, а не для инженерной точности. Уже в GeoLoom.", "https://www.geonames.org/", "geonames подписи города поиск названия"],
+    ["firms", "NASA FIRMS Active Fires", "events", "open", "attribution", 2, false, "NASA open data / CC0 (данные миссий NASA)", "Весь мир", "CSV / GeoJSON / API", "Активные пожары и тепловые аномалии MODIS/VIIRS почти в реальном времени.", "Да, с атрибуцией и дисклеймером.", "Указывать NASA FIRMS / LANCE ESDIS; приложить disclaimer NASA; не использовать для тактических решений.", "We acknowledge the use of data from NASA FIRMS, part of NASA ESDIS.", "Для API нужен MAP_KEY; задержка 3 часа и больше, пропуски из-за облаков; не заменяет официальные службы.", "https://www.earthdata.nasa.gov/data/tools/firms", "firms пожары огонь nasa viirs modis события"],
+    ["usgs-quakes", "USGS Earthquakes", "events", "open", "free", 1, false, "Public domain", "Весь мир", "GeoJSON live feeds", "Землетрясения за час/сутки/неделю и поиск по каталогу.", "Да, без ограничений.", "Кредит USGS желателен.", "USGS Earthquake Hazards Program", "Оперативный каталог, а не система предупреждения; магнитуды и глубины уточняются.", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php", "usgs землетрясения сейсмика геология события geojson"]
+  ];
+
+  const layers = layerRows.map((r, index) => ({
+    id: r[0], name: r[1], cat: r[2], status: r[3], risk: r[4], wave: r[5], existing: r[6],
+    license: r[7], region: r[8], format: r[9], summary: r[10], commercial: r[11], conditions: r[12],
+    attribution: r[13], caveat: r[14], url: r[15], tags: r[16], index: index + 1
+  }));
+  const layerMap = new Map(layers.map((l) => [l.id, l]));
+
+  /* ---------- data: red zone ---------- */
+  const avoidItems = [
+    { name: "EOX Sentinel-2 cloudless 2018–2025", tag: "CC BY-NC-SA 4.0", why: "Свежие годы EOX — только некоммерческие. Для коммерции нужна отдельная платная лицензия EOX.", replace: "Mapterhorn Imagery или своя мозаика Sentinel-2", replaceId: "mapterhorn-imagery" },
+    { name: "Esri World Imagery / Esri Topo", tag: "Проприетарно", why: "Условия Esri ограничивают кэш, офлайн и распространение снимков; нужен договор или API по правилам Esri.", replace: "EOX 2016 + OpenFreeMap + DEM", replaceId: "openfreemap" },
+    { name: "CARTO Light / Dark", tag: "Сервисный тариф", why: "Не открытая лицензия: с 2026 нужен API-ключ. Бесплатно коммерчески — до 1 млн тайлов/мес, дальше платно.", replace: "OpenFreeMap или Protomaps", replaceId: "openfreemap" },
+    { name: "ГГЦ 250 м и Генштаб 1 км (Nakarte)", tag: "Права не подтверждены", why: "Публичные тайлы не означают разрешение на коммерческое использование. Правообладатели исходных листов не Nakarte.", replace: "OSM + DEM: OpenFreeMap или OpenTopoMap (SA)", replaceId: "opentopo" },
+    { name: "Викимапия", tag: "CC BY-SA + риск происхождения", why: "Формально CC BY-SA 3.0, но геометрия могла обводиться по снимкам Google, а условия API исторически противоречивы.", replace: "Overture Places или OSM POI", replaceId: "overture-places" },
+    { name: "WDPA / Protected Planet", tag: "No commercial use", why: "Публичная версия WDPA запрещает коммерческое использование и перераспространение без разрешения UNEP-WCMC.", replace: "Коммерческий доступ через IBAT или OSM-теги protected_area" },
+    { name: "GADM", tag: "Non-commercial", why: "Бесплатно только для академического и иного некоммерческого использования; распространение и коммерция запрещены без разрешения.", replace: "geoBoundaries gbOpen (проверять лицензию границы)", replaceId: "geoboundaries" },
+    { name: "WorldClim", tag: "Non-commercial", why: "Коммерческое использование и перераспространение требуют предварительного разрешения.", replace: "CHELSA v2.1 (CC0) или Köppen-Geiger", replaceId: "chelsa" },
+    { name: "Open-Meteo free API", tag: "Non-commercial", why: "Бесплатный API по текущим условиям только для некоммерческого использования; данные моделей имеют отдельные лицензии.", replace: "ECMWF Open Data, DWD ICON, NOAA GFS", replaceId: "ecmwf" },
+    { name: "FABDEM / MERIT DEM (NC-ветка)", tag: "Non-commercial", why: "FABDEM и часть моделей MERIT распространяются под некоммерческими условиями. Для MERIT Hydro коммерция идёт только через ODbL.", replace: "Copernicus DEM GLO-30 или Mapterhorn Terrain", replaceId: "cop-dem" },
+    { name: "OSMF Shortbread как продакшн-сервер", tag: "Инфраструктурный риск", why: "Данные ODbL открыты, но сервер OSMF — donated resources без SLA; массовая загрузка и офлайн-архивирование запрещены.", replace: "OpenFreeMap, Protomaps или self-host Shortbread", replaceId: "protomaps" }
+  ];
+
+  /* ---------- data: checklist ---------- */
+  const checklistData = [
+    { id: "remove", title: "Убрать или изолировать Esri, CARTO, ГГЦ/Генштаб и Викимапию", note: "В открытой коммерческой сборке их быть не должно — только как опциональные слои с договором или ключом." },
+    { id: "eox", title: "Исправить кредит EOX", note: "Добавить «2016 & 2017» и ссылку cloudless.eox.at; проверить законность локальной предустановки тайлов." },
+    { id: "copdem", title: "Показать полные уведомления Copernicus DEM", note: "Точная строка «produced using…», DLR/Airbus, ESA, фраза об отсутствии ответственности и запрет эндорсмента." },
+    { id: "mapterhorn", title: "Добавить полный список источников Mapterhorn/Mapzen", note: "Одной строки «© Mapterhorn» или «© Mapzen и поставщики» недостаточно; либо заменить слой." },
+    { id: "osm", title: "Перейти с публичного OSMF Shortbread", note: "OpenFreeMap, Protomaps или собственный self-host через tilemaker/Planetiler; атрибуция OSM везде." },
+    { id: "registry", title: "Ввести реестр метаданных слоя", note: "Для каждого слоя: license, license_url, attribution, version, cache_policy, export_policy." },
+    { id: "sharealike", title: "Решить вопрос производных ODbL/CC BY-SA", note: "Не смешивать OSM/Overture/OpenTopoMap с закрытой БД; определить, как отдаётся Derivative Database или SA-карта." },
+    { id: "export", title: "Проверить экспорт карты", note: "Все видимые атрибуции, ссылки на лицензии и пометки об изменениях должны оставаться на экспортированном листе." }
+  ];
+
+  /* ---------- data: waves ---------- */
+  const waves = [
+    { n: 0, id: "wave-0", tag: "Волна 00", title: "Фундамент", status: "existing", desc: "Базовые открытые слои, которые уже есть в GeoLoom. Навести порядок в кредитах и не сломать то, что работает.", color: "#8bd49c" },
+    { n: 1, id: "wave-1", tag: "Волна 01", title: "Быстрые победы", desc: "Готовые тайлы, GeoJSON или простой WMS/COG: можно подключить за дни, а не месяцы.", color: "#8db9ff" },
+    { n: 2, id: "wave-2", tag: "Волна 02", title: "Тематика", desc: "Климат, население, POI, ледники, мангры, живые события. Чаще всего нужен лёгкий пайплайн данных.", color: "#ff9b6d" },
+    { n: 3, id: "wave-3", tag: "Волна 03", title: "Свой пайплайн", desc: "Сырые снимки, Overture, гидрология, Dynamic World. Максимум контроля, но нужна инфраструктура.", color: "#b9a9ff" }
+  ];
+
+  /* ---------- app state ---------- */
+  const state = {
+    theme: document.documentElement.dataset.theme || "dark",
+    auditFilter: "all",
+    showBranch: true,
+    cat: "all",
+    status: "all",
+    onlyNew: false,
+    query: "",
+    visibleLimit: 12,
+    selected: new Set(),
+    licenseId: "ccby"
+  };
+  const DEFAULT_STACK = ["openfreemap", "macrostrat", "jrc-gsw", "soilgrids", "gebco", "koppen"];
+  const savedStack = store.get("gl-open-layers-stack-v1", DEFAULT_STACK);
+  if (Array.isArray(savedStack)) savedStack.forEach((id) => { if (layerMap.has(id)) state.selected.add(id); });
+  const inspected = store.get("gl-open-layers-inspected-v1", {});
+  const savedChecklist = store.get("gl-open-layers-checklist-v1", {});
+  const checkState = { ...(savedChecklist && typeof savedChecklist === "object" ? savedChecklist : {}) };
+  let toastTimer = 0;
+  let prevAllChecked = false;
+
+  /* ---------- toast ---------- */
+  function showToast(text) {
+    const el = $("#toast");
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+  }
+
+  /* ---------- theme ---------- */
+  function applyTheme(theme) {
+    state.theme = theme === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = state.theme;
+    try { localStorage.setItem("gl-article-theme", state.theme); } catch (e) {}
+  }
+  $("#themeBtn").addEventListener("click", () => applyTheme(state.theme === "dark" ? "light" : "dark"));
+
+  /* ---------- progress bar + scroll spy ---------- */
+  let progressRaf = 0;
+  function updateProgress() {
+    progressRaf = 0;
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const pct = max > 0 ? Math.max(0, Math.min(100, (window.scrollY / max) * 100)) : 0;
+    $("#progressBar").style.width = pct.toFixed(2) + "%";
+  }
+  window.addEventListener("scroll", () => { if (!progressRaf) progressRaf = requestAnimationFrame(updateProgress); }, { passive: true });
+  window.addEventListener("resize", updateProgress);
+
+  if ("IntersectionObserver" in window) {
+    const spy = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        const id = entry.target.id;
+        $$(".site-nav a").forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + id));
+      });
+    }, { rootMargin: "-30% 0px -60% 0px", threshold: 0.01 });
+    ["audit", "licenses", "catalog", "red-zone", "waves", "checklist"].forEach((id) => { const el = document.getElementById(id); if (el) spy.observe(el); });
+
+    const reveal = new IntersectionObserver((entries, obs) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) { entry.target.classList.add("in"); obs.unobserve(entry.target); }
+      });
+    }, { threshold: 0.08, rootMargin: "0px 0px -40px 0px" });
+    $$(".reveal").forEach((el) => reveal.observe(el));
+  } else {
+    $$(".reveal").forEach((el) => el.classList.add("in"));
+  }
+
+  /* ---------- audit ---------- */
+  function statusLabel(status) {
+    return status === "open" ? "Можно" : status === "conditional" ? "Осторожно" : "Не без прав";
+  }
+  function renderAudit() {
+    const grid = $("#auditGrid");
+    grid.innerHTML = auditItems.map((item) => `
+      <article class="audit-card" data-id="${esc(item.id)}" data-status="${esc(item.status)}" data-branch="${item.branch ? "1" : "0"}">
+        <button class="audit-head" type="button" aria-expanded="false">
+          <span class="audit-head-main">
+            <span class="pill ${esc(item.status)}">${esc(statusLabel(item.status))}</span>
+            <span class="audit-title">${esc(item.name)}</span>
+            <small>${esc(item.sub)}</small>
+            <span class="audit-tags">${item.tags.map((t) => `<span class="audit-tag">${esc(t)}</span>`).join("")}${item.branch ? '<span class="pill branch">ветка</span>' : ""}</span>
+          </span>
+          <span class="chev" aria-hidden="true">+</span>
+        </button>
+        <div class="audit-body">
+          <p><strong style="color:var(--ink)">${esc(item.summary)}</strong></p>
+          <p>${esc(item.body)}</p>
+          <p class="fix"><strong>Что делать:</strong> ${esc(item.fix)}</p>
+          ${item.credit !== "—" ? `<code class="credit">${esc(item.credit)}</code>` : ""}
+        </div>
+      </article>
+    `).join("");
+
+    $$(".audit-card").forEach((card) => {
+      const head = $(".audit-head", card);
+      head.addEventListener("click", () => {
+        const isOpen = card.classList.toggle("open");
+        head.setAttribute("aria-expanded", String(isOpen));
+      });
+    });
+
+    // counts
+    ["all", "open", "conditional", "avoid"].forEach((f) => {
+      const n = f === "all" ? auditItems.length : auditItems.filter((i) => i.status === f).length;
+      const el = $(`[data-audit-count="${f}"]`);
+      if (el) el.textContent = String(n);
+    });
+    updateAuditVisibility();
+  }
+  function updateAuditVisibility() {
+    let shown = 0;
+    $$(".audit-card").forEach((card) => {
+      const item = auditItems.find((i) => i.id === card.dataset.id);
+      const branchOk = state.showBranch || !item.branch;
+      const statusOk = state.auditFilter === "all" || item.status === state.auditFilter;
+      const visible = branchOk && statusOk;
+      card.classList.toggle("hidden", !visible);
+      if (visible) shown++;
+    });
+    const total = auditItems.length;
+    $("#auditShown").textContent = `Показано ${shown} из ${total}`;
+  }
+  $$("[data-audit-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.auditFilter = btn.dataset.auditFilter;
+      $$("[data-audit-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+      updateAuditVisibility();
+    });
+  });
+  $("#showBranch").addEventListener("change", (e) => { state.showBranch = e.target.checked; updateAuditVisibility(); });
+
+  /* ---------- license compass ---------- */
+  function renderLicenseTabs() {
+    $("#licenseTabs").innerHTML = licenseData.map((lic) => `
+      <button class="license-tab${lic.id === state.licenseId ? " active" : ""}" type="button" role="tab"
+        aria-selected="${lic.id === state.licenseId}" data-license="${lic.id}" style="--license-color:${lic.color}">
+        <span class="license-dot" aria-hidden="true"></span>
+        <span><b>${esc(lic.title)}</b><small>${esc(lic.short)}</small></span>
+      </button>
+    `).join("");
+    $$(".license-tab").forEach((btn) => btn.addEventListener("click", () => {
+      state.licenseId = btn.dataset.license;
+      renderLicenseTabs();
+      renderLicensePanel();
+    }));
+  }
+  function renderLicensePanel() {
+    const lic = licenseData.find((l) => l.id === state.licenseId) || licenseData[1];
+    const panel = $("#licensePanel");
+    panel.style.setProperty("--license-color", lic.color);
+    panel.innerHTML = `
+      <div class="license-panel-top">
+        <div>
+          <h3>${esc(lic.title)}</h3>
+          <p class="license-tagline">${esc(lic.tagline)}</p>
+        </div>
+        <div class="risk-meter" aria-label="Риск для закрытого продукта: ${lic.risk} из 5">
+          <span>Риск ${lic.risk}/5</span>
+          <div class="risk-bars" aria-hidden="true">${[1,2,3,4,5].map((n) => `<i class="${n <= lic.risk ? "on" : ""}"></i>`).join("")}</div>
+        </div>
+      </div>
+      <div class="license-grid">
+        <div class="license-box">
+          <h4>Можно</h4>
+          <ul>${lic.can.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+        </div>
+        <div class="license-box must">
+          <h4>Нужно помнить</h4>
+          <ul>${lic.must.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+        </div>
+      </div>
+      <div class="license-examples">
+        <span class="license-examples-label">ПРИМЕРЫ</span>
+        ${lic.examples.map((e) => `<span class="example-pill">${esc(e)}</span>`).join("")}
+      </div>
+      <p class="license-tip">${lic.tip}</p>
+    `;
+  }
+
+  /* ---------- catalog ---------- */
+  const ALL_CATS = Object.keys(categories);
+  const glyphFor = (layer) => categories[layer.cat]?.glyph || "";
+  const riskClass = (risk) => risk === "sharealike" || risk === "custom" ? risk : "";
+  const riskLabel = (risk) => risk === "free" ? "CC0 / PD" : risk === "attribution" ? "с атрибуцией" : risk === "sharealike" ? "ShareAlike" : "особые условия";
+
+  function renderCatChips() {
+    const total = layers.length;
+    const html = [
+      `<button class="chip active" type="button" data-cat="all">Все <span class="chip-count">${total}</span></button>`,
+      ...ALL_CATS.map((cat) => {
+        const count = layers.filter((l) => l.cat === cat).length;
+        return `<button class="chip" type="button" data-cat="${cat}">${esc(categories[cat].label)} <span class="chip-count">${count}</span></button>`;
+      })
+    ].join("");
+    $("#catChips").innerHTML = html;
+    $$("#catChips .chip").forEach((btn) => btn.addEventListener("click", () => {
+      state.cat = btn.dataset.cat;
+      state.visibleLimit = 12;
+      $$("#catChips .chip").forEach((b) => b.classList.toggle("active", b === btn));
+      renderCatalog();
+    }));
+  }
+
+  function getFilteredLayers() {
+    const q = state.query.trim().toLowerCase();
+    return layers.filter((l) => {
+      if (state.cat !== "all" && l.cat !== state.cat) return false;
+      if (state.status !== "all" && l.status !== state.status) return false;
+      if (state.onlyNew && l.existing) return false;
+      if (!q) return true;
+      const haystack = [l.name, l.summary, l.license, l.format, l.region, l.tags, categories[l.cat]?.label, riskLabel(l.risk)].join(" ").toLowerCase();
+      return q.split(/\s+/).every((word) => haystack.includes(word));
+    });
+  }
+
+  function buildLayerCard(l) {
+    const cat = categories[l.cat];
+    const selected = state.selected.has(l.id);
+    return `
+      <article class="layer-card${selected ? " selected" : ""}" data-id="${esc(l.id)}">
+        <div class="layer-visual cat-${esc(l.cat)}">
+          <div class="visual-top">
+            <span class="visual-cat">${String(l.index).padStart(2, "0")} / ${esc(cat.label)}</span>
+            <span class="pill ${l.status === "open" ? "open" : "conditional"}">${l.status === "open" ? "Можно" : "Осторожно"}</span>
+          </div>
+          <span class="visual-number" aria-hidden="true">${String(l.index).padStart(2, "0")}</span>
+          <span class="visual-glyph" aria-hidden="true">${glyphFor(l)}</span>
+        </div>
+        <div class="layer-body">
+          <div class="layer-topline">
+            <span class="license-pill ${riskClass(l.risk)}" title="Лицензия">${esc(l.license)}</span>
+            ${l.existing ? '<span class="existing-flag">Уже в GeoLoom</span>' : ""}
+          </div>
+          <h3>${esc(l.name)}</h3>
+          <p>${esc(l.summary)}</p>
+          <div class="layer-foot">
+            <span class="layer-region" title="${esc(l.region)} · ${esc(l.format)}">${esc(l.region)}</span>
+            <div class="layer-actions">
+              <button class="mini-btn" type="button" data-action="details" data-id="${esc(l.id)}">Детали</button>
+              <button class="mini-btn select${selected ? " added" : ""}" type="button" data-action="select" data-id="${esc(l.id)}" aria-pressed="${selected}">${selected ? "✓ В стеке" : "＋ В стек"}</button>
+            </div>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderCatalog() {
+    const filtered = getFilteredLayers();
+    const visible = filtered.slice(0, state.visibleLimit);
+    const grid = $("#layerGrid");
+    if (visible.length === 0) {
+      grid.innerHTML = `<div class="empty-state"><b>Ничего не нашлось</b>Попробуйте изменить запрос или сбросить фильтры — в каталоге 43 слоя.<br><button class="btn small" type="button" id="emptyReset" style="margin-top:14px">Сбросить фильтры</button></div>`;
+      const er = $("#emptyReset");
+      if (er) er.addEventListener("click", resetCatalogFilters);
+    } else {
+      grid.innerHTML = visible.map(buildLayerCard).join("");
+    }
+    $("#layerCount").textContent = `Показано ${visible.length} из ${filtered.length}${filtered.length !== layers.length ? ` (всего ${layers.length})` : ""}`;
+    const more = filtered.length - visible.length;
+    const moreBtn = $("#loadMoreBtn");
+    moreBtn.style.display = more > 0 ? "" : "none";
+    if (more > 0) $("#moreLabel").textContent = `(${Math.min(12, more)})`;
+    else $("#moreLabel").textContent = "";
+  }
+
+  function resetCatalogFilters() {
+    state.query = "";
+    state.cat = "all";
+    state.status = "all";
+    state.onlyNew = false;
+    state.visibleLimit = 12;
+    $("#layerSearch").value = "";
+    $("#layerStatus").value = "all";
+    $("#onlyNew").checked = false;
+    $$("#catChips .chip").forEach((b) => b.classList.toggle("active", b.dataset.cat === "all"));
+    renderCatalog();
+  }
+
+  function toggleSelection(id) {
+    if (!layerMap.has(id)) return;
+    if (state.selected.has(id)) {
+      state.selected.delete(id);
+      showToast("Слой убран из стека");
+    } else {
+      state.selected.add(id);
+      showToast("Слой добавлен в стек");
+    }
+    persistStack();
+    updateTray();
+    syncSelectionUI(id);
+    if ($("#stackDialog").open) renderStackDialog();
+  }
+  function persistStack() { store.set("gl-open-layers-stack-v1", Array.from(state.selected)); }
+  function updateTray() { $("#trayCount").textContent = String(state.selected.size); }
+  function syncSelectionUI(id) {
+    const selected = state.selected.has(id);
+    $$(`.layer-card[data-id="${CSS.escape(id)}"]`).forEach((card) => {
+      card.classList.toggle("selected", selected);
+      const btn = $('[data-action="select"]', card);
+      if (btn) {
+        btn.classList.toggle("added", selected);
+        btn.setAttribute("aria-pressed", String(selected));
+        btn.textContent = selected ? "✓ В стеке" : "＋ В стек";
+      }
+    });
+    const modalBtn = $("#detailSelectBtn");
+    if (modalBtn && modalBtn.dataset.id === id) {
+      modalBtn.classList.toggle("primary", !selected);
+      modalBtn.classList.toggle("added", selected);
+      modalBtn.textContent = selected ? "✓ Уже в стеке — убрать" : "＋ Добавить в стек";
+    }
+  }
+
+  function renderWaves() {
+    const grid = $("#wavesGrid");
+    grid.innerHTML = waves.map((w) => {
+      const list = layers.filter((l) => l.wave === w.n);
+      const top = list.slice(0, 6).map((l) => `<span class="wave-item">${esc(l.name.replace(/^(Overture: ).*/, "Overture core").replace(/ — сырые данные.*/, " raw"))}</span>`).join("");
+      return `
+        <article class="wave-card wave-${w.n}" style="--wave-color:${w.color}">
+          <span class="wave-num">${esc(w.tag)} · ${list.length} слоёв</span>
+          <h3>${esc(w.title)}</h3>
+          <p>${esc(w.desc)}</p>
+          <div class="wave-list">${top}${list.length > 6 ? `<span class="wave-item">+ ещё ${list.length - 6}</span>` : ""}</div>
+          <button class="btn small" type="button" data-wave="${w.n}">＋ Добавить волну в стек</button>
+        </article>
+      `;
+    }).join("");
+    $$("#wavesGrid [data-wave]").forEach((btn) => btn.addEventListener("click", () => {
+      const n = Number(btn.dataset.wave);
+      const ids = layers.filter((l) => l.wave === n).map((l) => l.id);
+      ids.forEach((id) => state.selected.add(id));
+      persistStack();
+      updateTray();
+      renderCatalog();
+      showToast(`Волна ${n}: добавлено слоёв — ${ids.length}`);
+    }));
+  }
+
+  function openLayerDialog(id) {
+    const l = layerMap.get(id);
+    if (!l) return;
+    inspected[id] = true; store.set("gl-open-layers-inspected-v1", inspected);
+    const cat = categories[l.cat];
+    const selected = state.selected.has(l.id);
+    const dlg = $("#layerDialog");
+    $("#layerDialogContent").innerHTML = `
+      <div class="detail-visual cat-${esc(l.cat)}">
+        <span class="visual-cat">${String(l.index).padStart(2, "0")} · ${esc(cat.label)}</span>
+        <h2 class="detail-visual-title" id="layerDialogTitle">${esc(l.name)}</h2>
+        <span class="visual-glyph" aria-hidden="true">${glyphFor(l)}</span>
+      </div>
+      <div class="detail-body">
+        <div class="detail-badges">
+          <span class="pill ${l.status === "open" ? "open" : "conditional"}">${l.status === "open" ? "Можно использовать" : "С осторожностью"}</span>
+          <span class="pill neutral">${esc(l.license)}</span>
+          ${l.existing ? '<span class="pill open">Уже в GeoLoom</span>' : '<span class="pill neutral">Новый слой</span>'}
+          <span class="pill neutral">${esc(cat.label)}</span>
+        </div>
+        <p class="detail-summary">${esc(l.summary)}</p>
+        <div class="detail-grid">
+          <div class="detail-block">
+            <h4>Коммерческое использование</h4>
+            <p>${esc(l.commercial)}</p>
+          </div>
+          <div class="detail-block">
+            <h4>Регион · формат</h4>
+            <p>${esc(l.region)} · ${esc(l.format)}</p>
+          </div>
+          <div class="detail-block full">
+            <h4>Условия и ограничения</h4>
+            <p>${esc(l.conditions)}</p>
+          </div>
+          <div class="detail-block full">
+            <h4>Атрибуция</h4>
+            <p><code>${esc(l.attribution)}</code></p>
+          </div>
+          <div class="detail-block full">
+            <h4>Нюанс для GeoLoom</h4>
+            <p>${esc(l.caveat)}</p>
+          </div>
+        </div>
+        <div class="detail-footer">
+          <a class="detail-source" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">Первоисточник и лицензия ↗</a>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn small" type="button" data-close-dialog>Закрыть</button>
+            <button class="btn small ${selected ? "" : "primary"}" id="detailSelectBtn" type="button" data-id="${esc(l.id)}">${selected ? "✓ Уже в стеке — убрать" : "＋ Добавить в стек"}</button>
+          </div>
+        </div>
+      </div>
+    `;
+    $$("[data-close-dialog]", $("#layerDialogContent")).forEach((b) => b.addEventListener("click", () => dlg.close()));
+    $("#detailSelectBtn").addEventListener("click", () => toggleSelection(l.id));
+    if (!dlg.open) { dlg.showModal(); document.body.classList.add("dialog-open"); }
+  }
+
+  function openStackDialog() {
+    renderStackDialog();
+    const dlg = $("#stackDialog");
+    if (!dlg.open) { dlg.showModal(); document.body.classList.add("dialog-open"); }
+  }
+
+  function renderStackDialog() {
+    const selected = layers.filter((l) => state.selected.has(l.id));
+    const share = selected.filter((l) => l.risk === "sharealike");
+    const custom = selected.filter((l) => l.risk === "custom");
+    const clean = selected.filter((l) => l.risk === "free");
+    const attributed = selected.filter((l) => l.risk === "attribution");
+    let verdictClass = "clean", verdictText = "";
+    if (selected.length === 0) {
+      verdictClass = ""; verdictText = "Стек пуст. Нажмите «＋ В стек» в каталоге или возьмите готовый пресет ниже.";
+    } else if (share.length > 0) {
+      verdictClass = "warn";
+      verdictText = `В стеке ${share.length} ${plural(share.length, ["слой", "слоя", "слоёв"])} с ShareAlike (ODbL / CC BY-SA). Проверьте, как будете отдавать производную БД или SA-карту, и не смешивайте их с закрытой базой.`;
+    } else {
+      verdictClass = "clean";
+      verdictText = `В стеке нет ShareAlike: ${clean.length} ${plural(clean.length, ["слой", "слоя", "слоёв"])} CC0/Public Domain, ${attributed.length} ${plural(attributed.length, ["слой", "слоя", "слоёв"])} с обычной атрибуцией${custom.length ? ` и ${custom.length} ${plural(custom.length, ["слой", "слоя", "слоёв"])} с особыми условиями Copernicus/NASA` : ""}. Для коммерческого релиза остаётся проверить точные кредиты и экспорт.`;
+    }
+    if (custom.length > 0 && share.length > 0) {
+      verdictText += ` Отдельно проверьте ${custom.length} ${plural(custom.length, ["слой", "слоя", "слоёв"])} с особыми условиями.`;
+    }
+
+    const groups = waves.map((w) => {
+      const items = selected.filter((l) => l.wave === w.n);
+      if (!items.length) return "";
+      return `<div class="stack-group-label">${esc(w.tag)} · ${esc(w.title)} · ${items.length}</div>` +
+        items.map((l) => `
+          <div class="stack-item">
+            <span class="stack-item-dot" style="--cat-color:${categories[l.cat].color}"></span>
+            <span class="stack-item-main">
+              <b>${esc(l.name)}</b>
+              <small>${esc(l.license)} · ${l.status === "conditional" ? "осторожно" : "можно"}${l.existing ? " · уже в GeoLoom" : ""}</small>
+            </span>
+            <button class="stack-remove" type="button" data-remove="${esc(l.id)}" aria-label="Убрать ${esc(l.name)} из стека">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+        `).join("");
+    }).join("");
+
+    $("#stackBody").innerHTML = `
+      <div class="stack-head">
+        <div>
+          <h2 id="stackDialogTitle">Мой стек слоёв</h2>
+          <p>Выбрано ${selected.length} из ${layers.length}. Сохраняется в этом браузере.</p>
+        </div>
+      </div>
+      <div class="stack-verdict ${verdictClass}">${esc(verdictText)}</div>
+      <div class="preset-row" aria-label="Готовые наборы">
+        <button class="mini-btn" type="button" data-preset="mvp">MVP за неделю</button>
+        <button class="mini-btn" type="button" data-preset="clean">Только без ShareAlike</button>
+        <button class="mini-btn" type="button" data-preset="max">Максимум открытого</button>
+      </div>
+      ${selected.length ? `<div class="stack-list">${groups}</div>` : `<div class="stack-empty">Пока пусто. Начните с «MVP за неделю» — 13 слоёв, которые дают готовый открытый атлас.</div>`}
+      <div class="stack-footer">
+        <button class="btn small" type="button" data-close-dialog>Продолжить чтение</button>
+        <div style="display:flex;gap:8px">
+          <button class="btn small" type="button" id="clearStackBtn">Очистить</button>
+          <button class="btn small primary" type="button" data-close-dialog>Готово</button>
+        </div>
+      </div>
+    `;
+    $$("[data-close-dialog]", $("#stackBody")).forEach((b) => b.addEventListener("click", () => $("#stackDialog").close()));
+    $$("[data-remove]", $("#stackBody")).forEach((b) => b.addEventListener("click", () => toggleSelection(b.dataset.remove)));
+    $$("[data-preset]", $("#stackBody")).forEach((b) => b.addEventListener("click", () => applyPreset(b.dataset.preset)));
+    $("#clearStackBtn").addEventListener("click", () => {
+      state.selected.clear(); persistStack(); updateTray(); renderCatalog(); renderStackDialog(); showToast("Стек очищен");
+    });
+  }
+
+  function plural(n, forms) {
+    const n10 = n % 10, n100 = n % 100;
+    if (n10 === 1 && n100 !== 11) return forms[0];
+    if (n10 >= 2 && n10 <= 4 && (n100 < 10 || n100 >= 20)) return forms[1];
+    return forms[2];
+  }
+
+  function applyPreset(kind) {
+    let ids = [];
+    if (kind === "mvp") ids = ["openfreemap", "eox2016", "cop-dem", "mapterhorn-terrain", "worldcover", "macrostrat", "jrc-gsw", "soilgrids", "gebco", "koppen", "ecmwf", "natural-earth", "geonames"];
+    if (kind === "clean") ids = layers.filter((l) => l.status === "open" && l.risk !== "sharealike").map((l) => l.id);
+    if (kind === "max") ids = layers.map((l) => l.id);
+    state.selected = new Set(ids.filter((id) => layerMap.has(id)));
+    persistStack();
+    updateTray();
+    renderCatalog();
+    renderStackDialog();
+    showToast(kind === "mvp" ? "Собран MVP-стек: 13 слоёв" : kind === "clean" ? `Собрано без ShareAlike: ${state.selected.size} слоёв` : `Добавлены все ${state.selected.size} слоёв каталога`);
+  }
+
+  function focusCatalogOnLayer(id) {
+    const l = layerMap.get(id);
+    if (!l) return;
+    state.query = "";
+    state.cat = "all";
+    state.status = "all";
+    state.onlyNew = false;
+    state.visibleLimit = layers.length;
+    $("#layerSearch").value = "";
+    $("#layerStatus").value = "all";
+    $("#onlyNew").checked = false;
+    $$("#catChips .chip").forEach((b) => b.classList.toggle("active", b.dataset.cat === "all"));
+    renderCatalog();
+    openLayerDialog(id);
+  }
+
+  function focusCatalogSearch(term) {
+    state.query = term;
+    state.cat = "all";
+    state.status = "all";
+    state.onlyNew = false;
+    state.visibleLimit = 12;
+    $("#layerSearch").value = term;
+    $("#layerStatus").value = "all";
+    $("#onlyNew").checked = false;
+    $$("#catChips .chip").forEach((b) => b.classList.toggle("active", b.dataset.cat === "all"));
+    renderCatalog();
+    document.getElementById("catalog").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  /* ---------- catalog events ---------- */
+  $("#layerSearch").addEventListener("input", (e) => {
+    state.query = e.target.value;
+    state.visibleLimit = 12;
+    renderCatalog();
+  });
+  $("#layerStatus").addEventListener("change", (e) => {
+    state.status = e.target.value;
+    state.visibleLimit = 12;
+    renderCatalog();
+  });
+  $("#onlyNew").addEventListener("change", (e) => {
+    state.onlyNew = e.target.checked;
+    state.visibleLimit = 12;
+    renderCatalog();
+  });
+  $("#resetFilters").addEventListener("click", resetCatalogFilters);
+  $("#loadMoreBtn").addEventListener("click", () => { state.visibleLimit += 12; renderCatalog(); });
+  $("#layerGrid").addEventListener("click", (e) => {
+    const actionBtn = e.target.closest("[data-action]");
+    if (actionBtn) {
+      const id = actionBtn.dataset.id;
+      if (actionBtn.dataset.action === "select") toggleSelection(id);
+      if (actionBtn.dataset.action === "details") openLayerDialog(id);
+      return;
+    }
+    const card = e.target.closest(".layer-card");
+    if (card) openLayerDialog(card.dataset.id);
+  });
+  $("#randomBtn").addEventListener("click", () => {
+    const pool = getFilteredLayers();
+    if (!pool.length) { showToast("В выборке нет слоёв"); return; }
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    openLayerDialog(pick.id);
+  });
+  $$("[data-focus-layer]").forEach((btn) => btn.addEventListener("click", () => {
+    const id = btn.dataset.focusLayer;
+    state.query = "";
+    state.cat = "all";
+    state.status = "all";
+    state.onlyNew = false;
+    state.visibleLimit = layers.length;
+    $("#layerSearch").value = "";
+    $("#layerStatus").value = "all";
+    $("#onlyNew").checked = false;
+    $$("#catChips .chip").forEach((b) => b.classList.toggle("active", b.dataset.cat === "all"));
+    renderCatalog();
+    document.getElementById("catalog").scrollIntoView({ behavior: "smooth", block: "start" });
+    openLayerDialog(id);
+  }));
+  $("#stackTray").addEventListener("click", openStackDialog);
+
+  /* ---------- red zone ---------- */
+  function renderAvoidGrid() {
+    $("#avoidGrid").innerHTML = avoidItems.map((item) => `
+      <article class="avoid-card">
+        <span class="avoid-tag">${esc(item.tag)}</span>
+        <h3>${esc(item.name)}</h3>
+        <p>${esc(item.why)}</p>
+        <div class="avoid-replace">
+          <b>Чем заменить:</b> <span>${esc(item.replace)}</span>
+          ${item.replaceId && layerMap.has(item.replaceId) ? `<button class="replace-btn" type="button" data-open-layer="${esc(item.replaceId)}">Открыть замену →</button>` : ""}
+        </div>
+      </article>
+    `).join("");
+    $$("#avoidGrid [data-open-layer]").forEach((btn) => btn.addEventListener("click", () => {
+      focusCatalogOnLayer(btn.dataset.openLayer);
+    }));
+  }
+
+  /* ---------- checklist ---------- */
+  function renderChecklist() {
+    $("#checklistItems").innerHTML = checklistData.map((c) => `
+      <label class="check-item">
+        <input type="checkbox" data-check="${esc(c.id)}" ${checkState[c.id] ? "checked" : ""}>
+        <span class="check-box" aria-hidden="true"></span>
+        <span><strong>${esc(c.title)}</strong><small>${esc(c.note)}</small></span>
+      </label>
+    `).join("");
+    $$("#checklistItems input[type=checkbox]").forEach((cb) => cb.addEventListener("change", () => {
+      checkState[cb.dataset.check] = cb.checked;
+      store.set("gl-open-layers-checklist-v1", checkState);
+      updateChecklist();
+    }));
+    updateChecklist(true);
+  }
+  function updateChecklist(initial = false) {
+    const total = checklistData.length;
+    const done = checklistData.filter((c) => checkState[c.id]).length;
+    const pct = total ? done / total : 0;
+    $("#ringLabel").textContent = `${done}/${total}`;
+    $("#ringBar").style.strokeDashoffset = String(276.46 * (1 - pct));
+    $("#checkProgress").style.width = `${pct * 100}%`;
+    let title = "Начало пути", status = "Отметьте пункты, которые уже сделаны.";
+    if (done === total) { title = "Готово к релизу"; status = "Все восемь пунктов закрыты. Можно звать юриста на финальную проверку."; }
+    else if (done >= 6) { title = "Почти готово"; status = `Осталось ${total - done} ${plural(total - done, ["пункт", "пункта", "пунктов"])}. Проверьте детали и экспорт.`; }
+    else if (done >= 3) { title = "Хороший темп"; status = `Сделано ${done} из ${total}. Не забудьте про ShareAlike и точные кредиты.`; }
+    else if (done > 0) { title = "Начало пути"; status = `Сделано ${done} из ${total}. Продолжайте — чек-лист сохраняется.`; }
+    $("#checkTitle").textContent = title;
+    $("#checkStatus").textContent = status;
+    const all = done === total && total > 0;
+    if (all && !prevAllChecked && !initial) burstConfetti();
+    prevAllChecked = all;
+  }
+  $("#resetChecklist").addEventListener("click", () => {
+    checklistData.forEach((c) => { checkState[c.id] = false; });
+    store.set("gl-open-layers-checklist-v1", checkState);
+    renderChecklist();
+    showToast("Чек-лист сброшен");
+  });
+  function burstConfetti() {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const layer = $("#confetti");
+    const colors = ["#8bd49c", "#8db9ff", "#ff9b6d", "#e9bd68", "#b9a9ff", "#eef4ec"];
+    for (let i = 0; i < 36; i++) {
+      const p = document.createElement("i");
+      p.style.left = Math.random() * 100 + "%";
+      p.style.background = colors[i % colors.length];
+      p.style.animationDelay = (Math.random() * 0.12) + "s";
+      p.style.setProperty("--dx", String((Math.random() - 0.5) * 260));
+      p.style.setProperty("--rot", String(260 + Math.random() * 500));
+      layer.appendChild(p);
+      setTimeout(() => p.remove(), 1800);
+    }
+  }
+
+  /* ---------- dialog shared ---------- */
+  $$(".dialog-close").forEach((btn) => btn.addEventListener("click", () => btn.closest("dialog")?.close()));
+  $$("dialog").forEach((dlg) => {
+    dlg.addEventListener("click", (e) => {
+      if (e.target === dlg) dlg.close();
+    });
+    dlg.addEventListener("close", () => {
+      if (!$$("dialog[open]").length) document.body.classList.remove("dialog-open");
+    });
+  });
+
+  /* ---------- init ---------- */
+  renderAudit();
+  renderLicenseTabs();
+  renderLicensePanel();
+  renderCatChips();
+  renderCatalog();
+  renderWaves();
+  renderAvoidGrid();
+  renderChecklist();
+  updateTray();
+  updateProgress();
+  $("#statLayers").textContent = String(layers.length);
+  $("#statExisting").textContent = String(layers.filter((l) => l.existing).length);
+
+  // keyboard shortcut: / focuses catalog search
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "/" && !/input|textarea|select/i.test(document.activeElement.tagName)) {
+      e.preventDefault();
+      document.getElementById("catalog").scrollIntoView({ behavior: "smooth", block: "start" });
+      setTimeout(() => { const s = $("#layerSearch"); if (s) s.focus(); }, 380);
+    }
+  });
+})();
+</script>
+</body>
+</html>
