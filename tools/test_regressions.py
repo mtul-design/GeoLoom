@@ -506,6 +506,7 @@ def contour_settings_flow(pw, url):
     page.evaluate("map.jumpTo({center:[40.2,50.7],zoom:7.5,pitch:0,bearing:0})")
     page.wait_for_function('contourActive && contourLastCount > 0', timeout=20000)
     page.click('#layersBtn')
+    assert page.locator('#resetLayers').count() == 0 and page.locator('#sourcesBtn').is_visible()
     page.locator('#overlays details', has_text='Векторные слои').locator('summary').click()
     page.locator('.layer-row', has_text='Изолинии высот').get_by_role('button').click()
     assert page.locator('#layerDetails').evaluate('el=>el.open') and page.locator('#contourOptions').is_visible()
@@ -536,9 +537,7 @@ def contour_settings_flow(pw, url):
     reopen = page.evaluate("({width:$('contourThickness').value,density:$('contourDensity').value,color:$('contourColor').value.toLowerCase()})")
     assert reopen == {'width': '2.5', 'density': 'high', 'color': '#00ff00'}, reopen
     page.click('#closeDetails')
-    page.click('#resetLayers')
-    reset = page.evaluate("({width:preferences.contoursWidth,density:preferences.contoursDensity,color:preferences.contoursColor,contours:preferences.contours,layer:!!map.getLayer('contours')})")
-    assert reset == {'width': 1, 'density': 'normal', 'color': '', 'contours': False, 'layer': False}, reset
+    assert page.locator('#resetLayers').count() == 0
     assert not errors, errors
     ctx.close()
     browser.close()

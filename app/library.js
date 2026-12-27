@@ -877,13 +877,6 @@ function layersOpen(open){
  $('dock').classList.toggle('layers-open',open)
 }
 $('layersBtn').onclick=()=>layersOpen($('layers').hidden);$('hideLayers').onclick=()=>layersOpen(false);
-$('resetLayers').onclick=()=>{
- for(const id of ['water','line','city'])$(id).checked=true;
- $('fontSize').value='12';$('nightOpacity').value=65;
- Object.assign(preferences,{showRivers:true,showLakes:true,osmTheme:'auto',osmOpacity:100,osmLayers:{},osmEnabled:false,streetDetails:true,contours:false,contoursWidth:1,contoursDensity:'normal',contoursColor:'',ggc250:false,topo1000:false,wikimapia:false,paperOpacity:{},night:false,nightOpacity:65,worldcover:false,worldcoverOpacity:60,weather:{model:'ifs025',step:'6',run:'',layers:{}},satelliteMode:'sentinel'});
- if(typeof resetLayerGroups==='function')resetLayerGroups();
- applyLayers()
-};
 document.addEventListener('pointerdown',e=>{
  if(!$('dock').contains(e.target))layersOpen(false);
  if(!$('search').parentElement.contains(e.target))$('hits').replaceChildren()
