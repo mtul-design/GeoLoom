@@ -4,7 +4,8 @@ const Route=(()=>{
   car:{type:'osrm',base:'https://routing.openstreetmap.de/routed-car/route/v1/driving/',label:'На машине'},
   transit:{type:'transit',base:'https://api.transitous.org/api/v6/plan',label:'На общественном транспорте'},
   foot:{type:'osrm',base:'https://routing.openstreetmap.de/routed-foot/route/v1/driving/',label:'Пешком'},
-  bike:{type:'osrm',base:'https://routing.openstreetmap.de/routed-bike/route/v1/driving/',label:'На велосипеде'}
+  bike:{type:'osrm',base:'https://routing.openstreetmap.de/routed-bike/route/v1/driving/',label:'На велосипеде'},
+  offroad:{type:'offroad',label:'Без тропинок и дорог'}
  };
  const panel=$('routePanel'),trigger=$('route'),waypointsEl=$('routeWaypoints');
  const summaryEl=$('routeSummary'),hintEl=$('routeHint'),errorEl=$('routeError'),legsEl=$('routeLegs');
@@ -240,6 +241,7 @@ const Route=(()=>{
   if(state.points.length===0)hintEl.textContent='Кликните по карте, чтобы поставить первую точку.';
   else if(state.points.length===1)hintEl.textContent='Кликните по карте, чтобы поставить вторую точку.';
   else if(state.adding)hintEl.textContent='Кликните по карте, чтобы добавить ещё одну точку.';
+  else if(state.route?.offroad)hintEl.textContent='Без тропинок и дорог — напрямую по рельефу, участки обозначены пунктиром.';
   else if(state.route?.direct)hintEl.textContent='Пеший участок проложен напрямую — участки обозначены пунктиром.';
   else if(state.route?.fallback)hintEl.textContent='Часть маршрута пешком — участки обозначены пунктиром.';
   else hintEl.textContent='';
@@ -268,7 +270,8 @@ const Route=(()=>{
    const row=document.createElement('div');row.className='routeLeg';
    const name=document.createElement('b');name.textContent=pointName(i)+' → '+pointName(i+1);
    let metaText=fmtDistance(leg.distance)+' · '+fmtDuration(leg.duration);
-   if(leg.direct)metaText+=' · '+(state.profile==='foot'?'по прямой':'пешком по прямой');
+   if(state.route?.offroad)metaText+=' · без дорог';
+   else if(leg.direct)metaText+=' · '+(state.profile==='foot'?'по прямой':'пешком по прямой');
    else if(state.profile!=='foot'&&leg.walk)metaText+=' · '+(leg.allWalk?'пешком':'с пешими участками');
    const meta=document.createElement('span');meta.textContent=metaText;
    row.append(name,meta);legsEl.append(row)
@@ -565,6 +568,19 @@ const Route=(()=>{
    return {coordinates,distance,duration,legs,segments,fallback,direct}
   }
  }
+ async function fetchOffroadProfile(signal){
+  const pts=state.points,segments=[],legs=[];let distance=0,duration=0;
+  for(let i=1;i<pts.length;i++){
+   const path=await terrainWalkingPath([pts[i-1],pts[i]],signal);
+   const dist=path.distance,dur=dist/1.4;
+   pushRouteSegment(segments,path.coordinates,true);
+   legs.push({distance:dist,duration:dur,walk:true,allWalk:true,direct:true,offroad:true});
+   distance+=dist;duration+=dur
+  }
+  const coordinates=mergeRouteSegments(segments);
+  if(coordinates.length<2)throw Error('bad');
+  return {coordinates,distance,duration,legs,segments,fallback:false,direct:true,offroad:true}
+ }
  async function fetchTransitPair(a,b,signal){
   const [lon1,lat1]=a,[lon2,lat2]=b;
   const q='?fromPlace='+lat1.toFixed(6)+','+lon1.toFixed(6)+'&toPlace='+lat2.toFixed(6)+','+lon2.toFixed(6)+'&numItineraries=1&language=ru';
@@ -625,15 +641,15 @@ const Route=(()=>{
   try{
    const prof=profile();let result;
    try{
-    result=prof.type==='transit'?await fetchTransit(ctrl.signal):await fetchOsrmProfile(prof,ctrl.signal)
+    result=prof.type==='transit'?await fetchTransit(ctrl.signal):prof.type==='offroad'?await fetchOffroadProfile(ctrl.signal):await fetchOsrmProfile(prof,ctrl.signal)
    }catch(err){
     if(serial!==state.serial||!state.open)return;
-    if(timedOut&&err?.name==='AbortError')result=directRouteResult(state.points,state.profile!=='foot');
+    if(timedOut&&err?.name==='AbortError')result=directRouteResult(state.points,state.profile!=='foot'&&state.profile!=='offroad');
     else throw err
    }
    if(serial!==state.serial||!state.open)return;
    if(result.coordinates.length>200000)throw Error('bad');
-   state.route={geometry:{type:'LineString',coordinates:result.coordinates},segments:result.segments,distance:result.distance,duration:result.duration,legs:result.legs,profile:state.profile,fallback:!!result.fallback,direct:!!result.direct};
+   state.route={geometry:{type:'LineString',coordinates:result.coordinates},segments:result.segments,distance:result.distance,duration:result.duration,legs:result.legs,profile:state.profile,fallback:!!result.fallback,direct:!!result.direct,offroad:!!result.offroad};
    state.loading=false;state.error='';
    drawRoute();
    if(fit)fitRoute();

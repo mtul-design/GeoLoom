@@ -92,7 +92,7 @@ def route(pw, port):
         assert style['radius'] == '16px' and 'blur(4px)' in style['backdrop'] and 'IBM Plex Sans' in style['font'], style
         profiles = page.evaluate("""() => [...document.querySelectorAll('[data-route-profile]')].map(b => ({
           key:b.dataset.routeProfile,text:b.innerText.trim(),title:b.title,svg:b.querySelectorAll('svg').length}))""")
-        assert [p['key'] for p in profiles] == ['car', 'transit', 'foot', 'bike'], profiles
+        assert [p['key'] for p in profiles] == ['car', 'transit', 'foot', 'bike', 'offroad'], profiles
         assert all(not p['text'] and p['svg'] == 1 and p['title'] for p in profiles), profiles
         keys = [p['key'] for p in profiles]
 
