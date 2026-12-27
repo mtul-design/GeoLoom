@@ -16,7 +16,10 @@ function images(){
 test('image add waits for database, abort keeps record, retry removes it',async()=>{
  const w=images(),api=w.ImageOverlay,items=new Map();
  let abort=true;
- const added=api.addFile({name:'one.png',type:'image/png',size:10});
+ const png=Buffer.alloc(24);
+ png.write('89504e470d0a1a0a0000000d49484452',0,'hex');
+ png.writeUInt32BE(100,16);png.writeUInt32BE(100,20);
+ const added=api.addFile(new Blob([png],{type:'image/png'}));
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(api.list().length,0);
  w.pending.result={transaction(){
@@ -28,6 +31,14 @@ test('image add waits for database, abort keeps record, retry removes it',async(
  }};
  w.pending.onsuccess();
  const rec=await added;
+ png.writeUInt32BE(1000000,16);
+ assert.equal(await api.addFile(new Blob([png],{type:'image/png'})),null);
+ assert.equal(await api.addFile(new Blob([png],{type:'image/jpeg'})),null);
+ assert.equal(await api.update(rec.id,{center:[0,84],widthKm:500}),null);
+ assert.deepEqual([...api.list()[0].center],[0,0]);
+ assert.equal(api.coordinatesFor({center:[0,0],width:100,height:200,widthKm:10000}),null);
+ assert.equal(api.coordinatesFor({center:[179,0],width:100,height:100,widthKm:1000}),null);
+ assert.ok(api.coordinatesFor({center:[0,80],width:100,height:200,widthKm:500}).every(([x,y])=>Math.abs(x)<=180&&Math.abs(y)<=85.051129));
  assert.ok(items.has(rec.id)); assert.equal(api.list().length,1);
  assert.equal(await api.remove(rec.id),false);
  assert.equal(api.list().length,1);assert.ok(items.has(rec.id));

@@ -234,6 +234,15 @@ def run(pw, url):
         page.wait_for_function("map.getCanvas().style.cursor==='move'")
         map_before = page.evaluate("map.getCenter().toArray()")
         rec_before = page.evaluate("(id)=>ImageOverlay.list().find(r=>r.id===id)", rid)
+        page.evaluate("window.addEventListener('pointerdown', e=>window.lastDragPointer=e.pointerId,true)")
+        for cancel in ('blur', 'pointercancel'):
+            page.mouse.down()
+            page.mouse.move(720, 410, steps=8)
+            page.evaluate('''kind=>window.dispatchEvent(kind==='blur'?new Event('blur'):
+                new PointerEvent('pointercancel',{pointerId:window.lastDragPointer}))''', cancel)
+            page.mouse.up()
+            assert page.evaluate('ImageOverlay.list()[0].center') == rec_before['center']
+            page.mouse.move(640, 360)
         page.mouse.down()
         page.mouse.move(720, 410, steps=8)
         page.wait_for_function(

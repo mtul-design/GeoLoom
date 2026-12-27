@@ -52,15 +52,32 @@
     const w=Number(widthKm);
     return {center:[lon,lat],widthKm:clampWidth(Number.isFinite(w)&&w>0?w:WIDTH_MIN)}
   }
-  function coordinatesForRecord(rec,center=rec.center,widthKm=rec.widthKm){
-    const g=normalizeGeometry(center,widthKm);
-    const lon=g.center[0],lat=g.center[1],w=g.widthKm;
-    const halfHeightKm=w*(rec.height/rec.width)/2;
-    const dLat=halfHeightKm*1000/110574;
-    const cos=Math.cos(lat*Math.PI/180);
-    const dLon=cos<1e-6?180:Math.min(180,(w*1000/2)/(111320*cos));
-    return [[lon-dLon,lat+dLat],[lon+dLon,lat+dLat],[lon+dLon,lat-dLat],[lon-dLon,lat-dLat]]
+  // Fit may shrink the image. Explicit edits and dragging must preserve its width.
+  function maxWidth(center,width,height){
+    const lat=center[1],cos=Math.cos(lat*Math.PI/180);
+    return Math.max(0,Math.min(WIDTH_MAX,
+      2*(LAT_LIMIT-Math.abs(lat))*DEG_KM_LAT*width/height,
+      2*(180-Math.abs(center[0]))*DEG_KM_LON*cos))
   }
+  function fitSafe(g,width,height){
+    // Leave room for the minimum footprint even at a projection boundary.
+    const delta=WIDTH_MIN*height/width/(2*DEG_KM_LAT)+1e-9;
+    const lat=clamp(g.center[1],-LAT_LIMIT+delta,LAT_LIMIT-delta);
+    const edge=180-WIDTH_MIN/(2*DEG_KM_LON*Math.cos(lat*Math.PI/180))-1e-9;
+    const center=[clamp(g.center[0],-edge,edge),lat];
+    return {center,widthKm:Math.min(g.widthKm,maxWidth(center,width,height))}
+  }
+  function coordinatesForRecord(rec,center=rec.center,widthKm=rec.widthKm){
+    if(!Array.isArray(center)||!center.every(Number.isFinite)||!Number.isFinite(widthKm)||
+       widthKm<WIDTH_MIN||widthKm>maxWidth(center,rec.width,rec.height))return null;
+    const [lon,lat]=center;
+    const dLat=widthKm*rec.height/rec.width/(2*DEG_KM_LAT);
+    const dLon=widthKm/(2*DEG_KM_LON*Math.cos(lat*Math.PI/180));
+    const quad=[[lon-dLon,lat+dLat],[lon+dLon,lat+dLat],[lon+dLon,lat-dLat],[lon-dLon,lat-dLat]];
+    return quad.every(([x,y])=>Math.abs(x)<=180+1e-10&&Math.abs(y)<=LAT_LIMIT+1e-10)
+      ?quad.map(([x,y])=>[clamp(x,-180,180),clampLat(y)]):null
+  }
+  const boundsMessage='Изображение выходит за границы карты. Уменьшите ширину или измените центр.';
   function resolveRecord(x){
     if(typeof x==='string')return byId(x);
     if(x&&typeof x==='object'){
@@ -75,11 +92,11 @@
     if(typeof raw.id!=='string'||!ID_RE.test(raw.id))return null;
     if(typeof raw.dataUrl!=='string'||raw.dataUrl.length>MAX_DATA_URL||!DATA_URL_RE.test(raw.dataUrl))return null;
     const width=Number(raw.width),height=Number(raw.height);
-    if(!Number.isFinite(width)||!Number.isFinite(height)||width<1||height<1||width>20000||height>20000)return null;
+    if(!Number.isFinite(width)||!Number.isFinite(height)||width<1||height<1||width>MAX_DIM||height>MAX_DIM||!Number.isInteger(width)||!Number.isInteger(height))return null;
     if(!Array.isArray(raw.center)||raw.center.length<2)return null;
     const lon=Number(raw.center[0]),lat=Number(raw.center[1]),wkm=Number(raw.widthKm);
     if(!Number.isFinite(lon)||!Number.isFinite(lat)||!Number.isFinite(wkm)||wkm<=0)return null;
-    const g=normalizeGeometry([lon,lat],wkm);
+    const g=fitSafe(normalizeGeometry([lon,lat],wkm),width,height);
     const opacity=Number.isFinite(Number(raw.opacity))?clampOpacity(Number(raw.opacity)):100;
     return {
       id:raw.id,name:sanitizeName(raw.name),dataUrl:raw.dataUrl,
@@ -167,6 +184,7 @@
   function persistRecord(rec){
     if(!rec)return Promise.resolve();
     const data=clone(rec);
+    if(drag?.rec===rec)data.center=drag.startCenter.slice();
     return queueWrite(async()=>{
       const db=state.db;
       if(!db||!byId(data.id)||deleting.has(data.id))return;
@@ -211,12 +229,13 @@
         id:layerId(rec.id),type:'raster',source:srcId(rec.id),
         layout:{visibility:rec.visible?'visible':'none'},
         paint:{'raster-opacity':rec.opacity/100,'raster-fade-duration':0}
-      },beforeLayerId())
+      },beforeLayerId());return true
     }catch{
       try{
         if(m.getLayer(layerId(rec.id)))m.removeLayer(layerId(rec.id));
         if(m.getSource(srcId(rec.id)))m.removeSource(srcId(rec.id))
       }catch{}
+      notifyUser('Не удалось отобразить изображение на карте.');return false
     }
   }
   function applyGeometryToMap(rec){
@@ -267,7 +286,7 @@
     file.setAttribute('accept','image/png,image/jpeg,image/webp');
     file.setAttribute('aria-hidden','true');
     bar.append(add,file);
-    const hint=elem('p','io-hint','PNG, JPEG или WebP · до 25 МБ · не более 12 изображений');
+    const hint=elem('p','io-hint','PNG, JPEG или WebP · до 25 МБ и 64 Мп · до 12 изображений');
     const status=elem('p','io-status','');
     status.id='imageOverlayStatus';status.setAttribute('role','status');status.hidden=true;
     const list=elem('ul','io-list');
@@ -401,6 +420,7 @@
     if(!rec||!els)return;
     const input=kind==='lat'?els.lat:kind==='lon'?els.lon:els.width;
     const n=parseNumber(input.value);
+    const prev=clone(rec);
     let ok=true,msg='';
     if(kind==='lat'){
       if(!Number.isFinite(n)||n<-LAT_LIMIT||n>LAT_LIMIT){ok=false;msg='Широта должна быть числом от −85,051 до 85,051°.'}
@@ -412,6 +432,7 @@
       if(!Number.isFinite(n)||n<WIDTH_MIN||n>WIDTH_MAX){ok=false;msg='Ширина должна быть числом от 0,001 до 20 000 км.'}
       else rec.widthKm=clampWidth(n)
     }
+    if(ok&&!coordinatesForRecord(rec)){ok=false;msg=boundsMessage;Object.assign(rec,prev)}
     if(!ok){
       notifyUser(msg);
       syncEditorValues(rec);
@@ -456,7 +477,7 @@
     const lonKm=span*DEG_KM_LON*cos;
     const latKm=(north-south)*DEG_KM_LAT;
     const aspect=imgW/imgH;
-    return {center:[centerLon,centerLat],widthKm:clampWidth(Math.max(lonKm,latKm*aspect))}
+    return fitSafe({center:[centerLon,centerLat],widthKm:clampWidth(Math.max(lonKm,latKm*aspect))},imgW,imgH)
   }
   function fitGeometryToView(rec){
     const g=viewFitGeometry(rec.width,rec.height);
@@ -481,7 +502,9 @@
     if(!m){notifyUser('Карта ещё не готова.');return null}
     let c;
     try{c=m.getCenter()}catch{notifyUser('Карта ещё не готова.');return null}
-    rec.center=[wrapLon(c.lng),clampLat(c.lat)];
+    const center=[wrapLon(c.lng),clampLat(c.lat)];
+    if(!coordinatesForRecord(rec,center)){notifyUser(boundsMessage);return null}
+    rec.center=center;
     applyGeometryToMap(rec);syncEditorValues(rec);
     await persistRecord(rec);
     return clone(rec)
@@ -501,8 +524,9 @@
   }
   async function update(id,patch){
     await api.ready;
-    const rec=byId(id);
-    if(!rec)return null;
+    const stored=byId(id);
+    if(!stored||deleting.has(id))return null;
+    const rec=clone(stored);
     if(!patch||typeof patch!=='object')return clone(rec);
     let geometryChanged=false;
     if('name' in patch)rec.name=sanitizeName(patch.name);
@@ -523,6 +547,8 @@
       else notifyUser('Некорректная непрозрачность изображения.')
     }
     if('visible' in patch)rec.visible=!!patch.visible;
+    if(!coordinatesForRecord(rec)){notifyUser(boundsMessage);return null}
+    Object.assign(stored,rec);
     if(geometryChanged)applyGeometryToMap(rec);
     applyAppearanceToMap(rec);
     renderList();
@@ -533,6 +559,7 @@
   async function remove(id){
     await api.ready;
     if(!byId(id)||deleting.has(id))return false;
+    if(drag?.rec.id===id)cancelDrag();
     deleting.add(id);
     try{
       if(!await deleteStored(id)){
@@ -547,6 +574,32 @@
     }finally{deleting.delete(id)}
   }
 
+  // Read only headers before handing compressed input to the browser decoder.
+  async function checkHeader(file,type){
+    const data=new DataView(await file.slice(0,1024*1024).arrayBuffer());
+    const u=i=>data.getUint8(i),word=i=>data.getUint16(i);
+    const le24=i=>u(i)+256*u(i+1)+65536*u(i+2);
+    let w=0,h=0;
+    if(type==='image/png'&&data.getUint32(0)===0x89504e47&&data.getUint32(4)===0x0d0a1a0a&&data.getUint32(12)===0x49484452){
+      w=data.getUint32(16);h=data.getUint32(20)
+    }else if(type==='image/jpeg'&&word(0)===0xffd8){
+      for(let i=2;i+8<data.byteLength&&u(i)===255;){
+        while(u(i)===255)i++;
+        const marker=u(i++),length=word(i);
+        if(marker===0xda||length<2)break;
+        if(marker>=0xc0&&marker<=0xcf&&![0xc4,0xc8,0xcc].includes(marker)){
+          h=word(i+3);w=word(i+5);break
+        }
+        i+=length
+      }
+    }else if(type==='image/webp'&&data.getUint32(0)===0x52494646&&data.getUint32(8)===0x57454250){
+      const kind=data.getUint32(12);
+      if(kind===0x56503858){w=le24(24)+1;h=le24(27)+1}
+      if(kind===0x56503820){w=data.getUint16(26,true)&16383;h=data.getUint16(28,true)&16383}
+      if(kind===0x5650384c){const bits=data.getUint32(21,true);w=(bits&16383)+1;h=((bits>>>14)&16383)+1}
+    }
+    return w>0&&h>0&&w*h<=64000000
+  }
   function decodeFile(file){
     return new Promise((resolve,reject)=>{
       let url='';
@@ -579,6 +632,7 @@
       const size=Number(file.size);
       if(!Number.isFinite(size)||size<=0){notifyUser('Файл пуст или повреждён.');return null}
       if(size>MAX_FILE_BYTES){notifyUser('Файл больше 25 МБ.');return null}
+      if(!await checkHeader(file,type)){notifyUser('Проверьте формат изображения и размер до 64 Мп.');return null}
       const name=sanitizeName(file.name);
       let img;
       try{img=await decodeFile(file)}catch{notifyUser('Не удалось прочитать изображение.');return null}
@@ -586,6 +640,9 @@
       if(!(nw>0&&nh>0)){notifyUser('Не удалось прочитать изображение.');return null}
       const scale=Math.min(1,MAX_DIM/Math.max(nw,nh));
       const w=Math.max(1,Math.round(nw*scale)),h=Math.max(1,Math.round(nh*scale));
+      if(state.records.reduce((n,r)=>n+r.width*r.height,w*h)>32*1024*1024){
+        notifyUser('Недостаточно места для текстур. Удалите часть изображений.');return null
+      }
       const mime=type==='image/png'?'image/png':type==='image/webp'?'image/webp':'image/jpeg';
       const canvas=document.createElement('canvas');
       canvas.width=w;canvas.height=h;
@@ -609,8 +666,9 @@
         id:uniqueId(),name,dataUrl,width:w,height:h,
         center:view.center,widthKm:view.widthKm,opacity:100,visible:true,created:Date.now()
       };
+      if(!coordinatesForRecord(rec)){notifyUser(boundsMessage);return null}
+      if(addMapRecord(rec)===false)return null;
       state.records.push(rec);
-      addMapRecord(rec);
       state.selectedId=rec.id;
       restoreCursor();
       renderList();
@@ -661,7 +719,7 @@
   }
   function hitSelected(pt){
     const rec=selectedRecord();
-    if(!rec||!rec.visible||mapToolBusy())return null;
+    if(!rec||!rec.visible||!rec.opacity||deleting.has(rec.id)||mapToolBusy())return null;
     return hitRecord(rec,pt)?rec:null
   }
   function setHoverCursor(on){
@@ -706,10 +764,11 @@
     e.stopImmediatePropagation();e.preventDefault();
     if(performance.now()>suppressClickUntil)suppressClickUntil=0;
     drag={
-      rec,family:e.type==='pointerdown'?'pointer':'mouse',
+      target:e.target,rec,family:e.type==='pointerdown'?'pointer':'mouse',
       pointerId:e.pointerId,startX:pt.x,startY:pt.y,startLL,
       startCenter:[rec.center[0],rec.center[1]],moved:false
     };
+    if(drag.family==='pointer')try{e.target.setPointerCapture(e.pointerId)}catch{}
     setHoverCursor(true)
   }
   function onDragMove(e){
@@ -731,15 +790,24 @@
     if(dlng>180)dlng-=360;else if(dlng<-180)dlng+=360;
     const dlat=cur.lat-drag.startLL.lat;
     const g=normalizeGeometry([drag.startCenter[0]+dlng,drag.startCenter[1]+dlat],drag.rec.widthKm);
+    if(!coordinatesForRecord(drag.rec,g.center))return;
     drag.rec.center=g.center;
     applyGeometryToMap(drag.rec);
     syncEditorValues(drag.rec);
     e.preventDefault()
   }
+  function cancelDrag(e){
+    if(!drag||(e?.pointerId!=null&&drag.pointerId!==e.pointerId))return;
+    const d=drag;drag=null;
+    try{if(d.target.hasPointerCapture(d.pointerId))d.target.releasePointerCapture(d.pointerId)}catch{}
+    d.rec.center=d.startCenter;
+    if(byId(d.rec.id)){applyGeometryToMap(d.rec);syncEditorValues(d.rec)}
+    restoreCursor()
+  }
   function onDragEnd(e){
     if(!drag)return;
     if(drag.family==='pointer'){
-      if(e.type!=='pointerup'&&e.type!=='pointercancel')return;
+      if(e.type!=='pointerup')return;
       if(drag.pointerId!==undefined&&e.pointerId!==undefined&&e.pointerId!==drag.pointerId)return
     }else if(e.type!=='mouseup')return;
     const d=drag;
@@ -779,7 +847,12 @@
     container.addEventListener('mouseleave',onLeave);
     window.addEventListener('pointermove',onDragMove,true);
     window.addEventListener('pointerup',onDragEnd,true);
-    window.addEventListener('pointercancel',onDragEnd,true);
+    window.addEventListener('pointercancel',cancelDrag,true);
+    window.addEventListener('lostpointercapture',cancelDrag,true);
+    window.addEventListener('blur',cancelDrag);
+    window.addEventListener('keydown',e=>{
+      if(drag&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();cancelDrag()}
+    },true);
     window.addEventListener('mousemove',onDragMove,true);
     window.addEventListener('mouseup',onDragEnd,true);
     window.addEventListener('click',onClickCapture,true)
