@@ -179,6 +179,106 @@ def predictive_prefetch_flow(pw, url):
     browser.close()
 
 
+IMAGERY_PRIORITY_JS = r"""
+async eox => {
+  const pending = eox ? eoxPending : hdPending;
+  const starts = [];
+  const check = (ok, msg) => { if (!ok) throw Error(msg); };
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const realFetch = window.fetch, moving = map.isMoving;
+  stopWarmup(); stopForecast(); warmAllowed = isSpeculationAllowed = () => false;
+  for (let i=0; i<100 && (activeTiles || hdPending.size || eoxPending.size); i++) await wait(10);
+  check(!activeTiles && !tileQueue.length && !pending.size, 'queue not idle');
+  resetNetworkState(); window.__perfReset();
+  window.fetch = (url, init) => {
+    if (!/arcgisonline\.com|tiles\.maps\.eox\.at/.test(url)) return realFetch(url, init);
+    check(url.includes(eox ? 'tiles.maps.eox.at' : 'arcgisonline.com'), 'wrong provider');
+    const gate = Promise.withResolvers();
+    starts.push({priority:init.priority, signal:init.signal,
+      finish:() => gate.resolve(new Response(new Uint8Array(6000)))});
+    init.signal.addEventListener('abort', () => gate.reject(init.signal.reason), {once:true});
+    return gate.promise;
+  };
+  const read = (key, priority) => {
+    const c = new AbortController();
+    const origin = priority==='low' ? 'warm' : priority==='high' ? 'forecast' : undefined;
+    const result = readTile(key,c.signal,priority,eox,origin).catch(e=>e.name);
+    return {result, abort:()=>c.abort()};
+  };
+  const cancelled = async sub => {
+    sub.abort();
+    check(await Promise.race([sub.result, wait(100)])==='AbortError', 'late or missing AbortError');
+  };
+  const gauges = (low,auto,high) => {
+    const q=window.__perfSnapshot().queue;
+    check(q.low===low && q.auto===auto && q.high===high && q.queued===low+auto+high,
+          'inconsistent counters '+JSON.stringify(q));
+  };
+  // §9.2: an attached visible user must start despite the slow-frame low gate.
+  const key = eox ? '14/6000/6500' : '15/12000/13000';
+  activeTiles = tileFetchLimit()+2;
+  const bg = read(key,'low'), fg = read(key,'auto');
+  check(pending.get(key).users===2, 'missing subscriber');
+  bg.abort();
+  check(pending.get(key).users===1, 'wrong refcount');
+  activeTiles=0; map.isMoving=()=>true; frameMs=60; drainTiles();
+  check(starts.length===1 && starts[0].priority==='auto', 'visible tile stuck at low');
+  await cancelled(bg);
+  const peer = read(key,'high'), other = read(key,'auto');
+  check(starts.length===1 && !starts[0].signal.aborted, 'active request restarted');
+  await cancelled(peer);
+  starts[0].finish();
+  const [a,b]=await Promise.all([fg.result,other.result]);
+  check(a!==b && a.byteLength===6000 && b.byteLength===6000, 'shared transferable');
+  check(!pending.size && !activeTiles, 'active job leaked');
+
+  activeTiles=tileFetchLimit()+2;
+  const second='13/3000/3250';
+  const low=read(second,'low'), visible=read(second,'auto'), high=read(second,'high');
+  gauges(0,0,1);
+  window.__perfReset(); gauges(0,0,1);
+  await cancelled(high); gauges(0,1,0);
+  await cancelled(visible); gauges(1,0,0);
+  activeTiles=0; frameMs=60; drainTiles();
+  check(starts.length===1, 'background-only request escaped slow-frame limit');
+  await cancelled(low); gauges(0,0,0);
+  check(!pending.size, 'queued job leaked');
+
+  ringZoom=true; zoomSpeed=6;
+  activeTiles=tileFetchLimit();
+  const far='13/10/10', delayed=read(far,'auto');
+  gauges(0,0,0);
+  const urgent=read(far,'high');
+  check(starts.length===2 && starts[1].priority==='high', 'urgent tile waited for zoom timer');
+  const stale=read('13/11/11','auto');
+  await cancelled(stale);
+  activeTiles=1;
+  await wait(280);
+  check(starts.length===2, 'zoom timer duplicated or revived a request');
+  await cancelled(delayed); await cancelled(urgent);
+  await wait(0);
+  check(starts[1].signal.aborted && !pending.size && !activeTiles, 'last abort leaked');
+  gauges(0,0,0);
+  window.fetch=realFetch; map.isMoving=moving;
+}
+"""
+
+
+def imagery_priority_flow(pw, url):
+    perf.mock_assets()
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    for mode in ('esri', 'sentinel'):
+        ctx, page, errors = perf.open_page(
+            browser, url, perf.Recorder(),
+            layers={'base':'satellite', 'satelliteMode':mode, 'terrain':False,
+                    'space':False, 'contours':False}, viewport=(960, 540))
+        perf.wait_ready_idle(page)
+        page.evaluate(IMAGERY_PRIORITY_JS, mode == 'sentinel')
+        assert not errors, errors
+        ctx.close()
+    browser.close()
+
+
 def dem_priority_flow(pw, url):
     perf.mock_assets()
     browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -568,6 +668,7 @@ def throttle_frame_flow(pw, url):
 
 FLOWS = {
     'snapshot_shape': snapshot_shape,
+    'imagery_priority_flow': imagery_priority_flow,
     'predictive_prefetch_flow': predictive_prefetch_flow,
     'dem_priority_flow': dem_priority_flow,
     'contours_atomic_flow': contours_atomic_flow,

@@ -15,7 +15,7 @@ let logInLog=false,logHostFlushed=false,logUiBound=false,logMapBound=false,logFe
 function perfZero(){
  return {
   frames:{total:0,over50:0,p95:0,frameMs:16},
-  queue:{enqueued:0,started:0,completed:0,failed:0,aborted:0,waitTotalMs:0,waitSamples:0,networkTotalMs:0,networkSamples:0,active:0,queued:0,maxActive:0,high:0,auto:0,low:0},
+  queue:{enqueued:0,started:0,completed:0,failed:0,aborted:0,waitTotalMs:0,waitSamples:0,waitP95Ms:0,shared:0,promoted:0,demoted:0,networkTotalMs:0,networkSamples:0,active:0,queued:0,maxActive:0,high:0,auto:0,low:0},
   cache:{reserveHits:0,reserveMisses:0,hdReserveHits:0,hdReserveMisses:0,demHits:0,demMisses:0,idbHits:0,idbMisses:0,reserveBytes:0,hdReserveBytes:0,reserveLimitBytes:0,hdReserveLimitBytes:0,reserveEvictions:0,hdReserveEvictions:0,demSampleBytes:0,demSampleLimitBytes:16*1024*1024},
   prefetch:{stored:0,consumed:0,forecastStored:0,forecastConsumed:0,aborted:0,passes:0,active:0},
   dem:{requests:0,hits:0,misses:0,aborted:0,decodeMs:0,decodeCount:0,active:0,queued:0,maxActive:0,high:0,auto:0,low:0},
@@ -33,13 +33,21 @@ function perfFrame(dt){
  perfFrameRing[perfFrameHead]=dt;perfFrameHead=(perfFrameHead+1)%perfFrameRing.length;
  if(perfFrameCount<perfFrameRing.length)perfFrameCount++
 }
-function perfP95(){
- if(!perfFrameCount)return 0;
- const a=Array.from(perfFrameRing.subarray(0,perfFrameCount)).sort((x,y)=>x-y);
+// Keep only recent waits. Sorting happens when diagnostics are requested.
+const perfWaitRing=new Float32Array(2048);
+function perfTileWait(ms){
+ const q=perfStats.queue;
+ perfWaitRing[q.waitSamples++%perfWaitRing.length]=ms;
+ q.waitTotalMs+=ms
+}
+function perfP95(ring=perfFrameRing,count=perfFrameCount){
+ if(!count)return 0;
+ const a=Array.from(ring.subarray(0,count)).sort((x,y)=>x-y);
  return Math.round(a[Math.min(a.length-1,Math.ceil(a.length*.95)-1)]*10)/10
 }
 function perfSnapshot(){
  perfStats.frames.p95=perfP95();
+ perfStats.queue.waitP95Ms=perfP95(perfWaitRing,perfStats.queue.waitSamples);
  perfStats.frames.frameMs=typeof frameMs==='number'?+frameMs.toFixed(1):16;
  perfStats.queue.active=typeof activeTiles==='number'?activeTiles:0;
  perfStats.queue.queued=typeof tileQueue!=='undefined'?tileQueue.length:0;
@@ -63,6 +71,11 @@ function perfSnapshot(){
 }
 function perfReset(){
  perfStats=perfZero();
+ // Current queue sizes survive a reset, unlike cumulative event counts.
+ if(typeof tileQueue!=='undefined')for(const job of tileQueue)perfInc('queue',job.priority);
+ if(typeof demQueue!=='undefined')for(const job of demQueue)perfInc('dem',job.priority);
+ if(typeof activeTiles==='number')perfStats.queue.maxActive=activeTiles;
+ if(typeof activeDemTiles==='number')perfStats.dem.maxActive=activeDemTiles;
  perfFrameCount=0;perfFrameHead=0;perfFrameRing.fill(0);
  if(typeof resetPrefetchState==='function')resetPrefetchState();
  return perfSnapshot()

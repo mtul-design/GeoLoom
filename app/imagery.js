@@ -464,6 +464,7 @@ function prefetchThrottled(){const p=perfStats.prefetch;return p.stored>=2&&p.co
 function warmAllowed(){return !document.hidden&&!connectionsConstrained()&&!prefetchThrottled()}
 function prefetchLimit(){return 8}
 function prefetchHorizon(){return .4}
+const TILE_WAIT_MS=1500;
 const cameraMotion={has:false,x:0,y:0,zoom:0,lastT:0,lastMoveT:0,vx:0,vy:0,vz:0,dirX:0,dirY:0};
 function resetCameraMotion(){
  cameraMotion.has=false;cameraMotion.lastT=0;cameraMotion.lastMoveT=0;
@@ -500,7 +501,7 @@ function sampleCameraMotion(maxAge=100){
 }
 function predictTarget(horizon=prefetchHorizon(),inMotion=map.isMoving()){
  if(!cameraMotion.has||document.hidden||rotating||(typeof map.isRotating==='function'&&map.isRotating())||!isSpeculationAllowed())return null;
- if(performance.now()-cameraMotion.lastMoveT>1500)return null;
+ if(performance.now()-cameraMotion.lastMoveT>TILE_WAIT_MS)return null;
  const zNow=map.getZoom(),worldNow=512*2**zNow;
  if(Math.hypot(cameraMotion.vx,cameraMotion.vy)*worldNow<20)return null;
  if(cameraMotion.vz<-.35||cameraMotion.vz>4.5)return null;
@@ -676,7 +677,7 @@ async function warmNearby(target=null,allowMoving=false){
    if(signal.aborted)return false;
    if(!buf){
     const meta={};
-    buf=await readTile(key,signal,fetchPriority,true,undefined,meta);
+    buf=await readTile(key,signal,fetchPriority,true,mode,meta);
     if(meta.newJob&&!meta.job?.shared&&!isRecentVisible(key))origin=mode;
    }
    if(signal.aborted)return false;
@@ -750,34 +751,68 @@ try{
 // MapLibre decides which tiles cover the view. Rank network work from
 // both providers together; keep speculative work out of the visible queue.
 const tileQueue=[];
-let activeTiles=0,frameMs=16,lastFrame=0;
+let activeTiles=0,frameMs=16,lastFrame=0,tileFocusChanged=false;
+map.on('move',()=>{tileFocusChanged=true});
 map.on('render',()=>{
- const now=performance.now(),dt=now-lastFrame;lastFrame=now;
+ const now=performance.now(),dt=now-lastFrame,previous=frameMs;lastFrame=now;
  if(dt>0&&dt<500){perfFrame(dt);if(map.isMoving()&&dt<200)frameMs=.8*frameMs+.2*dt}
+ if(tileQueue.length&&tileFocusChanged){
+  const focus=tileFocus();
+  for(const job of tileQueue)job.rank=tileDistance(...job.coords,focus)
+ }
+ tileFocusChanged=false;
+ if(tileQueue.length&&((previous>50&&frameMs<=50)||(previous>45&&frameMs<=45)))drainTiles()
 });
-function tileDistance(z,x,y){
- const p=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),n=2**z;
- const dx=Math.abs((p.x-Math.floor(p.x))*n-x-.5);
- return Math.hypot(Math.min(dx,n-dx),p.y*n-y-.5)
+map.on('moveend',drainTiles);
+function tileFocus(){
+ const project=ll=>maplibregl.MercatorCoordinate.fromLngLat(ll);
+ return {center:project(map.getCenter()),anchor:orbit?.ll?project(orbit.ll):null}
 }
+function tileDistance(z,x,y,focus=tileFocus()){
+ const n=2**z;
+ function distance(p){
+  const dx=Math.abs((p.x-Math.floor(p.x))*n-x-.5);
+  return Math.hypot(Math.min(dx,n-dx),p.y*n-y-.5)
+ }
+ return focus.anchor?Math.min(distance(focus.center),distance(focus.anchor)):distance(focus.center)
+}
+const tileOrder={high:0,auto:1,low:2};
+function tilePriority(p){return p==='high'||p==='low'?p:'auto'}
+async function fetchImagery(job){
+ const res=await fetch(job.url,{signal:job.signal,priority:job.priority});
+ if(!res.ok)throw Error('Imagery HTTP '+res.status);
+ return res.arrayBuffer()
+}
+// Use the same horizon as predictTarget. Once this old, visible work
+// gets the next regular slot in FIFO order. Only high can use the extra two.
 function drainTiles(){
  const limit=tileFetchLimit();
  while(activeTiles<limit+2&&tileQueue.length){
+  const cutoff=performance.now()-TILE_WAIT_MS;
   let best=0;
-  for(let i=1;i<tileQueue.length;i++)if(tileQueue[i].rank<tileQueue[best].rank)best=i;
-  if(activeTiles>=limit&&tileQueue[best].rank>=0)return;
-  if(tileQueue[best].priority==='low'&&((map.isMoving()&&frameMs>50)||connectionsConstrained()||document.hidden))return;
-  const job=tileQueue.splice(best,1)[0];
+  for(let i=0;i<tileQueue.length;i++){
+   const a=tileQueue[i],b=tileQueue[best];
+   // Back-pressure also applies to the two urgent slots. Otherwise a stream
+   // of new high requests can keep activeTiles above limit indefinitely.
+   if(a.enqueuedAt<=cutoff&&a.visible){best=i;break}
+   if(tileOrder[a.priority]<tileOrder[b.priority]||(a.priority===b.priority&&a.rank<b.rank))best=i
+  }
+  const job=tileQueue[best];
+  if(activeTiles>=limit&&job.priority!=='high')return;
+  if((job.eox===false&&satelliteMode()==='sentinel')||
+     (job.subscribers&&!job.visible&&(document.hidden||connectionsConstrained()))){
+   job.controller.abort();continue
+  }
+  if(job.priority==='low'&&((map.isMoving()&&frameMs>50)||connectionsConstrained()||document.hidden))return;
+  tileQueue.splice(best,1);
   job.signal.removeEventListener('abort',job.cancel);
+  if(job.subscribers)for(const sub of job.subscribers)clearTimeout(sub.expiry);
   const started=performance.now();
-  job.started=true;activeTiles++;
+  job.queued=false;job.started=true;activeTiles++;
   perfInc('queue',job.priority,-1);perfInc('queue','started');
   perfMax('queue','maxActive',activeTiles);
-  perfStats.queue.waitTotalMs+=started-job.enqueuedAt;perfInc('queue','waitSamples');
-  fetch(job.url,{signal:job.signal,priority:job.priority}).then(res=>{
-   if(!res.ok)throw Error('Imagery HTTP '+res.status);
-   return res.arrayBuffer()
-  }).then(buf=>{
+  perfTileWait(started-job.enqueuedAt);
+  fetchImagery(job).then(buf=>{
    const elapsed=performance.now()-started;
    perfStats.queue.networkTotalMs+=elapsed;perfInc('queue','networkSamples');perfInc('queue','completed');
    recordNetworkSample('raster',elapsed);
@@ -788,36 +823,51 @@ function drainTiles(){
   }).finally(()=>{activeTiles--;drainTiles()})
  }
 }
-function queueTile(url,key,signal,priority){
- const p=priority==='high'||priority==='low'?priority:'auto';
- const distance=tileDistance(...key.split('/').map(Number));
- const rank=p==='low'?1000:p==='high'?-1:distance;
+function queueTile(url,key,signal,priority,job={}){
+ const p=tilePriority(priority),coords=key.split('/').map(Number);
+ const rank=tileDistance(...coords);
  return new Promise((resolve,reject)=>{
-  const job={url,key,signal,priority:p,rank,resolve,reject,started:false,abortCounted:false};
+  signal.throwIfAborted();
+  Object.assign(job,{url,key,coords,signal,priority:p,rank,resolve,reject,queued:false,started:false});
   job.countAbort=()=>{if(!job.abortCounted){job.abortCounted=true;perfInc('queue','aborted')}};
   job.cancel=()=>{
+   clearTimeout(job.timer);
    const i=tileQueue.indexOf(job);
-   if(i>=0){tileQueue.splice(i,1);perfInc('queue',job.priority,-1)}
+   if(i>=0){job.queued=false;tileQueue.splice(i,1);perfInc('queue',job.priority,-1)}
    if(!job.started)job.countAbort();
    reject(signal.reason)
   };
   signal.addEventListener('abort',job.cancel,{once:true});
-  function enqueue(){
-   if(!signal.aborted){
-    job.enqueuedAt=performance.now();tileQueue.push(job);
-    perfInc('queue','enqueued');perfInc('queue',job.priority);drainTiles()
-   }
-  }
+  job.enqueue=()=>{
+   if(signal.aborted||job.queued||job.started)return;
+   clearTimeout(job.timer);
+   if(job.timer)job.rank=tileDistance(...coords);
+   job.enqueuedAt=performance.now();job.queued=true;tileQueue.push(job);
+   perfInc('queue','enqueued');perfInc('queue',job.priority);drainTiles()
+  };
   // Let fast fly-through tiles expire before they consume a connection.
   if(ringZoom&&Math.abs(zoomSpeed)>2&&rank>1.5&&p==='auto'){
-   const timer=setTimeout(enqueue,Math.min(220,Math.round(45*Math.abs(zoomSpeed))));
-   signal.addEventListener('abort',()=>clearTimeout(timer),{once:true})
+   job.timer=setTimeout(job.enqueue,Math.min(220,Math.round(45*Math.abs(zoomSpeed))))
   }
-  else enqueue()
+  else job.enqueue()
  })
 }
 // Share compressed bytes, never the transferable buffer given to MapLibre.
 const hdPending=new Map(),eoxPending=new Map();
+function updateTilePriority(job){
+ let priority='low';
+ job.visible=false;
+ for(const sub of job.subscribers){
+  if(sub.role==='visible')job.visible=true;
+  if(tileOrder[sub.priority]<tileOrder[priority])priority=sub.priority
+ }
+ if(job.started||job.signal.aborted||job.priority===priority)return;
+ perfInc('queue',tileOrder[priority]<tileOrder[job.priority]?'promoted':'demoted');
+ if(job.queued){perfInc('queue',job.priority,-1);perfInc('queue',priority)}
+ job.priority=priority;
+ if(job.queued){job.rank=tileDistance(...job.coords);drainTiles()}
+ else if(priority==='high')job.enqueue()
+}
 function readHD(key,signal,priority,origin){return readTile(key,signal,priority,false,origin)}
 async function readTile(key,signal,priority,eox,origin,meta){
  const pending=eox?eoxPending:hdPending;
@@ -825,37 +875,44 @@ async function readTile(key,signal,priority,eox,origin,meta){
  const ready=!eox?reserveGet('hd',key):null;
  if(!eox){if(ready)consumePrefetch('hd',key);perfInc('cache',ready?'hdReserveHits':'hdReserveMisses')}
  if(ready)return ready.slice(0);
- let job=pending.get(key);
- if(!job){
-  if(meta)meta.newJob=true;
-  const [z,x,y]=key.split('/');
-  const url=eox?sentinelUrl(z,x,y):providers.hd.url.replace('{z}',z).replace('{y}',y).replace('{x}',x);
-  const controller=new AbortController(),epoch=cacheEpoch;
-  job={controller,users:0};
+ let existing=pending.get(key);
+ // A guard may abort a queued job before its rejection microtask runs.
+ if(existing?.controller.signal.aborted)existing=null;
+ const job=existing??{eox,controller:new AbortController(),subscribers:new Set(),get users(){return this.subscribers.size}};
+ if(meta){meta.job=job;meta.newJob=!existing}
+ return new Promise((resolve,reject)=>{
+  const role=origin||(priority==='low'?'warm':'visible');
+  const sub={signal,priority:tilePriority(priority),role,resolve,reject};
+  sub.abort=()=>{
+   signal.removeEventListener('abort',sub.abort);
+   clearTimeout(sub.expiry);
+   job.subscribers.delete(sub);
+   reject(signal.reason??new DOMException('Stale imagery prediction','AbortError'));
+   if(job.users)updateTilePriority(job);
+   else if(pending.get(key)===job){pending.delete(key);job.controller.abort()}
+  };
+  signal.addEventListener('abort',sub.abort,{once:true});
+  job.subscribers.add(sub);
+  if(role!=='visible'&&!job.started)sub.expiry=setTimeout(sub.abort,TILE_WAIT_MS);
+  if(existing){perfInc('queue','shared');job.shared=true;updateTilePriority(job);return}
+  job.visible=role==='visible';
   pending.set(key,job);
-  job.promise=queueTile(url,key,controller.signal,priority).then(buf=>{
-   if(!eox&&epoch===cacheEpoch&&!controller.signal.aborted&&buf.byteLength&&buf.byteLength<=256*1024)reservePut('hd',key,buf,origin&&!job.shared?origin:undefined);
-   return buf
-  }).finally(()=>{if(pending.get(key)===job)pending.delete(key)})
- }
- job.users++;
- if(job.users>1)job.shared=true;
- if(meta)meta.job=job;
- let released=false;
- const release=()=>{
-  if(released)return;
-  released=true;
-  job.users--;
-  if(job.users===0&&pending.get(key)===job){
-   pending.delete(key);job.controller.abort()
+  const [z,x,y]=key.split('/'),epoch=cacheEpoch;
+  const url=eox?sentinelUrl(z,x,y):providers.hd.url.replace('{z}',z).replace('{y}',y).replace('{x}',x);
+  function finish(buf,error){
+   if(pending.get(key)===job)pending.delete(key);
+   for(const user of job.subscribers){
+    clearTimeout(user.expiry);
+    user.signal.removeEventListener('abort',user.abort);
+    if(buf)user.resolve(buf.slice(0));else user.reject(error)
+   }
+   job.subscribers.clear()
   }
- };
- signal.addEventListener('abort',release,{once:true});
- try{
-  const buf=await job.promise;
-  signal.throwIfAborted();
-  return buf.slice(0)
- }finally{signal.removeEventListener('abort',release);release()}
+  queueTile(url,key,job.controller.signal,priority,job).then(buf=>{
+   if(!eox&&epoch===cacheEpoch&&!job.signal.aborted&&buf.byteLength&&buf.byteLength<=256*1024)reservePut('hd',key,buf,origin&&!job.shared?origin:undefined);
+   return buf
+  }).then(buf=>finish(buf),err=>finish(null,err))
+ })
 }
 maplibregl.addProtocol('hd',async({url},controller)=>{
  const m=url.match(/^hd:\/\/(\d+\/\d+\/\d+)$/);
@@ -913,7 +970,7 @@ map.on('zoom',()=>{
 async function predictSentinel(key,signal){
  if(reserve.has(key)||sentinelPending.has(key)||isRecentVisible(key)||cacheIndex.has(key))return;
  const meta={};
- const buf=await readTile(key,signal,'high',true,undefined,meta);
+ const buf=await readTile(key,signal,'high',true,'forecast',meta);
  if(signal.aborted||!meta.newJob||meta.job?.shared||isRecentVisible(key)||buf.byteLength<SENTINEL_OCEAN_BYTES||buf.byteLength>256*1024)return;
  reservePut('satellite',key,buf,'forecast')
 }
