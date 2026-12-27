@@ -10,6 +10,38 @@ const Analysis=(()=>{
  const number=s=>s.trim()?Number(s.trim().replace(',','.')):NaN;
  const fmt=v=>String(v).replace('.',',');
  const msgRemoved='Источник удалён. Сохранён последний результат.';
+ function paletteFor(analysis){
+  const id=analysis?.settings?.palette;
+  if(typeof ColorLibrary!=='undefined'&&ColorLibrary.hasGradient(id))return ColorLibrary.sampleColors(id,9);
+  const saved=analysis?.settings?.paletteColors;
+  return Array.isArray(saved)?saved:null
+ }
+ function settingsFor(analysis){
+  const colors=paletteFor(analysis);
+  return colors?{...analysis.settings,paletteColors:colors}:analysis.settings
+ }
+ function recolorPixels(result,colors){
+  if(!result?.pixels||!result.values)return false;
+  const rgb=colors.map(c=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)]);
+  if(rgb.length<2)return false;
+  const pixels=new Uint8ClampedArray(result.values.length*4),{min,max}=result,span=rgb.length-1;
+  for(let i=0;i<result.values.length;i++){
+   const value=result.values[i];if(!Number.isFinite(value))continue;
+   const f=min===max?.5:(value/2-min/2)/(max/2-min/2);
+   const t=Math.max(0,Math.min(1,f))*span,index=Math.min(span-1,Math.floor(t)),offset=i*4;
+   for(let c=0;c<3;c++)pixels[offset+c]=rgb[index][c]+(rgb[index+1][c]-rgb[index][c])*(t-index);
+   pixels[offset+3]=255
+  }
+  result.pixels=pixels;return true
+ }
+ function recolor(record){
+  const colors=paletteFor(record.analysis);
+  if(!Array.isArray(colors)||colors.length<2)return false;
+  const key=colors.join(',');
+  if(record.paletteKey===key)return false;
+  if(!recolorPixels(record.result,colors))return false;
+  record.paletteKey=key;return true
+ }
  function status(layer){
   const a=layer.analysis;
   if(!a)return '';
@@ -36,18 +68,21 @@ const Analysis=(()=>{
  function calculate(record,done,progress=()=>{}){
   const fail=reason=>{stop(record);record.error=reason;done()};
   try{
-   const worker=record.worker=new Worker('analysis-core.js?v=4');
+   const worker=record.worker=new Worker('analysis-core.js?v=5');
    worker.onmessage=({data})=>{
     if(worker!==record.worker)return;
     if(data.error)return fail(data.error);
-    if(data.result){stop(record);record.result=data.result;done()}
-    else progress(data.progress);
+    if(data.result){
+     stop(record);record.result=data.result;
+     record.paletteKey=paletteFor(record.analysis)?.join(',')||'';
+     done()
+    }else progress(data.progress);
    };
    worker.onerror=event=>{
     event.preventDefault();
     if(record.worker===worker)fail('Не удалось рассчитать поверхность. Проверьте данные и шаг.');
    };
-   worker.postMessage({points:record.analysis.points,settings:record.analysis.settings});
+   worker.postMessage({points:record.analysis.points,settings:settingsFor(record.analysis)});
   }catch{fail('Не удалось запустить локальный расчёт.')}
  }
  function remove(record){
@@ -103,7 +138,7 @@ const Analysis=(()=>{
    if(!rec){
     rec={analysis:layer.analysis};
     records.set(layer.id,rec);
-    if(layer.analysis===wizard?.pending?.analysis)rec.result=wizard.pending.result;
+    if(layer.analysis===wizard?.pending?.analysis){rec.result=wizard.pending.result;rec.paletteKey=wizard.pending.paletteKey}
    }
    if(!busy&&!rec.worker&&!rec.error&&!rec.result){
     busy=true;
@@ -121,6 +156,15 @@ const Analysis=(()=>{
   }
   if(wizard?.pending?.result)paint(wizard.pending);
  }
+ function refreshPalettes(){
+  let changed=false;
+  for(const rec of records.values()){
+   if(!rec.result?.pixels)continue;
+   if(recolor(rec)){remove(rec);changed=true}
+  }
+  if(changed)update()
+ }
+ if(typeof document!=='undefined')document.addEventListener('colorlibrarychange',refreshPalettes);
  function open(folderId,selection=[],resultLayerId=null){
   if(wizard)return;
   const folder=sourceFolder(folderId),target=layerOf(resultLayerId);
@@ -184,6 +228,7 @@ const Analysis=(()=>{
   if(typeof ColorLibrary!=='undefined'){
    paletteSelect.replaceChildren();
    for(const g of ColorLibrary.list())paletteSelect.add(new Option(g.name,g.id));
+   if(!old&&paletteSelect.querySelector('option[value="thermal"]'))paletteSelect.value='thermal';
   }
   if(old){
    for(const name of ['step','interval','mode','palette'])field(name).value=old.settings[name];
@@ -291,5 +336,5 @@ const Analysis=(()=>{
   validate(!old);
   dialog.showModal();
  }
- return {open,update,status,lines,ready};
+ return {open,update,status,lines,ready,refreshPalettes};
 })();

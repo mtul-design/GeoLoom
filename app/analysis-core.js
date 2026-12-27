@@ -216,6 +216,7 @@ const IDW = (() => {
   const d=plan(points,settings),{width:w,height:h,min,max}=d;
   const grid=new Float64Array((w+1)*(h+1)),ys=[];
   const pixels=settings.mode==='lines'&&min!==max?null:new Uint8ClampedArray(w*h*4);
+  const values=pixels?new Float32Array(w*h).fill(NaN):null;
   const colors=paletteOf(settings).map(c=>c.slice(1).match(/../g).map(s=>parseInt(s,16)));
   const merc=y=>Math.asinh(Math.tan(y*rad)),top=merc(d.north),bottom=merc(d.south);
   let count=0;
@@ -236,7 +237,8 @@ const IDW = (() => {
     const value=(grid[k]/2+grid[k-w-2]/2);
     const f=min===max?.5:(value/2-min/2)/(max/2-min/2);
     const t=Math.max(0,Math.min(1,f))*(colors.length-1),index=Math.min(colors.length-2,Math.floor(t));
-    const offset=((j-1)*w+i-1)*4;
+    const cell=(j-1)*w+i-1,offset=cell*4;
+    values[cell]=value;
     for(let c=0;c<3;c++)pixels[offset+c]=colors[index][c]+(colors[index+1][c]-colors[index][c])*(t-index);
     pixels[offset+3]=255;count++;
    }
@@ -245,7 +247,7 @@ const IDW = (() => {
   if(pixels&&!count)throw Error('Внутри границы нет целых ячеек. Уменьшите шаг сетки.');
   const lines=contours(d,grid,ys,progress);
   progress(100);
-  return {width:w,height:h,pixels,lines,min,max,
+  return {width:w,height:h,pixels,values,lines,min,max,
    coordinates:[[d.west,d.north],[d.east,d.north],[d.east,d.south],[d.west,d.south]]};
  }
  return {select,status,checkSelection,domain,plan,valueAt,compute,palettes};
@@ -255,7 +257,7 @@ if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
  self.onmessage=({data})=>{
   try{
    const result=IDW.compute(data.points,data.settings,progress=>self.postMessage({progress}));
-   self.postMessage({result},result.pixels?[result.pixels.buffer]:[]);
+   self.postMessage({result},result.pixels?[result.pixels.buffer,result.values.buffer]:[]);
   }catch(error){self.postMessage({error:error.message})}
  };
 }

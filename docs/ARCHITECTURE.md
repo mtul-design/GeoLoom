@@ -62,7 +62,7 @@
 | Метки, линии, пути, фигуры, редактор | `app/library.js`, `app/editor.js`, `app/drawing.js`, `app/vertices.js`; поле `showPoints:false` скрывает `vertex`-фичи и DOM-узлы `.geo-nodes`; у меток `measurements:[{typeId,value}]` (первое измерение зеркалируется в `value/typeId`) |
 | Импорт таблиц и файлов | `app/import-tables.js` (CSV/TSV, XLSX, ZIP-нормализация Shapefile, роли столбцов и единицы), `app/exchange.js` (мастер drag&drop, GeoJSON/KML/GPX/GeoPackage, экспорт) |
 | Профиль высоты и уклонов, экспорт PNG/SVG/HTML, перетаскиваемая панель | `app/profile.js`, `app/profile.css` |
-| Библиотека цветов и градиентов (LocalStorage `geo.colorLibrary.v1`, UI, использование в профиле/погоде/поверхностях) | `app/color-library.js`, `app/color-library.css` |
+| Библиотека цветов и градиентов (LocalStorage `geo.colorLibrary.v1`, UI, использование в профиле/погоде/поверхностях) | `app/color-library.js`, `app/color-library.css`; `analysis-core.js` возвращает `values` сетки, `analysis.js` по `colorlibrarychange` перекрашивает готовые растры `recolorPixels` без пересчёта IDW |
 | Настройки, тема и пресеты графики | `app/settings.js` |
 | Оболочка WinForms/WebView2 | `desktop//Program.cs` |
 | Локальные ассеты и шрифты | `app/data`, `app/fonts`, `vendor/` |
