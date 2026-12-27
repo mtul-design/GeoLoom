@@ -80,7 +80,7 @@ $('find').onclick=()=>{
 };
 $('search').onfocus=()=>{toggleLibrary(false);$('search').oninput()};
 window.addEventListener('keydown',e=>{
- if(e.ctrlKey&&e.key.toLowerCase()==='f'&&!document.querySelector('dialog[open]')){
+ if(e.ctrlKey&&e.key.toLowerCase()==='f'&&!document.querySelector('dialog:modal')){
   e.preventDefault();$('search').focus();$('search').select()
  }
 });

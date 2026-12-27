@@ -110,7 +110,7 @@ const GeoScene=(()=>{
  }
  function emit(body,data){
   const {r,vertices:v,pts,faces,edges}=body;
-  const fill=color(r.color??'#a8390b',Math.round(rowFillAlpha(r)*100));
+  const fill=color(r.color??'#a8390b',rowFillAlpha(r)*100);
   const stroke=color(r.stroke??r.color??'#a8390b',r.strokeOpacity??r.opacity??100);
   const visible=new Set();
   for(const [a,b,c] of faces){
@@ -227,7 +227,7 @@ const GeoScene=(()=>{
   active=r;tool=t;
   items=rows.filter(v=>v.id!==r?.id);
   if(r)items.push(r);
-  items=items.filter(v=>raised(v)&&!v.hidden&&!v.deleted&&(v.opacity!==0||v.strokeOpacity>0));
+  items=items.filter(v=>raised(v)&&!v.hidden&&!v.deleted&&rowVisiblePaint(v));
   map.triggerRepaint()
  }
  function setup(){

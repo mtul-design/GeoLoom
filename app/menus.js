@@ -44,9 +44,9 @@ function layerDetails(id){
  if(id==='worldcover'&&$('originLink')){
   const pill=document.createElement('button');
   pill.type='button';pill.className='legendPill';pill.id='legendShortcut';
-  pill.textContent='Легенда на карте';
+  pill.textContent=$('wcLegend').hidden?'Легенда на карте':'Скрыть легенду';
   pill.setAttribute('aria-pressed',String(!$('wcLegend').hidden));
-  pill.onclick=()=>{toggleWcLegend($('wcLegend').hidden);syncLegendButtons()};
+  pill.onclick=()=>toggleWcLegend($('wcLegend').hidden);
   $('originLink').before(pill)
  }
  $('originLink').href=url;

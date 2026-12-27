@@ -114,10 +114,24 @@ def run(pw, url):
     assert p.get_attribute('#vertexLat', 'aria-invalid') == 'true'
     assert abs(ev(f"rows.find(r=>r.id==='{poly_id}').pts[1][1]") - 50.003) < 1e-9
 
+    p.fill('#vertexLon', 'ошибка')
+    p.locator('#vertexLon').press('Enter')
+    assert p.get_attribute('#vertexLon', 'aria-invalid') == 'true'
+    assert p.get_attribute('#vertexLat', 'aria-invalid') is None
+    assert ev("document.activeElement.id==='vertexLon'")
+    # Editing one item and selecting a different library row cannot move the old item.
+    ev("toggleLibrary(true)")
+    pin_id = ev("rows.find(r=>r.kind==='pin').id")
+    p.locator(f'#objects .object[data-id="{pin_id}"] .main').click()
+    p.click('#moveShape')
+    assert ev("editId===selected && editTool==='move' && activeObject().kind==='pin'")
+
     # 6. Move button works without the pencil edit button.
     ev("stopShapeEdit()")
     p.wait_for_function('!editId')
-    ev(f"selected='{poly_id}';syncEditUI()")
+    ev("toggleLibrary(true)")
+    p.locator(f'#objects .object[data-id="{poly_id}"] .main').click()
+    assert ev('selected') == poly_id
     p.wait_for_function("!$('moveShape').disabled")
     p.click('#moveShape')
     p.wait_for_function(f"editId==='{poly_id}' && editTool==='move' && !$('editorBar').hidden")
@@ -133,6 +147,17 @@ def run(pw, url):
       return lat>45 && Math.abs(Geo.area(moved.pts)/a-1)<2e-3 &&
         Math.abs(Geo.bounds(moved)[0]/b[0]-1)<.02 && Math.abs(Geo.bounds(moved)[1]/b[1]-1)<.02;
     }})()""")
+    # Independent fill and edge, including the endpoints.
+    for value in (0, 32, 50, 100):
+        p.click('#barColor')
+        p.fill('#objectColor [name=opacity]', str(value))
+        p.locator('#objectColor').get_by_role('button', name='Применить').click()
+        p.wait_for_function("!writing && !$('objectColor')")
+        assert ev("rowFillAlpha(activeObject())") == value / 100
+        assert ev("activeObject().strokeOpacity") == 100
+    p.reload()
+    ev('atlasReady')
+    assert ev(f"rows.find(r=>r.id==='{poly_id}').fillOpacity") == 100
     assert not errors, errors
     Path('artifacts').mkdir(exist_ok=True)
     p.screenshot(path='artifacts/polygon-ux.png')

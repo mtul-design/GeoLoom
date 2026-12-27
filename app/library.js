@@ -109,7 +109,11 @@ async function locate(r){
  if(layer?.hidden||folder?.hidden){notify('Слой или папка скрыты — включите видимость в списке');return}
  if(r.hidden&&!await patch(r,{hidden:false}))return;
  if(!$('mine').checked){$('mine').checked=true;applyLayers()}
- selected=r.id;draw();renderLibrary();
+ if(editId&&editId!==r.id){
+  if(writing||vertexDrag||GeoScene.dragging()){notify('Сначала завершите редактирование');return}
+  resetEditor()
+ }
+ selected=r.id;syncEditUI();draw();renderLibrary();
  if(r.kind==='pin'||isShape(r))map.flyTo({center:r.pts[0],zoom:Math.max(map.getZoom(),isShape(r)?14:6),duration:700});
  else{
   const bounds=new maplibregl.LngLatBounds();let lng=r.pts[0][0];for(const pt of r.pts){lng+=((pt[0]-lng+540)%360+360)%360-180;bounds.extend([lng,pt[1]])}

@@ -29,27 +29,49 @@ function showSnapIndicator(snap){
  snapIndicator.style.transform='translate('+p.x+'px,'+p.y+'px)';
  snapIndicator.querySelector('b').textContent=snap.label||''
 }
-function nearestSnap(pos,point,opts={}){
- if(!snapEnabled||!point)return null;
- const radius=opts.radius??12,r2=radius*radius;
- let best=null,bestD=r2;
- const check=(p,meta)=>{
-  if(!valid(p))return;
-  if(opts.excludeRowId&&meta.rowId===opts.excludeRowId)return;
-  const q=map.project(p),dx=q.x-point.x,dy=q.y-point.y,d2=dx*dx+dy*dy;
-  if(d2<=bestD){bestD=d2;best={pos:[p[0],p[1]],...meta}}
- };
+// Screen buckets are valid for one camera and immutable project snapshot.
+let snapGrid=null;
+function resetSnapGrid(){snapGrid=null;hideSnapIndicator()}
+map.on('move',resetSnapGrid);map.on('resize',resetSnapGrid);
+map.on('sourcedata',e=>{if(map.terrain&&e.sourceId===map.getTerrain()?.source)resetSnapGrid()});
+function snapBuckets(){
+ if(snapGrid&&snapGrid.rows===rows&&snapGrid.book===book)return snapGrid.buckets;
+ const buckets=new Map(),cell=24;
  for(const r of rows){
-  if(!isVisible(r))continue;
-  if(opts.excludeRowId&&r.id===opts.excludeRowId)continue;
-  if(r.kind==='pin'){check(r.pts[0],{kind:'pin',rowId:r.id,label:r.name||'точка'});continue}
-  if(vertexMode(r.kind)){for(let i=0;i<r.pts.length;i++)check(r.pts[i],{kind:'vertex',rowId:r.id,index:i,label:r.name||kindLabel(r)})}
-  else if(isShape(r)&&!r.threeD)check(r.pts[0],{kind:'vertex',rowId:r.id,label:r.name||kindLabel(r)})
+  if(!isVisible(r)||!rowVisiblePaint(r))continue;
+  const pin=r.kind==='pin',vertices=vertexMode(r.kind);
+  if(!pin&&!vertices&&(!isShape(r)||r.threeD))continue;
+  if((r.kind==='path'||r.kind==='line')&&r.showPoints===false)continue;
+  const label=r.name||(pin?'точка':kindLabel(r));
+  for(let i=0;i<(vertices?r.pts.length:1);i++){
+   const p=r.pts[i];
+   if(!valid(p)||map.transform.isLocationOccluded(maplibregl.LngLat.convert(p)))continue;
+   const q=map.project(p);
+   if(q.x<0||q.y<0||q.x>innerWidth||q.y>innerHeight)continue;
+   const key=Math.floor(q.x/cell)+','+Math.floor(q.y/cell);
+   if(!buckets.has(key))buckets.set(key,[]);
+   buckets.get(key).push({x:q.x,y:q.y,pos:p,rowId:r.id,index:i,label,kind:pin?'pin':'vertex'})
+  }
  }
- return best
+ snapGrid={rows,book,buckets};return buckets
+}
+function nearestSnap(pos,point,opts={}){
+ if(!snapEnabled||!point||!$('mine').checked)return null;
+ const radius=opts.radius??12,buckets=snapBuckets();
+ let best=null,bestD=radius*radius;
+ for(let x=Math.floor((point.x-radius)/24);x<=Math.floor((point.x+radius)/24);x++){
+  for(let y=Math.floor((point.y-radius)/24);y<=Math.floor((point.y+radius)/24);y++){
+   for(const q of buckets.get(x+','+y)||[]){
+    if(q.rowId===opts.excludeRowId)continue;
+    const d=(q.x-point.x)**2+(q.y-point.y)**2;
+    if(d<=bestD){bestD=d;best=q}
+   }
+  }
+ }
+ return best?{...best,pos:best.pos.slice()}:null
 }
 function onDraftStart(point){
- if(!snapEnabled||!point||mode!=='polygon'||route.length<3)return false;
+ if(!snapEnabled||!point||mode!=='polygon'||route.length<3||map.transform.isLocationOccluded(maplibregl.LngLat.convert(route[0])))return false;
  const p=map.project(route[0]);
  return Math.hypot(p.x-point.x,p.y-point.y)<=12
 }
@@ -65,7 +87,7 @@ function currentDraft(){
  if(draftShape)return {...draftShape,layerId:book.activeLayer,folderId:book.activeFolder,folder:folderOf(book.activeFolder)?.name||'',
   name:draftName.trim()||draftShape.name||nextName(draftShape.kind,draftShape.threeD),note:draftNote,favorite:draftFavorite};
  const [kind,threeD]=SHAPE_MODES[mode]||[mode,false];
- return {id:'draft',kind,threeD,cube:mode==='square3d',pts:route,color:draftColor,opacity:100,...draftStyle,
+ return {id:'draft',kind,threeD,cube:mode==='square3d',pts:route,color:draftColor,opacity:100,...(kind==='polygon'?polygonDefaults:{}),...draftStyle,
   name:draftName.trim()||nextName(kind,threeD),note:draftNote,favorite:draftFavorite,
   layerId:book.activeLayer,folderId:book.activeFolder,folder:folderOf(book.activeFolder)?.name||''}
 }
@@ -120,7 +142,7 @@ async function applyObject(r){
    if(draftShape){
     validateObject(r);pushUndo();draftShape=r;sizeStage='confirm'
    }else{
-    pushUndo();route=r.pts;draftStyle=Object.fromEntries(['color','opacity','stroke','strokeOpacity','divisions','showPoints','baseMode','base','value','typeId'].filter(k=>r[k]!==undefined).map(k=>[k,r[k]]))
+    pushUndo();route=r.pts;draftStyle=Object.fromEntries(['color','opacity','fillOpacity','stroke','strokeOpacity','divisions','showPoints','baseMode','base','value','typeId'].filter(k=>r[k]!==undefined).map(k=>[k,r[k]]))
    }
    refresh();return true
   }
@@ -590,7 +612,7 @@ function renderVertexCoords(r,box){
   fields.append(lat.l,lon.l,prev,next);
   row.append(label,fields);box.append(row);
   for(const input of [lat.i,lon.i]){
-   input.oninput=()=>input.removeAttribute('aria-invalid');
+   input.oninput=()=>{input.removeAttribute('aria-invalid');input.removeAttribute('aria-description')};
    input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();input.blur()}};
    input.onchange=()=>commitVertexCoords(lat.i,lon.i)
   }
@@ -618,27 +640,25 @@ async function commitVertexCoords(latEl,lonEl){
  const restore=()=>{
   latEl.value=String(Number(live.pts[idx][1].toPrecision(10)));
   lonEl.value=String(Number(live.pts[idx][0].toPrecision(10)));
-  latEl.removeAttribute('aria-invalid');lonEl.removeAttribute('aria-invalid')
+  for(const field of [latEl,lonEl]){field.removeAttribute('aria-invalid');field.removeAttribute('aria-description')}
  };
- let lat,lon;
+ let lat,lon,field=latEl;
  try{
   lat=decimal(latEl.value);
-  if(!(lat>=-90&&lat<=90)){latEl.setAttribute('aria-invalid','true');throw Error('Широта должна быть от −90 до 90')}
-  lon=decimal(lonEl.value);
-  if(!(lon>=-180&&lon<=180)){lonEl.setAttribute('aria-invalid','true');throw Error('Долгота должна быть от −180 до 180')}
+  if(Math.abs(lat)>90)throw Error('Широта должна быть от −90 до 90');
+  field=lonEl;lon=decimal(lonEl.value);
+  if(Math.abs(lon)>180)throw Error('Долгота должна быть от −180 до 180')
  }catch(err){
-  const badLat=latEl.hasAttribute('aria-invalid'),badLon=lonEl.hasAttribute('aria-invalid');
-  if(!badLat&&!badLon)latEl.setAttribute('aria-invalid','true');
   restore();
-  if(badLat)latEl.setAttribute('aria-invalid','true');
-  if(badLon)lonEl.setAttribute('aria-invalid','true');
+  field.setAttribute('aria-invalid','true');field.setAttribute('aria-description',err.message);
+  queueMicrotask(()=>{if(field.isConnected){field.focus();field.select()}});
   notify(err.message);return
  }
  const p=[lon,lat];
  if(!await waitWritable()){restore();return}
  if(!row.isConnected){return}
  const cur=activeObject();
- if(!cur||!vertexMode(cur.kind)||!(idx<cur.pts.length))return;
+ if(!cur||cur.id!==live.id||cur.pts!==live.pts||!vertexMode(cur.kind)||!(idx<cur.pts.length))return;
  if(meters(cur.pts[idx],p)<1e-9)return;
  const pts=cur.pts.map((q,i)=>i===idx?p:q);
  try{if(cur.kind==='polygon'&&pts.length>=3)Geo.validatePolygon(pts)}catch(err){notify(err.message);restore();return}
@@ -869,12 +889,12 @@ map.on('click',e=>{
 });
 map.on('dblclick',e=>{if(mode==='path'){e.preventDefault();$('finish').click()}});
 window.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&!document.querySelector('dialog[open]')){
+ if(e.key==='Escape'&&!document.querySelector('dialog:modal')){
   if(confirmEl&&!confirmEl.hidden){e.preventDefault();closeConfirm();return}
   if(moreOpen){e.preventDefault();closeMore(true);return}
   if(pickerKind){e.preventDefault();closePicker(true);return}
  }
- if(e.defaultPrevented||document.querySelector('dialog[open]')||e.target.isContentEditable||e.target.matches?.('input,textarea,select'))return;
+ if(e.defaultPrevented||e.target.closest?.('#layerDetails')||document.querySelector('dialog:modal')||e.target.isContentEditable||e.target.matches?.('input,textarea,select'))return;
  if(e.ctrlKey||e.metaKey){
   if(e.code==='KeyZ'||e.code==='KeyY'||['z','y','я','н'].includes(e.key.toLowerCase())){
    e.preventDefault();

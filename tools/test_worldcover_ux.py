@@ -86,12 +86,29 @@ def run(pw, url):
     p.wait_for_function("!!map.getLayer('worldcover')")
     ev("$('worldcoverOpacity').value='45';$('worldcoverOpacity').onchange()")
     assert abs(ev("map.getPaintProperty('worldcover','raster-opacity')") - 0.45) < 0.01
+    # A modeless details window must not consume editor shortcuts on the map.
+    ev("choose('path');addVertex([40,50]);addVertex([40.01,50]);map.getCanvas().focus()")
+    p.keyboard.press('Control+z')
+    p.wait_for_function("route.length===1 && $('layerDetails').open")
+    p.keyboard.press('Control+y')
+    p.wait_for_function("route.length===2")
+    p.keyboard.press('Enter')
+    p.wait_for_function("!!editId && !writing")
+    ev("stopShapeEdit()")
     # Escape closes the window, then the legend; map keeps working.
     p.keyboard.press('Escape')
     p.wait_for_function("!$('layerDetails').open")
     assert not ev("$('wcLegend').hidden")
     p.keyboard.press('Escape')
     p.wait_for_function("$('wcLegend').hidden")
+    # Reload restores the legend independently of the layer options.
+    ev('toggleWcLegend(true)')
+    p.reload()
+    ev('atlasReady')
+    restored = p.locator('#wcLegend').bounding_box()
+    assert abs(restored['x'] - after['x']) <= 2 and abs(restored['y'] - after['y']) <= 2
+    p.click('#wcLegendClose')
+    assert ev("$('wcLegend').hidden")
     # Legend close button and persistent position.
     p.keyboard.press('Escape')  # close layers panel if open
     assert not errors, errors
