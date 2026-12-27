@@ -59,6 +59,24 @@ def motion_summary(result):
     return dict(render=summarize(result["times"], **bounds), raf=summarize(result["raf"], **bounds))
 
 
+def memory_trend(samples, result):
+    """Compare complete motion minutes only. Private bytes exclude dedicated VRAM."""
+    start = result["timeOrigin"] + result["start"]
+    if result["end"] - result["start"] < 600000:
+        return None
+    means = []
+    for minute in (1, 9):
+        left = start + minute * 60000
+        window = [(stamp, size) for stamp, size in samples if left <= stamp < left + 60000]
+        stamps = [left, *(stamp for stamp, _ in window), left + 60000]
+        if len(window) < 100 or any(not 0 <= b-a <= 2000 for a,b in zip(stamps, stamps[1:])):
+            return None
+        means.append(sum(size for _, size in window)/len(window))
+    if not means[0]:
+        return None
+    return dict(minute2=means[0], minute10=means[1], growthPct=100*(means[1]-means[0])/means[0])
+
+
 def execute(path, config):
     exe = path.resolve(strict=True)
     if not exe.is_relative_to(LAB) or exe.name != "GeoLoom.exe":
@@ -110,7 +128,7 @@ def execute(path, config):
                 diagnostic["byChain"] = chain_summary(
                     read_events(capture.path, capture.pid), origin + result["start"], origin + result["end"])
         record["present"] = diagnostic
-    return dict(**motion_summary(result),
+    return dict(**motion_summary(result), privateTrend=memory_trend(record.get("memory", []), result),
                 display=summarize(None), **record)
 
 

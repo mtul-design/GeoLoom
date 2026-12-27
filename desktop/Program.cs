@@ -219,6 +219,7 @@ internal static class Program
                     await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
                     var sample = new System.Windows.Forms.Timer { Interval=500 };
                     var peaks = new Dictionary<string,long>();
+                    var memory = new List<long[]>();
                     sample.Tick += (_,_)=>{
                         using var host=Process.GetCurrentProcess();
                         long total=host.PrivateMemorySize64;
@@ -229,6 +230,8 @@ internal static class Program
                                 if(p.Kind==CoreWebView2ProcessKind.Gpu) peaks["gpuPid"]=proc.Id;
                             } catch(ArgumentException){} catch(InvalidOperationException){} catch(System.ComponentModel.Win32Exception){}
                         }
+                        if(memory.Count < 4096)
+                            memory.Add([DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),total]);
                         peaks["privateBytes"]=Math.Max(total,peaks.GetValueOrDefault("privateBytes"));
                     };
                     sample.Start();
@@ -240,10 +243,12 @@ internal static class Program
                             File.WriteAllText(Path.Combine(folder,"gpu.pid"),pid.ToString());
                             return;
                         }
-                        if(!raw.StartsWith("{\"type\":\"labResult\",")||raw.Length>2_000_000)return;
+                        if(!raw.StartsWith("{\"type\":\"labResult\","))return;
+                        if(raw.Length>8_000_000)
+                            raw = JsonSerializer.Serialize(new { error="RenderLab message exceeds 8M characters" });
                         sample.Stop();
                         File.WriteAllText(Path.Combine(folder,"result.json"),JsonSerializer.Serialize(new {
-                            browser=env.BrowserVersionString,peaks,result=JsonSerializer.Deserialize<JsonElement>(raw)
+                            browser=env.BrowserVersionString,peaks,memory,result=JsonSerializer.Deserialize<JsonElement>(raw)
                         }));
                         form.BeginInvoke(new Action(form.Close));
                     };

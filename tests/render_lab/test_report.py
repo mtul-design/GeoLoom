@@ -7,6 +7,14 @@ from tools.render_lab import report
 
 
 class FrameMetrics(unittest.TestCase):
+    def test_memory_requires_complete_motion_minutes(self):
+        from tools.render_lab.run import memory_trend
+        result = dict(timeOrigin=500000, start=5000, end=605000)
+        data = [(505000 + i*500, 100 if i < 1080 else 110) for i in range(1200)]
+        self.assertEqual(memory_trend(data, result)["growthPct"], 10)
+        self.assertIsNone(memory_trend(data[:-10], result))
+        self.assertIsNone(memory_trend(data, dict(result, end=604999)))
+
     def test_intervals_count_gaps_not_events(self):
         stats = report.summarize([0, 10, 20, 30, 150])
         self.assertEqual(stats, dict(status="ok", intervals=4, fps=26.67,
