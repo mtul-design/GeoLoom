@@ -54,10 +54,27 @@ const Geo=(()=>{
   if(!Number.isFinite(meters))throw Error('Нужно конечное смещение в метрах');
   if(axis==='Z'&&r.threeD)return {...r,base:(r.base??0)+meters};
   if(axis!=='X'&&axis!=='Y')throw Error('Ось недоступна');
-  const origin=center(r),{xy,ll}=plane(origin);
-  const destination=ll(axis==='X'?[meters,0]:[0,meters]);
-  return {...r,pts:free(r)?r.pts.map(xy).map(plane(destination).ll):[destination]}
+  const origin=center(r);
+  const destination=plane(origin).ll(axis==='X'?[meters,0]:[0,meters]);
+  if(!free(r))return {...r,pts:[destination]};
+  // Rigid rotation from the old east/north/up frame into the new one.
+  const from=frame(origin),to=frame(destination);
+  const pts=r.pts.map(p=>{
+   const v=cartesian(p),local=from.map(axis=>dot(axis,v));
+   const [x,y,z]=[0,1,2].map(i=>local[0]*to[0][i]+local[1]*to[1][i]+local[2]*to[2][i]);
+   return [Math.atan2(y,x)/rad,Math.atan2(z,Math.hypot(x,y))/rad]
+  });
+  return {...r,pts}
  }
+ function cartesian([lon,lat]){
+  const c=Math.cos(lat*rad);
+  return [c*Math.cos(lon*rad),c*Math.sin(lon*rad),Math.sin(lat*rad)]
+ }
+ function frame(p){
+  const a=p[0]*rad,east=[-Math.sin(a),Math.cos(a),0],up=cartesian(p);
+  return [east,cross(up,east),up]
+ }
+ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
  const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
  function unit(q){
   if(!Array.isArray(q)||q.length!==4||!q.every(Number.isFinite))throw Error('Неверная ориентация');
@@ -190,19 +207,41 @@ const Geo=(()=>{
  }
  function area(pts){
   if(pts.length<3)return 0;
-  const c=center({pts,kind:'polygon'});
-  let sum=0;
-  for(let i=0;i<pts.length;i++){
-   const [lon1,lat1]=pts[i],[lon2,lat2]=pts[(i+1)%pts.length];
-   let dl=(wrap(lon2-c[0])-wrap(lon1-c[0]))*rad;
-   if(dl>Math.PI)dl-=2*Math.PI;else if(dl<-Math.PI)dl+=2*Math.PI;
-   sum+=dl*(2+Math.sin(lat1*rad)+Math.sin(lat2*rad))
+  // Signed solid angles of geodesic triangles. Work relative to the
+  // anchor to avoid cancellation for metre-sized objects on the globe.
+  const v=pts.map(cartesian);
+  const sum=v.reduce((a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],[0,0,0]);
+  const norm=Math.hypot(...sum);
+  let o=norm>1e-10?sum.map(x=>x/norm):v[0];
+  if(v.some(p=>dot(p,o)<-1+1e-10)){
+   // Avoid an antipodal fan diagonal on very large rings.
+   const candidates=[[1,0,0],[0,1,0],[0,0,1],cartesian([37,29])];
+   const score=q=>v.reduce((m,p)=>Math.min(m,1+dot(q,p)),2);
+   o=candidates.sort((a,b)=>score(b)-score(a))[0]
   }
-  return Math.abs(sum)*R*R/2
+  const rel=p=>[p[0]-o[0],p[1]-o[1],p[2]-o[2]];
+  let angle=0;
+  for(let i=0;i<v.length;i++){
+   const a=v[i],b=v[(i+1)%v.length];
+   angle+=2*Math.atan2(dot(o,cross(rel(a),rel(b))),1+dot(o,a)+dot(a,b)+dot(b,o))
+  }
+  const solid=Math.abs(angle)%(4*Math.PI);
+  return Math.min(solid,4*Math.PI-solid)*R*R
+ }
+ function polygonPlane(pts){
+  const winding=pts.reduce((s,p,i)=>s+wrap(pts[(i+1)%pts.length][0]-p[0]),0);
+  if(Math.abs(winding)>180){
+   const pole=pts.reduce((s,p)=>s+p[1],0)>=0?1:-1;
+   return pts.map(([lon,lat])=>{
+    const d=(90-pole*lat)*m;
+    return [d*Math.sin(rad*lon),-pole*d*Math.cos(rad*lon)]
+   })
+  }
+  return pts.map(plane(center({pts,kind:'polygon'})).xy)
  }
  function validatePolygon(pts){
   if(!Array.isArray(pts)||pts.length<3||!pts.every(valid))throw Error('Нужны хотя бы три разные вершины на карте');
-  const shape=pts.map(plane(center({pts,kind:'polygon'})).xy);
+  const shape=polygonPlane(pts);
   const n=shape.length,segments=shape.map((a,i)=>{
    const b=shape[(i+1)%n],c=shape[(i+2)%n];
    if(a[0]===b[0]&&a[1]===b[1])throw Error('Совпадающие вершины полигона');
@@ -224,7 +263,7 @@ const Geo=(()=>{
  }
  // Ear clipping for simple contours. Indices preserve each vertex's own DEM height.
  function triangles(pts){
-  const p=pts.map(plane(center({pts,kind:'polygon'})).xy);
+  const p=polygonPlane(pts);
   const ids=p.map((_,i)=>i),out=[];
   if(signedArea(p)<0)ids.reverse();
   let budget=5000000;
