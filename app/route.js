@@ -241,7 +241,7 @@ const Route=(()=>{
   if(state.points.length===0)hintEl.textContent='Кликните по карте, чтобы поставить первую точку.';
   else if(state.points.length===1)hintEl.textContent='Кликните по карте, чтобы поставить вторую точку.';
   else if(state.adding)hintEl.textContent='Кликните по карте, чтобы добавить ещё одну точку.';
-  else if(state.route?.offroad)hintEl.textContent='Без тропинок и дорог — напрямую по рельефу, участки обозначены пунктиром.';
+  else if(state.route?.offroad)hintEl.textContent='Без тропинок и дорог — по долинам и обходам крутых склонов, участки обозначены пунктиром.';
   else if(state.route?.direct)hintEl.textContent='Пеший участок проложен напрямую — участки обозначены пунктиром.';
   else if(state.route?.fallback)hintEl.textContent='Часть маршрута пешком — участки обозначены пунктиром.';
   else hintEl.textContent='';
@@ -370,7 +370,7 @@ const Route=(()=>{
   const stepU=Math.max(12,Math.min(60,L/40));
   const nu=Math.max(2,Math.min(48,Math.ceil(L/stepU)));
   const su=L/nu;
-  const halfN=Math.max(3,Math.min(20,Math.ceil(Math.max(120,Math.min(L*.5,2500))/su)));
+  const halfN=Math.max(3,Math.min(24,Math.ceil(Math.max(140,Math.min(L*.6,3000))/su)));
   const nv=halfN*2+1,cols=nu+1,nodes=cols*nv;
   const coords=new Array(nodes);
   let minLon=Infinity,maxLon=-Infinity,minLat=Infinity,maxLat=-Infinity;
@@ -416,6 +416,10 @@ const Route=(()=>{
    heights[i]=hgt
   }
   const start=halfN,target=nu*nv+halfN;
+  let maxGridH=-Infinity;
+  for(const hgt of heights)if(hgt>maxGridH)maxGridH=hgt;
+  const baseH=Math.min(heights[start],heights[target]);
+  const relief=Math.max(5,maxGridH-baseH);
   const heur=idx=>{const i=Math.floor(idx/nv),j=(idx%nv)-halfN;return Math.hypot((nu-i)*su,j*su)};
   const findPath=blockSteep=>{
    const g=new Float64Array(nodes);g.fill(Infinity);
@@ -444,7 +448,9 @@ const Route=(()=>{
      const grade=Math.abs(heights[nidx]-heights[cur])/dist,ratio=grade/MAX_WALK_GRADE;
      if(blockSteep&&grade>MAX_WALK_GRADE*1.15)continue;
      const mult=ratio<=1?1+.7*ratio*ratio:10+20*(ratio-1)+30*(ratio-1)*(ratio-1);
-     const ng=g[cur]+dist*mult;
+     const above=Math.max(0,((heights[cur]+heights[nidx])/2-baseH)/relief);
+     const valley=1+18*above+24*above*above;
+     const ng=g[cur]+dist*mult*valley;
      if(ng<g[nidx]){g[nidx]=ng;from[nidx]=cur;push(nidx,ng+heur(nidx))}
     }
    }
@@ -459,9 +465,12 @@ const Route=(()=>{
    const dist=lineMeters([p,q]);if(dist<=Math.max(1,su*.2))return true;
    const steps=Math.max(4,Math.min(200,Math.ceil(dist/Math.max(2,su*.2))));
    let prev=heightAt(p[0],p[1]);if(prev===null)return false;
+   const hp=prev,hq=heightAt(q[0],q[1]);if(hq===null)return false;
+   const limit=Math.max(hp,hq)+Math.max(.5,relief*.04);
    for(let k=1;k<=steps;k++){
     const t=k/steps,lon=tpWrapLon(p[0]+tpWrapLon(q[0]-p[0])*t),lat=p[1]+(q[1]-p[1])*t;
     const hgt=heightAt(lon,lat);if(hgt===null)return false;
+    if(hgt>limit)return false;
     if(Math.abs(hgt-prev)/(dist/steps)>MAX_WALK_GRADE*1.02)return false;
     prev=hgt
    }
