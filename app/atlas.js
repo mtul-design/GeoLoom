@@ -114,6 +114,18 @@ const globeProjection=['interpolate',['linear'],['zoom'],0,'vertical-perspective
 const map=new maplibregl.Map({container:'map',style:{version:8,projection:{type:globeProjection},sources,layers},...initialCamera(home),minZoom:-1.6,maxZoom:16,maxPitch:85,cancelPendingTileRequestsWhileZooming:true,centerClampedToGround:false,localFontFamily:'IBM Plex Sans',attributionControl:false,renderWorldCopies:false});
 // The map can finish before the parser reaches imagery.js.
 const mapReady=map.once('load');
+if(window.chrome?.webview){
+ // Report the renderer of the actual map after it has drawn a frame.
+ const reportMapRenderer=()=>{
+  const gl=map.getCanvas().getContext('webgl2');
+  if(!gl||gl.isContextLost())return;
+  const debug=gl.getExtension('WEBGL_debug_renderer_info');
+  const renderer=gl.getParameter(debug?debug.UNMASKED_RENDERER_WEBGL:gl.RENDERER);
+  window.chrome.webview.postMessage({type:'mapRenderer',renderer})
+ };
+ map.once('render',reportMapRenderer);
+ map.on('webglcontextrestored',()=>map.once('render',reportMapRenderer))
+}
 const scaleBar=new maplibregl.ScaleControl({unit:options.units});
 map.addControl(new maplibregl.AttributionControl({compact:false})).addControl(scaleBar,'bottom-left');
 const bottomLeft=map.getContainer().querySelector('.maplibregl-ctrl-bottom-left');

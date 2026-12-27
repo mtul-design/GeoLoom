@@ -67,7 +67,7 @@
 | Оболочка WinForms/WebView2 | `desktop//Program.cs` |
 | Локальные ассеты и шрифты | `app/data`, `app/fonts`, `vendor/` |
 
-GPU не отключается (`--disable-gpu` запрещён); WebGPU пока не используется — рендер идёт через WebGL2/ANGLE D3D11. MapLibre остаётся пропатченной локальной сборкой, изменения только через `tools/vendor.py`.
+GPU не отключается (`--disable-gpu` запрещён); WebGPU пока не используется — в ветке feature/desktop-vulkan WebView2 запрашивает WebGL2 через ANGLE Vulkan. После первого кадра и восстановления контекста карта передаёт фактический renderer хосту. Запись «Графический движок карты» в журнале показывает результат проверки. Если аппаратный Vulkan не подтверждён, это видно в заголовке окна. Проверка GeoLoom.exe --qa-vulkan включает высоты, меняет азимут и проверяет контекст карты и слои редактора. MapLibre остаётся пропатченной локальной сборкой, изменения только через `tools/vendor.py`.
 
 ### 2. Менеджер тайлов и данных
 
@@ -107,7 +107,7 @@ GPU не отключается (`--disable-gpu` запрещён); WebGPU по�
 ### 4. Хранилище геоданных
 
 - **В поставке:** `app/data/sentinel/{z}/{x}/{y}.jpg` (z0–6, локальный обзор), `data/*.json` Natural Earth, `data/icy-bay.bin`, `data/sky/*`, шрифты, локальный MapLibre.
-- **Профиль:** `%LOCALAPPDATA%/GeoLoom/Desktop` (QA — `DesktopTests`); старые ключи `geo.library.v2`, `geo.layers`, `geoOptions`, `geoView` не менять; IndexedDB `geoloom-tiles-xyz`.
+- **Профиль:** `%LOCALAPPDATA%/GeoLoom/DesktopVulkan` (QA — `DesktopVulkanTests`, проверка рельефа — `DesktopVulkanTerrainTests`); старые ключи `geo.library.v2`, `geo.layers`, `geoOptions`, `geoView` не менять; IndexedDB `geoloom-tiles-xyz`.
 - **Расширение (не подключено):** COG — локальные растры высот/снимков; 3D Tiles — объёмные модели; PMTiles — локальные тайлы (Overture PMTiles официально только для инспекции, нужны свои тайлы и проверка лицензий); PostGIS — серверная часть, в текущем desktop-контуре отсутствует.
 - **Импорт:** мастер `#exchange` (`exchange.js`, `exchange.css`) принимает файл кнопкой/меню/drag&drop, автоматически определяет кодировку, разделитель, десятичный знак, координаты и единицы; роли столбцов и лист/таблица правятся до записи. Ограничения: 32 МБ, 50 000 объектов, 1 000 000 вершин, ZIP/XLSX — не более 64 МБ распаковки; XLSX и ZIP разбираются в JS без сторонних библиотек (`DecompressionStream('deflate-raw')`), C#-адаптер для ZIP получает уже нормализованный плоский архив. Папка импорта «Импорт N» нумеруется сквозным поиском по неудалённым папкам (`nextImportFolderName`), папки из файла раскладываются как `Импорт N · имя`. Атомарная запись — один `commit` в `importRows`; старые строки без `measurements` читаются через зеркало `value/typeId`.
 

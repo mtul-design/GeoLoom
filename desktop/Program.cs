@@ -13,7 +13,10 @@ internal static class Program
     static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
-        bool qa = args.Contains("--qa");
+        bool terrainTest = args.Contains("--qa-vulkan");
+        bool qa = terrainTest || args.Contains("--qa");
+        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "GeoLoom", terrainTest ? "DesktopVulkanTerrainTests" : qa ? "DesktopVulkanTests" : "DesktopVulkan");
         string appFullVersion = Application.ProductVersion;
         string appVersion = appFullVersion.Split('+')[0];
         var form = new Form {
@@ -42,8 +45,7 @@ internal static class Program
             if (core == null || !pageLoaded) { lock (hostLogQueue) hostLogQueue.Add(script); return; }
             try { _ = core.ExecuteScriptAsync(script); } catch { }
         }
-        var archiveDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "GeoLoom", qa ? "DesktopTests" : "Desktop", "Logs");
+        var archiveDir = Path.Combine(folder, "Logs");
         using var archive = new SessionArchive(archiveDir, message => {
             if (form.IsHandleCreated && !form.IsDisposed)
                 form.BeginInvoke(new Action(() => HostLog("warn", "Ошибка архива журнала", new { message })));
@@ -144,7 +146,6 @@ internal static class Program
         form.Activated += (_,_) => { lowTimer.Stop(); if (form.WindowState != FormWindowState.Minimized) SetLowMemory(false); };
         form.Shown += async (_,_) => {
             try {
-                var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GeoLoom",qa?"DesktopTests":"Desktop");
                 HostLog("info", "Инициализация WebView2", new { profile = folder, appDir = Path.Combine(AppContext.BaseDirectory, "app") });
                 // The browser cache covers every HTTP layer, including vector tiles and DEM.
                 // Keep one quarter of the budget for offline imagery and forecast fields.
@@ -156,10 +157,12 @@ internal static class Program
                 } catch (Exception ex) { HostLog("warn", "Не удалось прочитать лимит кэша", new { ex.Message }); }
                 int networkBytes = budget * 786432;
                 var browserOptions = new CoreWebView2EnvironmentOptions {
-                    AdditionalBrowserArguments = $"--disk-cache-size={networkBytes}"
+                    AdditionalBrowserArguments = $"--disk-cache-size={networkBytes} --use-angle=vulkan --enable-features=Vulkan"
                 };
                 var env = await CoreWebView2Environment.CreateAsync(null,folder,browserOptions);
-                await view.EnsureCoreWebView2Async(env);
+                var controller = env.CreateCoreWebView2ControllerOptions();
+                controller.IsInPrivateModeEnabled = qa;
+                await view.EnsureCoreWebView2Async(env, controller);
                 core = view.CoreWebView2;
                 var samples = new System.Windows.Forms.Timer { Interval = 5000 };
                 form.FormClosed += (_, _) => samples.Dispose();
@@ -187,9 +190,11 @@ internal static class Program
                     }
                 };
                 samples.Start();
+                // The public installer targets the stable desktop installation.
+                bool canInstall = false;
                 string hostInfoScript = "window.__geoLoomAppInfo=" + JsonSerializer.Serialize(new {
                     version = appVersion, fullVersion = appFullVersion, revision = appFullVersion.Contains('+') ? appFullVersion.Split('+')[1] : "",
-                    repo = "mtul-design/GeoLoom", host = true, canInstall = true, sessionArchive = true, cacheBudgetMB = budget
+                    repo = "mtul-design/GeoLoom", host = true, terrainTest, canInstall, sessionArchive = true, cacheBudgetMB = budget
                 }) + ";";
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(hostLoggerScript + "\n" + hostInfoScript);
                 HostLog("info", "WebView2 готов", new { browser = env.BrowserVersionString, version = appFullVersion });
@@ -238,6 +243,17 @@ internal static class Program
                         using var data=JsonDocument.Parse(json);
                         if(!data.RootElement.TryGetProperty("type",out var type)||type.ValueKind!=JsonValueKind.String)return;
                         string messageType=type.GetString();
+                        if (messageType == "mapRenderer") {
+                            string renderer = data.RootElement.GetProperty("renderer").GetString() ?? "";
+                            bool hardwareVulkan = renderer.Contains("Vulkan", StringComparison.OrdinalIgnoreCase)
+                                && !renderer.Contains("SwiftShader", StringComparison.OrdinalIgnoreCase)
+                                && !renderer.Contains("llvmpipe", StringComparison.OrdinalIgnoreCase);
+                            HostLog(hardwareVulkan ? "info" : "warn", "Графический движок карты",
+                                new { requested = "Vulkan", renderer, hardwareVulkan });
+                            if (!qa) form.Text = hardwareVulkan ? "GeoLoom — Атлас · Vulkan"
+                                : "GeoLoom — Атлас · Vulkan не подтверждён";
+                            return;
+                        }
                         if(messageType=="gis"){
                             await exchange.Handle(data.RootElement);
                             return;
@@ -275,7 +291,7 @@ internal static class Program
                             Process.Start(new ProcessStartInfo(archive.Folder){UseShellExecute=true});
                             return;
                         }
-                        if(messageType=="updateInstall"){
+                        if(canInstall && messageType=="updateInstall"){
                             string version=data.RootElement.TryGetProperty("version",out var v)&&v.ValueKind==JsonValueKind.String?v.GetString():"";
                             string installerUrl=data.RootElement.TryGetProperty("installerUrl",out var iu)&&iu.ValueKind==JsonValueKind.String?iu.GetString():"";
                             string checksumUrl=data.RootElement.TryGetProperty("checksumUrl",out var cu)&&cu.ValueKind==JsonValueKind.String?cu.GetString():"";

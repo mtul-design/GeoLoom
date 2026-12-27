@@ -68,7 +68,7 @@ function updateRender(){
    link.textContent='Открыть релиз на GitHub';
   }
   if(installBtn){
-   const canAuto=!!(latest.installer&&latest.checksum);
+   const canAuto=updateInfo?.canInstall!==false&&!!(latest.installer&&latest.checksum);
    installBtn.hidden=!canAuto;
    installBtn.disabled=!canAuto||updateChecking||updateState.status!=='available';
    installBtn.textContent=latest.installer?'Скачать и установить':'Установщик не приложен'
@@ -129,6 +129,7 @@ async function checkForUpdates(manual=false){
  return updateState
 }
 function updateInstall(){
+ if(updateInfo?.canInstall===false)return;
  const latest=updateState.latest;
  if(!latest||updateState.status!=='available')return;
  if(!latest.installer||!latest.checksum){

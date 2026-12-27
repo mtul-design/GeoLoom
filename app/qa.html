@@ -357,10 +357,42 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=4"></script><script src="logs.js?v=8"></script><script src="settings.js?v=33"></script><script src="atlas.js?v=35"></script><script src="menus.js?v=17"></script><script src="osm.js?v=33"></script><script src="project.js?v=6"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=2"></script><script src="library.js?v=54"></script><script src="features.js?v=4"></script><script src="import-tables.js?v=1"></script><script src="exchange.js?v=2"></script><script src="navigation.js?v=31"></script><script src="ui.js?v=38"></script><script src="color-library.js?v=2"></script><script src="analysis-core.js?v=5"></script><script src="analysis.js?v=5"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=6"></script><script src="palette.js?v=7"></script><script src="properties.js?v=10"></script><script src="editor.js?v=16"></script><script src="vertices.js?v=3"></script><script src="terrain.js?v=47"></script><script src="profile.js?v=4"></script><script src="contours.js?v=37"></script><script src="atmosphere.js?v=30"></script><script src="sky.js?v=28"></script><script src="water.js?v=8"></script><script src="weather-core.js?v=2"></script><script src="weather.js?v=12"></script><script src="imagery.js?v=73"></script><script src="route.js?v=9"></script><script>
+<script src="vendor/maplibre-gl.js?v=4"></script><script src="logs.js?v=8"></script><script src="settings.js?v=33"></script><script src="atlas.js?v=36"></script><script src="menus.js?v=17"></script><script src="osm.js?v=33"></script><script src="project.js?v=6"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=2"></script><script src="library.js?v=54"></script><script src="features.js?v=4"></script><script src="import-tables.js?v=1"></script><script src="exchange.js?v=2"></script><script src="navigation.js?v=31"></script><script src="ui.js?v=38"></script><script src="color-library.js?v=2"></script><script src="analysis-core.js?v=5"></script><script src="analysis.js?v=5"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=6"></script><script src="palette.js?v=7"></script><script src="properties.js?v=10"></script><script src="editor.js?v=16"></script><script src="vertices.js?v=3"></script><script src="terrain.js?v=47"></script><script src="profile.js?v=4"></script><script src="contours.js?v=37"></script><script src="atmosphere.js?v=30"></script><script src="sky.js?v=29"></script><script src="water.js?v=8"></script><script src="weather-core.js?v=2"></script><script src="weather.js?v=12"></script><script src="imagery.js?v=73"></script><script src="route.js?v=9"></script><script>
 map.getCanvas().style.pointerEvents='none';
-atlasReady.then(()=>map.once('idle')).then(async()=>{
+const terrainTest=window.__geoLoomAppInfo?.terrainTest;
+const terrainDeadline=performance.now()+60000;
+function waitForTerrainTest(promise){
+ if(!terrainTest)return promise;
+ return new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(Error('Vulkan terrain timeout')),Math.max(0,terrainDeadline-performance.now()));
+  promise.then(resolve,reject).finally(()=>clearTimeout(timer))
+ })
+}
+waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
  try{
+ if(terrainTest){
+  const center=[42.439,43.355];
+  map.jumpTo({center,zoom:12,pitch:55,bearing:25});
+  preferences.terrain=true;
+  updateTerrain();
+  while(performance.now()<terrainDeadline){
+   await new Promise(resolve=>setTimeout(resolve,200));
+   if(!demReady||!map.getTerrain()||!(map.queryTerrainElevation(center)>3000))continue;
+   const frame=map.once('render');
+   map.jumpTo({bearing:55});
+   await waitForTerrainTest(frame);
+   const gl=map.getCanvas().getContext('webgl2');
+   const debug=gl.getExtension('WEBGL_debug_renderer_info');
+   const renderer=debug&&gl.getParameter(debug.UNMASKED_RENDERER_WEBGL);
+   if(!/vulkan/i.test(renderer)||/swiftshader|llvmpipe/i.test(renderer)||gl.isContextLost())throw Error('Vulkan unavailable');
+   if(fail||!map.getLayer('points')||!map.getSource('draw'))throw Error('terrain layers');
+   const height=map.queryTerrainElevation(center);
+   if(!(height>3000))throw Error('terrain elevation lost');
+   document.title='Atlas QA Vulkan OK '+Math.round(height)+' m';
+   return
+  }
+  throw Error('Vulkan terrain timeout')
+ }
  if(document.body.inert||!map.getLayer('points')||!map.getSource('draw')||!map.getLayer('water-surface'))throw Error('startup');
  if(!localStorage.geoTheme&&document.documentElement.dataset.theme!=='dark')throw Error('default theme');
  const navEl=document.querySelector('nav'),headEl=document.querySelector('header');
@@ -407,7 +439,14 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  }
  if(!(lods[0]<lods[1]&&lods[1]<lods[2]))throw Error('graphics LOD');
  openSettings();$('graphicsQuality').value='medium';$('settingsForm').requestSubmit();
- const waitIdle=async ()=>{const start=performance.now();while(performance.now()-start<6000){if(!retireOldSource&&!map.isMoving()&&map.loaded())return;await new Promise(r=>setTimeout(r,50))}};
+ const waitIdle=async ()=>{
+  // Imagery can retain the previous source for 8 s, then polls every 120 ms.
+  const start=performance.now();
+  while(performance.now()-start<(retireOldSource?9500:6000)){
+   if(!retireOldSource&&!map.isMoving()&&map.loaded())return;
+   await new Promise(resolve=>setTimeout(resolve,50))
+  }
+ };
  // Start each run at the local world overview.
  map.jumpTo(home);
  $('satellite').click();await waitIdle();
@@ -897,5 +936,5 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  setTimeout(()=>{goDon();map.getCanvas().style.pointerEvents='none';map.once('idle',()=>{layersOpen(false);document.title=fail?'Atlas QA error':'Atlas QA Don';
 })},700)
  }catch(e){document.title='QA '+e.message}
-})
+}).catch(e=>{document.title='QA '+e.message})
 </script></body></html>
