@@ -34,3 +34,7 @@
 Тестовую сборку создавайте через `dotnet publish desktop/GeoLoom.csproj -c Release -r win-x64 --self-contained true -p:RenderLab=true -o artifacts/render-lab/host`. Только для этой сборки каждый запуск получает отдельный подкаталог `profiles/<guid>` рядом с EXE, включая журналы. Не распространять этот каталог. Профили остаются локально. Штатные пути Desktop и DesktopTests действуют в обычной публикации.
 
 Для проверки стабильности спутниковых снимков на 3D-рельефе выполните `rtk bypass python tools/test_terrain_imagery.py`. Сценарий и ограничения описаны в [отчёте по рельефу и снимкам](docs/TERRAIN_IMAGERY_REPORT.md).
+
+## Измерения RenderLab
+
+Только в отдельной публикации с RenderLab=true доступны встроенные сценарии tools/render_lab. Из корня запускать последовательно, на тестовом компьютере с активным окном. Команда для короткого диагностического прогона после публикации в artifacts/render-lab/terrain-v3-base — rtk bypass python tools/render_lab/run.py --seconds 6 --trace --present. Нужна сеть для штатных публичных источников. Параметр --present использует локальный проверенный PresentMon 2.6.1 x64 при наличии. Ряд показов цепочки может включать интерфейс. Не выдавать его за FPS карты. Профили, CSV и JSONL оставлять вне Git. Проверки без графики — rtk bypass python -m unittest discover -s tests/render_lab и rtk bypass node --test tests/render_lab/route.test.cjs.

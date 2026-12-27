@@ -16,6 +16,11 @@
     <Content Include="../app/**/*" Exclude="../app/*.cmd;../app/*.png" Link="app/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../docs/LICENSES.md" Link="LICENSES.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup Condition="'$(RenderLab)' == 'true'">
+    <EmbeddedResource Include="../tools/render_lab/route.js" LogicalName="route.js" />
+    <EmbeddedResource Include="../tools/render_lab/diagnostics.js" LogicalName="diagnostics.js" />
+    <EmbeddedResource Include="../tools/render_lab/probe.js" LogicalName="probe.js" />
+  </ItemGroup>
   <Target Name="ExcludeUnusedWpfControl" BeforeTargets="ResolveAssemblyReferences">
     <ItemGroup>
       <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.Wpf'" />

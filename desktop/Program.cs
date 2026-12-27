@@ -45,6 +45,14 @@ internal static class Program
 #if RENDER_LAB
         var folder = Path.Combine(AppContext.BaseDirectory, "profiles", Guid.NewGuid().ToString("N"));
         form.Text += " · Тест рельефа";
+        bool benchmark = !qa && args.Contains("--terrain-benchmark");
+        if(benchmark){
+            form.WindowState = FormWindowState.Normal;
+            form.FormBorderStyle = FormBorderStyle.None;
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = Point.Empty;
+            form.ClientSize = new Size(1920,992);
+        }
 #else
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "GeoLoom", qa ? "DesktopTests" : "Desktop");
@@ -196,6 +204,51 @@ internal static class Program
                     version = appVersion, fullVersion = appFullVersion, revision = appFullVersion.Contains('+') ? appFullVersion.Split('+')[1] : "",
                     repo = "mtul-design/GeoLoom", host = true, canInstall = true, sessionArchive = true, cacheBudgetMB = budget
                 }) + ";";
+#if RENDER_LAB
+                hostInfoScript += "window.__geoLoomAppInfo.canInstall=false;window.__geoLoomAppInfo.renderLab=true;";
+                if(benchmark) {
+                    var config = Environment.GetEnvironmentVariable("GEOLOOM_LAB") ?? "{}";
+                    if(config.Length > 1024) throw new InvalidDataException("RenderLab config");
+                    string Resource(string name) {
+                        using var reader = new StreamReader(typeof(Program).Assembly.GetManifestResourceStream(name));
+                        return reader.ReadToEnd();
+                    }
+                    var script = "(()=>{if(location.href!=='https://atlas.geoloom.local/index.html'||top!==self)return;"
+                        + "const cfg=JSON.parse(" + JsonSerializer.Serialize(config) + ");"
+                        + Resource("route.js") + "\n" + Resource("diagnostics.js") + "\n" + Resource("probe.js") + "\n})();";
+                    await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
+                    var sample = new System.Windows.Forms.Timer { Interval=500 };
+                    var peaks = new Dictionary<string,long>();
+                    sample.Tick += (_,_)=>{
+                        using var host=Process.GetCurrentProcess();
+                        long total=host.PrivateMemorySize64;
+                        foreach(var p in env.GetProcessInfos()){
+                            try {
+                                using var proc=Process.GetProcessById(p.ProcessId);
+                                total+=proc.PrivateMemorySize64;
+                                if(p.Kind==CoreWebView2ProcessKind.Gpu) peaks["gpuPid"]=proc.Id;
+                            } catch(ArgumentException){} catch(InvalidOperationException){} catch(System.ComponentModel.Win32Exception){}
+                        }
+                        peaks["privateBytes"]=Math.Max(total,peaks.GetValueOrDefault("privateBytes"));
+                    };
+                    sample.Start();
+                    form.FormClosed+=(_,_)=>sample.Dispose();
+                    core.WebMessageReceived+=(_,e)=>{
+                        if(e.Source!="https://atlas.geoloom.local/index.html")return;
+                        var raw=e.WebMessageAsJson;
+                        if(raw=="{\"type\":\"labCapture\"}" && peaks.TryGetValue("gpuPid",out var pid)){
+                            File.WriteAllText(Path.Combine(folder,"gpu.pid"),pid.ToString());
+                            return;
+                        }
+                        if(!raw.StartsWith("{\"type\":\"labResult\",")||raw.Length>2_000_000)return;
+                        sample.Stop();
+                        File.WriteAllText(Path.Combine(folder,"result.json"),JsonSerializer.Serialize(new {
+                            browser=env.BrowserVersionString,peaks,result=JsonSerializer.Deserialize<JsonElement>(raw)
+                        }));
+                        form.BeginInvoke(new Action(form.Close));
+                    };
+                }
+#endif
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(hostLoggerScript + "\n" + hostInfoScript);
                 HostLog("info", "WebView2 готов", new { browser = env.BrowserVersionString, version = appFullVersion });
                 core.ProcessFailed += (_, e) => HostLog("error", "Сбой процесса WebView2", new { kind = e.ProcessFailedKind.ToString(), reason = e.Reason.ToString() });
@@ -280,6 +333,9 @@ internal static class Program
                             Process.Start(new ProcessStartInfo(archive.Folder){UseShellExecute=true});
                             return;
                         }
+#if RENDER_LAB
+                        if(messageType=="updateInstall")return;
+#endif
                         if(messageType=="updateInstall"){
                             string version=data.RootElement.TryGetProperty("version",out var v)&&v.ValueKind==JsonValueKind.String?v.GetString():"";
                             string installerUrl=data.RootElement.TryGetProperty("installerUrl",out var iu)&&iu.ValueKind==JsonValueKind.String?iu.GetString():"";

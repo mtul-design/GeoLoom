@@ -171,7 +171,7 @@ function initUpdate(){
  if(install)install.addEventListener('click',updateInstall);
  updateRender();
  if(typeof logEvent==='function')logEvent('info','update','Версия приложения '+updateFullVersion(),{version:ver,host:!!updateInfo?.host});
- checkForUpdates(false);
+ if(!updateInfo?.renderLab)checkForUpdates(false);
 }
 if(typeof document!=='undefined'){
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initUpdate,{once:true});
