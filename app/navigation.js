@@ -164,7 +164,7 @@ function lookFrame(t){
 }
 // Angle 0..360: native down to the horizon at maxPitch, virtual sky
 // up to the zenith at 180°, then mirrored behind it back to the horizon.
-let turnFrame=null,skyLook=null;
+let turnFrame=null,skyLook=null,lookBaseTop=null;
 function stopTurn(){cancelAnimationFrame(turnFrame);turnFrame=null}
 function lookPose(angle){
  const a=Math.max(0,Math.min(360,angle)),max=map.getMaxPitch();
@@ -181,9 +181,10 @@ function lookVecCross(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*
 function nativeSkyCamera(t=map.transform){
  const w=t?.width||innerWidth,h=t?.height||innerHeight;
  if(!t||typeof t.getRayDirectionFromPixel!=='function'||map.getProjection?.()?.type==='mercator')return null;
- const F=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,h/2));
- const Rr=t.getRayDirectionFromPixel(new maplibregl.Point(w,h/2));
- const Ut=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,0));
+ const p=t.centerPoint||new maplibregl.Point(w/2,h/2);
+ const F=t.getRayDirectionFromPixel(new maplibregl.Point(p.x,p.y));
+ const Rr=t.getRayDirectionFromPixel(new maplibregl.Point(p.x+w/2,p.y));
+ const Ut=t.getRayDirectionFromPixel(new maplibregl.Point(p.x,p.y-h/2));
  if(!F||!Rr||!Ut)return null;
  const df=lookVecDot(Rr,F),du=lookVecDot(Ut,F);
  if(!df||!du)return null;
@@ -214,16 +215,36 @@ function lookSkyBasis(){
  const rotate=v=>v.map((x,i)=>x*c+lookVecCross(o.axis,v)[i]*s+o.axis[i]*lookVecDot(o.axis,v)*(1-c));
  return {F:rotate(o.F0),R:rotate(o.R0).map(v=>v*o.rl),U:rotate(o.U0).map(v=>v*o.ul)}
 }
+function shiftLookCanvas(d){
+ // Shift through MapLibre's projection so the exposed upper band is rendered too.
+ const t=map.transform,edges=t._helper._edgeInsets;
+ if(lookBaseTop===null)lookBaseTop=edges.top;
+ const top=lookBaseTop+2*d;
+ if(Math.abs(edges.top-top)<.01)return;
+ edges.top=top;
+ t._calcMatrices();
+ map._update(true)
+}
+function clearLookShift(){
+ const t=map.transform,edges=t._helper._edgeInsets;
+ if(lookBaseTop===null||Math.abs(edges.top-lookBaseTop)<.01){lookBaseTop=null;return}
+ edges.top=lookBaseTop;lookBaseTop=null;
+ t._calcMatrices();
+ map._update(true)
+}
 function styleLookCanvas(){
  const h=map.transform.height||innerHeight||1,half=map.transform.fovInRadians/2,o=lookSkyOrientation();
  const tilt=o?o.theta*o.f:0;
  if(tilt>=half){
+  clearLookShift();
   canvas.style.transform='translateY(100%)';canvas.style.opacity='0';return
  }
  const d=h*Math.tan(tilt)/(2*Math.tan(half));
- canvas.style.transform=d?'translateY('+d+'px)':'';canvas.style.opacity=''
+ shiftLookCanvas(d);
+ canvas.style.transform='';canvas.style.opacity=''
 }
 function resetLookCanvas(){
+ clearLookShift();
  canvas.style.transform='';canvas.style.opacity=''
 }
 function publishSkyLook(state,pose){
@@ -234,7 +255,7 @@ function publishSkyLook(state,pose){
  window.dispatchEvent(new Event('atmosphere-refresh'))
 }
 function resetLookSky(){
- if(!skyLook&&!canvas.style.transform&&!canvas.style.opacity)return;
+ if(!skyLook&&lookBaseTop===null&&!canvas.style.transform&&!canvas.style.opacity)return;
  skyLook=null;resetLookCanvas();
  if(typeof queueSky==='function')queueSky();
  window.dispatchEvent(new Event('atmosphere-refresh'))

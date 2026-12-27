@@ -152,6 +152,54 @@ def sky_look_seam(pw, url):
     browser.close()
 
 
+def sky_look_above_camera(pw, url):
+    """Objects above the camera must render in virtual look instead of being clipped."""
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    row = {
+        'id': 'shape1', 'kind': 'circle', 'shape': 'circle', 'threeD': True,
+        'size': 120, 'height': 150, 'base': 1600, 'baseMode': 'sea',
+        'pts': [[38.1380, 44.7416]], 'name': 'Высокий круг', 'folder': '', 'note': '',
+        'favorite': False, 'hidden': False, 'deleted': False, 'time': 1766500000000,
+        'color': '#e2571b', 'opacity': 100, 'divisions': False,
+    }
+    ctx, page, errors = perf.open_page(browser, url, perf.Recorder(), library=[row],
+        layers={'space': False, 'terrain': False, 'contours': False, 'base': 'osm', 'osmEnabled': False},
+        options={'airQuality': 0, 'coordsVisible': False}, viewport=(960, 540))
+    page.evaluate('atlasReady')
+    page.evaluate("selected='shape1'; draw(); renderLibrary()")
+    page.evaluate("map.jumpTo({center:[38.1380,44.7416],zoom:13.2,pitch:85,bearing:0})")
+    page.wait_for_timeout(120)
+    state = page.evaluate("""() => {
+      clearSkyLook();
+      const el=document.querySelector('#map'),box=el.getBoundingClientRect();
+      const mx=box.left+box.width/2,my=box.top+box.height/2;
+      const ev=(type,y,buttons)=>el.dispatchEvent(new PointerEvent(type,{
+        pointerId:9,button:0,buttons,ctrlKey:true,clientX:mx,clientY:y,bubbles:true,cancelable:true}));
+      ev('pointerdown',my,1);ev('pointermove',my+42,1);flushCameraInput();ev('pointerup',my+42,0);
+      const t=map.transform,c=document.querySelector('.maplibregl-canvas');
+      return {sky:!!skyLook,viewEl:skyLook?.viewEl,top:t._helper._edgeInsets.top,
+        transform:c.style.transform,opacity:c.style.opacity,centerY:map.project([38.1380,44.7416]).y};
+    }""")
+    assert state['sky'] and 8 < state['viewEl'] < 15, state
+    assert state['top'] > 300 and state['centerY'] > 480, state
+    assert state['transform'] == '' and state['opacity'] == '', state
+    png = page.screenshot()
+    im = Image.open(io.BytesIO(png)).convert('RGB')
+    orange = sum(1 for r, g, b in im.crop((300, 100, 660, 320)).getdata()
+                 if r > 170 and 45 < g < 140 and b < 90)
+    assert orange > 150, orange
+    cleared = page.evaluate("""() => {
+      clearSkyLook();
+      const t=map.transform,c=document.querySelector('.maplibregl-canvas');
+      return {top:t._helper._edgeInsets.top,transform:c.style.transform,opacity:c.style.opacity,
+        centerY:map.project([38.1380,44.7416]).y};
+    }""")
+    assert abs(cleared['top']) < .01 and abs(cleared['centerY'] - 270) < 1, cleared
+    assert cleared['transform'] == '' and cleared['opacity'] == '', cleared
+    assert not errors, errors
+    browser.close()
+
+
 def cache_and_library(pw, url):
     perf.mock_assets()
     browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -577,6 +625,7 @@ def main():
             terrain_flow(pw, url)
             horizon_look(pw, url)
             sky_look_seam(pw, url)
+            sky_look_above_camera(pw, url)
             cache_and_library(pw, url)
             contours_flow(pw, url)
             logging_flow(pw, url)
