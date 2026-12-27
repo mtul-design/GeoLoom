@@ -656,7 +656,11 @@ function renderLibrary(){
  $('library').classList.remove('is-organizer');
  $('clearQuery').hidden=!$('query').value;
  $('orderLabel').textContent=alpha?'А → Я':'Новые';
- $('save').disabled=!rows.some(r=>!r.deleted);
+ const clearButton=$('clearTrash');
+ if(clearButton){
+  const hasTrash=rows.some(r=>r.deleted)||book.layers.some(l=>l.deleted)||book.folders.some(f=>f.deleted);
+  clearButton.hidden=!bin;clearButton.disabled=!hasTrash;
+ }
  $('objectType').value=filter;
  const selectBtn=$('selectModeBtn');
  if(selectBtn){selectBtn.hidden=bin;selectBtn.classList.toggle('on',libSelectionMode);const lab=$('selectModeLabel');if(lab)lab.textContent=libSelectionMode?'Готово':'Выбрать'}
@@ -682,6 +686,20 @@ function resetList(deleted=false){
  bin=deleted;libView='list';libOrgNewLayer=false;libOrgNewFolder=null;selectionModeSet(false);
  filter='all';$('query').value='';$('clearQuery').hidden=true;$('group').value='';
  libClosePop();renderUserLayers();renderLibrary()
+}
+async function clearTrash(){
+ const trashed=rows.some(r=>r.deleted),groups=book.layers.some(l=>l.deleted)||book.folders.some(f=>f.deleted);
+ if(!trashed&&!groups)return notify('Корзина уже пуста');
+ if(!confirm('Очистить корзину? Удалённые объекты и группы будут удалены навсегда.'))return;
+ const deletedLayers=new Set(book.layers.filter(l=>l.deleted).map(l=>l.id));
+ const layers=book.layers.filter(l=>!l.deleted);
+ const folders=book.folders.filter(f=>!f.deleted&&!deletedLayers.has(f.layerId));
+ let activeLayer=book.activeLayer,activeFolder=book.activeFolder;
+ if(!layers.some(l=>l.id===activeLayer&&!l.analysis)){const next=layers.find(l=>!l.analysis);activeLayer=next?next.id:'home';activeFolder=''}
+ if(activeFolder&&!folders.some(f=>f.id===activeFolder))activeFolder='';
+ const ok=await commit(rows.filter(r=>!r.deleted),false,true,{...book,layers,folders,activeLayer,activeFolder});
+ if(ok){checkedRows.clear();renderUserLayers();notify('Корзина очищена')}
+ return ok
 }
 async function restore(r){
  if(!r)return;
@@ -782,6 +800,7 @@ $('group').onchange=()=>renderLibrary();
 $('folderFilterBtn').onclick=e=>{e.stopPropagation();libOpenPop($('folderFilterBtn'),'filter')};
 $('order').onclick=()=>{alpha=!alpha;renderLibrary()};
 $('trash').onclick=()=>resetList(!bin);
+if($('clearTrash'))$('clearTrash').onclick=clearTrash;
 $('objectType').onchange=()=>{filter=$('objectType').value;renderLibrary()};
 $('objectTypeTabs').onclick=e=>{const b=e.target.closest('button[data-filter]');if(!b)return;filter=b.dataset.filter;$('objectType').value=filter;renderLibrary()};
 if($('selectModeBtn'))$('selectModeBtn').onclick=()=>{selectionModeSet(!libSelectionMode);renderLibrary();renderUserLayers()};

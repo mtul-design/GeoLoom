@@ -174,7 +174,7 @@ $('osm').oncontextmenu=e=>{
 };
 
 const commandGroups=[
- [['Импорт в ГИС…','import'],['Экспорт в ГИС…','save'],['Мои объекты',()=>{toggleLibrary(true);if(bin)resetList()}],['Корзина',()=>{toggleLibrary(true);resetList(true)}]],
+ [['Импорт в ГИС…',()=>importLibrary()],['Экспорт в ГИС…',()=>exportLibrary()],['Мои объекты',()=>{toggleLibrary(true);if(bin)resetList()}],['Корзина',()=>{toggleLibrary(true);resetList(true)}]],
  [['Карта и слои',()=>layersOpen(true)],['Источники карт','sourcesBtn'],['Добавить метку','pin'],['Линия · измерить расстояние','ruler'],['Измерить путь',()=>choose('path')]],
  [['Весь мир','world'],['Север сверху','north']],
  [['Настройки приложения…',()=>openSettings()],['Управление камерой…',()=>openSettings('sensitivity')],['Сеть и хранилище…',()=>openSettings('clearCache')],['Журнал событий…',()=>typeof openLogs==='function'&&openLogs()],['Справка по управлению',()=>$('guide').showModal()],[()=>typeof updateAboutLabel==='function'?updateAboutLabel():'О GeoLoom',()=>{openSettings();setTimeout(()=>$('updateCheck')?.focus(),80)}]]

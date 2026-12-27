@@ -128,9 +128,9 @@ function exportRows(list){
  if(!live.length)return notify('Нет объектов для экспорта');
  Exchange.save(live)
 }
-$('save').onclick=()=>{
+function exportLibrary(){
  const results=book.layers.filter(l=>l.analysis&&!l.deleted);
  if(results.some(l=>!Analysis.ready(l)))return notify('Не все результаты анализа готовы. Дождитесь расчёта или выберите отдельный слой.');
  exportRows([...rows,...results.flatMap(l=>Analysis.lines(l))])
-};
-$('import').onclick=()=>Exchange.open();
+}
+function importLibrary(){Exchange.open()}

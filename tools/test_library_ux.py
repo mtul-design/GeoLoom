@@ -82,10 +82,11 @@ def main_flow(pw, url):
     assert p.locator('#objects .object').count() == 7
     assert p.locator('#objects .object-ic').count() == 0
     assert [x.strip() for x in p.locator('#objects .layer-name').all_text_contents()] == ['Полевые работы', 'Склад и логистика']
-    # Footer is compact: storage is an accessibility-only status, import/export sit on the right.
+    # Footer is compact: only trash stays visible; storage is an accessibility-only status.
     assert p.locator('#storage').text_content() == 'На устройстве'
     assert p.locator('#storage').bounding_box()['width'] <= 1
-    assert p.locator('#import').bounding_box()['x'] > p.locator('#trash').bounding_box()['x']
+    assert p.locator('#library .files, #library #import, #library #save').count() == 0
+    assert p.locator('#clearTrash').is_hidden()
     p.screenshot(path=str(art / 'tree-dark.png'))
 
     # Hierarchical filter popover.
@@ -305,7 +306,18 @@ def main_flow(pw, url):
     p.locator('#groupTrash button').first.click()
     p.wait_for_function("book.layers.find(l=>l.name==='Временный').deleted===false")
     assert ev("rows.find(r=>r.id==='line9').deleted===false")
+    # Trash view has its own "Очистить корзину" action with confirmation.
+    clear = p.locator('#clearTrash')
+    assert clear.is_visible() and not clear.is_disabled()
+    p.once('dialog', lambda dialog: dialog.accept())
+    clear.click()
+    p.wait_for_function("document.querySelector('#clearTrash').disabled && rows.every(r=>!r.deleted) && !book.folders.some(f=>f.deleted) && !book.layers.some(l=>l.deleted)")
+    assert p.locator('#groupTrash button').count() == 0
+    assert 'Корзина пуста' in p.locator('#objects').text_content()
+    p.screenshot(path=str(art / 'trash-empty.png'))
     p.click('#trash')
+    p.wait_for_function("bin===false")
+    assert p.locator('#clearTrash').is_hidden()
 
     # Duplicate names and bad conversion targets are rejected.
     edge = ev("""async () => {

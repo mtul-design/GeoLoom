@@ -553,6 +553,10 @@ body:not(.fold) .maplibregl-ctrl-bottom-left{left:calc(var(--library-w) / 2 + 12
  body:not(.fold) .maplibregl-ctrl-bottom-left{left:calc(var(--library-w) / 2 + 8px)}
 }
 
+#library #clearTrash{margin-left:auto;flex:none;height:31px;min-height:31px;min-width:0;padding:0 9px;border:1px solid var(--rule);border-radius:8px;background:color-mix(in srgb,var(--surface) 55%,transparent);font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap;display:inline-flex;align-items:center}
+#library #clearTrash:hover{background:var(--bg);color:var(--danger);border-color:color-mix(in srgb,var(--danger) 35%,var(--rule))}
+#library #clearTrash:disabled{opacity:.42;cursor:default}
+#library #clearTrash:disabled:hover{background:color-mix(in srgb,var(--surface) 55%,transparent);color:var(--muted);border-color:var(--rule)}
 /* My objects UX v2: layer/folder tree, selection bar, layers & folders organizer */
 .sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
 aside#library{overflow:hidden}
@@ -672,7 +676,7 @@ aside#library{overflow:hidden}
 #objects .object.dragging,#organizerView .org-folder.dragging,#organizerView .org-layer.dragging{opacity:.45}
 #objects .empty{padding:34px 18px 30px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;color:var(--muted)}
 #objects .empty-ico{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:var(--bg);border:1px solid var(--rule);color:var(--water);margin-bottom:2px}
-#objects .empty-ico svg{width:20px;height:20px;color:var(--water);opacity:1}
+#objects .empty-ico svg{display:block;width:20px;height:20px;color:var(--water);opacity:1}
 #objects .empty strong{font-size:13px;color:var(--text);font-weight:600}
 #objects .empty p{margin:0;font-size:11.5px;line-height:1.5;max-width:240px}
 #objects .empty button{margin-top:8px;height:32px;min-height:32px;padding:0 12px;border-radius:9px;border:1px solid color-mix(in srgb,var(--water) 35%,var(--rule));color:var(--water);background:color-mix(in srgb,var(--water) 9%,var(--surface));font-size:11.5px;font-weight:600}

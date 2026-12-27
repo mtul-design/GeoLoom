@@ -1241,12 +1241,8 @@ function renderFoot(){
   $('clearTrash').onclick=()=>{if(!state.trash.length)return;const n=state.trash.length;state.trash=[];render();toast(`Корзина очищена: ${n}`)};
   return;
  }
- foot.innerHTML=`<button class="trash-btn" id="trashBtn" type="button" title="Открыть корзину">${icon('trash',14)} Корзина <span class="n">${state.trash.length}</span></button><span class="spacer"></span>
-  <button class="foot-action" id="importBtn" type="button">${icon('upload',13)} Импорт</button>
-  <button class="foot-action primary" id="exportBtn" type="button">${icon('download',13)} Экспорт</button>`;
+ foot.innerHTML=`<button class="trash-btn" id="trashBtn" type="button" title="Открыть корзину">${icon('trash',14)} Корзина <span class="n">${state.trash.length}</span></button>`;
  $('trashBtn').onclick=()=>{state.bin=true;state.selecting=false;state.checked.clear();closePop();render()};
- $('importBtn').onclick=()=>toast('Импорт — заглушка прототипа');
- $('exportBtn').onclick=()=>toast(`Экспортировано объектов: ${state.objs.length}`);
 }
 
 /* Drag and drop */

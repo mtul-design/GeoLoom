@@ -90,7 +90,7 @@ def main(page):
         page.keyboard.press('Escape')
         assert page.evaluate('localStorage.getItem(libKey)')==original
     page.evaluate("book.layers.push({id:'recovering',analysis:{points:[]}})")
-    page.locator('#save').click()
+    page.evaluate('exportLibrary()')
     if page.locator('#exchange[open]').count():
         errors.append("Partial export while analysis pending")
         page.keyboard.press('Escape')
@@ -109,7 +109,7 @@ def main(page):
 
 def load(page,filename,data):
     with page.expect_file_chooser() as opening:
-        page.locator('#import').click()
+        page.evaluate('importLibrary()')
     opening.value.set_files(dict(name=filename,mimeType='application/octet-stream',buffer=data))
     page.wait_for_selector('#exchange[open] [data-preview]:not(:empty)')
 
