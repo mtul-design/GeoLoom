@@ -15,6 +15,7 @@ PAGE = """<!doctype html>
 <div id="map" style="position:fixed;inset:0"></div>
 <script src="vendor/maplibre-gl.js"></script>
 <script src="geometry.js"></script>
+<script src="project.js"></script>
 <script src="scene.js"></script>
 <script>
 const map=new maplibregl.Map({container:'map',style:{version:8,
@@ -155,7 +156,7 @@ if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='msedge', headless=True)
         page = browser.new_page(viewport={'width': 800, 'height': 600})
-        assets = ('geometry.js', 'scene.js', 'scene.css', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css')
+        assets = ('project.js', 'geometry.js', 'scene.js', 'scene.css', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css')
         urls = {'http://127.0.0.1:9417/' + path: perf.APP / path for path in assets}
         def asset(route):
             file = urls.get(route.request.url)
