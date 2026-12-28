@@ -59,7 +59,7 @@ const OPEN_RASTERS = {
  'jrc-gsw': {
   title:'JRC Global Surface Water', group:'earth', preview:'ocean', opacity:88,
   desc:'Постоянная и сезонная вода 1984–2021: где и как часто была вода.',
-  details:'Тайлы occurrence v1.4 (1984–2021, 30 м), Source: EC JRC/Google, Pekel et al. 2016. Синим — постоянная вода, красным — редкая.',
+  details:'Тайлы occurrence v1.4 (1984–2021, 30 м): насыщенный синий — вода постоянная, бледный — редкая; прозрачные участки — вода не обнаружена. Source: EC JRC/Google, Pekel et al. 2016.',
   source:'EC JRC / Google', url:'https://global-surface-water.appspot.com/',
   attribution:'Source: <a href="https://global-surface-water.appspot.com/">EC JRC/Google</a> · Global Surface Water (Pekel et al. 2016)',
   urlTemplate:'gsw://{z}/{x}/{y}.png', minzoom:0, maxzoom:13
@@ -67,7 +67,7 @@ const OPEN_RASTERS = {
  soilgrids: {
   title:'SoilGrids 2.0 · SOC 0–5 см', group:'earth', preview:'soil', opacity:82,
   desc:'Содержание органического углерода в почве (0–5 см), 250 м, ISRIC.',
-  details:'SoilGrids 2.0, слой soc_0-5cm_mean (g/kg), модельные оценки. ISRIC World Soil Information, CC BY 4.0. Тайлы WMS, z0–10.',
+  details:'SoilGrids 2.0, слой soc_0-5cm_mean (органический углерод, г/кг; в источнике dg/kg, 10 dg/kg = 1 г/кг), модельные оценки. ISRIC World Soil Information, CC BY 4.0. Тайлы WMS, z0–10.',
   source:'ISRIC World Soil Information', url:'https://www.isric.org/explore/soilgrids',
   attribution:'<a href="https://soilgrids.org/">SoilGrids 2.0</a> · ISRIC World Soil Information · CC BY 4.0',
   urlTemplate:'https://maps.isric.org/mapserv?map=/map/soc.map&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=soc_0-5cm_mean&STYLES=&FORMAT=image/png&TRANSPARENT=true&SRS=EPSG:3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}', maxzoom:10
@@ -107,7 +107,7 @@ const OPEN_RASTERS = {
  koppen: {
   title:'Köppen–Geiger · Beck et al.', group:'climate', preview:'koppen', opacity:92,
   desc:'Климатические классы Земли по Beck et al. (1980–2016).',
-  details:'Сервис Beck_CurrentKoeppenClimates (ArcGIS Online), CC BY 4.0, Beck et al. 2018. Тайлы z1–7; на крупных масштабах растягиваются. 24 класса.',
+  details:'Сервис Beck_CurrentKoeppenClimates (ArcGIS Online), CC BY 4.0, Beck et al. 2018. Тайлы z1–7; на крупных масштабах растягиваются. 28 классов.',
   source:'Beck et al. · CC BY 4.0', url:'https://www.gloh2o.org/koppen',
   attribution:'Köppen–Geiger · H. E. Beck et al. (2018) · CC BY 4.0',
   urlTemplate:'https://tiles.arcgis.com/tiles/nv4hu30QaS73Lf3E/arcgis/rest/services/Beck_CurrentKoeppenClimates/MapServer/tile/{z}/{y}/{x}', minzoom:1, maxzoom:7

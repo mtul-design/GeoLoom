@@ -416,6 +416,41 @@ def check_ui(pw, url):
     base_leg = page.locator('.floatingLegend[aria-label="Легенда · Спутник"]')
     assert base_leg.is_visible() and "числовой шкалы нет" in base_leg.inner_text()
     base_leg.locator('button[aria-label="Закрыть"]').click()
+
+    # Structured legends: every built-in layer has a visual key or meaningful caption.
+    legend_specs = page.evaluate("""() => LayersUI.layers.map(l => {
+      const s = LayerLegends.spec(l.id);
+      return {id: l.id, type: s && s.type, visual: !!(s && (s.type === 'scale' || s.type === 'classes' || s.type === 'symbols')), text: s && s.text || ''};
+    })""")
+    assert len(legend_specs) == 33, len(legend_specs)
+    for item in legend_specs:
+        assert item["type"] in ("scale", "classes", "symbols", "note"), item
+        assert item["visual"] or item["text"], item
+
+    def legend_check(layer_id, needle, selector=None, count=None, forbid=None):
+        page.evaluate("(id) => LayerLegends.toggle(id)", layer_id)
+        leg = page.locator(".floatingLegend:not(#wcLegend)").last
+        leg.wait_for(state="visible")
+        text = leg.inner_text()
+        assert needle.lower() in text.lower(), (layer_id, text)
+        if forbid:
+            assert forbid.lower() not in text.lower(), (layer_id, text)
+        if selector is not None and count is not None:
+            assert leg.locator(selector).count() == count, (layer_id, selector, leg.locator(selector).count())
+        page.evaluate("(id) => LayerLegends.toggle(id)", layer_id)
+        assert page.locator(".floatingLegend:not(#wcLegend)").count() == 0, layer_id
+
+    legend_check("emodnet", "6000", ".legendScaleTicks span", 9)
+    legend_check("dwd-icon", "500", ".legendScaleBar span", 21)
+    legend_check("soilgrids", "г/кг", ".legendScaleBar span", 33)
+    legend_check("koppen", "28 классов", ".legendItem", 28)
+    assert page.evaluate("LayerLegends.spec('koppen').groups.length") == 5
+    legend_check("jrc-gsw", "Частота воды", ".legendScaleBar", 1, forbid="красн")
+    legend_check("temp2m", "°C", ".legendScaleBar", 1)
+    legend_check("wind10m", "направление", ".legendScaleBar", 1)
+    legend_check("opentopo", "OpenTopoMap", ".legendSource", 1)
+    legend_check("macrostrat", "Кайнозой", ".legendItem", 10)
+    legend_check("worldpop", "672 315", ".legendScaleBar", 1)
     # Turning an unpinned active layer off removes its row and empty group.
     page.locator('.lui-qrow[data-layer="emodnet"] input.lui-q-check').click()
     page.wait_for_timeout(200)

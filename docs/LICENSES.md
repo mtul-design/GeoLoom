@@ -166,3 +166,20 @@ Icy Bay terrain produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 a
 Не подключены в этой версии: OpenFreeMap, Protomaps, собственный Shortbread/OpenMapTiles, Overture, сырой Sentinel, Landsat 8/9, GMW, RGI, RESOLVE Ecoregions, Dynamic World, CGLS-LC100, HydroRIVERS, MERIT Hydro, ERA5, NOAA GFS, CHELSA, GHSL, Kontur, World Bank, geoBoundaries, Overture Places, NASA FIRMS (API требует MAP_KEY). Для них нужны PMTiles или собственные векторные пайплайны, мозаики, ключи либо нет публичного тайлового сервиса; Copernicus DEM и Mapterhorn Terrain уже используются как DEM для рельефа и изолиний.
 
 Сведения об источниках в интерфейсе доступны через «Карта и слои» → «Источники».
+
+## Легенды слоёв · 28.12.2026
+
+Цвета, пороги и подписи легенд проверены по официальным сервисам источников и сохранены локально в `app/layer-legends.js`; в рантайме легенды из внешних сервисов не загружаются.
+
+- **EMODnet Bathymetry** — `GetLegendGraphic` WMS для `emodnet:mean_multicolour`, нелинейная шкала 0–6000 м (CC BY 4.0, условия EMODnet).
+- **DWD ICON** — `GetStyles` GeoServer для `dwd:Icon_reg025_fd_sl_TOTPREC`, SLD ColorMap из 22 классов 0.1–500 мм (Deutscher Wetterdienst, CC BY 4.0).
+- **SoilGrids 2.0** — `GetLegendGraphic` WMS для `soc_0-5cm_mean`: 33 ступени 0–4471 dg/kg, в интерфейсе переведены в г/кг (ISRIC, CC BY 4.0).
+- **Köppen–Geiger** — `Beck_CurrentKoeppenClimates/MapServer/legend`: 28 именованных классов и цветов (Beck et al., 2018, CC BY 4.0).
+- **WorldCover 2021** — официальная палитра 11 классов (ESA WorldCover, CC BY 4.0).
+- **Macrostrat** — `/api/v2/defs/intervals?timescale_id=13&true_colors=true`: цвета эр для упрощённой шкалы возраста пород (Macrostrat, CC BY 4.0).
+- **OpenTopoMap** — компактная выжимка по официальной легенде `opentopomap.org/about#legende`; ссылка на полную легенду открывается на сайте источника (стиль OpenTopoMap, CC BY-SA 3.0).
+- **JRC Global Surface Water** — легенда построена по фактическим тайлам `tiles2021/occurrence` сервиса `storage.googleapis.com/global-surface-water`: синий с переменной прозрачностью; справочник Data Users Guide v5 описывает исходную схему occurrence отдельно (EC JRC/Google, Pekel et al., 2016).
+- **WorldPop** — диапазон 0…672 315 из метаданных ImageServer; цветовая шкала соответствует фактическому `exportImage` (фиолетовый градиент), а не тестовому `legend`-эндпоинту (WorldPop, University of Southampton, CC BY 4.0).
+- **GEBCO и ETOPO 2022** — качественные шкалы по фактическому рендеру слоёв: WMS GEBCO возвращает пустую `GetLegendGraphic`, ETOPO ImageServer — только RGB-сводку (условия GEBCO / NOAA NCEI).
+- **ECMWF Open Data** — диапазоны и палитры берутся из локальных `WEATHER_LAYERS` и `ColorLibrary` (ECMWF Open Data, CC BY 4.0).
+- **OpenStreetMap, USGS Earthquakes, OurAirports, HydroLAKES, GLOBathy, 3D-LAKES** — образцы соответствуют локальным стилям карты и существующим условиям источников; полные сведения о правах приведены выше.

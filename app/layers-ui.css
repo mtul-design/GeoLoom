@@ -291,7 +291,43 @@
 .floatingLegendHead strong{flex:1;font:600 14px/1.25 var(--ui);overflow-wrap:anywhere}
 .floatingLegend.collapsed .floatingLegendHead{border-bottom-color:transparent}
 .floatingLegendHead button{width:28px;height:28px;min-width:28px;min-height:28px}
-.legendBody{padding:12px 14px;font:400 14px/1.45 var(--ui);max-height:45vh;overflow:auto}
+.legendBody{padding:10px 12px 12px;font:400 12px/1.4 var(--ui);max-height:min(58vh,480px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 45%,transparent) transparent}
 .legendBody .legendSwatch{display:flex;align-items:center;margin:4px 0}
 .legendBody i{flex:none;display:inline-block;width:14px;height:14px;margin-right:8px;border:1px solid var(--rule);border-radius:3px}
 .legendRamp{height:12px;margin:10px 0 4px;border-radius:4px}
+
+/* Structured layer legends */
+.legendIntro{margin:0 0 8px;font-size:10.5px;line-height:1.35;color:var(--muted)}
+.legendGroups{display:grid;gap:9px}
+.legendGroupTitle{margin:0 0 5px;font:600 9.5px/1.25 var(--ui);letter-spacing:.055em;text-transform:uppercase;color:var(--muted)}
+.legendGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 8px}
+.legendItem{display:flex;align-items:flex-start;gap:6px;min-width:0;font-size:11px;line-height:1.32;color:var(--text)}
+.legendItemText{min-width:0;overflow-wrap:anywhere}
+.legendCode{font:600 9.5px/1.3 var(--mono);color:var(--text);white-space:nowrap}
+.legendBody i.legendSw{flex:none;display:inline-flex;align-items:center;justify-content:center;position:relative;width:24px;height:16px;margin:0;border:0;border-radius:0;background:transparent;overflow:visible;font-style:normal;color:var(--sw-c,var(--text))}
+.legendBody i.legendSw.legendFill,.legendBody i.legendSw.legendSw-fill{width:13px;height:13px;margin-top:1px;border:1px solid color-mix(in srgb,var(--rule) 85%,transparent);border-radius:3px;background:var(--sw-c);display:inline-block}
+.legendBody i.legendSw.legendSw-fill{width:14px;height:14px;margin-top:0}
+.legendBody i.legendSw.legendSw-line::before,.legendBody i.legendSw.legendSw-dash::before{content:"";position:absolute;left:1px;right:1px;top:50%;height:var(--sw-w,2px);transform:translateY(-50%);border-radius:99px;background:var(--sw-c)}
+.legendBody i.legendSw.legendSw-dash::before{background:repeating-linear-gradient(90deg,var(--sw-c) 0 4px,transparent 4px 7px)}
+.legendBody i.legendSw.legendSw-dot::before{content:"";width:var(--sw-size,9px);height:var(--sw-size,9px);border-radius:50%;background:var(--sw-c);box-shadow:0 0 0 1px var(--sw-ring,transparent)}
+.legendBody i.legendSw.legendTextSw{width:22px;height:16px;border:1px solid var(--rule);border-radius:3px;background:color-mix(in srgb,var(--surface) 65%,transparent);font:600 9px/1 var(--ui);letter-spacing:0}
+.legendCaption{margin:0 0 5px;font-size:11px;font-weight:600;line-height:1.3;color:var(--text)}
+.legendScaleBar{height:10px;border:1px solid var(--rule);border-radius:4px;overflow:hidden;background:var(--bg)}
+.legendScaleBar.is-stepped{display:flex}
+.legendScaleBar.is-stepped span{flex:1 1 0;min-width:0;height:100%}
+.legendScaleTicks{position:relative;height:19px;margin-top:4px;font:500 9.5px/1.2 var(--mono);color:var(--muted)}
+.legendScaleTicks span{position:absolute;top:6px;transform:translateX(-50%);white-space:nowrap}
+.legendScaleTicks span::before{content:"";position:absolute;left:50%;top:-5px;width:1px;height:4px;background:var(--muted);opacity:.55}
+.legendScaleTicks .is-first{transform:none}
+.legendScaleTicks .is-first::before{left:0}
+.legendScaleTicks .is-last{transform:translateX(-100%)}
+.legendScaleTicks .is-last::before{left:100%}
+.legendSymbols{display:grid;gap:2px}
+.legendSymRow{display:flex;align-items:center;gap:7px;min-height:21px;font-size:11.5px;line-height:1.3;color:var(--text)}
+.legendBody .legendNote{margin:8px 0 0;font-size:10.5px;line-height:1.42;color:var(--muted)}
+.legendBody .legendNoteLead{margin:0;font-size:11.5px;line-height:1.45;color:var(--text)}
+.legendBody .legendSource{display:inline-flex;margin-top:8px;font:500 10.5px/1.3 var(--ui);color:var(--water);text-decoration:none}
+.legendBody .legendSource:hover{text-decoration:underline}
+@media(max-width:420px){
+ .legendGrid{grid-template-columns:1fr}
+}
