@@ -23,8 +23,8 @@ def run(pw, url):
     assert p.locator('.lui-qrow[data-layer="esriTopo"], .lui-qrow[data-layer="ggc250"]').count() == 0
     p.click('#moreLayersBtn')
     p.locator('#layerLibrary[open]').wait_for(state='visible')
-    p.locator('#luiCats [data-cat="basemaps"]').click()
-    assert p.locator('#luiCards .lui-card').count() == 1
+    p.locator('#luiCats [data-cat="maps"]').click()
+    assert p.locator('#luiCards .lui-card').count() == 10
     card = p.locator('#luiCards .lui-card[data-id="opentopo"]')
     assert 'OpenTopoMap' in card.inner_text()
     card.locator('[data-action="toggle"]').click()

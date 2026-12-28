@@ -106,17 +106,26 @@
  for (const [id, cfg] of Object.entries(OPEN_VECTORS)) LAYERS.push({ id, ...cfg });
  const LAYER_BY_ID = new Map(LAYERS.map((l) => [l.id, l]));
  const GROUPS = typeof OPEN_GROUPS !== 'undefined' ? OPEN_GROUPS : {};
+ const LIB_THEMES = [
+  { id: 'maps', label: 'Карты и снимки', icon: 'base', groups: ['base', 'vector', 'basemaps', 'satellite'] },
+  { id: 'nature', label: 'Рельеф и вода', icon: 'earth', groups: ['relief', 'earth'] },
+  { id: 'climate-weather', label: 'Климат и погода', icon: 'weather', groups: ['climate', 'weather'] },
+  { id: 'objects', label: 'Данные и объекты', icon: 'places', groups: ['data', 'society', 'places', 'events'] }
+ ];
  const CATS = [
   { id: 'all', label: 'Все слои', icon: 'all' },
   { id: 'active', label: 'Включённые', icon: 'eye' },
   { id: 'pinned', label: 'Закреплённые', icon: 'pin' },
-  ...GROUP_ORDER.map((g) => ({ id: g, label: GROUPS[g]?.label || g, icon: g }))
+  ...LIB_THEMES
  ];
  const CAT_DESC = {
   all: 'Все доступные слои карты. Зелёная метка «Включён» и лёгкий зелёный фон карточки показывают слои, которые сейчас видны на карте; звезда закрепляет слой на панели.',
   active: 'Слои, которые сейчас включены и видны на карте. Переключатель в карточке выключает и снова включает слой.',
   pinned: 'Слои, закреплённые на панели «Карта и слои».',
-  ...Object.fromEntries(GROUP_ORDER.map((g) => [g, GROUPS[g]?.desc || '']))
+  maps: 'Основные карты, векторные слои, подложки и спутниковые снимки.',
+  nature: 'Рельеф, океан, поверхностные воды, геология и батиметрия озёр.',
+  'climate-weather': 'Климатические классы и модельные поля погоды ECMWF Open Data.',
+  objects: 'Земной покров и освещение, население, места и события.'
  };
  const ui = { ready: false, category: 'all', search: '', onlyActive: false, expanded: new Set(), openGroups: {}, openSub: {}, quickSig: '', library: null };
 
@@ -409,6 +418,8 @@
   if (cat === 'all') return LAYERS;
   if (cat === 'active') return LAYERS.filter((l) => isLayerOn(l.id));
   if (cat === 'pinned') return LAYERS.filter((l) => isPinned(l.id));
+  const theme = LIB_THEMES.find((t) => t.id === cat);
+  if (theme) return LAYERS.filter((l) => theme.groups.includes(l.group));
   return LAYERS.filter((l) => l.group === cat);
  }
  function normalized(s) { return String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim(); }

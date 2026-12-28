@@ -139,7 +139,12 @@ def check_ui(pw, url):
     assert page.locator("#layerLibrary #libResetBtn, #layerLibrary [data-action=reset]").count() == 0
     assert page.locator("#luiLibSubtitle").inner_text() == "33 слоёв · включено 4 · закреплено 17"
     cats = page.evaluate("[...document.querySelectorAll('#luiCats .lui-cat')].map(b=>b.dataset.cat+':'+b.querySelector('.lui-cat-count').textContent)")
-    assert cats == ["all:33", "active:4", "pinned:17", "base:2", "vector:5", "basemaps:1", "satellite:2", "relief:3", "earth:6", "climate:2", "weather:7", "data:2", "society:1", "places:1", "events:1"], cats
+    assert cats == ["all:33", "active:4", "pinned:17", "maps:10", "nature:9", "climate-weather:9", "objects:5"], cats
+    page.click('#luiCats [data-cat="nature"]')
+    page.wait_for_timeout(200)
+    assert page.locator("#luiCards .lui-card").count() == 9
+    page.click('#luiCats [data-cat="all"]')
+    page.wait_for_timeout(120)
     assert page.locator("#luiCards .lui-card").count() == 33
     assert page.locator("#luiCards .lui-card.is-on").count() == 4
     assert page.locator("#luiCards .lui-card .lui-pin-toggle svg").count() == 33
@@ -434,10 +439,10 @@ def check_ui(pw, url):
     shell = m.locator(".lui-shell").bounding_box()
     assert shell["x"] >= 0 and shell["x"] + shell["width"] <= 390.5 and shell["y"] >= 0 and shell["y"] + shell["height"] <= 844.5, shell
     assert m.evaluate("document.querySelector('.lui-shell').scrollWidth <= document.querySelector('.lui-shell').clientWidth + 1")
-    m.locator('#luiCats [data-cat="relief"]').scroll_into_view_if_needed()
-    m.locator('#luiCats [data-cat="relief"]').click()
+    m.locator('#luiCats [data-cat="nature"]').scroll_into_view_if_needed()
+    m.locator('#luiCats [data-cat="nature"]').click()
     m.wait_for_timeout(200)
-    assert m.locator("#luiCards .lui-card").count() == 3
+    assert m.locator("#luiCards .lui-card").count() == 9
     assert m.locator("#luiCards .lui-card").evaluate_all("els=>els.every(e=>e.getBoundingClientRect().right <= 390.5)")
     assert not merrs, merrs
     ctx.close()
