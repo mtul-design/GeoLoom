@@ -371,7 +371,7 @@
           <button class="lui-details-toggle" type="button" data-action="details" aria-expanded="${expanded}" aria-controls="lui-more-${layer.id}"><span>${expanded ? 'Свернуть' : 'Подробнее'}</span>${ICON.chevronDown}</button>
         </div>
       </div>
-      <div class="lui-preview lui-pv-${esc(layer.preview || 'vector')}" aria-hidden="true"></div>
+      <div class="lui-preview" aria-hidden="true"><img src="data/layer-previews/${esc(layer.id)}.webp" alt="" width="480" height="365" decoding="async" draggable="false"></div>
     </div>
     <div class="lui-more" id="lui-more-${layer.id}" ${expanded ? '' : 'hidden'}>${more}</div>
   </article>`;

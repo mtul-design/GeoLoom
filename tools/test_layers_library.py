@@ -139,6 +139,10 @@ def check_ui(pw, url):
     assert page.locator("#luiCards .lui-card.is-on").count() == 4
     assert page.locator("#luiCards .lui-card .lui-pin-toggle svg").count() == 30
     assert page.evaluate("[...document.querySelectorAll('#luiCards .lui-pin-toggle')].every(b=>b.innerText.trim()==='')")
+    page.wait_for_function("[...document.querySelectorAll('#luiCards .lui-preview img')].every(i=>i.complete && i.naturalWidth===480 && i.naturalHeight===365)")
+    previews = page.evaluate("[...document.querySelectorAll('#luiCards .lui-preview img')].map(i=>i.getAttribute('src'))")
+    assert len(previews) == 30 and len(set(previews)) == 30 and all(src.endswith('.webp') and '/layer-previews/' in src for src in previews), previews
+    assert page.locator('[class*="lui-pv-"]').count() == 0
     # Clear "active layers" category shows only enabled cards.
     page.click('#luiCats [data-cat="active"]')
     page.wait_for_timeout(200)

@@ -174,7 +174,8 @@
 .lui-details-toggle svg{width:12px;height:12px;transition:transform .18s}
 .lui-details-toggle:hover{color:var(--text);background:var(--surface)}
 .lui-card.is-expanded .lui-details-toggle svg{transform:rotate(180deg)}
-.lui-preview{width:100px;height:76px;border-radius:10px;flex:0 0 auto;border:1px solid var(--rule);position:relative;overflow:hidden;background-color:var(--bg);background-position:center;background-size:cover;background-repeat:no-repeat;align-self:flex-start;transition:filter .16s,opacity .16s}
+.lui-preview{width:100px;height:76px;border-radius:10px;flex:0 0 auto;border:1px solid var(--rule);position:relative;overflow:hidden;background-color:var(--bg);align-self:flex-start;transition:filter .16s,opacity .16s}
+.lui-preview img{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none;user-select:none}
 .lui-card.is-off .lui-preview{filter:grayscale(.7) brightness(.82);opacity:.68}
 .lui-more{margin-top:10px;padding-top:10px;border-top:1px solid var(--rule);display:grid;gap:9px}
 .lui-more[hidden]{display:none!important}
@@ -203,34 +204,6 @@
 .lui-foot-dot{width:6px;height:6px;border-radius:50%;background:var(--success);box-shadow:0 0 0 3px color-mix(in srgb,var(--success) 16%,transparent);flex:none}
 .lui-foot-sep{opacity:.5}
 
-/* Previews */
-.lui-pv-satellite{background:#17342e url("data/sentinel/5/19/10.jpg") center/cover no-repeat}
-.lui-pv-osm{background:linear-gradient(34deg,transparent 42%,#f1ab3f 42% 47%,transparent 47%),linear-gradient(132deg,transparent 56%,#8fcfec 56% 72%,transparent 72%),repeating-linear-gradient(0deg,transparent 0 11px,#ffffffb3 11px 12px),repeating-linear-gradient(90deg,transparent 0 12px,#ffffff99 12px 13px),#dbe5d1}
-.lui-pv-vector{background:linear-gradient(24deg,transparent 40%,#f2a54a 40% 44%,transparent 44%),repeating-linear-gradient(32deg,transparent 0 15px,#ffffff5c 15px 16px),repeating-linear-gradient(-32deg,transparent 0 18px,#ffffff3d 18px 19px),linear-gradient(135deg,#33594a,#18271f)}
-.lui-pv-cities{background:radial-gradient(circle at 24% 34%,#ffd27a 0 3px,transparent 4px),radial-gradient(circle at 54% 58%,#fff 0 2.5px,transparent 3.5px),radial-gradient(circle at 76% 28%,#ffd27a 0 2px,transparent 3px),radial-gradient(circle at 36% 76%,#fff 0 2px,transparent 3px),linear-gradient(135deg,#2e5a51,#1a2823)}
-.lui-pv-borders{background:linear-gradient(74deg,transparent 45%,#f2d68a 45% 47%,transparent 47%),linear-gradient(152deg,transparent 55%,#f2d68a 55% 57%,transparent 57%),linear-gradient(134deg,#32554c,#1b2824)}
-.lui-pv-water{background:linear-gradient(128deg,transparent 38%,#7cd2ff 38% 41%,transparent 41%),linear-gradient(52deg,transparent 46%,#59b8ee 46% 49%,transparent 49%),linear-gradient(164deg,transparent 56%,#93ddff 56% 59%,transparent 59%),linear-gradient(135deg,#2d6e5d,#17362f)}
-.lui-pv-contours{background:repeating-radial-gradient(ellipse at 40% 55%,transparent 0 9px,#e4c28c8c 10px 11px,transparent 12px 20px),repeating-radial-gradient(ellipse at 76% 35%,transparent 0 8px,#d4b07966 9px 10px,transparent 11px 19px),linear-gradient(135deg,#647c5d,#2c3d33)}
-.lui-pv-opentopo{background:linear-gradient(32deg,transparent 40%,#e07338 40% 44%,transparent 44%),radial-gradient(ellipse at 24% 30%,#95b678 0 24%,transparent 25%),radial-gradient(ellipse at 78% 70%,#a8c884 0 24%,transparent 25%),repeating-radial-gradient(ellipse at 56% 50%,transparent 0 9px,#8a6b4680 10px 11px,transparent 12px 20px),linear-gradient(135deg,#f3ebd1,#d6ddbd)}
-.lui-pv-landcover{background:radial-gradient(ellipse at 22% 32%,#1f7a3d 0 20%,transparent 21%),radial-gradient(ellipse at 62% 64%,#d9c84a 0 21%,transparent 22%),radial-gradient(ellipse at 82% 26%,#d4823a 0 15%,transparent 16%),radial-gradient(ellipse at 34% 80%,#4d9ac2 0 13%,transparent 14%),linear-gradient(135deg,#3f6a50,#20372b)}
-.lui-pv-night{background:radial-gradient(circle at 24% 42%,#ffe5a6 0 2px,#ffb65a66 3px 11px,transparent 17px),radial-gradient(circle at 58% 62%,#fff0c0 0 3px,#ffcb6a59 4px 15px,transparent 22px),radial-gradient(circle at 78% 32%,#ffe5a6 0 2px,#ffb65a4d 3px 9px,transparent 15px),linear-gradient(135deg,#17203a,#090d16)}
-.lui-pv-temp{background:radial-gradient(ellipse at 26% 32%,#3a70db 0 23%,transparent 24%),radial-gradient(ellipse at 62% 66%,#e8d45c 0 24%,transparent 25%),radial-gradient(ellipse at 84% 28%,#e8673c 0 18%,transparent 19%),linear-gradient(135deg,#264f75,#6c7d3d)}
-.lui-pv-wind{background:repeating-linear-gradient(120deg,transparent 0 11px,#ffffff8c 12px 13px,transparent 14px 24px),repeating-linear-gradient(55deg,transparent 0 14px,#a8e2ff66 15px 16px,transparent 17px 28px),linear-gradient(135deg,#235368,#24363d)}
-.lui-pv-mapterhorn{background:#24433b url("data/sentinel/4/9/5.jpg") center/cover no-repeat;position:relative}
-.lui-pv-mapterhorn::after{content:"";position:absolute;inset:0;background:linear-gradient(145deg,#ffce8a4a,transparent 45%,#67c8ff3d)}
-.lui-pv-nasa{background:linear-gradient(135deg,#1b3a5c,#2c6a7a 45%,#2c5a3e);position:relative}
-.lui-pv-nasa::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(165deg,transparent 0 15px,#ffffff42 16px 20px,transparent 21px 37px),radial-gradient(ellipse at 65% 45%,#ffffff66 0 12%,transparent 13%)}
-.lui-pv-gebco{background:radial-gradient(ellipse at 70% 28%,#9ad4e2 0 20%,transparent 21%),repeating-radial-gradient(ellipse at 35% 62%,transparent 0 8px,#e6f5fb59 9px 10px,transparent 11px 19px),linear-gradient(150deg,#1a6a92,#0d3153 55%,#1c747c)}
-.lui-pv-emodnet{background:linear-gradient(160deg,#1a3f6e,#20609a 42%,#44b8c2 68%,#d3e6b7 72%,#e4efe0)}
-.lui-pv-ocean{background:radial-gradient(circle at 22% 36%,#e07a8277 0 14%,transparent 15%),radial-gradient(circle at 68% 64%,#d2547b66 0 17%,transparent 18%),repeating-radial-gradient(ellipse at 48% 50%,transparent 0 11px,#86c9ff2e 12px 13px,transparent 14px 24px),linear-gradient(135deg,#14345c,#1e5b7a)}
-.lui-pv-soil{background:repeating-linear-gradient(174deg,transparent 0 9px,#5a3b2266 10px 12px,transparent 13px 24px),radial-gradient(ellipse at 22% 30%,#d8b175 0 16%,transparent 17%),radial-gradient(ellipse at 74% 68%,#7f5733 0 20%,transparent 21%),linear-gradient(145deg,#b88a52,#6c4728 45%,#3c2a1d)}
-.lui-pv-geology{background:radial-gradient(ellipse at 22% 34%,#f4c64f 0 19%,transparent 20%),radial-gradient(ellipse at 56% 62%,#db6e82 0 20%,transparent 21%),radial-gradient(ellipse at 80% 28%,#72bde0 0 17%,transparent 18%),radial-gradient(ellipse at 32% 78%,#6ac092 0 15%,transparent 16%),linear-gradient(135deg,#b98d57,#4e4535)}
-.lui-pv-relief{background:radial-gradient(ellipse at 28% 68%,#25688f 0 25%,transparent 26%),radial-gradient(ellipse at 66% 36%,#d9c48e 0 22%,transparent 23%),repeating-radial-gradient(ellipse at 56% 52%,transparent 0 8px,#ffffff4f 9px 10px,transparent 11px 19px),linear-gradient(135deg,#8ba07f,#4b5f4c)}
-.lui-pv-chelsa{background:repeating-linear-gradient(110deg,transparent 0 12px,#84d4ff42 13px 17px,transparent 18px 32px),radial-gradient(ellipse at 30% 34%,#5db8d6 0 22%,transparent 23%),radial-gradient(ellipse at 74% 68%,#c5e59d 0 24%,transparent 25%),linear-gradient(135deg,#2e5a67,#20333b)}
-.lui-pv-koppen{background:radial-gradient(ellipse at 19% 56%,#ec5a44 0 16%,transparent 17%),radial-gradient(ellipse at 40% 24%,#f0b74e 0 15%,transparent 16%),radial-gradient(ellipse at 66% 51%,#6fb86a 0 16%,transparent 17%),radial-gradient(ellipse at 88% 72%,#58a8d9 0 13%,transparent 14%),linear-gradient(135deg,#78785d,#2c3d39)}
-.lui-pv-population{background:radial-gradient(circle at 22% 35%,#fff 0 1.5px,transparent 2.5px),radial-gradient(circle at 30% 46%,#ffe6a0 0 1.5px,transparent 2.5px),radial-gradient(circle at 42% 29%,#fff 0 2px,transparent 3px),radial-gradient(circle at 62% 37%,#fff 0 2px,transparent 3px),radial-gradient(circle at 76% 68%,#ffe6a0 0 2px,transparent 3px),radial-gradient(ellipse at 52% 48%,#a66bdc,#5c2f9e 55%,#231c4a)}
-.lui-pv-airports{background:linear-gradient(149deg,transparent 46%,#d8efff9c 46% 48%,transparent 48%),linear-gradient(28deg,transparent 64%,#8cc9ee87 64% 66%,transparent 66%),radial-gradient(circle at 43% 46%,#fff 0 3px,transparent 5px),radial-gradient(circle at 73% 27%,#bfe6ff 0 2px,transparent 3.5px),radial-gradient(circle at 22% 70%,#bfe6ff 0 2px,transparent 3.5px),linear-gradient(135deg,#1f4565,#10283e)}
-.lui-pv-quake{background:repeating-radial-gradient(circle at 58% 46%,transparent 0 7px,#ffba70cc 8px 9px,transparent 10px 19px),radial-gradient(circle at 58% 46%,#ff845e 0 2.5px,transparent 4px),radial-gradient(circle at 24% 28%,#ffc97c99 0 1.5px,transparent 3px),radial-gradient(circle at 82% 74%,#ffc97c8f 0 1.5px,transparent 3px),linear-gradient(135deg,#392120,#1c1214)}
 
 @media(max-width:920px){
  #layerLibrary.lui-library{width:calc(100vw - 12px);height:calc(100dvh - 12px);border-radius:16px}
