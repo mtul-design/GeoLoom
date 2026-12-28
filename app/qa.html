@@ -357,7 +357,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=4"></script><script src="logs.js?v=9"></script><script src="settings.js?v=34"></script><script src="atlas.js?v=37"></script><script src="menus.js?v=17"></script><script src="osm.js?v=33"></script><script src="project.js?v=6"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=2"></script><script src="library.js?v=54"></script><script src="features.js?v=4"></script><script src="import-tables.js?v=1"></script><script src="exchange.js?v=2"></script><script src="navigation.js?v=32"></script><script src="ui.js?v=38"></script><script src="color-library.js?v=2"></script><script src="analysis-core.js?v=5"></script><script src="analysis.js?v=5"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=6"></script><script src="palette.js?v=7"></script><script src="properties.js?v=10"></script><script src="editor.js?v=16"></script><script src="vertices.js?v=3"></script><script src="terrain.js?v=48"></script><script src="profile.js?v=4"></script><script src="contours.js?v=37"></script><script src="atmosphere.js?v=30"></script><script src="sky.js?v=29"></script><script src="water.js?v=8"></script><script src="weather-core.js?v=2"></script><script src="weather.js?v=12"></script><script src="imagery.js?v=73"></script><script src="route.js?v=9"></script><script>
+<script src="vendor/maplibre-gl.js?v=4"></script><script src="logs.js?v=9"></script><script src="settings.js?v=34"></script><script src="atlas.js?v=38"></script><script src="menus.js?v=17"></script><script src="osm.js?v=33"></script><script src="project.js?v=6"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=2"></script><script src="library.js?v=54"></script><script src="features.js?v=4"></script><script src="import-tables.js?v=1"></script><script src="exchange.js?v=2"></script><script src="navigation.js?v=33"></script><script src="ui.js?v=38"></script><script src="color-library.js?v=2"></script><script src="analysis-core.js?v=5"></script><script src="analysis.js?v=5"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=6"></script><script src="palette.js?v=7"></script><script src="properties.js?v=10"></script><script src="editor.js?v=16"></script><script src="vertices.js?v=3"></script><script src="terrain.js?v=48"></script><script src="profile.js?v=4"></script><script src="contours.js?v=37"></script><script src="atmosphere.js?v=30"></script><script src="sky.js?v=29"></script><script src="water.js?v=8"></script><script src="weather-core.js?v=2"></script><script src="weather.js?v=12"></script><script src="imagery.js?v=73"></script><script src="route.js?v=9"></script><script>
 map.getCanvas().style.pointerEvents='none';
 const terrainTest=window.__geoLoomAppInfo?.terrainTest;
 const terrainDeadline=performance.now()+90000;
@@ -384,7 +384,12 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
    if(!demReady||!map.getTerrain()||!(map.queryTerrainElevation(center)>3000))continue;
    // The DEM manager may retain non-visible tiles after the last network response.
    if(!map.getSource('satellite')||!map.isSourceLoaded('satellite'))continue;
-   const restRatio=map.getPixelRatio();
+   const canvas=map.getCanvas();
+   const restWidth=canvas.width,restHeight=canvas.height;
+   let starts=0,ends=0;
+   const onStart=()=>starts++,onEnd=()=>ends++;
+   map.on('movestart',onStart);
+   map.on('moveend',onEnd);
    const frames=[];
    const record=()=>frames.push(performance.now());
    map.on('render',record);
@@ -398,7 +403,10 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
    const fps=(1000*gaps.length/elapsed).toFixed(1);
    const p95=Math.round(gaps[Math.ceil(gaps.length*.95)-1]);
    await new Promise(resolve=>setTimeout(resolve,450));
-   if(map.getPixelRatio()!==restRatio)throw Error('terrain resolution not restored');
+   map.off('movestart',onStart);
+   map.off('moveend',onEnd);
+   if(starts!==1||ends!==1)throw Error('terrain camera events '+starts+'/'+ends);
+   if(canvas.width!==restWidth||canvas.height!==restHeight)throw Error('terrain resolution not restored');
    const finalFrame=map.once('render');
    map.triggerRepaint();
    await waitForTerrainTest(finalFrame);

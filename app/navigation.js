@@ -142,41 +142,49 @@ async function showPlaceHeight(p,serial){
   if(serial===placeHeightSerial&&!signal.aborted)box.textContent=placeHeightText(value)
  }catch{}
 }
-// Scale the map framebuffer only. Controls and editor DOM stay at native resolution.
-let terrainRestRatio=null,terrainResize=false,terrainRestoreTimer;
+// MapLibre 5.15 setPixelRatio calls resize(), which stops gestures and emits
+// synthetic camera events. Only the drawing buffer changes during a preview.
+let terrainPreview=false,terrainRestoreTimer;
+function resizeTerrainBuffer(ratio){
+ const [width,height]=map._containerDimensions();
+ if(!width||!height)return;
+ map._resizeCanvas(width,height,ratio);
+ map.painter.resize(width,height,ratio);
+ map.triggerRepaint()
+}
 function useTerrainPreview(){
- if(terrainResize||!map.terrain||!map.style?.tileManagers)return;
- clearTimeout(terrainRestoreTimer);
- if(terrainRestRatio===null){
-  const ratio=map.getPixelRatio();
-  const canvas=map.getCanvas();
-  const previewRatio=Math.max(.65,ratio*Math.sqrt(950000/(canvas.width*canvas.height)));
+ if(!map.terrain||!map.style?.tileManagers)return;
+ if(!terrainPreview){
+  const [width,height]=map._containerDimensions();
+  const ratio=map._getClampedPixelRatio(width,height);
+  const previewRatio=Math.max(.65,Math.sqrt(950000/(width*height)));
   if(previewRatio>=ratio*.95)return;
-  terrainRestRatio=ratio;
-  terrainResize=true;
-  try{map.setPixelRatio(previewRatio)}
-  finally{terrainResize=false}
+  resizeTerrainBuffer(previewRatio);
+  terrainPreview=true
  }
  scheduleTerrainRestore()
 }
 function scheduleTerrainRestore(){
  clearTimeout(terrainRestoreTimer);
+ if(!terrainPreview)return;
  terrainRestoreTimer=setTimeout(()=>{
-  if(terrainRestRatio===null)return;
   if(map.isMoving()||look?.preview){scheduleTerrainRestore();return}
   if(!map.style?.tileManagers)return;
-  const ratio=terrainRestRatio;
-  terrainRestRatio=null;
-  terrainResize=true;
-  try{map.setPixelRatio(ratio)}
-  finally{terrainResize=false}
+  resizeTerrainBuffer(map._getClampedPixelRatio(...map._containerDimensions()));
+  terrainPreview=false
  },200)
+}
+function resetTerrainPreview(){
+ clearTimeout(terrainRestoreTimer);
+ terrainPreview=false
 }
 map.on('move',()=>{
  if(terrainActive&&map.isMoving())useTerrainPreview()
 });
-map.on('webglcontextrestored',scheduleTerrainRestore);
-map.on('remove',()=>clearTimeout(terrainRestoreTimer));
+// A real resize or context restoration already rebuilds the native buffer.
+map.on('resize',resetTerrainPreview);
+map.on('webglcontextlost',resetTerrainPreview);
+map.on('remove',resetTerrainPreview);
 
 // Updating the transform directly avoids moveend and zoomend for each pointer sample.
 function previewLook(camera){

@@ -148,6 +148,20 @@ if(window.chrome?.webview){
  map.on('webglcontextrestored',()=>map.once('render',reportMapRenderer))
 }
 const scaleBar=new maplibregl.ScaleControl({unit:options.units});
+// MapLibre 5.15 measures the scale with two synchronous terrain pixel reads.
+// Defer those reads until the final frame, when projection and depth are valid.
+const updateScale=scaleBar._onMove;
+let scalePending=false;
+scaleBar._onMove=()=>{
+ if(!map.terrain&&map.style)updateScale();
+ else scalePending=true
+};
+map.on('webglcontextrestored',()=>{scalePending=true});
+map.on('render',()=>{
+ if(!scalePending||map.isMoving()||!map.style||!map.painter?.style)return;
+ scalePending=false;
+ updateScale()
+});
 map.addControl(new maplibregl.AttributionControl({compact:false})).addControl(scaleBar,'bottom-left');
 const bottomLeft=map.getContainer().querySelector('.maplibregl-ctrl-bottom-left');
 if(bottomLeft)bottomLeft.append(document.querySelector('footer'));
