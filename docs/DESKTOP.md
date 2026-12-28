@@ -1,6 +1,10 @@
 # GeoLoom на компьютере
 
-## Текущая версия
+## Рабочая версия
+
+Ярлык GeoLoom на рабочем столе открывает Desktop Vulkan .4. [Пути к обеим сборкам и возврат к обычной версии](BACKLOG.md). Команды для текущей ветки приведены в разделе «Desktop Vulkan 1.0.7-vulkan.4» ниже.
+
+## Обычная версия из установщика
 
 GeoLoom для Windows x64 распространяется установщиком `GeoLoom-Setup-<версия>.exe` из [GitHub Releases](https://github.com/mtul-design/GeoLoom/releases/latest); установка пер-пользовательская, без прав администратора. Оболочка WinForms на .NET 10 (self-contained) открывает локальную страницу в WebView2; при отсутствии WebView2 Runtime установщик ставит его через Microsoft Evergreen Bootstrapper. MapLibre GL JS рисует глобус. Python и отдельный сервер при работе с атласом не нужны. Для локальной сборки см. [корневой README](../README.md).
 
