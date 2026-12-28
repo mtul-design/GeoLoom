@@ -579,6 +579,18 @@ function logView(){
 function logMapPerformance(){
  let started=performance.now(),last=null,stopped=null,frames=0,moving=0,gaps=[];
  let settled=[],interrupted=0,tasks=0,longestTask=0,observer;
+ // MapLibre destroys the style and its tile managers on context loss.
+ let contextLost=false;
+ const canSample=()=>!contextLost&&!!map.style?.tileManagers;
+ map.on('webglcontextlost',()=>{
+  contextLost=true;
+  last=stopped=null;
+  reset(performance.now())
+ });
+ map.on('webglcontextrestored',()=>{
+  contextLost=false;
+  reset(performance.now())
+ });
  const inMotion=()=>map.isMoving()||!!(typeof look!=='undefined'&&look);
  try{
   if(PerformanceObserver.supportedEntryTypes.includes('longtask')){
@@ -596,7 +608,7 @@ function logMapPerformance(){
  });
  map.on('moveend',()=>{stopped=performance.now()});
  map.on('render',()=>{
-  if(document.hidden)return;
+  if(document.hidden||!canSample())return;
   frames++;
   const now=performance.now();
   if(inMotion()){
@@ -616,7 +628,7 @@ function logMapPerformance(){
   reset(performance.now());last=stopped=null
  });
  const timer=setInterval(()=>{
-  if(document.hidden)return;
+  if(document.hidden||!canSample())return;
   const now=performance.now(),ms=now-started;
   if(ms<500)return;
   gaps.sort((a,b)=>a-b);

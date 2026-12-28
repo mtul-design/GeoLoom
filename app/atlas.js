@@ -112,6 +112,27 @@ const home={center:[36,37],zoom:Math.max(-1,Math.log2(Math.min(innerHeight,inner
 // globe camera helper and spherical transform throughout the zoom range.
 const globeProjection=['interpolate',['linear'],['zoom'],0,'vertical-perspective',24,'vertical-perspective'];
 const map=new maplibregl.Map({container:'map',style:{version:8,projection:{type:globeProjection},sources,layers},...initialCamera(home),minZoom:-1.6,maxZoom:16,maxPitch:85,cancelPendingTileRequestsWhileZooming:true,centerClampedToGround:false,localFontFamily:'IBM Plex Sans',attributionControl:false,renderWorldCopies:false});
+// Give WebGL time to restore the map without discarding editor state.
+let recoveryTimer;
+const recovery=document.createElement('div');
+recovery.setAttribute('role','alert');
+recovery.hidden=true;
+recovery.id='mapRecovery';
+const retry=document.createElement('button');
+retry.textContent='Перезагрузить';
+retry.onclick=()=>{
+ if(confirm('Перезагрузить карту? Несохранённые изменения могут быть потеряны.'))location.reload()
+};
+recovery.append('Потеряно соединение с видеодрайвером. ',retry);
+map.getContainer().after(recovery);
+map.on('webglcontextlost',()=>{
+ clearTimeout(recoveryTimer);
+ recoveryTimer=setTimeout(()=>{recovery.hidden=false},3000)
+});
+map.on('webglcontextrestored',()=>{
+ clearTimeout(recoveryTimer);
+ recovery.hidden=true
+});
 // The map can finish before the parser reaches imagery.js.
 const mapReady=map.once('load');
 if(window.chrome?.webview){

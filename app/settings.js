@@ -3,7 +3,7 @@ const defaultOptions={cacheLimit:'500',airQuality:'2',visibilityKm:'50',graphics
 const graphicsPresets={
  low:{lodBias:-.45,lodDrop:1.45,ringNearRho:.14,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:24,skyDpr:1,zoomTileSize:512,restTileSize:512,reserveBytes:8*1024*1024,hdReserveBytes:12*1024*1024},
  medium:{lodBias:-.25,lodDrop:1,ringNearRho:.15,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:36,skyDpr:1.5,zoomTileSize:512,restTileSize:256,reserveBytes:16*1024*1024,hdReserveBytes:24*1024*1024},
- high:{lodBias:0,lodDrop:.55,ringNearRho:.16,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:80,skyDpr:2,zoomTileSize:256,restTileSize:256,reserveBytes:24*1024*1024,hdReserveBytes:32*1024*1024}
+ high:{lodBias:0,lodDrop:.55,ringNearRho:.16,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:48,skyDpr:2,zoomTileSize:256,restTileSize:256,reserveBytes:24*1024*1024,hdReserveBytes:32*1024*1024}
 };
 let options={...defaultOptions};
 try{const saved=JSON.parse(localStorage.geoOptions||'{}');
@@ -28,7 +28,8 @@ function showCacheLimit(){
  $('cacheLimit').setAttribute('aria-valuetext',label)
 }
 function terrainTextureSize(){
- return options.graphicsQuality==='high'?1024:options.graphicsQuality==='low'?256:512
+ // High used 1024² per draped tile, four times the storage of a 512² target.
+ return options.graphicsQuality==='low'?256:512
 }
 function graphicsPreset(){return graphicsPresets[options.graphicsQuality]||graphicsPresets.medium}
 function initialCamera(home){

@@ -142,13 +142,47 @@ async function showPlaceHeight(p,serial){
   if(serial===placeHeightSerial&&!signal.aborted)box.textContent=placeHeightText(value)
  }catch{}
 }
-// Preview orientation in the pinned globe transform. A full jumpTo for each
-// pointer sample also fires zoomend/moveend and rebuilds terrain targets.
+// Scale the map framebuffer only. Controls and editor DOM stay at native resolution.
+let terrainRestRatio=null,terrainResize=false,terrainRestoreTimer;
+function useTerrainPreview(){
+ if(terrainResize||!map.terrain||!map.style?.tileManagers)return;
+ clearTimeout(terrainRestoreTimer);
+ if(terrainRestRatio===null){
+  const ratio=map.getPixelRatio();
+  const canvas=map.getCanvas();
+  const previewRatio=Math.max(.65,ratio*Math.sqrt(950000/(canvas.width*canvas.height)));
+  if(previewRatio>=ratio*.95)return;
+  terrainRestRatio=ratio;
+  terrainResize=true;
+  try{map.setPixelRatio(previewRatio)}
+  finally{terrainResize=false}
+ }
+ scheduleTerrainRestore()
+}
+function scheduleTerrainRestore(){
+ clearTimeout(terrainRestoreTimer);
+ terrainRestoreTimer=setTimeout(()=>{
+  if(terrainRestRatio===null)return;
+  if(map.isMoving()||look?.preview){scheduleTerrainRestore();return}
+  if(!map.style?.tileManagers)return;
+  const ratio=terrainRestRatio;
+  terrainRestRatio=null;
+  terrainResize=true;
+  try{map.setPixelRatio(ratio)}
+  finally{terrainResize=false}
+ },200)
+}
+map.on('move',()=>{
+ if(terrainActive&&map.isMoving())useTerrainPreview()
+});
+map.on('webglcontextrestored',scheduleTerrainRestore);
+map.on('remove',()=>clearTimeout(terrainRestoreTimer));
+
+// Updating the transform directly avoids moveend and zoomend for each pointer sample.
 function previewLook(camera){
  const t=map.transform;
  if(!look.preview){
-  look.pixelRatio=map.getPixelRatio();
-  if(options.graphicsQuality!=='high')map.setPixelRatio(Math.min(look.pixelRatio,.75));
+  useTerrainPreview();
   stopWarmup();setTerrainLightVisible(false)
  }
  look.preview=camera;
@@ -163,7 +197,7 @@ function finishLook(){
  const state=look,pose=lookPose(state.angle);
  if(!pose.native&&state.turn!==state.toTurn){stopTurn();state.turn=state.toTurn;applyLook(state)}
  if(state.preview){
-  if(map.getPixelRatio()!==state.pixelRatio)map.setPixelRatio(state.pixelRatio);
+  scheduleTerrainRestore();
   map.jumpTo(state.preview)
  }
  if(pose.native)resetLookSky();
@@ -320,7 +354,7 @@ function applyLook(state){
   if(state===look&&terrainActive&&(look.preview||pitch>=78)&&zoom>=12)previewLook(camera);
   else{
    if(state.preview){
-    map.setPixelRatio(state.pixelRatio);state.preview=null
+    state.preview=null; scheduleTerrainRestore()
    }
    map.jumpTo(camera)
   }

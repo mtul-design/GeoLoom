@@ -292,7 +292,7 @@ function switchDem(){
  setSceneStatus('terrain','Загрузка высот · '+activeDem().name+'…')
 }
 function setTerrainLightVisible(on){
- if(!map.getLayer('sunlight'))return;
+ if(!map.style||!map.getLayer('sunlight'))return;
  const v=on?'visible':'none';
  if(map.getLayoutProperty('sunlight','visibility')!==v)map.setLayoutProperty('sunlight','visibility',v)
 }
@@ -316,6 +316,12 @@ function syncTerrainLight(){
 // Consecutive jumpTo calls each emit moveend. Avoid invalidating all
 // terrain textures twice per frame during orbit and look gestures.
 let restoreLighting;
+map.on('webglcontextlost',()=>clearTimeout(restoreLighting));
+map.on('webglcontextrestored',()=>{
+ map.once('render',()=>{
+  if(lightActive&&!map.isMoving())setTerrainLightVisible(true)
+ })
+});
 map.on('movestart',()=>{
  clearTimeout(restoreLighting);
  if(lightActive)setTerrainLightVisible(false)
