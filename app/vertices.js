@@ -2,24 +2,44 @@
 const nodes=document.createElement('div');
 nodes.className='geo-nodes';
 map.getContainer().append(nodes);
+let nodeKey,midpointPath,midpointKind,midpoints;
+function clearNodes(){
+ if(nodes.firstChild)nodes.replaceChildren();
+ nodeKey=midpointPath=midpoints=null
+}
 function paintNodes(){
+ if(editTool!=='vertices'||(!mode&&!editId&&!preview)||!$('mine').checked)return clearNodes();
+ // History snapshots and preview edits replace their arrays. Avoid even constructing
+ // a draft (including its unique name) on each render of a stationary path.
+ const key=[mode,route,draftStyle,draftShape,editId,preview,rows,book,nodeIndex,innerWidth,innerHeight,GeoScene.projectionRevision()];
+ if(nodeKey&&key.every((v,i)=>v===nodeKey[i]))return;
  const r=preview||activeObject();
- if(!r||(editId&&!isVisible(r))||editTool!=='vertices'||!vertexMode(r.kind)||!$('mine').checked||r.showPoints===false){
-  nodes.replaceChildren();return
- }
+ if(!r||(editId&&!isVisible(r))||!vertexMode(r.kind)||r.showPoints===false)return clearNodes();
+ nodeKey=key;
  let count=0;
  function mark(p,index,insert){
   const pt=map.project(p);
   if(pt.x<0||pt.y<0||pt.x>innerWidth||pt.y>innerHeight||map.transform.isLocationOccluded(maplibregl.LngLat.convert(p)))return;
   let b=nodes.children[count++];
   if(!b){b=document.createElement('button');nodes.append(b)}
-  b.className=insert?'insert':index===nodeIndex?'chosen':'';
-  b.dataset.index=index;b.setAttribute('aria-label',(insert?'Вставить узел ':'Вершина ')+(index+1));
-  b.style.transform='translate('+pt.x+'px,'+pt.y+'px) translate(-50%,-50%)'
+  const cls=insert?'insert':index===nodeIndex?'chosen':'';
+  if(b.className!==cls)b.className=cls;
+  if(b.dataset.index!==String(index))b.dataset.index=index;
+  const label=(insert?'Вставить узел ':'Вершина ')+(index+1);
+  if(b.getAttribute('aria-label')!==label)b.setAttribute('aria-label',label);
+  // CSSOM rounds coordinates on readback. Keep the precise inputs on the button.
+  if(b.nodeX!==pt.x||b.nodeY!==pt.y){
+   b.nodeX=pt.x;b.nodeY=pt.y;
+   b.style.transform='translate('+pt.x+'px,'+pt.y+'px) translate(-50%,-50%)'
+  }
  }
  const pts=r.pts;
- if(r.kind!=='line'&&pts.length>=2)for(let i=1;i<pts.length+Number(r.kind==='polygon'&&pts.length>=3);i++)
-  mark(arcPoint(pts[i-1],pts[i%pts.length],.5),i,true);
+ if(midpointPath!==pts||midpointKind!==r.kind){
+  midpointPath=pts;midpointKind=r.kind;midpoints=[];
+  if(r.kind!=='line'&&pts.length>=2)for(let i=1;i<pts.length+Number(r.kind==='polygon'&&pts.length>=3);i++)
+   midpoints.push(arcPoint(pts[i-1],pts[i%pts.length],.5))
+ }
+ midpoints.forEach((p,i)=>mark(p,i+1,true));
  pts.forEach((p,i)=>mark(p,i,false));
  while(nodes.children.length>count)nodes.lastChild.remove()
 }

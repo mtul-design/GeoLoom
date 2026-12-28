@@ -9,6 +9,23 @@ const GeoScene=(()=>{
  const meshCache=new WeakMap();
  let items=[],active=null,tool='',hits=[],svg,drag,renderer;
 
+ // previewLook and stepPanSettle can change the camera without a move event.
+ // Compare all 16 doubles, never the projected vertices or the mutable matrix reference.
+ const matrix=new Float64Array(16);
+ let revision=0,width,height,tileZoom,exaggeration;
+ function projectionRevision(){
+  const tr=map.transform,m=tr.modelViewProjectionMatrix;
+  let changed=width!==tr.width||height!==tr.height||
+   tileZoom!==tr.tileZoom||exaggeration!==map.terrain?.exaggeration;
+  for(let i=0;!changed&&i<16;i++)changed=matrix[i]!==m[i];
+  if(changed){
+   width=tr.width;height=tr.height;
+   tileZoom=tr.tileZoom;exaggeration=map.terrain?.exaggeration;
+   matrix.set(m);revision++
+  }
+  return revision
+ }
+
  // queryTerrainElevation reports 0 both at sea level and for missing data.
  // Use the exact tile, interpolator and zoom used by MapLibre's project().
  function elevation(p){
@@ -233,7 +250,9 @@ const GeoScene=(()=>{
  function setup(){
   if(!svg){
    setupHandles();
-   map.on('webglcontextrestored',()=>{renderer=null})
+   map.on('terrain',()=>revision++);
+   map.on('sourcedata',e=>{if(e.sourceId==='heightmap'&&e.tile)revision++});
+   map.on('webglcontextlost',()=>{renderer=null;hits=[];revision++})
   }
   if(!map.getLayer('editor-scene'))map.addLayer({id:'editor-scene',type:'custom',renderingMode:'3d',render,
    onRemove(){renderer?.dispose();renderer=null}})
@@ -436,5 +455,5 @@ const GeoScene=(()=>{
    e.preventDefault();e.stopImmediatePropagation();finish(false)
   },true)
  }
- return {setup,update,hit,elevation,ready,dragging:()=>!!drag};
+ return {setup,update,hit,elevation,ready,projectionRevision,dragging:()=>!!drag};
 })();

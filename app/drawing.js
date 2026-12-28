@@ -3,6 +3,7 @@
 const drawStateIds=new Set(), drawingLayers=new Map();
 let lastDrawing=null,layerOrder='';
 function syncSelectionState(){
+ if(!map.style)return;
  if(!map.getSource('draw'))return;
  const ids=new Set([...drawStateIds,selected,editId]);drawStateIds.clear();
  for(const id of ids)if(id){
@@ -76,6 +77,7 @@ function drawingFeatures(r,out){
  }
 }
 function draw(){
+ if(!map.style)return;
  const source=map.getSource('draw');if(!source)return;
  syncDrawingLayers();
  const show=$('mine').checked, draft=currentDraft();

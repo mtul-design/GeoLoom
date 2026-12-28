@@ -42,6 +42,11 @@ def run(pw, url):
     assert ev('map.getCenter().toArray()') == center
     Path('artifacts').mkdir(exist_ok=True)
     p.screenshot(path='artifacts/nodes.png')
+    p.locator('.geo-nodes button.insert').last.click()
+    p.wait_for_function('route.length===5')
+    assert ev("nodes.querySelectorAll('button.insert').length===4")
+    p.keyboard.press('Control+z')
+    p.wait_for_function("route.length===4 && nodes.querySelectorAll('button.insert').length===3")
     for draft in (True, False):
         before = ev('activeObject().pts')
         b = p.locator('.geo-nodes button:not(.insert)').nth(1)
