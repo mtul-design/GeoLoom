@@ -210,6 +210,12 @@
   preferences.stackOrder = order;
   saveLayerPreferences();
  }
+ function stepPriority(input, delta) {
+  const current = input.valueAsNumber, next = current + delta;
+  if (!Number.isInteger(current) || next < 2 || next > Number(input.max)) return;
+  input.value = String(next);
+  changePriority(input);
+ }
  function activeNumbers(layers) {
   const active = layers.filter(l => l.on);
   const map = new Map();
@@ -236,7 +242,7 @@
   const title = esc(layer.title);
   const id = esc(layer.id);
   const rank = number != null
-   ? `<input type="number" class="stack-rank" aria-label="Приоритет · ${title}. Чем больше число, тем выше слой" value="${number}" min="2" max="${max}" step="1" inputmode="numeric">`
+   ? `<input type="number" class="stack-rank" aria-label="Приоритет · ${title}. Чем больше число, тем выше слой. Стрелки влево и вправо меняют номер" title="Стрелки ← → меняют номер слоя" value="${number}" min="2" max="${max}" step="1" inputmode="numeric">`
    : `<span class="stack-rank is-off" title="Слой выключен — включите его, чтобы задать приоритет" aria-hidden="true">—</span>`;
   return `<div class="lui-qrow ${on ? 'is-on' : ''}" data-layer="${id}">
     ${rank}
@@ -527,6 +533,9 @@
    if (t.matches('input.lui-q-check')) setLayerOn(t.dataset.layer, t.checked);
   });
   panel.addEventListener('keydown', (e) => {
+   if (e.target.matches('.stack-rank') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+    e.preventDefault(); stepPriority(e.target, e.key === 'ArrowRight' ? 1 : -1); return;
+   }
    if (e.key === 'Enter' && e.target.matches('.stack-rank')) { e.preventDefault(); changePriority(e.target); return; }
    if (e.key === 'Escape' && !$('#baseChoices')?.hidden) {
     e.preventDefault(); e.stopPropagation(); choices(false); document.getElementById(preferences.base)?.focus();

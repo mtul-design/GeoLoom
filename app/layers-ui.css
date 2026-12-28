@@ -264,7 +264,7 @@
 #layers .lui-qrow label{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:34px;padding:2px 0;font:400 13px/1.25 var(--ui);cursor:pointer;overflow-wrap:anywhere}
 #layers .lui-qrow-name{white-space:normal;overflow-wrap:anywhere}
 #layers .lui-qrow input.lui-q-check{appearance:auto;-webkit-appearance:auto;width:16px;height:16px;margin:0;accent-color:var(--water);flex:none;cursor:pointer}
-#layers .lui-qrow .stack-rank{box-sizing:border-box;flex:none;width:38px;height:32px;min-height:32px;margin:0;padding:0 2px;border:1px solid var(--rule);border-radius:8px;background:var(--surface);color:var(--text);font:600 13px/1 var(--ui);font-variant-numeric:tabular-nums;text-align:center;appearance:textfield;-moz-appearance:textfield}
+#layers .lui-qrow .stack-rank{box-sizing:border-box;flex:none;width:34px;height:32px;min-height:32px;margin:0;padding:0 2px;border:1px solid var(--rule);border-radius:7px;background:var(--surface);color:var(--text);font:500 12px/1 var(--ui);font-variant-numeric:tabular-nums;text-align:center;appearance:textfield;-moz-appearance:textfield}
 #layers .stack-rank::-webkit-outer-spin-button,#layers .stack-rank::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 #layers .stack-rank:hover{border-color:var(--lui-rule-strong)}
 #layers .stack-rank:focus{border-color:var(--water);outline:2px solid var(--water);outline-offset:1px}

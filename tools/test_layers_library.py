@@ -344,6 +344,27 @@ def check_ui(pw, url):
     assert page.locator('.lui-qrow[data-layer="emodnet"] .stack-rank').input_value() == "6"
     assert page.locator('.lui-qrow[data-layer="emodnet"] .stack-rank').evaluate("el=>el===document.activeElement")
     assert ranks()["city"] == "5" and ranks()["water"] == "3" and ranks()["macrostrat"] == "2", ranks()
+    rank_style = page.locator('.lui-qrow[data-layer="emodnet"] .stack-rank').evaluate("el=>{const s=getComputedStyle(el);return [el.getBoundingClientRect().width, el.getBoundingClientRect().height, parseFloat(s.fontSize), s.fontWeight]}")
+    assert rank_style[0] <= 34 and float(rank_style[2]) <= 12 and rank_style[3] == "500", rank_style
+    rank = page.locator('.lui-qrow[data-layer="emodnet"] .stack-rank')
+    rank.press("ArrowLeft")
+    page.wait_for_timeout(150)
+    assert ranks()["emodnet"] == "5" and ranks()["city"] == "6", ranks()
+    assert page.locator('.lui-qrow[data-layer="emodnet"] .stack-rank').evaluate("el=>el===document.activeElement")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    page.wait_for_timeout(150)
+    assert ranks()["emodnet"] == "6" and ranks()["city"] == "5", ranks()
+    page.keyboard.press("ArrowRight")
+    assert ranks()["emodnet"] == "6"
+    order = page.evaluate("()=>{const o=map.getLayersOrder();return ['macrostrat','lakes','rivers','borders','cities','emodnet'].map(id=>o.indexOf(id))}")
+    assert all(i >= 0 for i in order) and order == sorted(order), order
+    page.keyboard.press("ArrowLeft")
+    page.wait_for_timeout(150)
+    assert ranks()["emodnet"] == "5" and ranks()["city"] == "6", ranks()
+    rank.fill("6")
+    rank.press("Enter")
+    page.wait_for_timeout(200)
     layer_order = page.evaluate("()=>{const o=map.getLayersOrder();return ['macrostrat','lakes','rivers','borders','cities','emodnet'].map(id=>o.indexOf(id))}")
     assert all(i >= 0 for i in layer_order) and layer_order == sorted(layer_order), layer_order
     rank = page.locator('.lui-qrow[data-layer="emodnet"] .stack-rank')
