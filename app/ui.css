@@ -148,6 +148,15 @@ nav i{margin:0 4px;border-color:var(--rule)}
 .zoom button:hover{background:var(--surface);color:var(--water);border-color:color-mix(in srgb,var(--water) 35%,var(--border))}
 #north{border-radius:50%;margin-bottom:4px}
 #plus{border-radius:12px 12px 6px 6px}#minus{border-radius:6px 6px 12px 12px}
+.detail-ctl{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:4px;padding:5px 7px;border:1px solid var(--panel-border);border-radius:13px;background:var(--glass);backdrop-filter:blur(4px);box-shadow:var(--panel-shadow);color:var(--text);font-size:11px}
+.detail-ctl .detail-title{color:var(--muted);font-weight:600;margin-right:2px;white-space:nowrap}
+.detail-ctl button{width:26px;min-width:26px;height:26px;min-height:26px;padding:0;border:1px solid var(--rule);border-radius:8px;background:var(--surface);color:var(--text);font-size:15px;line-height:1;justify-content:center}
+.detail-ctl button:hover{background:var(--bg);color:var(--water)}
+#detailFactor{width:96px;margin:0;accent-color:var(--water);cursor:pointer}
+#detailValue{width:44px;font:600 11px var(--mono);color:var(--water);font-variant-numeric:tabular-nums}
+#detailValue:hover{background:var(--bg)}
+@media(max-width:1150px){.detail-ctl{top:64px}.detail-ctl .detail-title{display:none}#detailFactor{width:90px}}
+@media(max-width:560px){.detail-ctl{top:112px}}
 
 aside{top:66px;left:var(--gap);width:min(352px,calc(100vw - 24px));max-height:calc(100vh - 122px);padding:0;gap:0;border-radius:18px;overflow:hidden;border:1px solid var(--panel-border);box-shadow:var(--panel-shadow);display:flex;flex-direction:column}
 .lib-head{display:grid;gap:10px;padding:14px 14px 12px;border-bottom:1px solid var(--rule);background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 93%,var(--water) 7%),var(--surface))}

@@ -275,8 +275,10 @@ function sentinelUrl(z,x,y){
 // Quantized quadtree rings around the camera: finest tiles near the nadir,
 // discrete coarser rings toward the horizon, one level coarser while panning.
 let ringMoving=false,ringZoom=false;
+function detailShift(){return typeof detailFactor==='function'?detailFactor():0}
 function viewLod(zoom,distance,height,centerDistance,fov){
  const preset=graphicsPreset();
+ const detail=detailShift(),bias=(preset.lodBias||0)+detail;
  const tilt=centerDistance>0?Math.max(-1,Math.min(1,height/centerDistance)):1;
  const rho=centerDistance>0?distance/centerDistance:0;
  const scale=centerDistance>0?Math.hypot(distance,height)/centerDistance:1;
@@ -294,23 +296,24 @@ function viewLod(zoom,distance,height,centerDistance,fov){
  // Keep the centre ring sharp during a gesture so its detail starts loading
  // before the camera stops; only outer rings drop one extra level.
  if(ringMoving&&!ringZoom&&off<=0)off-=preset.ringMotion??1;
- // At high tilt the visible ground area grows sharply; keep the centre crisp
- // in the near ring and the rest one level coarser (two on far zoom-out).
- const tiltDrop=tilt<.62?(zoom<12?2:1):0;
- const base=Math.min(Math.round(zoom+(preset.lodBias||0)),preset.maxLevel??Infinity)-tiltDrop;
+ // No blanket tilt drop: the focus ring keeps full detail at any pitch and
+ // the distance rings above thin out only the horizon.
+ const maxLevel=(preset.maxLevel??16)+Math.max(0,detail);
+ const base=Math.min(Math.round(zoom+bias),maxLevel);
  const level=base+off;
  // Preserve strict preset ordering for diagnostics; MapLibre still rounds to level.
- return level+(preset.lodBias||0)*.01
+ return level+bias*.01
 }
 function esriLod(zoom,distance,height,centerDistance,fov){
  const level=viewLod(zoom,distance,height,centerDistance,fov);
  if(centerDistance<=0)return level;
+ const bias=(graphicsPreset().lodBias||0)+detailShift();
  // Distance is measured to the nearest edge of a quadtree node. Allow
  // the parent of the focus tile to subdivide even at oblique angles.
  const focus=Math.sqrt(Math.max(0,centerDistance**2-height**2));
  if(zoom<12&&height<.62*centerDistance&&zoom>=7){
   const delta=(distance-focus)/centerDistance;
-  const target=Math.round(zoom+graphicsPreset().lodBias);
+  const target=Math.round(zoom+bias);
   if(delta>=-.70&&delta<=.12)return target;
   if(delta<=.24)return target-1
  }
@@ -327,12 +330,13 @@ map.on('moveend',()=>{
  if(ringUpdateFrame)return;
  ringUpdateFrame=requestAnimationFrame(()=>{ringUpdateFrame=0;map._update(true);map.triggerRepaint()})
 });
-// Smooth distance-based level for terrain DEM tiles.
+// Smooth distance-based level for terrain DEM tiles: the focus keeps the
+// requested zoom, near tiles can gain one level, the horizon thins smoothly.
 function detailLod(zoom,distance,height,centerDistance){
- const scale=Math.hypot(distance,height)/centerDistance;
- const tilt=height/centerDistance;
- const grazing=Math.max(0,1-tilt/.65),preset=graphicsPreset();
- return zoom+Math.min(1,-Math.log2(scale))-grazing*Math.min(2.5,scale*2.7)*preset.lodDrop+preset.lodBias
+ const preset=graphicsPreset();
+ const scale=Math.max(.05,centerDistance>0?Math.hypot(distance,height)/centerDistance:1);
+ const far=Math.max(0,Math.log2(scale));
+ return zoom+Math.min(1,-Math.log2(scale))-far*(preset.lodDrop??.55)*.5+(preset.lodBias||0)+detailShift()
 }
 function imageryResolution(size){
  if(!map.style?._loaded)return;
@@ -561,9 +565,9 @@ async function warmNearby(target=null,allowMoving=false){
  const seen=new Set(),ancestors=[],border=[];
  let candidates=[];
  if(target){
-  const preset=graphicsPreset(),maxz=Math.min(preset.maxLevel??16,providers[id].maxzoom);
+  const preset=graphicsPreset(),detail=detailShift(),maxz=Math.min((preset.maxLevel??16)+Math.max(0,detail),providers[id].maxzoom);
   const tileZoom=(target.zoomAhead??map.getZoom())+Math.log2(512/preset.restTileSize);
-  const z=Math.max(minzoom,Math.min(maxz,Math.round(tileZoom+(preset.lodBias||0))));
+  const z=Math.max(minzoom,Math.min(maxz,Math.round(tileZoom+(preset.lodBias||0)+detail)));
   const n=2**z,tx=((Math.floor(target.x*n)%n)+n)%n,ty=Math.max(0,Math.min(n-1,Math.floor(target.y*n)));
   const predicted=[];
   const add=(zz,col,row,kind)=>{
@@ -871,8 +875,8 @@ map.on('zoom',()=>{
  const direction=Math.sign(zoom-previous);
  if(zoom===previous)return;
  if(document.hidden||connectionsConstrained()){stopForecast();return}
- const preset=graphicsPreset(),tileZoom=zoom+Math.log2(512/(ringZoom?preset.zoomTileSize:preset.restTileSize));
- const z=Math.min(preset.maxLevel,providers[id].maxzoom,Math.round(tileZoom+preset.lodBias)+direction);
+ const preset=graphicsPreset(),detail=detailShift(),maxLevel=(preset.maxLevel??16)+Math.max(0,detail),tileZoom=zoom+Math.log2(512/(ringZoom?preset.zoomTileSize:preset.restTileSize));
+ const z=Math.min(maxLevel,providers[id].maxzoom,Math.round(tileZoom+preset.lodBias+detail)+direction);
  if(id==='satellite'&&z<ONLINE_MIN_ZOOM)return;
  if(z<1)return;
  const n=2**z,p=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
