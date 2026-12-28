@@ -192,6 +192,46 @@ def main():
             assert fixed == {'v': '1.75', 'f': 1.75, 'slider': '1.75', 'text': '+1,75'}, fixed
             assert not errors5, errors5
             ctx5.close()
+
+            # High-detail Esri and WorldCover keep bounded tile counts.
+            ctx6, page6, errors6 = perf.open_page(
+                browser, url, rec,
+                layers={'base': 'satellite', 'satelliteMode': 'esri', 'modeVersion': 2,
+                        'terrain': True, 'space': False, 'contours': False, 'osmEnabled': False},
+                options={'graphicsQuality': 'high', 'detailFactor': '1.75', 'startup': 'don'},
+                viewport=(1600, 900))
+            perf.wait_ready_idle(page6)
+            page6.evaluate("map.jumpTo({center:[10.977,46.6616],zoom:13.7014,pitch:53.96,bearing:-30.44})")
+            page6.wait_for_function("map.getSource('hd') && map.style.tileManagers.hd.getRenderableIds().length>0 && map.style.tileManagers.heightmap?.getRenderableIds?.().length>0", timeout=15000)
+            hd = page6.evaluate("""() => {
+              const tm=map.style.tileManagers.hd, ids=tm.getRenderableIds(), zs={};
+              for(const k of ids){const z=tm.getTileByID(k)?.tileID?.canonical?.z ?? +String(k).split('/')[0]; zs[z]=(zs[z]||0)+1;}
+              return {tileSize:map.getSource('hd').tileSize, count:ids.length, zs,
+                heightmap:map.style.tileManagers.heightmap.getRenderableIds().length,
+                stacks:map.painter?.renderToTexture?._stacks?.length};
+            }""")
+            assert hd['tileSize'] == 512 and 10 < hd['count'] < 250 and max(map(int, hd['zs'])) <= 16, hd
+            assert hd['heightmap'] > 0 and hd['stacks'] == 1, hd
+            sizes = page6.evaluate("""() => {
+              const high=map.getSource('hd').tileSize, out={high};
+              options.detailFactor='0';applyGraphics();out.detail0=map.getSource('hd').tileSize;
+              options.graphicsQuality='medium';out.medium=hdTileSize();
+              options.graphicsQuality='low';out.low=hdTileSize();
+              options.graphicsQuality='high';options.detailFactor='1.75';applyGraphics();
+              out.restored=map.getSource('hd').tileSize;
+              return out;
+            }""")
+            assert sizes == {'high': 512, 'detail0': 256, 'medium': 256, 'low': 512, 'restored': 512}, sizes
+            wc_url = page6.evaluate("""async () => {
+              const orig=window.fetch; let url='';
+              window.fetch=(u,...a)=>{url=String(u?.url||u); return Promise.reject(new Error('probe'));};
+              try{await maplibregl.config.REGISTERED_PROTOCOLS.worldcover({url:'worldcover://10/550/350'},new AbortController());}catch{}
+              window.fetch=orig; return url;
+            }""")
+            assert 'WIDTH=512' in wc_url and 'HEIGHT=512' in wc_url, wc_url
+            assert page6.evaluate("providers.worldcover.tileSize===512"), page6.evaluate("providers.worldcover")
+            assert not errors6, errors6
+            ctx6.close()
             browser.close()
     finally:
         srv.shutdown()

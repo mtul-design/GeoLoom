@@ -5,7 +5,7 @@ const providers={
  attribution:'<a href="https://www.esri.com/">Esri World Imagery</a> · Esri, Maxar, Earthstar Geographics, and the GIS User Community · водная маска © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',exportAllowed:false},
  night:{maxzoom:8,url:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_CityLights_2012/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
  attribution:'VIIRS 2012 · NASA Earth Observatory / NOAA via NASA GIBS',exportAllowed:false},
- worldcover:{minzoom:0,maxzoom:15,url:'worldcover://{z}/{x}/{y}',
+ worldcover:{minzoom:0,maxzoom:15,tileSize:512,url:'worldcover://{z}/{x}/{y}',
  attribution:'<a href="https://esa-worldcover.org/">ESA WorldCover project 2021</a> / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · CC BY 4.0 · Terrascope / VITO Remote Sensing',exportAllowed:false}
 };
 // Open raster layers are declared in open-layers.js. Every one is an ordinary
@@ -40,7 +40,7 @@ maplibregl.addProtocol('worldcover',async({url},controller)=>{
  if(!m)throw Error('Некорректный адрес WorldCover');
  const [,zs,xs,ys]=m,z=+zs,x=+xs,y=+ys,n=2**z,C=40075016.68557849;
  const bbox=[(x/n-.5)*C,(.5-(y+1)/n)*C,((x+1)/n-.5)*C,(.5-y/n)*C].map(v=>v.toFixed(2)).join(',');
- const query=new URLSearchParams({SERVICE:'WMS',VERSION:'1.1.1',REQUEST:'GetMap',LAYERS:'esa-worldcover-map-10m-2021-v2_map',STYLES:'',FORMAT:'image/png',TRANSPARENT:'true',WIDTH:'256',HEIGHT:'256',SRS:'EPSG:3857',BBOX:bbox});
+ const query=new URLSearchParams({SERVICE:'WMS',VERSION:'1.1.1',REQUEST:'GetMap',LAYERS:'esa-worldcover-map-10m-2021-v2_map',STYLES:'',FORMAT:'image/png',TRANSPARENT:'true',WIDTH:'512',HEIGHT:'512',SRS:'EPSG:3857',BBOX:bbox});
  const res=await fetch('https://mapproxy.terrascope.be/mapproxy/service?'+query,{signal:controller.signal});
  if(!res.ok)throw Error('WorldCover HTTP '+res.status);
  return {data:await res.arrayBuffer()}
@@ -341,11 +341,18 @@ function detailLod(zoom,distance,height,centerDistance){
  const far=Math.max(0,Math.log2(scale));
  return zoom+Math.min(1,-Math.log2(scale))-far*(preset.lodDrop??.55)*.5+(preset.lodBias||0)+scaledDetail(scale)
 }
+function hdTileSize(){
+ const base=graphicsPreset().restTileSize;
+ // Esri serves 256px tiles. High's +1.75 boost would pick z17 (573 tiles at
+ // z13.7, ~5 samples per screen pixel). Use a 512 grid only when the boost
+ // still leaves at least native DPR2 sampling, trimming one invisible level.
+ return detailShift()>=1.5?Math.max(512,base):base
+}
 function imageryResolution(size){
  if(!map.style?._loaded)return;
  for(const id of ['overview','satellite','hd']){
   const source=map.getSource(id);
-  if(source)source.tileSize=graphicsPreset().restTileSize
+  if(source)source.tileSize=id==='hd'?hdTileSize():graphicsPreset().restTileSize
  }
 }
 // Keep the target resolution stable across the gesture boundary.
@@ -1196,7 +1203,7 @@ function raster(id,active){
   const sat=id==='satellite'||id==='hd';
   const preset=graphicsPreset();
   const coarse=map.isMoving()&&!sat;
-  const tileSize=sat?(coarse?preset.zoomTileSize:preset.restTileSize):(config.tileSize||256);
+  const tileSize=id==='hd'?hdTileSize():(sat?(coarse?preset.zoomTileSize:preset.restTileSize):(config.tileSize||256));
   map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':id==='hd'?'hd://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:config.attribution});
   configureRasterLod(id);
   // Zoom changes recreate the base tiles while overlays stay mounted.
