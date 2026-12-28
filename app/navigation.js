@@ -145,23 +145,23 @@ async function showPlaceHeight(p,serial){
 // MapLibre 5.15 setPixelRatio calls resize(), which stops gestures and emits
 // synthetic camera events. Only the drawing buffer changes during a preview.
 let terrainPreview=false,terrainRestoreTimer;
-function resizeTerrainBuffer(ratio){
- const [width,height]=map._containerDimensions();
- if(!width||!height)return;
+function resizeTerrainBuffer(preview){
+ if(typeof map._containerDimensions!=='function'||typeof map._getClampedPixelRatio!=='function'||
+    typeof map._resizeCanvas!=='function'||typeof map.painter?.resize!=='function')return false;
+ const dims=map._containerDimensions();
+ if(!Array.isArray(dims)||!dims.every(n=>Number.isFinite(n)&&n>0)||dims.length!==2)return false;
+ const [width,height]=dims,native=map._getClampedPixelRatio(width,height);
+ if(!Number.isFinite(native)||native<=0)return false;
+ const ratio=preview?Math.max(.65,Math.sqrt(950000/(width*height))):native;
+ if(preview&&ratio>=native*.95)return false;
  map._resizeCanvas(width,height,ratio);
  map.painter.resize(width,height,ratio);
- map.triggerRepaint()
+ map.triggerRepaint();
+ return true
 }
 function useTerrainPreview(){
  if(!map.terrain||!map.style?.tileManagers)return;
- if(!terrainPreview){
-  const [width,height]=map._containerDimensions();
-  const ratio=map._getClampedPixelRatio(width,height);
-  const previewRatio=Math.max(.65,Math.sqrt(950000/(width*height)));
-  if(previewRatio>=ratio*.95)return;
-  resizeTerrainBuffer(previewRatio);
-  terrainPreview=true
- }
+ if(!terrainPreview)terrainPreview=resizeTerrainBuffer(true);
  scheduleTerrainRestore()
 }
 function scheduleTerrainRestore(){
@@ -170,7 +170,7 @@ function scheduleTerrainRestore(){
  terrainRestoreTimer=setTimeout(()=>{
   if(map.isMoving()||look?.preview){scheduleTerrainRestore();return}
   if(!map.style?.tileManagers)return;
-  resizeTerrainBuffer(map._getClampedPixelRatio(...map._containerDimensions()));
+  if(!resizeTerrainBuffer(false))map.resize();
   terrainPreview=false
  },200)
 }
@@ -246,7 +246,7 @@ function lookVecCross(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*
 // the native pitch limit at every altitude.
 function nativeSkyCamera(t=map.transform){
  const w=t?.width||innerWidth,h=t?.height||innerHeight;
- if(!t||typeof t.getRayDirectionFromPixel!=='function'||map.getProjection?.()?.type==='mercator')return null;
+ if(!map.style?._loaded||!t||typeof t.getRayDirectionFromPixel!=='function'||map.getProjection?.()?.type==='mercator')return null;
  const F=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,h/2));
  const Rr=t.getRayDirectionFromPixel(new maplibregl.Point(w,h/2));
  const Ut=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,0));

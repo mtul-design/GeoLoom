@@ -867,7 +867,7 @@ function applyLayers(){
  preferences.fontSize=$('fontSize').value;
 
  for(const id of [...Object.keys(toggles),'water','mine'])preferences[id]=$(id).checked;
- if(map.getLayer('land')){
+ if(map.style?._loaded&&map.getLayer('land')){
   const size=Number(preferences.fontSize);
   if(map.getLayoutProperty('cities','text-size')!==size)map.setLayoutProperty('cities','text-size',size);
   syncSpace();

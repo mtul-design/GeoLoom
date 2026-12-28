@@ -529,7 +529,7 @@ function syncWeather(){
     const stamp=data.run.stamp,dataKey=key+'|'+stamp,cacheKey=dataKey+'|'+id;
     weatherLayerCache.set(cacheKey,data);pruneCache(weatherLayerCache,6);
     if(typeof logEvent==='function')logEvent('info','weather','Данные погоды загружены',{id,model:w.model,step,run:stamp});
-    if(epoch!==weatherEpoch||weatherPrefKey!==key||weatherPending.get(id)!==pendingKey||!ensureWeatherPrefs().layers[id])return;
+    if(!map.style?._loaded||epoch!==weatherEpoch||weatherPrefKey!==key||weatherPending.get(id)!==pendingKey||!ensureWeatherPrefs().layers[id])return;
     const ww=ensureWeatherPrefs(),want=ww.run||latestHistoryStamp(ww.model);
     if(want&&stamp!==want){
       if(ww.run)return;

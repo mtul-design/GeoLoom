@@ -284,7 +284,7 @@ async function computeContourTile(img,z,x,y,step,interval,signal){
  }
 }
 async function updateContours(){
- if(!contourActive)return;
+ if(!map.style?._loaded||!contourActive)return;
  perfInc('contours','updates');
  const serial=++contourSerial;
  contourController?.abort();const ctrl=new AbortController();contourController=ctrl;
@@ -344,7 +344,7 @@ async function updateContours(){
  if(typeof logEvent==='function')logEvent('debug','contours','Изолинии обновлены',{features:count,complete:true,tiles:plan.tiles.length,interval:plan.interval,step:plan.step})
 }
 function scheduleContours(delay=140){
- if(!contourActive)return;
+ if(!map.style?._loaded||!contourActive)return;
  clearTimeout(contourTimer);
  contourTimer=setTimeout(updateContours,delay)
 }
@@ -386,5 +386,6 @@ function syncContours(){
  applyContourStyle();
  if(created||densityChanged)scheduleContours(0)
 }
+map.on('webglcontextlost',()=>{clearTimeout(contourTimer);contourController?.abort()});
 map.on('moveend',()=>{if(contourActive)scheduleContours()});
 $('contours').onchange=()=>{preferences.contours=$('contours').checked;applyLayers()};

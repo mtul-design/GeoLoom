@@ -13,7 +13,7 @@ let citiesData={features:[]};
 const neJobs={};
 function neIdle(){
  return new Promise(resolve=>{
-  if(!map.isMoving()){resolve();return}
+  if(map.style?._loaded&&!map.isMoving()){resolve();return}
   map.once('idle',resolve)
  })
 }
@@ -112,26 +112,91 @@ const home={center:[36,37],zoom:Math.max(-1,Math.log2(Math.min(innerHeight,inner
 // globe camera helper and spherical transform throughout the zoom range.
 const globeProjection=['interpolate',['linear'],['zoom'],0,'vertical-perspective',24,'vertical-perspective'];
 const map=new maplibregl.Map({container:'map',style:{version:8,projection:{type:globeProjection},sources,layers},...initialCamera(home),minZoom:-1.6,maxZoom:16,maxPitch:85,cancelPendingTileRequestsWhileZooming:true,centerClampedToGround:false,localFontFamily:'IBM Plex Sans',attributionControl:false,renderWorldCopies:false});
-// Give WebGL time to restore the map without discarding editor state.
-let recoveryTimer;
-const recovery=document.createElement('div');
+// MapLibre serializes sources and ordinary layers only. Detach terrain
+// before serialization, so its replacement uses the preset from the start.
+let recoveryTimer,atlasInitialized=false;
+const trackResize=map._trackResize;
+const recovery=document.createElement('div'),message=document.createTextNode('');
 recovery.setAttribute('role','alert');
-recovery.hidden=true;
 recovery.id='mapRecovery';
 const retry=document.createElement('button');
 retry.textContent='Перезагрузить';
 retry.onclick=()=>{
  if(confirm('Перезагрузить карту? Несохранённые изменения могут быть потеряны.'))location.reload()
 };
-recovery.append('Потеряно соединение с видеодрайвером. ',retry);
+recovery.append(message,retry);
 map.getContainer().after(recovery);
-map.on('webglcontextlost',()=>{
+function recoveryState(state,text=''){
+ recovery.dataset.state=state;
+ recovery.hidden=state==='ready'||state==='restored';
+ message.data=text;
+ retry.hidden=state!=='failed';
  clearTimeout(recoveryTimer);
- recoveryTimer=setTimeout(()=>{recovery.hidden=false},3000)
+ if(!recovery.hidden&&retry.hidden)recoveryTimer=setTimeout(()=>{
+  recoveryState('failed','Карта не восстановлена. Можно подождать или перезагрузить карту. ')
+ },state==='lost'?8000:15000)
+}
+recoveryState('ready');
+map.getCanvas().addEventListener('webglcontextlost',()=>{
+ if(!map.style?._loaded)return;
+ map.stop();
+ if(map.terrain)map.setTerrain(null)
+},true);
+map.on('webglcontextlost',()=>{
+ recoveryState('lost','Потеряно соединение с видеодрайвером…');
+ // A resize against a lost context makes 5.15 clamp all future frames
+ // to the empty drawing buffer. MapLibre resizes once on restoration.
+ map._trackResize=false;
+ map.getContainer().inert=true;
+ clearTimeout(cursorTimer);cursorSerial++;
+ cancelAnimationFrame(coordFrame);coordFrame=0;
+ map.off('render',verifyRecovery)
 });
 map.on('webglcontextrestored',()=>{
- clearTimeout(recoveryTimer);
- recovery.hidden=true
+ map._trackResize=trackResize;
+ recoveryState('restoring','Восстановление карты…')
+});
+map.on('style.load',()=>{
+ if(recovery.hidden)return;
+ try{
+  if(atlasInitialized){
+   restoreTerrain();
+   restoreImagery();
+   addWaterLayer();addAirLayer();GeoScene.setup();
+   applyGraphics();applyLayers();
+   if(contourActive)scheduleContours(0)
+  }
+  recoveryState('verifying','Проверка карты и рельефа…');
+  map.getContainer().inert=false;
+  map.on('render',verifyRecovery);
+  map.triggerRepaint()
+ }catch(error){
+  recoveryState('failed','Не удалось восстановить сцену. ');
+  window.onerror(error.message)
+ }
+});
+function verifyRecovery(){
+ if(!atlasInitialized||!map.style?._loaded||document.hidden||!map.getCanvas().height)return;
+ const ids=['water-surface','air-volume','editor-scene'];
+ const order=map.getLayersOrder();
+ if(ids.some((id,i)=>map.getLayer(id)?.type!=='custom'||i&&order.indexOf(id)<order.indexOf(ids[i-1])))return;
+ if(!map.getLayer('points')||!map.getSource('draw')||!map.isSourceLoaded('draw'))return;
+ const base=desiredSatellite();
+ if(base&&(!map.getLayer(base)||!map.getSource(base)?.calculateTileZoom||
+    !map.style.tileManagers[base].getRenderableIds().length))return;
+ if(preferences.terrain&&map.getZoom()>=minTerrainZoom){
+  const source=map.getSource('heightmap'),terrain=map.terrain;
+  if(!source?.calculateTileZoom||source.geoLoomRttSize!==terrainTextureSize()||
+     terrain?.meshSize!==graphicsPreset().terrainMesh||
+     terrain.qualityFactor*terrain.tileManager.tileSize!==terrainTextureSize()||
+     preferences.space!==false&&!map.getLayer('sunlight')||
+     !demReady||GeoScene.elevation(map.getCenter().toArray())===null)return
+ }
+ map.off('render',verifyRecovery);
+ recoveryState('restored')
+}
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&!recovery.hidden&&map.style?._loaded)map.triggerRepaint()
 });
 // The map can finish before the parser reaches imagery.js.
 const mapReady=map.once('load');
@@ -291,10 +356,10 @@ function cursorLocation(p){
  return ll&&map.project(ll).dist(p)<2?ll:null
 }
 function refreshCursor(){
- if(!cursorPoint||coordFrame||map.isMoving()||orbit)return;
+ if(!map.style?._loaded||!cursorPoint||coordFrame||map.isMoving()||orbit)return;
  coordFrame=requestAnimationFrame(()=>{
   coordFrame=0;
-  if(cursorPoint&&!map.isMoving()&&!orbit)updateCoords(cursorLocation(cursorPoint),true)
+  if(map.style?._loaded&&cursorPoint&&!map.isMoving()&&!orbit)updateCoords(cursorLocation(cursorPoint),true)
  })
 }
 map.on('mousemove',e=>{cursorPoint=e.point;refreshCursor()});

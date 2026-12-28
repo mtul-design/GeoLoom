@@ -58,7 +58,7 @@ function fillSettings(data,theme){
  showCacheLimit()
 }
 function applyGraphics(){
- if(typeof map==='undefined'||!map)return;
+ if(typeof map==='undefined'||!map?.style?._loaded)return;
  const preset=graphicsPreset();
  if(map.terrain&&map.getSource('heightmap')?.geoLoomRttSize!==terrainTextureSize()){
   removeSunlight();map.setTerrain(null);map.removeSource('heightmap');

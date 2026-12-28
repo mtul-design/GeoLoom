@@ -347,6 +347,7 @@ function detailLod(zoom,distance,height,centerDistance){
 }
 // Only the paper overlay changes tile size during zoom.
 function imageryResolution(size){
+ if(!map.style?._loaded)return;
  for(const id of ['overview','satellite','hd','ggc250']){
   const source=map.getSource(id);
   if(source)source.tileSize=(id==='hd'||id==='satellite'||id==='overview')?graphicsPreset().restTileSize:size
@@ -508,7 +509,7 @@ function stopWarmup(){
  demForecastAbort?.abort();demForecastAbort=null
 }
 function scheduleWarmup(delay=150){
- if(warmTimer||warmController||!desiredSatellite()||!warmAllowed())return;
+ if(!map.style?._loaded||warmTimer||warmController||!desiredSatellite()||!warmAllowed())return;
  warmTimer=setTimeout(()=>{
   warmTimer=0;
   if(document.hidden||map.isMoving()||!warmAllowed())return;
@@ -564,7 +565,7 @@ map.on('zoomanim',()=>{resetCameraMotion();stopWarmup()});
 map.on('idle',()=>{scheduleWarmup(150);maybePrewarmEsri()});
 async function warmNearby(target=null,allowMoving=false){
  const id=desiredSatellite();
- const manager=id?map.style.tileManagers[id]:null;
+ const manager=id?map.style?.tileManagers[id]:null;
  const mode=target?'forecast':'warm';
  if(!manager||(map.isMoving()&&!allowMoving)||(mode==='forecast'?!isSpeculationAllowed():!warmAllowed()))return;
  const has=key=>id==='satellite'?reserve.has(key)||sentinelPending.has(key)||isRecentVisible(key):hdReserve.has(key)||hdPending.has(key);
@@ -907,6 +908,7 @@ async function predictSentinel(key,signal){
 // When zooming through 130–100 km in "both" mode, warm Esri tiles for the
 // visible view so the automatic switch at 100 km has them ready.
 function maybePrewarmEsri(){
+ if(!map.style?._loaded)return;
  if(esriWarmBusy){esriWarmAgain=true;return}
  if(!isSpeculationAllowed()||preferences.base!=='satellite'||satelliteMode()!=='both'||map.getSource('hd'))return;
  const alt=cameraAltitude();
@@ -1038,12 +1040,13 @@ function finishRetire(){
  cancelRetire(true);maybePrewarmEsri()
 }
 function scheduleRetire(id){
+ cancelRetire(false);
  // Keep the fallback underneath, including after a quick reversal.
  const activeId=desiredSatellite();
  if(activeId&&map.getLayer(activeId)&&map.style._order?.indexOf(id)>map.style._order?.indexOf(activeId))map.moveLayer(id,activeId);
  const started=performance.now();
  const check=()=>{
-  if(!retireOldSource||retireOldSource.id!==id)return;
+  if(!retireOldSource||retireOldSource.id!==id||!map.style?._loaded)return;
   const active=desiredSatellite();
   if(active===id){cancelRetire(false);return}
   if(!active||!map.getSource(active)||map.isSourceLoaded(active)||performance.now()-started>8000)finishRetire()
@@ -1051,6 +1054,11 @@ function scheduleRetire(id){
  retireOldSource={id,onIdle:check,timer:setInterval(check,120)};
  map.once('idle',check)
 }
+map.on('webglcontextlost',()=>{
+ cancelRetire(false);
+ clearTimeout(retryTimer);retryTimer=0;
+ stopWarmup();stopForecast();esriWarmAbort?.abort()
+});
 function satelliteDetail(){
  const want=desiredSatellite();
  if(want!=='satellite'||(warmController&&warmController.provider!==want))stopWarmup();
@@ -1073,11 +1081,11 @@ function satelliteDetail(){
 }
 // Pitch and latitude change displayed altitude even at a constant zoom.
 map.on('move',()=>{
- if(preferences.base!=='satellite'||!map.getLayer('land'))return;
+ if(!map.style?._loaded||preferences.base!=='satellite'||!map.getLayer('land'))return;
  const want=desiredSatellite();
  if(want&&(!map.getSource(want)||retireOldSource?.id===want))satelliteDetail()
 });
-map.on('moveend',()=>{if(map.getLayer('land'))satelliteDetail()});
+map.on('moveend',()=>{if(map.style?._loaded&&map.getLayer('land'))satelliteDetail()});
 function refreshSatellite(){
  clearTimeout(retryTimer);retryTimer=0;
  for(const id of ['satellite','hd','hdBase',...rasterMaps,'worldcover']){
@@ -1129,8 +1137,25 @@ function handleTileError(e){
   return true
  }
  if(id!=='hdBase'&&!Object.hasOwn(providers,id))return false;
- if(e.error?.name!=='AbortError')setTimeout(()=>tileFailure(id,e.error),0);
+ const style=map.style;
+ if(style?._loaded&&e.error?.name!=='AbortError')setTimeout(()=>{
+  if(map.style===style)tileFailure(id,e.error)
+ },0);
  return true
+}
+function restoreImagery(){
+ for(const id of ['ggc250','satellite','hd'])if(map.getSource(id))configureRasterLod(id)
+}
+function configureRasterLod(id){
+ const source=map.getSource(id);
+ if(id==='ggc250')source.calculateTileZoom=viewLod;
+ if(id==='satellite')source.calculateTileZoom=(zoom,d,h,c,fov)=>{
+  const level=viewLod(zoom,d,h,c,fov);
+  if(!ringZoom)return level;
+  const fast=Math.abs(zoomSpeed)>2;
+  return (fast||frameMs>35)&&d>c*(fast?.32:1)?level-1:level
+ };
+ if(id==='hd')source.calculateTileZoom=esriLod
 }
 function raster(id,active){
  const config=providers[id];
@@ -1145,14 +1170,7 @@ function raster(id,active){
   const coarse=map.isMoving()&&!sat;
   const tileSize=sat||id==='ggc250'?(coarse?preset.zoomTileSize:preset.restTileSize):256;
   map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':id==='hd'?'hd://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:id==='satellite'?providers.hd.attribution:config.attribution});
-  if(id==='ggc250')map.getSource(id).calculateTileZoom=viewLod;
-  if(id==='satellite')map.getSource(id).calculateTileZoom=(zoom,d,h,c,fov)=>{
-   const level=viewLod(zoom,d,h,c,fov);
-   if(!ringZoom)return level;
-   const fast=Math.abs(zoomSpeed)>2;
-   return (fast||frameMs>35)&&d>c*(fast?.32:1)?level-1:level
-  };
-  if(id==='hd')map.getSource(id).calculateTileZoom=esriLod;
+  configureRasterLod(id);
   // Zoom changes recreate the base tiles while overlays stay mounted.
   map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':sat?0:120}},layerBefore(id))
  }
@@ -1235,6 +1253,7 @@ const atlasReady=Promise.all([mapReady,loadLibrary()]).then(()=>{
  syncTheme();
  applySettings();
  applyLayers();
+ atlasInitialized=true;
  document.body.inert=false;
  const kickNaturalEarth=()=>requestAnimationFrame(()=>setTimeout(startNaturalEarth,0));
  if(map.loaded())kickNaturalEarth();

@@ -75,7 +75,7 @@ const Route=(()=>{
  function clearTimer(){clearTimeout(state.timer);state.timer=0}
  function abortRequest(){clearTimer();if(state.controller){state.controller.abort();state.controller=null}}
  function clearRouteLine(){
-  const source=map.getSource('route');
+  const source=map.style?._loaded&&map.getSource('route');
   if(source)source.setData({type:'FeatureCollection',features:[]})
  }
  function routeColor(){
@@ -90,7 +90,7 @@ const Route=(()=>{
  }
  function syncStyle(){
   updateColorButton();
-  if(!state.layerReady||!map.getLayer('route-line'))return;
+  if(!map.style?._loaded||!state.layerReady||!map.getLayer('route-line'))return;
   const css=getComputedStyle(document.documentElement);
   const color=routeColor(),alpha=routeOpacity();
   const bg=css.getPropertyValue('--bg').trim()||'#eef1ec';
@@ -100,7 +100,7 @@ const Route=(()=>{
   if(map.getLayer('route-halo')){map.setPaintProperty('route-halo','line-color',bg);map.setPaintProperty('route-halo','line-opacity',.9*alpha)}
  }
  function drawRoute(){
-  const source=map.getSource('route');
+  const source=map.style?._loaded&&map.getSource('route');
   if(!source)return;
   if(!state.route){clearRouteLine();return}
   syncStyle();
@@ -892,6 +892,7 @@ const Route=(()=>{
  }
  updateStatus();
  if(typeof mapReady!=='undefined'&&mapReady&&typeof mapReady.then==='function')mapReady.then(setupMap);
+ map.on('style.load',()=>{if(state.layerReady)drawRoute()});
  if(typeof MutationObserver!=='undefined')new MutationObserver(syncStyle).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
  return {open,close,addPoint,active:()=>state.open,save:saveRoute,undo,redo}
 })();
