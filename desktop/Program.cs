@@ -13,10 +13,12 @@ internal static class Program
     static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        bool qaVulkan = args.Contains("--qa-vulkan");
         bool d3d = args.Contains("--qa-d3d11");
-        bool terrainTest = args.Contains("--qa-vulkan") || d3d;
+        bool terrainTest = qaVulkan || d3d;
         bool qa = terrainTest || args.Contains("--qa");
         bool safe = !qa && args.Contains("--safe");
+        bool vulkan = qaVulkan || args.Contains("--vulkan");
         if (safe && args.Length == 3 && args[1] == "--after" && int.TryParse(args[2], out int parent)) {
             try {
                 using var prior = Process.GetProcessById(parent);
@@ -27,7 +29,7 @@ internal static class Program
             } catch (ArgumentException) { /* Parent has already exited. */ }
         }
         bool soak = terrainTest && args.Contains("--qa-soak");
-        string backend = safe ? "Auto" : d3d ? "D3D11" : "Vulkan";
+        string backend = safe ? "Auto" : vulkan ? "Vulkan" : "D3D11";
         string profile = soak ? "DesktopVulkanSoakTests" : d3d ? "DesktopVulkanD3DTests"
             : terrainTest ? "DesktopVulkanTerrainTests" : qa ? "DesktopVulkanTests" : "DesktopVulkan";
         string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -84,7 +86,7 @@ internal static class Program
             UseVisualStyleBackColor = true, TabIndex = 0 };
         form.Controls.Add(recovery);
         recovery.Click += (_, _) => {
-            if (MessageBox.Show(form, "Несохранённые изменения могут быть потеряны. Закройте другие окна Desktop Vulkan, затем подтвердите перезапуск с автоматическим выбором графики.",
+            if (MessageBox.Show(form, "Несохранённые изменения могут быть потеряны. Закройте другие окна GeoLoom, затем подтвердите перезапуск с автоматическим выбором графики.",
                     "Восстановление GeoLoom", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
             try {
                 Process.Start(new ProcessStartInfo(Application.ExecutablePath) {
@@ -209,8 +211,8 @@ internal static class Program
                 } catch (Exception ex) { HostLog("warn", "Не удалось прочитать лимит кэша", new { ex.Message }); }
                 int networkBytes = budget * 786432;
                 var browserOptions = new CoreWebView2EnvironmentOptions {
-                    AdditionalBrowserArguments = $"--disk-cache-size={networkBytes}" + (safe ? "" : d3d
-                        ? " --use-angle=d3d11" : " --use-angle=vulkan --enable-features=Vulkan")
+                    AdditionalBrowserArguments = $"--disk-cache-size={networkBytes}" + (safe ? "" : vulkan
+                        ? " --use-angle=vulkan --enable-features=Vulkan" : " --use-angle=d3d11")
                 };
                 var env = await CoreWebView2Environment.CreateAsync(null,folder,browserOptions);
                 var controller = env.CreateCoreWebView2ControllerOptions();
@@ -349,10 +351,10 @@ internal static class Program
                             if (renderer.Length > 512) return;
                             bool hardware = !Regex.IsMatch(renderer, "SwiftShader|llvmpipe|software|basic render|warp", RegexOptions.IgnoreCase)
                                 && renderer.Contains("ANGLE",StringComparison.OrdinalIgnoreCase);
-                            bool confirmed = hardware && (safe || renderer.Contains(d3d ? "Direct3D11" : "Vulkan", StringComparison.OrdinalIgnoreCase));
+                            bool confirmed = hardware && (safe || renderer.Contains(vulkan ? "Vulkan" : "Direct3D11", StringComparison.OrdinalIgnoreCase));
                             HostLog(confirmed ? "info" : "warn", "Графический движок карты", new { requested = backend, renderer, confirmed });
-                            if (!qa) form.Text = "GeoLoom · Desktop Vulkan · " + (confirmed ? backend : backend + " не подтверждён");
-                            if (!qa && !safe && !confirmed) Failure("backend", "unconfirmed", "Аппаратный Vulkan не подтверждён");
+                            if (!qa) form.Text = "GeoLoom · Desktop · " + (confirmed ? backend : backend + " не подтверждён");
+                            if (!qa && !safe && !confirmed) Failure("backend", "unconfirmed", vulkan ? "Аппаратный Vulkan не подтверждён" : "Аппаратный Direct3D11 не подтверждён");
                             return;
                         }
                         if(messageType=="gis"){

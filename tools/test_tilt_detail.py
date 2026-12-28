@@ -1,4 +1,4 @@
-"""On-screen detail slider, persisted LOD shift and tilt continuity checks."""
+"""Settings detail slider, persisted LOD shift, fixed high default and tilt continuity."""
 import perf
 from playwright.sync_api import sync_playwright
 
@@ -21,32 +21,48 @@ def main():
             page.evaluate("map.jumpTo({center:[42.439,43.355],zoom:10.5,pitch:0,bearing:0})")
             page.wait_for_function('terrainActive && map.getSource("heightmap")', timeout=15000)
 
-            # The slider is visible on screen, near the zoom controls.
+            # Slider lives in the settings dialog, not on the map overlay.
             ui = page.evaluate("""() => {
               const ctl=document.getElementById('detailCtl'), slider=document.getElementById('detailFactor');
-              const zoom=document.querySelector('.zoom');
-              if(!ctl||!slider||!document.getElementById('detailMinus')||!document.getElementById('detailPlus')||!document.getElementById('detailValue'))return null;
-              const r=ctl.getBoundingClientRect(), z=zoom.getBoundingClientRect(), s=slider.getBoundingClientRect();
-              const others=[z,document.querySelector('header').getBoundingClientRect(),document.querySelector('nav').getBoundingClientRect()];
-              const overlap=o=>!(r.right<=o.left||r.left>=o.right||r.bottom<=o.top||r.top>=o.bottom);
-              return {visible:r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&!others.some(overlap)&&r.top<innerHeight*.25&&Math.abs((r.left+r.right)/2-innerWidth/2)<3, value:slider.value,
-                      min:slider.min, max:slider.max, step:slider.step, label:ctl.getAttribute('aria-label'), text:document.getElementById('detailValue').textContent,
-                      sliderWidth:s.width};
+              if(!ctl||!slider||!document.getElementById('detailValue'))return null;
+              const r=ctl.getBoundingClientRect();
+              return {onScreen:!!document.querySelector('body > #detailCtl')||r.width>0||r.height>0,
+                      inSettings:!!ctl.closest('dialog#options'), min:slider.min, max:slider.max, step:slider.step,
+                      label:ctl.getAttribute('aria-label')};
             }""")
-            assert ui and ui['visible'] and ui['value'] == '0' and ui['min'] == '-2' and ui['max'] == '2' and ui['step'] == '0.25', ui
-            assert ui['label'] == 'Детализация карты и рельефа' and ui['text'] == '0' and ui['sliderWidth'] >= 70, ui
+            assert ui == {'onScreen': False, 'inSettings': True, 'min': '-2', 'max': '2', 'step': '0.25', 'label': 'Детализация карты и рельефа'}, ui
+            page.evaluate("openSettings()")
+            panel = page.evaluate("""() => {
+              const dlg=document.getElementById('options'), r=dlg.getBoundingClientRect();
+              const ctl=document.getElementById('detailCtl'), s=document.getElementById('detailFactor');
+              const b=ctl.getBoundingClientRect(), sb=s.getBoundingClientRect();
+              return {open:dlg.open, visible:b.width>0&&b.height>0&&sb.width>=120&&b.left>=r.left&&b.right<=r.right,
+                      value:s.value, text:document.getElementById('detailValue').textContent};
+            }""")
+            assert panel == {'open': True, 'visible': True, 'value': '0', 'text': '0'}, panel
 
-            # Coefficient shifts both imagery and DEM LOD immediately and is saved.
+            # Preview updates the label; the form saves the new LOD shift.
             base = page.evaluate("({img:viewLod(11.3,50,10,100),dem:detailLod(11.3,50,10,100)})")
-            page.click('#detailPlus')
+            page.evaluate("document.getElementById('detailFactor').value='0.25';document.getElementById('detailFactor').oninput()")
+            preview = page.evaluate("({text:document.getElementById('detailValue').textContent, value:options.detailFactor})")
+            assert preview == {'text': '+0,25', 'value': '0'}, preview
+            page.evaluate("document.getElementById('settingsForm').requestSubmit()")
             after = page.evaluate("""() => ({value:options.detailFactor, saved:JSON.parse(localStorage.geoOptions).detailFactor,
               slider:document.getElementById('detailFactor').value, text:document.getElementById('detailValue').textContent,
               img:viewLod(11.3,50,10,100), dem:detailLod(11.3,50,10,100),
               terrainZoom:map.getSource('heightmap').calculateTileZoom(11.3,50,10,100)})""")
             assert after['value'] == '0.25' and after['saved'] == '0.25' and after['slider'] == '0.25' and after['text'] == '+0,25', after
             assert after['img'] > base['img'] and after['dem'] > base['dem'] and abs(after['terrainZoom'] - after['dem']) < 1e-9, (base, after)
-            page.click('#detailValue')
+            # Closing without saving discards a preview change.
+            page.evaluate("openSettings();document.getElementById('detailFactor').value='-1';document.getElementById('detailFactor').oninput();document.getElementById('closeOptions').click()")
+            assert page.evaluate("options.detailFactor==='0.25' && detailFactor()===0.25")
+            page.evaluate("openSettings();document.getElementById('detailFactor').value='0';document.getElementById('detailFactor').oninput();document.getElementById('settingsForm').requestSubmit()")
             assert page.evaluate("options.detailFactor==='0' && JSON.parse(localStorage.geoOptions).detailFactor==='0' && document.getElementById('detailValue').textContent==='0'")
+            # Choosing high preset fixes the detail shift at the current +1.75.
+            page.evaluate("openSettings();const q=document.getElementById('graphicsQuality');q.value='high';q.dispatchEvent(new Event('change',{bubbles:true}))")
+            assert page.evaluate("({value:document.getElementById('detailFactor').value,text:document.getElementById('detailValue').textContent})") == {'value': '1.75', 'text': '+1,75'}
+            page.evaluate("document.getElementById('closeOptions').click()")
+            assert page.evaluate("options.detailFactor==='0'")
             taper = page.evaluate("""() => {
               options.detailFactor='0';
               const f0=viewLod(11.1,0,1,1), far0=viewLod(11.1,6,1,1), d0=detailLod(11.1,0,1,1), dfar0=detailLod(11.1,6,1,1);
@@ -55,7 +71,7 @@ def main():
                       focusDem:detailLod(11.1,0,1,1)-d0, farDem:detailLod(11.1,6,1,1)-dfar0};
             }""")
             assert taper['focusImg'] > .8 and taper['focusDem'] > 1.4 and abs(taper['farImg']) < 1e-9 and abs(taper['farDem']) < 1e-9, taper
-            page.click('#detailValue')
+            page.evaluate("options.detailFactor='0'")
 
             # Tilt no longer drops focus detail abruptly around the old 52 degree threshold.
             tilt = page.evaluate("""() => {
@@ -84,9 +100,9 @@ def main():
             }""")
             assert visible != 'none', visible
 
-            # The value persists across reload; the minus button and slider bounds work.
-            page.evaluate("document.getElementById('detailFactor').value='-1.25';document.getElementById('detailFactor').oninput()")
-            assert page.evaluate("options.detailFactor==='-1.25' && document.getElementById('detailValue').textContent==='−1,25'")
+            # The value persists across reload; closing without saving discards edits.
+            page.evaluate("openSettings();document.getElementById('detailFactor').value='-1.25';document.getElementById('detailFactor').oninput();document.getElementById('settingsForm').requestSubmit()")
+            assert page.evaluate("options.detailFactor==='-1.25' && detailFactor()===-1.25")
             page.evaluate("map.jumpTo({center:[42.439,43.355],zoom:10.5,pitch:0,bearing:0});0")
             state = ctx.storage_state()
             ctx2 = browser.new_context(viewport={'width': 1100, 'height': 680}, device_scale_factor=1, storage_state=state)
@@ -98,12 +114,12 @@ def main():
             page2.wait_for_load_state('domcontentloaded', timeout=30000)
             page2.wait_for_function("typeof atlasReady !== 'undefined'", timeout=30000)
             perf.wait_ready_idle(page2)
-            restored = page2.evaluate("({v:options.detailFactor, slider:document.getElementById('detailFactor').value, text:document.getElementById('detailValue').textContent})")
+            restored = page2.evaluate("(()=>{openSettings();return {v:options.detailFactor, slider:document.getElementById('detailFactor').value, text:document.getElementById('detailValue').textContent}})()")
             assert restored == {'v': '-1.25', 'slider': '-1.25', 'text': '−1,25'}, restored
-            page2.click('#detailMinus')
-            assert page2.evaluate("options.detailFactor==='-1.5'")
             page2.evaluate("document.getElementById('detailFactor').value='2';document.getElementById('detailFactor').oninput()")
-            assert page2.evaluate("options.detailFactor==='2' && document.getElementById('detailPlus').disabled")
+            assert page2.evaluate("document.getElementById('detailValue').textContent==='+2' && options.detailFactor==='-1.25'")
+            page2.evaluate("document.getElementById('settingsForm').requestSubmit()")
+            assert page2.evaluate("options.detailFactor==='2' && JSON.parse(localStorage.geoOptions).detailFactor==='2'")
             assert not errors and not errors2, (errors, errors2)
             ctx2.close()
 
@@ -128,6 +144,54 @@ def main():
             page3.wait_for_function("desiredSatellite()===null && !map.getSource('satellite')", timeout=5000)
             assert not errors3, errors3
             ctx3.close()
+
+            # The topmost fully opaque overlay hides every opaque layer below
+            # it, including in Esri mode; lowering its opacity restores them.
+            ctx4, page4, errors4 = perf.open_page(
+                browser, url, rec,
+                layers={'base': 'satellite', 'satelliteMode': 'esri', 'modeVersion': 2, 'terrain': False,
+                        'space': False, 'contours': False, 'opentopo': True,
+                        'mapterhorn-imagery': True},
+                options={'graphicsQuality': 'high', 'startup': 'don', 'detailFactor': '0'},
+                viewport=(960, 540))
+            perf.wait_ready_idle(page4)
+            page4.evaluate("map.jumpTo({center:[9.5,46.9],zoom:10,pitch:0,bearing:0})")
+            page4.wait_for_timeout(500)
+            covered = page4.evaluate("""() => ({want:desiredSatellite(), hd:!!map.getSource('hd'),
+              topo:!!map.getLayer('opentopo'), mapterhorn:!!map.getLayer('mapterhorn-imagery')})""")
+            assert covered == {'want': None, 'hd': False, 'topo': False, 'mapterhorn': True}, covered
+            page4.evaluate("preferences.paperOpacity={...(preferences.paperOpacity||{}),'opentopo':50,'mapterhorn-imagery':100}")
+            page4.evaluate("if(rasterCoverageChanged())applyImagery()")
+            covered = page4.evaluate("""() => ({want:desiredSatellite(), hd:!!map.getSource('hd'),
+              topo:!!map.getLayer('opentopo'), mapterhorn:!!map.getLayer('mapterhorn-imagery')})""")
+            assert covered == {'want': None, 'hd': False, 'topo': False, 'mapterhorn': True}, covered
+            page4.evaluate("preferences.paperOpacity={...(preferences.paperOpacity||{}),'opentopo':50,'mapterhorn-imagery':50}")
+            page4.evaluate("if(rasterCoverageChanged())applyImagery()")
+            covered = page4.evaluate("""() => ({want:desiredSatellite(), hd:!!map.getSource('hd'),
+              topo:!!map.getLayer('opentopo'), mapterhorn:!!map.getLayer('mapterhorn-imagery')})""")
+            assert covered == {'want': 'hd', 'hd': True, 'topo': True, 'mapterhorn': True}, covered
+            page4.evaluate("preferences.paperOpacity={...(preferences.paperOpacity||{}),'opentopo':100,'mapterhorn-imagery':50}")
+            page4.evaluate("if(rasterCoverageChanged())applyImagery()")
+            covered = page4.evaluate("""() => ({want:desiredSatellite(), hd:!!map.getSource('hd'),
+              topo:!!map.getLayer('opentopo'), mapterhorn:!!map.getLayer('mapterhorn-imagery')})""")
+            assert covered == {'want': None, 'hd': False, 'topo': True, 'mapterhorn': True}, covered
+            page4.evaluate("preferences.paperOpacity={...(preferences.paperOpacity||{}),'mapterhorn-imagery':100}")
+            page4.evaluate("if(rasterCoverageChanged())applyImagery()")
+            assert not errors4, errors4
+            ctx4.close()
+
+            # A fresh high preset uses the fixed +1.75 detail value.
+            ctx5, page5, errors5 = perf.open_page(
+                browser, url, rec,
+                layers={'base': 'satellite', 'satelliteMode': 'sentinel', 'terrain': False,
+                        'space': False, 'contours': False},
+                options={'graphicsQuality': 'high', 'startup': 'don'},
+                viewport=(960, 540))
+            perf.wait_ready_idle(page5)
+            fixed = page5.evaluate("(()=>{openSettings();return {v:options.detailFactor,f:detailFactor(),slider:document.getElementById('detailFactor').value,text:document.getElementById('detailValue').textContent}})()")
+            assert fixed == {'v': '1.75', 'f': 1.75, 'slider': '1.75', 'text': '+1,75'}, fixed
+            assert not errors5, errors5
+            ctx5.close()
             browser.close()
     finally:
         srv.shutdown()

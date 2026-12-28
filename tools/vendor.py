@@ -53,4 +53,209 @@ def patch_globe(path):
   assert data.count(old)==1,old
   data=data.replace(old,new)
  path.write_bytes(data)
+def patch_terrain_perf(path):
+ data=path.read_bytes()
+ # MapLibre 5.15 globe/vertical-perspective distanceToTileWrapX compares the
+ # tile-local delta against 1 instead of tileSize, so pitched terrain selects
+ # too many render-to-texture tiles. Fixed upstream in 6.x.
+ old=b's=o<0?Math.min(-o,1+o-r):o>1?Math.min(Math.max(o-r,0),1-o):0'
+ new=b's=o<0?Math.min(-o,1+o-r):o>r?Math.min(Math.max(o-r,0),1-o):0'
+ assert data.count(old)==1, old
+ data=data.replace(old,new)
+ # Decouple the terrain RTT tile grid from source raster LOD. 6.x removed
+ # calculateTileZoom here; GeoLoom's detailed DEM LOD otherwise multiplies
+ # terrain render-target tiles by an order of magnitude.
+ old=b',calculateTileZoom:this.tileManager._source.calculateTileZoom'
+ assert data.count(old)==1, old
+ data=data.replace(old,b'')
+ # Share one depth/stencil framebuffer between all RTT color textures (6.x
+ # design). Per-tile FBO creation stalled ANGLE/Vulkan for 10-100ms per texture
+ # during initial terrain load and pitch gestures.
+ start=data.index(b'class as{constructor(e,t,i){this._context=e')
+ end=data.index(b'const rs={background:!0',start)
+ pool=r'''class as{constructor(e,t,i){this._context=e;this._size=t;this._tileSize=i;this._objects=[];this._recentlyUsed=[];this._stamp=0;}destruct(){for(const e of this._objects)e.texture.destroy();}_createObject(e){const a=new t.T(this._context,{width:this._tileSize,height:this._tileSize,data:null},this._context.gl.RGBA);return a.bind(this._context.gl.LINEAR,this._context.gl.CLAMP_TO_EDGE),this._context.extTextureFilterAnisotropic&&this._context.gl.texParameterf(this._context.gl.TEXTURE_2D,this._context.extTextureFilterAnisotropic.TEXTURE_MAX_ANISOTROPY_EXT,this._context.extTextureFilterAnisotropicMax),{id:e,fbo:null,texture:a,stamp:-1,inUse:!1}}getObjectForId(e){return this._objects[e]}useObject(e){e.inUse=!0,this._recentlyUsed=this._recentlyUsed.filter((t=>e.id!==t)),this._recentlyUsed.push(e.id);}stampObject(e){e.stamp=++this._stamp;}getOrCreateFreeObject(){for(const e of this._recentlyUsed)if(!this._objects[e].inUse)return this._objects[e];for(const o of this._objects)if(!o.inUse)return o;if(this._objects.length>=this._size)throw new Error("No free RenderPool available, call freeAllObjects() required!");const e=this._createObject(this._objects.length);return this._objects.push(e),e}freeObject(e){e.inUse=!1;}freeAllObjects(){for(const e of this._objects)this.freeObject(e);}isFull(){return !(this._objects.length<this._size)&&!1===this._objects.some((e=>!e.inUse))}}'''.encode()
+ data=data[:start]+pool+data[end:]
+ old=b'constructor(e,t){this.painter=e,this.terrain=t,this.pool=new as(e.context,30,t.tileManager.tileSize*t.qualityFactor);}destruct(){this.pool.destruct();}'
+ new=b'constructor(e,t){this.painter=e;this.terrain=t;this._rttSize=t.tileManager.tileSize*t.qualityFactor;this.pool=new as(e.context,48,this._rttSize);for(let k=0;k<40;k++)this.pool._objects.push(this.pool._createObject(k));const c=e.context;this._rttFbo=c.createFramebuffer(this._rttSize,this._rttSize,!0,!0);this._rttFbo.depthAttachment.set(c.createRenderbuffer(c.gl.DEPTH_STENCIL,this._rttSize,this._rttSize));}destruct(){this.pool.destruct();this._rttFbo&&(this._rttFbo.destroy(),this._rttFbo=null);const p=this.painter;if(p&&p._hillshadeFbo){p._hillshadeFbo.destroy();p._hillshadeFbo=null;}if(p&&p._hillshadeTexPool){for(const tex of p._hillshadeTexPool)tex.destroy();p._hillshadeTexPool=null;}}'
+ assert data.count(old)==1, old
+ data=data.replace(old,new)
+ # Share one hillshade framebuffer and recycle texture targets between DEM
+ # tiles. Creating a per-tile FBO ran checkFramebufferStatus during gestures
+ # and stalled ANGLE for 20-250ms; the texture stays per tile because it is
+ # sampled during draping.
+ old=b'let m=a.fbo;if(!m){const e=new t.T(l,{width:d,height:d,data:null},c.RGBA);e.bind(c.LINEAR,c.CLAMP_TO_EDGE),m=a.fbo=l.createFramebuffer(d,d,!0,!1),m.colorAttachment.set(e.texture);}'
+ new=b'let m=a.fbo;if(!m){const mp=e.style&&e.style.map;if(mp&&mp.isMoving&&mp.isMoving())continue;const p=e._hillshadeTexPool||(e._hillshadeTexPool=[]);m=p.pop();if(!m){const now=performance.now();if(e._hillshadeFboAt&&now-e._hillshadeFboAt<45){setTimeout((()=>{mp&&mp.triggerRepaint&&mp.triggerRepaint();}),45);continue;}m=new t.T(l,{width:d,height:d,data:null},c.RGBA);m.bind(c.LINEAR,c.CLAMP_TO_EDGE);e._hillshadeFboAt=now;}a.fbo=m;}let fb=e._hillshadeFbo;if(!fb)fb=e._hillshadeFbo=l.createFramebuffer(d,d,!1,!1);fb.colorAttachment.set(a.fbo.texture);'
+ assert data.count(old)==1, old
+ data=data.replace(old,new)
+ old=b'_.bindTexture(_.TEXTURE_2D,g.colorAttachment.get())'
+ new=b'_.bindTexture(_.TEXTURE_2D,g.texture)'
+ assert data.count(old)==1, old
+ data=data.replace(old,new)
+ old=b'e.fbo&&(e.fbo.destroy(),delete e.fbo)'
+ new=b'e.fbo&&(this.map&&this.map.terrain&&(this.map.terrain._geoLoomBvRev=(this.map.terrain._geoLoomBvRev||0)+1),this.map&&this.map.painter&&(this.map.painter._hillshadeTexPool||(this.map.painter._hillshadeTexPool=[]),this.map.painter._hillshadeTexPool.push(e.fbo),this.map.painter._hillshadeTexPool.length>64&&this.map.painter._hillshadeTexPool.shift().destroy()),delete e.fbo)'
+ assert data.count(old)==1, old
+ data=data.replace(old,new)
+ # Cache terrain bounding volumes per frame only (keyed by camera elevation).
+ # The OBB geometry depends only on the tile and its DEM min/max, so reuse it
+ # until a DEM tile is uploaded or unloaded instead of recomputing dozens of
+ # vertices and planes every frame during tilts.
+ old=b'getTileBoundingVolume(e,t,i,a){const r=`${e.z}_${e.x}_${e.y}_${Math.round(i)}_${(null==a?void 0:a.terrain)?"t":""}`,o=this._cache.get(r);if(o)return o;const s=this._cachePrevious.get(r);if(s)return this._cache.set(r,s),s;const n=this._boundingVolumeFactory(e,t,i,a);return this._cache.set(r,n),this._hadAnyChanges=!0,n}}'
+ new=(b'getTileBoundingVolume(e,t,i,a){const tr=a&&a.terrain;if(tr){'
+      b'const c=tr._geoLoomBvCache||(tr._geoLoomBvCache=new Map());'
+      b'const k=()=>e.z+"_"+e.x+"_"+e.y+"_"+t+"_"+(tr._geoLoomBvRev||0)+"_"+(tr.exaggeration||1);'
+      b'let v=c.get(k());if(!v){v=this._boundingVolumeFactory(e,t,i,a);if(c.size>16384)c.clear();c.set(k(),v);}return v;}'
+      b'const r=`${e.z}_${e.x}_${e.y}_${Math.round(i)}_${(null==a?void 0:a.terrain)?"t":""}`,o=this._cache.get(r);if(o)return o;'
+      b'const s=this._cachePrevious.get(r);if(s)return this._cache.set(r,s),s;'
+      b'const n=this._boundingVolumeFactory(e,t,i,a);return this._cache.set(r,n),this._hadAnyChanges=!0,n}}')
+ assert data.count(old)==1, old
+ data=data.replace(old,new)
+ old=b'if(i&&i.dem&&(!i.demTexture||i.needsTerrainPrepare)){const e=this.painter.context;'
+ new=b'if(i&&i.dem&&(!i.demTexture||i.needsTerrainPrepare)){this._geoLoomBvRev=(this._geoLoomBvRev||0)+1;const e=this.painter.context;'
+ assert data.count(old)==1, old
+ data=data.replace(old,new)
+ # Batch camera property updates in _applyUpdatedTransform. Every setter used
+ # to recalculate both globe and mercator projection matrices; a terrain ease
+ # ran that chain several times per frame. Reuse one scratch transform and
+ # defer the matrix rebuild until all changed properties are applied.
+ old=b'_calcMatrices(){if(this._width&&this._height){this._pixelsToGLUnits='
+ new=b'_calcMatrices(){if(this._batchCalc){this._batchDirty=!0;return;}if(this._width&&this._height){this._pixelsToGLUnits='
+ assert data.count(old)==1, old
+ data=data.replace(old,new)
+ old=(b'_applyUpdatedTransform(e){const t=[];if(t.push((e=>this._elevateCameraIfInsideTerrain(e))),this.transformCameraUpdate&&t.push((e=>this.transformCameraUpdate(e))),!t.length)return;'
+      b'const i=e.clone();for(const e of t){const t=i.clone(),{center:a,zoom:r,roll:o,pitch:s,bearing:n,elevation:l}=e(t);'
+      b'a&&t.setCenter(a),void 0!==l&&t.setElevation(l),void 0!==r&&t.setZoom(r),void 0!==o&&t.setRoll(o),void 0!==s&&t.setPitch(s),void 0!==n&&t.setBearing(n),i.apply(t);}this.transform.apply(i);}')
+ new=(b'_applyUpdatedTransform(e){const c=[];c.push((e=>this._elevateCameraIfInsideTerrain(e)));'
+      b'this.transformCameraUpdate&&c.push((e=>this.transformCameraUpdate(e)));if(!c.length)return;const i=e.clone();'
+      b'for(const fn of c){const {center:a,zoom:r,roll:o,pitch:s,bearing:n,elevation:l}=fn(i);'
+      b'const h=i._helper;h._batchCalc=true;h._batchDirty=false;'
+      b'a&&i.setCenter(a),void 0!==l&&i.setElevation(l),void 0!==r&&i.setZoom(r),void 0!==o&&i.setRoll(o),void 0!==s&&i.setPitch(s),void 0!==n&&i.setBearing(n);'
+      b'h._batchCalc=false;if(h._batchDirty){h._batchDirty=false;h._calcMatrices();}}'
+      b'this.transform.apply(i);}')
+ assert data.count(old)==1, old
+ data=data.replace(old,new)
+ # The depth pass feeds terrain occlusion/atmosphere, but the coordinates pass
+ # is only read by click/scale queries. Skip only the coords pass while moving
+ # (marking the terrain dirty so it runs on the first frame at rest).
+ old2=b'}(this,this.style.map.terrain),function(e,i){const a=e.context,r=a.gl,o=e.transform,s=Qt.unblended,n=new ti(r.LEQUAL,ti.ReadWrite,[0,1]),l=i.getCoordsTexture()'
+ new2=b'}(this,this.style.map.terrain),(this.style.map.isMoving&&this.style.map.isMoving()&&!e?(this.terrainFacilitator.dirty=true):function(e,i){const a=e.context,r=a.gl,o=e.transform,s=Qt.unblended,n=new ti(r.LEQUAL,ti.ReadWrite,[0,1]),l=i.getCoordsTexture()'
+ assert data.count(old2)==1, old2
+ data=data.replace(old2,new2)
+ old3=b'}a.bindFramebuffer.set(null),a.viewport.set([0,0,e.width,e.height]);}(this,this.style.map.terrain));}renderLayer(e,i,a,r,o){'
+ new3=b'}a.bindFramebuffer.set(null),a.viewport.set([0,0,e.width,e.height]);}(this,this.style.map.terrain)));}renderLayer(e,i,a,r,o){'
+ assert data.count(old3)==1, old3
+ data=data.replace(old3,new3)
+
+ # Share covering-tile selection results between sources with identical
+ # options (notably route/draw and borders/cities) within a single frame.
+ old=b'_updateSources(e){for(const t in this.tileManagers)this.tileManagers[t].update(e,this.map.terrain);}'
+ new=b'_updateSources(e){e._geoLoomIeCache=new Map();for(const t in this.tileManagers)this.tileManagers[t].update(e,this.map.terrain);}'
+ assert data.count(old)==1, old
+ data=data.replace(old,new)
+ start=data.index(b'Ie(e,{tileSize:this.usedForTerrain?this.tileSize:this._source.tileSize,')
+ end=data.index(b'})',start)+2
+ new=(b'(()=>{const o={tileSize:this.usedForTerrain?this.tileSize:this._source.tileSize,minzoom:this._source.minzoom,'
+      b'maxzoom:"vector"===this._source.type&&void 0!==this.map._zoomLevelsToOverscale?e.maxZoom-this.map._zoomLevelsToOverscale:this._source.maxzoom,'
+      b'roundZoom:!this.usedForTerrain&&this._source.roundZoom,reparseOverscaled:this._source.reparseOverscaled,terrain:i,calculateTileZoom:this._source.calculateTileZoom};'
+      b'const c=e._geoLoomIeCache;if(c&&!o.calculateTileZoom){const k=o.tileSize+"|"+o.minzoom+"|"+o.maxzoom+"|"+(o.roundZoom?1:0)+"|"+(o.reparseOverscaled?1:0)+"|"+(o.terrain?"t":"");'
+      b'let v=c.get(k);if(!v){v=Ie(e,o);c.set(k,v);}return v;}return Ie(e,o);})()')
+ data=data[:start]+new+data[end:]
+ # Do not issue new GPU projection-error measurements while the camera moves;
+ # let a pending PBO readback finish, then measure again at rest.
+ old=b'r.updateGPUdependent({context:this.context,useProgram:e=>this.useProgram(e)})'
+ new=b'r.updateGPUdependent({context:this.context,useProgram:e=>this.useProgram(e),moving:this.style.map&&this.style.map.isMoving?this.style.map.isMoving():false})'
+ assert data.count(old)==1, old
+ data=data.replace(old,new)
+ old=b'r=this._errorMeasurement.updateErrorLoop(i,a)'
+ new=b'r=this._errorMeasurement.updateErrorLoop(i,a,e.moving)'
+ assert data.count(old)==1, old
+ data=data.replace(old,new)
+ # 5.15 re-runs the PBO readback every ~10 frames forever, stalling ANGLE
+ # Vulkan with getBufferSubData and keeping dirty frames alive at rest.
+ old=b'updateErrorLoop(e,t){const i=this._updateCount;return this._readbackQueue?i>=this._readbackQueue.frameNumberIssued+this._readbackWaitFrames&&this._tryReadback():i>=this._lastReadbackFrame+this._measureWaitFrames&&this._renderErrorTexture(e,t),this._updateCount++,this._measuredError}'
+ new=b'updateErrorLoop(e,t,p){const i=this._updateCount;if(this._readbackQueue){i>=this._readbackQueue.frameNumberIssued+this._readbackWaitFrames&&this._tryReadback();}else if(!p&&(this._lastQueryY===void 0||Math.abs(this._lastQueryY-e)>1e-7||Math.abs(this._lastQueryT-t)>1e-7)){if(i>=this._lastReadbackFrame+this._measureWaitFrames){this._lastQueryY=e;this._lastQueryT=t;this._renderErrorTexture(e,t);}}this._updateCount++;return this._measuredError}'
+ assert data.count(old)==1, old
+ data=data.replace(old,new)
+ # RenderToTexture: build fingerprints only for visible RTT layers, and keep
+ # cached terrain textures while moving. Re-render at most one stale tile per
+ # frame once the camera settles (matching 6.x behavior) instead of clearing
+ # every stack whenever one source tile arrives.
+ start=data.index(b'prepareForRender(e,t){this._stacks=[]')
+ end=data.index(b'const ss={',start)
+ body=r'''prepareForRender(e,t){
+ this._stacks=[];this._prevType=null;this._rttTiles=[];this._rttPending=false;
+ this._renderableTiles=this.terrain.tileManager.getRenderableTiles();
+ this._renderableLayerIds=e._order.filter(i=>!e._layers[i].isHidden(t));
+ const sig=this._renderableLayerIds.map(id=>rs[e._layers[id].type]?id:'|').join('|').replace(/\|+/g,'|');
+ const reset=this._rttOrderSig!==sig;this._rttOrderSig=sig;
+ this._rttBudget=e.map&&e.map.isMoving&&e.map.isMoving()?0:1;
+ this._coordsAscending={};this._coordsAscendingStr={};
+ for(const id of this._renderableLayerIds){
+  const l=e._layers[id],s=l.source;
+  if(!s||!rs[l.type]||this._coordsAscendingStr[s]!==undefined)continue;
+  const tm=e.tileManagers[s];if(!tm)continue;
+  this._coordsAscending[s]={};
+  const src=tm.getSource(),ranges=src instanceof te?src.terrainTileRanges:null;
+  for(const c of tm.getVisibleCoordinates()){
+   const keys=this.terrain.tileManager.getTerrainCoords(c,ranges);
+   for(const k in keys){const a=this._coordsAscending[s];(a[k]||(a[k]=[])).push(keys[k]);}
+  }
+  const m=this._coordsAscendingStr[s]={};
+  for(const k in this._coordsAscending[s])m[k]=this._coordsAscending[s][k].map(c=>c.key).sort().join();
+ }
+ for(const r of this._renderableTiles){
+  if(reset){r.rtt=[];r.rttCoords={};}
+  let dirty=false;
+  for(const s in this._coordsAscendingStr){const fp=this._coordsAscendingStr[s][r.tileID.key];if(fp&&fp!==r.rttCoords[s]){dirty=true;break;}}
+  r._rttDirty=dirty;
+ }
+}
+renderLayer(e,i){
+ if(e.isHidden(this.painter.transform.zoom))return false;
+ const a=Object.assign(Object.assign({},i),{isRenderingToTexture:true}),r=e.type,o=this.painter,s=this._renderableLayerIds[this._renderableLayerIds.length-1]===e.id;
+ if(rs[r]){
+  if(!this._prevType||!rs[this._prevType])this._stacks.push([]);
+  this._prevType=r;this._stacks[this._stacks.length-1].push(e.id);
+  if(!s)return true;
+ }
+ if(rs[this._prevType]||rs[r]&&s){
+  this._prevType=r;
+  const stack=this._stacks.length-1,layers=this._stacks[stack]||[];
+  for(const tile of this._renderableTiles){
+   if(this.pool.isFull()){Ur(this.painter,this.terrain,this._rttTiles,a);this._rttTiles=[];this.pool.freeAllObjects();}
+   this._rttTiles.push(tile);
+   let obj=null;
+   if(tile.rtt[stack]){const c=this.pool.getObjectForId(tile.rtt[stack].id);if(c.stamp===tile.rtt[stack].stamp)obj=c;}
+   if(obj){
+    this.pool.useObject(obj);
+    if(!tile._rttDirty||this._rttBudget<=0){if(tile._rttDirty)this._rttPending=true;continue;}
+    this._rttBudget--;
+    this.pool.stampObject(obj);tile.rtt[stack]={id:obj.id,stamp:obj.stamp};
+   }else{
+    obj=this.pool.getOrCreateFreeObject();this.pool.useObject(obj);this.pool.stampObject(obj);tile.rtt[stack]={id:obj.id,stamp:obj.stamp};
+   }
+   o.context.bindFramebuffer.set(this._rttFbo.framebuffer);o.context.gl.framebufferTexture2D(o.context.gl.FRAMEBUFFER,o.context.gl.COLOR_ATTACHMENT0,o.context.gl.TEXTURE_2D,obj.texture.texture,0);o.context.clear({color:t.bp.transparent,stencil:0});o.currentStencilSource=void 0;
+   for(let li=0;li<layers.length;li++){
+    const layer=o.style._layers[layers[li]],coords=layer.source?this._coordsAscending[layer.source][tile.tileID.key]:[tile.tileID];
+    o.context.viewport.set([0,0,this._rttSize,this._rttSize]);o._renderTileClippingMasks(layer,coords,true);o.renderLayer(o,o.style.tileManagers[layer.source],layer,coords,a);
+    if(layer.source&&this._coordsAscendingStr[layer.source])tile.rttCoords[layer.source]=this._coordsAscendingStr[layer.source][tile.tileID.key];
+   }
+   tile._rttDirty=false;
+  }
+  Ur(this.painter,this.terrain,this._rttTiles,a);this._rttTiles=[];this.pool.freeAllObjects();
+  if(this._rttPending){this._rttPending=false;const map=o.style&&o.style.map;setTimeout(()=>{if(map&&map.triggerRepaint)map.triggerRepaint();},0);}
+  return rs[r];
+ }
+ return false;
+}
+}'''.encode()
+ data=data[:start]+body+data[end:]
+ # Cache the per source/terrain tile projection matrix and cloned TileID.
+ # During a pitch gesture the RTT tile set changes every few frames; clearing
+ # the whole coordinate cache still left thousands of clones/mat4.ortho calls.
+ start=data.index(b'_getTerrainCoordsForRegularTile(e){const i={};for(const a of this._renderableTilesKeys)')
+ end=data.index(b'_getTerrainCoordsForTileRanges',start)
+ body=r'''_getTerrainCoordsForRegularTile(e){const i={};let c=this._terrainPairCache;if(!c){c=new Map();Object.defineProperty(this,'_terrainPairCache',{value:c,writable:true})}if(c.size>8192)c.clear();const src=e.key;for(const a of this._renderableTilesKeys){const r=this._tiles[a].tileID;if(!r.canonical.equals(e.canonical)&&!r.canonical.isChildOf(e.canonical)&&!e.canonical.isChildOf(r.canonical))continue;const pk=src+'|'+a;let o=c.get(pk);if(!o){o=e.clone();const s=t.bk();if(r.canonical.equals(e.canonical))t.c7(s,0,t.a5,t.a5,0,0,1);else if(r.canonical.isChildOf(e.canonical)){const i=r.canonical.z-e.canonical.z,d=r.canonical.x-(r.canonical.x>>i<<i),y=r.canonical.y-(r.canonical.y>>i<<i),n=t.a5>>i;t.c7(s,0,n,n,0,0,1);t.O(s,s,[-d*n,-y*n,0]);}else{const i=e.canonical.z-r.canonical.z,d=e.canonical.x-(e.canonical.x>>i<<i),y=e.canonical.y-(e.canonical.y>>i<<i),n=t.a5>>i;t.c7(s,0,t.a5,t.a5,0,0,1);t.O(s,s,[d*n,y*n,0]);t.Q(s,s,[1/2**i,1/2**i,0]);}o.terrainRttPosMatrix32f=new Float32Array(s);c.set(pk,o)}i[a]=o}return i}'''.encode()
+ data=data[:start]+body+data[end:]
+ path.write_bytes(data)
 patch_globe(out/'maplibre-gl.js')
+patch_terrain_perf(out/'maplibre-gl.js')

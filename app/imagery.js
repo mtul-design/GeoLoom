@@ -1020,17 +1020,30 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
 cacheInit();
 const ESRI_ALTITUDE=100000,ESRI_PREWARM_ALTITUDE=130000;
 const OVERVIEW_MAX_ZOOM=6,ONLINE_MIN_ZOOM=OVERVIEW_MAX_ZOOM+1;
-// A full-world opaque overlay hides the base completely, so keep the local
-// overview underneath and avoid loading/draping the covered online base.
-function opaqueOverlayCoversBase(){
- const id='mapterhorn-imagery';
- return preferences.base==='satellite'&&satelliteMode()==='sentinel'&&!!preferences[id]&&
-  (typeof paperAlpha==='function'?paperAlpha(id):100)>=99.5
+// Raster layers below a fully opaque, full-coverage raster (opacity >= 99.5%)
+// cannot contribute to the frame. Keep them unmounted so hidden 256/512px
+// pyramids do not load, consume GPU memory and invalidate terrain textures.
+function paperRasterAlpha(id){
+ return typeof paperAlpha==='function'?paperAlpha(id):(OPEN_RASTERS[id]?.opacity??100)
 }
-function desiredSatellite(){
+function rasterCoverState(){
+ const stack=[{id:'night',on:!!preferences.night,opacity:Number(preferences.nightOpacity??65)/100,opaque:false},
+  {id:'worldcover',on:!!preferences.worldcover,opacity:Number(preferences.worldcoverOpacity??60)/100,opaque:false}];
+ for(const id of paperLayers)if(preferences[id])stack.push({id,on:true,opacity:paperRasterAlpha(id)/100,opaque:OPEN_RASTERS[id]?.opaque===true});
+ let top=stack.length-1;
+ while(top>=0&&!(stack[top].opaque&&stack[top].opacity>=.995))top--;
+ const covered=new Set();
+ for(let i=0;i<top;i++)if(stack[i].on)covered.add(stack[i].id);
+ // Base satellite layers are always below paper overlays.
+ const baseCovered=top>=0;
+ const topId=top>=0?stack[top].id:null;
+ return {covered,baseCovered,topId,key:(baseCovered?'B':'b')+':'+topId+':'+[...covered].sort().join(',')}
+}
+let lastRasterCoverKey='';
+function rasterCoverageChanged(){return map.style?._loaded&&rasterCoverState().key!==lastRasterCoverKey}
+function baseRasterId(){
  const base=preferences.base,zoom=map.getZoom();
  if(base!=='satellite')return null;
- if(opaqueOverlayCoversBase())return null;
  const mode=satelliteMode();
  if(mode==='esri')return 'hd';
  if(mode==='both'){
@@ -1038,6 +1051,10 @@ function desiredSatellite(){
   if(Number.isFinite(alt)?alt<=ESRI_ALTITUDE:zoom>=9)return 'hd'
  }
  return zoom>OVERVIEW_MAX_ZOOM?'satellite':null
+}
+function desiredSatellite(){
+ if(rasterCoverState().baseCovered)return null;
+ return baseRasterId()
 }
 let retireOldSource=null;
 function cancelRetire(remove){
@@ -1190,15 +1207,17 @@ function raster(id,active){
  if(config.paper)map.setPaintProperty(id,'raster-opacity',paperAlpha(id)/100)
 }
 function syncRasterOverlays(){
+ const covered=rasterCoverState().covered;
  for(const id of paperLayers){
-  const on=!!preferences[id];
-  const input=$(id);if(input)input.checked=on;
+  const wanted=!!preferences[id],on=wanted&&!covered.has(id);
+  const input=$(id);if(input)input.checked=wanted;
   raster(id,on);
   if(on)map.setPaintProperty(id,'raster-opacity',paperAlpha(id)/100)
  }
 }
 function applyImagery(){
  const id=preferences.base,night=!!preferences.night,wc=!!preferences.worldcover,sat=id==='satellite',paper=paperLayers.some(key=>preferences[key]);
+ const cover=rasterCoverState();lastRasterCoverKey=cover.key;
  const vectorsOn=typeof OPEN_VECTORS!=='undefined'&&Object.keys(OPEN_VECTORS).some(key=>preferences[key]);
  document.body.classList.toggle('onlineMap',sat||paper||usesOSM()||night||wc||vectorsOn||!!preferences.terrain);
  $('night').checked=night;
@@ -1213,7 +1232,7 @@ function applyImagery(){
  if(sub)sub.textContent=mode==='sentinel'?'Sentinel-2 · EOX 2016':satelliteModeLabels[mode];
  show(['overview'],sat&&mode!=='esri');
  // Keep a single world tile behind the detail layer across camera jumps.
- if(sat&&mode==='esri'){
+ if(sat&&mode==='esri'&&!cover.baseCovered){
   if(!map.getSource('hdBase')){
    map.addSource('hdBase',{type:'raster',tiles:['hd://{z}/{x}/{y}'],tileSize:256,maxzoom:0,attribution:providers.hd.attribution});
    map.addLayer({id:'hdBase',source:'hdBase',type:'raster',paint:{'raster-fade-duration':0}},'overview')
@@ -1228,14 +1247,15 @@ function applyImagery(){
  show(['land'],!sat);
  if(!sat)loadNaturalEarth('land').catch(()=>{});
  map.setPaintProperty('sea','background-color',sat?'#020617':'#28556f');
- satelliteDetail();syncRasterOverlays();raster('night',night);raster('worldcover',wc);
+ satelliteDetail();syncRasterOverlays();raster('night',night&&!cover.covered.has('night'));raster('worldcover',wc&&!cover.covered.has('worldcover'));
  const fade=['interpolate',['linear'],['zoom'],7,1,10,0];
  map.setPaintProperty('rivers','line-opacity',sat?fade:1);
  map.setPaintProperty('lakes','fill-opacity',sat?['interpolate',['linear'],['zoom'],7,.18,10,0]:(night ? .18 : 1));
  map.setPaintProperty('cities','text-color',['match',['get','kind'],'water',sat||night?'#b9e2ff':'#1f5f8f','relief',sat||night?'#ffe2b5':'#6f5a45','land',sat||night?'#cdeec6':'#3f6b4a',sat||night?'#ffffff':'#152b36']);
  map.setPaintProperty('cities','text-halo-color',sat||night?'#102136':'#f1f3e7');
  map.setPaintProperty('borders','line-color',sat||night?'#f7f5de':'#493b45');
- syncTerrain();syncOSM();syncContours();if(typeof syncOpenVectorLayers==='function')syncOpenVectorLayers();level()
+ syncTerrain();syncOSM();syncContours();if(typeof syncOpenVectorLayers==='function')syncOpenVectorLayers();level();
+ if(typeof normalizeDrapeOrder==='function')normalizeDrapeOrder()
 }
 for(const id of Object.keys(baseNames))$(id).onclick=()=>{preferences.base=id;applyLayers()};
 $('night').onchange=()=>{preferences.night=$('night').checked;applyLayers()};
@@ -1264,6 +1284,7 @@ const atlasReady=Promise.all([mapReady,loadLibrary()]).then(()=>{
  syncTheme();
  applySettings();
  applyLayers();
+ if(typeof normalizeDrapeOrder==='function')normalizeDrapeOrder();
  atlasInitialized=true;
  document.body.inert=false;
  const kickNaturalEarth=()=>requestAnimationFrame(()=>setTimeout(startNaturalEarth,0));

@@ -56,7 +56,7 @@
   await pause(400);
   check();
   const gaps=frames.slice(1).map((t,j)=>t-frames[j]).sort((a,b)=>a-b);
-  if(!gaps.length||min>=canvas.width||Math.abs(map.getBearing()-134.7)>.01)throw Error('route');
+  if(!gaps.length||min!==canvas.width||Math.abs(map.getBearing()-134.7)>.01)throw Error('route');
   const q=p=>gaps[Math.ceil(gaps.length*p)-1];
   const low=gaps.slice(-Math.ceil(gaps.length*.01));
   send({i,elapsed:performance.now()-begin,fps:1000*gaps.length/(frames.at(-1)-frames[0]),

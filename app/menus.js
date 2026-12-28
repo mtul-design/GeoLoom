@@ -157,7 +157,8 @@ $('paperOpacity').oninput=()=>{
  const value=Number($('paperOpacity').value);
  $('paperPercent').textContent=value+'%';
  (preferences.paperOpacity??={})[paperId]=value;
- if(map.getLayer(paperId))map.setPaintProperty(paperId,'raster-opacity',value/100)
+ if(map.getLayer(paperId))map.setPaintProperty(paperId,'raster-opacity',value/100);
+ if(typeof rasterCoverageChanged==='function'&&rasterCoverageChanged())applyImagery()
 };
 $('paperOpacity').onchange=()=>{
  const value=Number($('paperOpacity').value);

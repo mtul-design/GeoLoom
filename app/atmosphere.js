@@ -152,7 +152,7 @@ const syncAtmosphere=(()=>{
  }
  // Sample the renderer's depth texture directly on the GPU. Keep the
  // standalone globe pass as a fallback while terrain is loading.
- const samples=[0,3,15,24],preview=[0,3,5,7];
+ const samples=[0,3,15,24],preview=[0,2,3,4];
  let moving=false,settle;
  function setQuality(gpu,u){
   gpu.uniform1i(u.steps,samples[level]);

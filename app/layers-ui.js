@@ -470,6 +470,7 @@
     const id = t.dataset.opacity, val = Number(t.value);
     const out = $(`[data-op-output="${id}"]`, dlg); if (out) out.textContent = val + '%';
     setOpacityFromUI(id, val);
+    if (typeof rasterCoverageChanged === 'function' && rasterCoverageChanged()) applyImagery();
    }
   });
   dlg.addEventListener('change', (e) => {

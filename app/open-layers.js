@@ -22,7 +22,7 @@ const OPEN_RASTERS = {
   details:'© OpenStreetMap contributors, SRTM · стиль OpenTopoMap, CC BY-SA 3.0. Публичный сервер без SLA; тайлы z0–17.',
   source:'OpenTopoMap · OpenStreetMap · SRTM', url:'https://opentopomap.org/about',
   attribution:'<a href="https://opentopomap.org/">OpenTopoMap</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, SRTM · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>',
-  urlTemplate:'https://tile.opentopomap.org/{z}/{x}/{y}.png', minzoom:0, maxzoom:17
+  urlTemplate:'https://tile.opentopomap.org/{z}/{x}/{y}.png', minzoom:0, maxzoom:17, opaque:true
  },
  'mapterhorn-imagery': {
   title:'Mapterhorn Imagery', group:'satellite', preview:'mapterhorn', opacity:100, tileSize:512,
@@ -30,7 +30,7 @@ const OPEN_RASTERS = {
   details:'Открытые источники Copernicus, NASA и swisstopo; полный список атрибуции — на mapterhorn.com/attribution. Тайлы WebP 512 px, z0–16.',
   source:'Mapterhorn · Copernicus / NASA / swisstopo', url:'https://mapterhorn.com/attribution',
   attribution:'<a href="https://mapterhorn.com/attribution">Mapterhorn Imagery</a> · открытые данные Copernicus / NASA / swisstopo и др.',
-  urlTemplate:'https://tiles.mapterhorn.com/imagery/{z}/{x}/{y}.webp', minzoom:0, maxzoom:16
+  urlTemplate:'https://tiles.mapterhorn.com/imagery/{z}/{x}/{y}.webp', minzoom:0, maxzoom:16, opaque:true
  },
  'nasa-gibs': {
   title:'NASA GIBS · MODIS Terra', group:'satellite', preview:'nasa', opacity:100, tileSize:256,
@@ -38,7 +38,7 @@ const OPEN_RASTERS = {
   details:'Проверенный снимок MODIS Terra Corrected Reflectance True Color (01.07.2024) через NASA GIBS, WMTS z0–9. Другие продукты GIBS (Blue Marble, VIIRS) доступны на сайте NASA.',
   source:'NASA GIBS · ESDIS', url:'https://nasa-gibs.github.io/gibs-api-docs/',
   attribution:'<a href="https://earthdata.nasa.gov/gibs">NASA EOSDIS GIBS</a> · MODIS Terra True Color, 01.07.2024',
-  urlTemplate:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/2024-07-01/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg', minzoom:0, maxzoom:9
+  urlTemplate:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/2024-07-01/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg', minzoom:0, maxzoom:9, opaque:true
  },
  gebco: {
   title:'GEBCO · батиметрия', group:'relief', preview:'gebco', opacity:88,
@@ -46,7 +46,7 @@ const OPEN_RASTERS = {
   details:'GEBCO_2026 Grid, WMS-слой GEBCO_LATEST. Public domain; коммерческое использование разрешено с указанием источника и DOI. Не для навигации.',
   source:'GEBCO · IHO / IOC', url:'https://www.gebco.net/data-products/gebco-web-services/web-map-service',
   attribution:'<a href="https://www.gebco.net/">GEBCO</a> · батиметрия GEBCO_2026',
-  urlTemplate:'https://wms.gebco.net/mapserv?request=GetMap&service=WMS&version=1.1.1&layers=GEBCO_LATEST&styles=&format=image/jpeg&transparent=false&srs=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256', maxzoom:10
+  urlTemplate:'https://wms.gebco.net/mapserv?request=GetMap&service=WMS&version=1.1.1&layers=GEBCO_LATEST&styles=&format=image/jpeg&transparent=false&srs=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256', maxzoom:10, opaque:true
  },
  emodnet: {
   title:'EMODnet Bathymetry', group:'relief', preview:'emodnet', opacity:88,

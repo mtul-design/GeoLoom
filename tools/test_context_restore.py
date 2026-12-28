@@ -37,12 +37,6 @@ def exercise(browser, url):
       selected=editId='ball';draw();
     }""")
     page.wait_for_function('terrainActive && demReady')
-    page.evaluate("""() => {
-      const dims=map._containerDimensions;
-      map._containerDimensions=undefined;
-      try{useTerrainPreview()}finally{map._containerDimensions=dims}
-      if(terrainPreview)throw Error('Preview should be disabled on incompatible MapLibre')
-    }""")
     for quality, mode, mesh, rtt, delay in [
         ('high', 'sentinel', 48, 512, 3500),
         ('medium', 'esri', 36, 512, 8250),

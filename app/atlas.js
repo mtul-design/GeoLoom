@@ -113,6 +113,38 @@ const home={center:[36,37],zoom:Math.max(-1,Math.log2(Math.min(innerHeight,inner
 // globe camera helper and spherical transform throughout the zoom range.
 const globeProjection=['interpolate',['linear'],['zoom'],0,'vertical-perspective',24,'vertical-perspective'];
 const map=new maplibregl.Map({container:'map',style:{version:8,projection:{type:globeProjection},sources,layers},...initialCamera(home),minZoom:-1.6,maxZoom:16,maxPitch:85,cancelPendingTileRequestsWhileZooming:true,centerClampedToGround:false,localFontFamily:'IBM Plex Sans',attributionControl:false,renderWorldCopies:false});
+// MapLibre renders contiguous runs of ground layers (fill/line/raster/background/
+// hillshade) into one terrain texture per run. Every non-ground layer between
+// them adds another full terrain texture and mesh pass, so keep all ground
+// layers together below symbols and custom layers.
+const DRAPE_TYPES=new Set(['background','fill','line','raster','hillshade','color-relief']);
+const rawAddLayer=map.addLayer.bind(map),rawRemoveLayer=map.removeLayer.bind(map),rawMoveLayer=map.moveLayer.bind(map);
+let drapeOrderFrame=0,drapeOrderBusy=false;
+function isDrapeLayer(id){const layer=map.getLayer(id);return !!layer&&DRAPE_TYPES.has(layer.type)}
+function normalizeDrapeOrder(){
+ if(drapeOrderBusy||!map.style)return;
+ drapeOrderBusy=true;
+ try{
+  const order=map.getLayersOrder();
+  const ground=[],above=[];
+  for(const id of order)(isDrapeLayer(id)?ground:above).push(id);
+  const rank=(a,b)=>{
+   const pa=layerPriority(a),pb=layerPriority(b);
+   return pa===pb?0:pa===Infinity?1:pb===Infinity?-1:pa-pb
+  };
+  const desired=[...ground.sort(rank),...above.sort(rank)];
+  if(order.every((id,i)=>id===desired[i]))return;
+  // Appending layers to the top in desired order produces exactly that order.
+  for(const id of desired)rawMoveLayer(id);
+ }finally{drapeOrderBusy=false}
+}
+function scheduleDrapeOrder(){
+ if(drapeOrderFrame||drapeOrderBusy)return;
+ drapeOrderFrame=requestAnimationFrame(()=>{drapeOrderFrame=0;normalizeDrapeOrder()})
+}
+map.addLayer=function(...args){const result=rawAddLayer(...args);scheduleDrapeOrder();return result};
+map.removeLayer=function(...args){const result=rawRemoveLayer(...args);scheduleDrapeOrder();return result};
+map.moveLayer=function(...args){const result=rawMoveLayer(...args);if(!drapeOrderBusy)scheduleDrapeOrder();return result};
 // MapLibre serializes sources and ordinary layers only. Detach terrain
 // before serialization, so its replacement uses the preset from the start.
 let recoveryTimer,atlasInitialized=false;
@@ -164,7 +196,7 @@ map.on('style.load',()=>{
    restoreTerrain();
    restoreImagery();
    addWaterLayer();addAirLayer();GeoScene.setup();
-   applyGraphics();applyLayers();
+   applyGraphics();applyLayers();normalizeDrapeOrder();
    if(contourActive)scheduleContours(0)
   }
   recoveryState('verifying','Проверка карты и рельефа…');
@@ -217,16 +249,24 @@ const scaleBar=new maplibregl.ScaleControl({unit:options.units});
 // MapLibre 5.15 measures the scale with two synchronous terrain pixel reads.
 // Defer those reads until the final frame, when projection and depth are valid.
 const updateScale=scaleBar._onMove;
-let scalePending=false;
+let scalePending=false,scaleTimer=0;
 scaleBar._onMove=()=>{
  if(!map.terrain&&map.style)updateScale();
  else scalePending=true
 };
+function scheduleScale(){
+ if(scaleTimer)return;
+ scaleTimer=setTimeout(()=>{
+  scaleTimer=0;
+  if(!scalePending||map.isMoving()||!map.style||!map.painter?.style)return;
+  scalePending=false;
+  updateScale()
+ },180)
+}
 map.on('webglcontextrestored',()=>{scalePending=true});
 map.on('render',()=>{
  if(!scalePending||map.isMoving()||!map.style||!map.painter?.style)return;
- scalePending=false;
- updateScale()
+ scheduleScale()
 });
 map.addControl(new maplibregl.AttributionControl({compact:false})).addControl(scaleBar,'bottom-left');
 const bottomLeft=map.getContainer().querySelector('.maplibregl-ctrl-bottom-left');
