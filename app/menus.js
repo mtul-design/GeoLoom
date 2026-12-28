@@ -212,11 +212,6 @@ for(const id of legacyLayerIds){
  input.type='checkbox';input.id=id;input.hidden=true;input.tabIndex=-1;input.setAttribute('aria-hidden','true');
  $('layerInputs').append(input)
 }
-$('osm').oncontextmenu=e=>{
- e.preventDefault();
- if(streetBase())layerDetails('osmOverlay');else $('sourcesDialog').showModal()
-};
-
 const commandGroups=[
  [{label:'Импорт в ГИС…',items:[['Таблицы и ГИС-файлы…',()=>importLibrary()],['Своё изображение на карту…',()=>typeof ImageOverlay!=='undefined'&&ImageOverlay.openImport&&ImageOverlay.openImport()]]},['Экспорт в ГИС…',()=>exportLibrary()],['Экспорт карты…',()=>typeof MapExport!=='undefined'&&MapExport.open()],['Мои объекты',()=>{toggleLibrary(true);if(bin)resetList()}],['Корзина',()=>{toggleLibrary(true);resetList(true)}]],
  [['Карта и слои',()=>layersOpen(true)],['Источники карт','sourcesBtn'],['Добавить метку','pin'],['Линия · измерить расстояние','ruler'],['Измерить путь',()=>choose('path')]],

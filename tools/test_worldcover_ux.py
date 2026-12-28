@@ -17,8 +17,8 @@ def run(pw, url):
     p.click('#layersBtn')
     assert p.locator('#layers').is_visible()
 
-    # Quick legend access in the WorldCover row (inactive favorites start collapsed).
-    p.locator('#layerFavorites summary').click()
+    # Quick legend access in the WorldCover row (group is collapsed by default).
+    p.locator('.lui-qgroup[data-qgroup="data"]>summary').click()
     wc_row = p.locator('.lui-qrow[data-layer="worldcover"]')
     assert wc_row.locator('.legendBtn').is_visible()
     wc_row.locator('.legendBtn').click()
@@ -58,6 +58,8 @@ def run(pw, url):
     db2 = p.locator('#layerDetails').bounding_box()
     assert db2['x'] < db['x'] - 100, (db, db2)
     # Map pan and wheel zoom work while the non-modal window is open.
+    if p.locator('#layers').is_visible():
+        p.click('#hideLayers')
     def free_point():
         r = p.locator('#layerDetails').bounding_box()
         x = r['x'] + r['width'] + 120

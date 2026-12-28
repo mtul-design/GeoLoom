@@ -836,13 +836,8 @@ window.addEventListener('keydown',e=>{
 const toggles={city:['cities'],line:['borders']};
 let preferences={};
 try{Object.assign(preferences,JSON.parse(localStorage[layerKey]))}catch{}
-// GeoLoom 1.0.8 removes the Esri source modes from the satellite base.
-// Existing profiles are migrated once to the Sentinel-2-only default.
-if(!preferences.modeVersion){
- if(preferences.satelliteMode==='both'||preferences.satelliteMode==='esri')preferences.satelliteMode='sentinel';
- preferences.modeVersion=2
-}
-if(!preferences.satelliteMode)preferences.satelliteMode='sentinel';
+if(!['sentinel','esri','both'].includes(preferences.satelliteMode))preferences.satelliteMode='sentinel';
+preferences.modeVersion=2;
 // Older versions stored city label size in application settings.
 if(!preferences.fontSize)try{preferences.fontSize=JSON.parse(localStorage.geoOptions).fontSize}catch{}
 $('fontSize').value=preferences.fontSize||'12';
@@ -905,6 +900,6 @@ function layersOpen(open){
 }
 $('layersBtn').onclick=()=>layersOpen($('layers').hidden);$('hideLayers').onclick=()=>layersOpen(false);
 document.addEventListener('pointerdown',e=>{
- if(!$('dock').contains(e.target)&&!e.target.closest?.('#layerDetails'))layersOpen(false);
+ if(!$('dock').contains(e.target)&&!e.target.closest?.('#layerDetails,.floatingLegend,#layerLibrary'))layersOpen(false);
  if(!$('search').parentElement.contains(e.target))$('hits').replaceChildren()
 });

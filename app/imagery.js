@@ -14,11 +14,8 @@ for(const [id,cfg] of Object.entries(OPEN_RASTERS)){
  providers[id]={minzoom:cfg.minzoom??0,maxzoom:cfg.maxzoom??18,url:cfg.urlTemplate,tileSize:cfg.tileSize??256,attribution:cfg.attribution,exportAllowed:false,paper:true,opacity:cfg.opacity??80}
 }
 const paperLayers=Object.keys(OPEN_RASTERS);
-// Esri World Imagery is no longer selectable from the satellite menu; old
-// profiles are migrated to Sentinel-2 in library.js. The internal engine stays
-// available for legacy diagnostics.
 const satelliteModes=['both','sentinel','esri'];
-const satelliteModeLabels={both:'Sentinel-2 · Esri',sentinel:'Только Sentinel-2',esri:'Только Esri'};
+const satelliteModeLabels={both:'Авто · Sentinel-2 и Esri',sentinel:'Только Sentinel-2',esri:'Только Esri'};
 function satelliteMode(){return satelliteModes.includes(preferences.satelliteMode)?preferences.satelliteMode:'sentinel'}
 function setSatelliteMode(mode){
  stopForecast();stopWarmup();

@@ -265,7 +265,7 @@ function pushUndo(){remember(undoStack,state());redoStack.length=0}
 function refresh(){
  if(editId&&!editTarget(rows.find(r=>r.id===editId)))editId=null;
  for(const id of checkedRows)if(!rows.some(r=>r.id===id&&!r.deleted))checkedRows.delete(id);
- renderLibrary();renderUserLayers();syncEditUI();draw()
+ renderLibrary();renderUserLayers();syncEditUI();draw();window.syncLayersUI?.()
 }
 async function commit(next,keepUndo=false,paint=true,catalog=book){
  if(locked||writing){notify(locked?'Хранилище доступно только для чтения':'Дождитесь сохранения');return false}

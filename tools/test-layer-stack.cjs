@@ -1,0 +1,15 @@
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const src=fs.readFileSync('app/atlas.js','utf8');
+let ids=['sea','land','overview','lakes','rivers','cities','emodnet','editor-scene'];
+const map={style:{},getLayer:id=>ids.includes(id),getLayersOrder:()=>ids.slice(),moveLayer(id,before){ids.splice(ids.indexOf(id),1);ids.splice(ids.indexOf(before),0,id)}};
+const stack=Function('map',src.slice(src.indexOf('const LAYER_PRIORITY='),src.indexOf('function layerBefore'))+';return LayerStack')(map);
+const layers=['water','line','city','emodnet'].map(id=>({id,on:id!=='line'}));
+const order=stack.insert(layers,'emodnet',2);
+assert.deepEqual(order,['emodnet','line','water','city']);
+assert.equal(stack.insert(layers,'city',1),null);
+assert.equal(stack.insert(layers,'city',5),null);
+stack.sync(stack.ordered(layers,JSON.parse(JSON.stringify(order))));
+assert.deepEqual(ids,['sea','land','overview','emodnet','lakes','rivers','cities','editor-scene']);
+stack.sync(layers);
+assert.equal(ids.at(-2),'emodnet');
+console.log('Layer stack OK');
