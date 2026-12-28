@@ -390,7 +390,10 @@
  function tick(now){
   frame=0;
   if(!active())return;
-  if(!map.isMoving()&&now-lastTrigger>=33){lastTrigger=now;map.triggerRepaint()}
+  // When a dense 3D scene already exceeds the frame budget, repainting the
+  // entire map for waves only worsens input latency; keep waves alive slower.
+  const budget=typeof frameMs==='number'&&frameMs>45?220:33;
+  if(!map.isMoving()&&now-lastTrigger>=budget){lastTrigger=now;map.triggerRepaint()}
   schedule()
  }
  function schedule(){if(!frame&&active())frame=requestAnimationFrame(tick)}

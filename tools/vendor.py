@@ -39,7 +39,14 @@ def patch_globe(path):
   (b'const n=t.bf(this._globeViewProjMatrixNoCorrectionInverted)',b'const n=new Float64Array(this._globeViewProjMatrixNoCorrectionInverted)'),
   (b't.O(i,i,[0,0,-e]);const o=t.bz()',b't.O(i,i,[0,0,-e*(1+this.elevation/t.bE)]);const o=t.bz()'),
   (b't.b0(this._cameraPosition,this._cameraPosition,[0,0,1])',b't.b0(this._cameraPosition,this._cameraPosition,[0,0,1+this.elevation/t.bE])'),
-  (b'o=Math.cos(i)*a+1,s=1/Math.sqrt(r*r+o*o)',b'o=Math.cos(i)*a+1+this.elevation/t.bE,s=1/Math.sqrt(r*r+o*o)')
+  (b'o=Math.cos(i)*a+1,s=1/Math.sqrt(r*r+o*o)',b'o=Math.cos(i)*a+1+this.elevation/t.bE,s=1/Math.sqrt(r*r+o*o)'),
+  # Cache projected terrain tile coordinates until the terrain tile set changes.
+  # Without this every visible regular tile clones TileIDs for every terrain tile
+  # on every frame (256 raster tiles x 38 DEM tiles during tilt).
+  (b'for(const e in this._tiles)a[e]||delete this._tiles[e];}freeRtt(e){',b'for(const e in this._tiles)a[e]||delete this._tiles[e];const s=this._renderableTilesKeys.join();if(this._terrainCoordsSig!==s){this._terrainCoordsSig=s,this._terrainCoordsCache&&this._terrainCoordsCache.clear()}}freeRtt(e){'),
+  (b'getTerrainCoords(e,t){return t?this._getTerrainCoordsForTileRanges(e,t):this._getTerrainCoordsForRegularTile(e)}',b'getTerrainCoords(e,t){if(t)return this._getTerrainCoordsForTileRanges(e,t);let c=this._terrainCoordsCache;if(!c){c=new Map();Object.defineProperty(this,\'_terrainCoordsCache\',{value:c,writable:true})}const k=e.key;let r=c.get(k);if(!r){r=this._getTerrainCoordsForRegularTile(e);c.set(k,r)}return r}'),
+  # Cache fallback DEM tile keys instead of allocating TileIDs on every draw.
+  (b'getSourceTile(e,t){const i=this.tileManager._source;let a=e.overscaledZ-this.deltaZoom;if(a>i.maxzoom&&(a=i.maxzoom),a<i.minzoom)return;this._sourceTileCache[e.key]||(this._sourceTileCache[e.key]=e.scaledTo(a).key);let r=this.findTileInCaches(this._sourceTileCache[e.key]);if(!(null==r?void 0:r.dem)&&t)for(;a>=i.minzoom&&!(null==r?void 0:r.dem);)r=this.findTileInCaches(e.scaledTo(a--).key);return r}',b'getSourceTile(e,t){const i=this.tileManager._source;let a=e.overscaledZ-this.deltaZoom;if(a>i.maxzoom&&(a=i.maxzoom),a<i.minzoom)return;let c=this._sourceTileKeys;if(!c){c={};Object.defineProperty(this,\'_sourceTileKeys\',{value:c,writable:true})}const k=e.key+\'|\'+a+\'|\'+i.minzoom;let s=c[k];if(!s){s=c[k]=[];for(let z=a;z>=i.minzoom;z--)s.push(e.scaledTo(z).key)}let r=this.findTileInCaches(s[0]);if(!(null==r?void 0:r.dem)&&t)for(let j=1;j<s.length&&!(null==r?void 0:r.dem);j++)r=this.findTileInCaches(s[j]);return r}')
  ]:
   assert data.count(old)==1,old
   data=data.replace(old,new)

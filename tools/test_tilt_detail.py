@@ -47,6 +47,15 @@ def main():
             assert after['img'] > base['img'] and after['dem'] > base['dem'] and abs(after['terrainZoom'] - after['dem']) < 1e-9, (base, after)
             page.click('#detailValue')
             assert page.evaluate("options.detailFactor==='0' && JSON.parse(localStorage.geoOptions).detailFactor==='0' && document.getElementById('detailValue').textContent==='0'")
+            taper = page.evaluate("""() => {
+              options.detailFactor='0';
+              const f0=viewLod(11.1,0,1,1), far0=viewLod(11.1,6,1,1), d0=detailLod(11.1,0,1,1), dfar0=detailLod(11.1,6,1,1);
+              options.detailFactor='1.5';
+              return {focusImg:viewLod(11.1,0,1,1)-f0, farImg:viewLod(11.1,6,1,1)-far0,
+                      focusDem:detailLod(11.1,0,1,1)-d0, farDem:detailLod(11.1,6,1,1)-dfar0};
+            }""")
+            assert taper['focusImg'] > .8 and taper['focusDem'] > 1.4 and abs(taper['farImg']) < 1e-9 and abs(taper['farDem']) < 1e-9, taper
+            page.click('#detailValue')
 
             # Tilt no longer drops focus detail abruptly around the old 52 degree threshold.
             tilt = page.evaluate("""() => {
@@ -78,7 +87,7 @@ def main():
             # The value persists across reload; the minus button and slider bounds work.
             page.evaluate("document.getElementById('detailFactor').value='-1.25';document.getElementById('detailFactor').oninput()")
             assert page.evaluate("options.detailFactor==='-1.25' && document.getElementById('detailValue').textContent==='−1,25'")
-            page.evaluate("map.jumpTo({center:[42.439,43.355],zoom:10.5,pitch:0,bearing:0})")
+            page.evaluate("map.jumpTo({center:[42.439,43.355],zoom:10.5,pitch:0,bearing:0});0")
             state = ctx.storage_state()
             ctx2 = browser.new_context(viewport={'width': 1100, 'height': 680}, device_scale_factor=1, storage_state=state)
             ctx2.route('**/*', rec.handle)
@@ -97,6 +106,28 @@ def main():
             assert page2.evaluate("options.detailFactor==='2' && document.getElementById('detailPlus').disabled")
             assert not errors and not errors2, (errors, errors2)
             ctx2.close()
+
+            # Opaque Mapterhorn Imagery covers the online base: keep the local
+            # overview fallback but do not load or drape the hidden Sentinel layer.
+            ctx3, page3, errors3 = perf.open_page(
+                browser, url, rec,
+                layers={'base': 'satellite', 'satelliteMode': 'sentinel', 'terrain': False,
+                        'space': False, 'contours': False, 'mapterhorn-imagery': True},
+                options={'graphicsQuality': 'high', 'startup': 'don', 'detailFactor': '0'},
+                viewport=(960, 540))
+            perf.wait_ready_idle(page3)
+            page3.evaluate("map.jumpTo({center:[9.5,46.9],zoom:10,pitch:0,bearing:0})")
+            page3.wait_for_timeout(600)
+            covered = page3.evaluate("""() => ({want:desiredSatellite(), sat:!!map.getSource('satellite'),
+              hd:!!map.getSource('hd'), overlay:!!map.getLayer('mapterhorn-imagery'),
+              overview:map.getLayoutProperty('overview','visibility')})""")
+            assert covered == {'want': None, 'sat': False, 'hd': False, 'overlay': True, 'overview': 'visible'}, covered
+            page3.evaluate("preferences.paperOpacity={...(preferences.paperOpacity||{}),'mapterhorn-imagery':50}; applyLayers()")
+            page3.wait_for_function("desiredSatellite()==='satellite' && !!map.getSource('satellite')", timeout=5000)
+            page3.evaluate("preferences.paperOpacity={...(preferences.paperOpacity||{}),'mapterhorn-imagery':100}; applyLayers()")
+            page3.wait_for_function("desiredSatellite()===null && !map.getSource('satellite')", timeout=5000)
+            assert not errors3, errors3
+            ctx3.close()
             browser.close()
     finally:
         srv.shutdown()

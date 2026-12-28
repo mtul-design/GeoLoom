@@ -165,13 +165,13 @@ def satellite_osm_overlay(pw, url):
         options={'airQuality': 0}, viewport=(1280, 720))
     page.evaluate('atlasReady')
     page.evaluate("map.jumpTo({center:[40.2,43.75],zoom:11.2,pitch:0,bearing:0})")
-    page.wait_for_function("map.getLayer('satellite') && map.getLayer('mapterhorn-imagery') && osmLayers.length > 0", timeout=8000)
+    page.wait_for_function("map.getLayer('mapterhorn-imagery') && osmLayers.length > 0", timeout=8000)
     state = page.evaluate("""() => {
       const order = map.getLayersOrder();
       const ids = g => osmLayers.filter(l => l.group === g).map(l => l.id);
       const lakes = ids('showLakes'), rivers = ids('showRivers'), city = ids('city');
       return {
-        style: osmStyle, order, lakes, rivers, city,
+        style: osmStyle, order, lakes, rivers, city, satellite: !!map.getLayer('satellite'),
         visible: [...lakes, ...rivers, ...city].every(id => map.getLayoutProperty(id, 'visibility') === 'visible'),
         lakeFill: lakes.length ? map.getPaintProperty(lakes[0], 'fill-color') : null,
         riverColor: rivers.length ? map.getPaintProperty(rivers[0], 'line-color') : null,
@@ -185,13 +185,21 @@ def satellite_osm_overlay(pw, url):
       };
     }""")
     assert state['style'].startswith('satellite'), state
+    assert not state['satellite'], state
     assert len(state['lakes']) == 1 and len(state['rivers']) == 1 and len(state['city']) == 1, state
     assert state['visible'], state
     assert state['lakeFill'] == '#aad4e5' and state['riverColor'] == '#84bdd7', state
     assert state['cityText'] == '#fff' and state['cityHalo'] == '#17232f', state
     ix = state['indexes']
-    assert -1 < ix['sat'] < ix['overlay'] < ix['neLakes'] < ix['neRivers'] < ix['lake'] < ix['river'] < ix['borders'], state
+    assert -1 < ix['overlay'] < ix['neLakes'] < ix['neRivers'] < ix['lake'] < ix['river'] < ix['borders'], state
     assert ix['borders'] < ix['city'] < ix['cities'], state
+    # A translucent overlay no longer covers the base, so Sentinel returns below it.
+    page.evaluate("preferences.paperOpacity={...(preferences.paperOpacity||{}),'mapterhorn-imagery':50}; applyLayers()")
+    page.wait_for_function("map.getLayer('satellite') && map.getLayer('mapterhorn-imagery')", timeout=5000)
+    order = page.evaluate("map.getLayersOrder()")
+    assert -1 < order.index('satellite') < order.index('mapterhorn-imagery'), order
+    page.evaluate("preferences.paperOpacity={...(preferences.paperOpacity||{}),'mapterhorn-imagery':100}; applyLayers()")
+    page.wait_for_function("!map.getLayer('satellite')", timeout=5000)
     page.evaluate("$('water').click()")
     hidden = page.evaluate("""() => osmLayers.filter(l => ['showLakes','showRivers'].includes(l.group))
         .every(l => map.getLayoutProperty(l.id, 'visibility') === 'none')""")
@@ -968,6 +976,7 @@ def layer_hierarchy_flow(pw, url):
         'osmEnabled': True, 'city': True, 'line': True, 'water': True,
         'showRivers': True, 'showLakes': True,
         'worldcover': True, 'night': True, 'mapterhorn-imagery': True,
+        'paperOpacity': {'mapterhorn-imagery': 50},
     }
     ctx = browser.new_context(viewport={'width': 1280, 'height': 720})
     ctx.add_init_script(perf.seed_script(layers=layers))

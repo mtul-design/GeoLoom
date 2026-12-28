@@ -276,12 +276,15 @@ function sentinelUrl(z,x,y){
 // discrete coarser rings toward the horizon, one level coarser while panning.
 let ringMoving=false,ringZoom=false;
 function detailShift(){return typeof detailFactor==='function'?detailFactor():0}
+// Full extra LOD in the focus/near field; taper the bonus toward the horizon
+// where tiles are minified and extra levels add little visible detail.
+function scaledDetail(scale){const d=detailShift();return d>0?d*Math.max(0,1-Math.max(0,scale-1)*.45):d}
 function viewLod(zoom,distance,height,centerDistance,fov){
  const preset=graphicsPreset();
- const detail=detailShift(),bias=(preset.lodBias||0)+detail;
  const tilt=centerDistance>0?Math.max(-1,Math.min(1,height/centerDistance)):1;
  const rho=centerDistance>0?distance/centerDistance:0;
  const scale=centerDistance>0?Math.hypot(distance,height)/centerDistance:1;
+ const detail=scaledDetail(scale),bias=(preset.lodBias||0)+detail;
  const pitch=Math.acos(tilt),sinP=Math.sin(pitch),half=(fov||.6435)/2;
  const minScale=tilt/Math.max(.2,Math.cos(Math.max(0,pitch-half)));
  let off=0;
@@ -336,7 +339,7 @@ function detailLod(zoom,distance,height,centerDistance){
  const preset=graphicsPreset();
  const scale=Math.max(.05,centerDistance>0?Math.hypot(distance,height)/centerDistance:1);
  const far=Math.max(0,Math.log2(scale));
- return zoom+Math.min(1,-Math.log2(scale))-far*(preset.lodDrop??.55)*.5+(preset.lodBias||0)+detailShift()
+ return zoom+Math.min(1,-Math.log2(scale))-far*(preset.lodDrop??.55)*.5+(preset.lodBias||0)+scaledDetail(scale)
 }
 function imageryResolution(size){
  if(!map.style?._loaded)return;
@@ -1017,9 +1020,17 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
 cacheInit();
 const ESRI_ALTITUDE=100000,ESRI_PREWARM_ALTITUDE=130000;
 const OVERVIEW_MAX_ZOOM=6,ONLINE_MIN_ZOOM=OVERVIEW_MAX_ZOOM+1;
+// A full-world opaque overlay hides the base completely, so keep the local
+// overview underneath and avoid loading/draping the covered online base.
+function opaqueOverlayCoversBase(){
+ const id='mapterhorn-imagery';
+ return preferences.base==='satellite'&&satelliteMode()==='sentinel'&&!!preferences[id]&&
+  (typeof paperAlpha==='function'?paperAlpha(id):100)>=99.5
+}
 function desiredSatellite(){
  const base=preferences.base,zoom=map.getZoom();
  if(base!=='satellite')return null;
+ if(opaqueOverlayCoversBase())return null;
  const mode=satelliteMode();
  if(mode==='esri')return 'hd';
  if(mode==='both'){
