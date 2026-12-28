@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GeoLoom — прототип: экспорт карты</title>
+<link rel="icon" type="image/png" href="../../brand/32.png">
+<link rel="stylesheet" href="../../docs/open-map-layers/assets/fonts/plex.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="demo-bg" aria-hidden="true"></div>
+
+<header class="proto-bar">
+  <div class="proto-brand">
+    <img src="../../brand/32.png" alt="">
+    <strong>GeoLoom</strong>
+    <span class="proto-crumb">Прототип · Экспорт карты</span>
+  </div>
+  <div class="proto-demo">
+    <span class="proto-label">Пример карты</span>
+    <div class="seg seg-demo" id="demoSeg" role="group" aria-label="Пример карты">
+      <button type="button" data-demo="satellite" aria-pressed="true">Спутник</button>
+      <button type="button" data-demo="emodnet" aria-pressed="false">EMODnet</button>
+      <button type="button" data-demo="opentopo" aria-pressed="false">OpenTopo</button>
+      <button type="button" data-demo="temp2m" aria-pressed="false">Температура</button>
+    </div>
+  </div>
+  <div class="proto-actions">
+    <button type="button" class="proto-btn" id="themeBtn">Светлая тема</button>
+    <button type="button" class="proto-btn" id="resetAllBtn">Сбросить</button>
+  </div>
+</header>
+
+<main class="proto-main">
+  <section class="mx" id="exportDialog" role="dialog" aria-modal="true" aria-labelledby="mxTitle">
+    <header class="mx-head">
+      <div class="mx-head-text">
+        <h2 id="mxTitle">Экспорт карты</h2>
+        <span class="mx-meta" id="headMeta">A4 · Альбомная · 300 dpi · 3508 × 2480 px</span>
+      </div>
+      <button type="button" class="mx-icon-btn" id="closeBtn" aria-label="Закрыть" title="Закрыть">×</button>
+    </header>
+
+    <div class="mx-body">
+      <section class="mx-preview" aria-label="Предпросмотр карты">
+        <div class="mx-toolbar">
+          <div class="seg seg-small" id="cameraSeg" role="group" aria-label="Вид камеры" title="Экспорт всегда ориентирован на север">
+            <button type="button" data-camera="top" aria-pressed="true">Сверху</button>
+            <button type="button" data-camera="tilt" aria-pressed="false">С ракурса</button>
+          </div>
+          <div class="mx-toolbar-right">
+            <button type="button" class="mx-tool-btn" id="resetLayoutBtn" title="Вернуть объекты на места стиля" hidden>↺ <span>Сбросить положение</span></button>
+            <button type="button" class="mx-tool-btn" id="refreshBtn">↻ <span>Обновить вид</span></button>
+          </div>
+        </div>
+
+        <div class="mx-stage" id="previewStage">
+          <canvas id="previewCanvas" width="800" height="566" role="img" aria-label="Предпросмотр листа карты. Перетаскивайте карту и объекты мышью."></canvas>
+          <div class="mx-loading" id="loadingOverlay" hidden>
+            <span class="mx-loading-pill"><i class="mx-spinner" aria-hidden="true"></i><span id="loadingText">Захват вида…</span></span>
+          </div>
+        </div>
+
+        <div class="mx-under">
+          <div class="mx-chips" role="group" aria-label="Объекты на листе">
+            <button type="button" class="chip" data-toggle="frame" aria-pressed="true" title="Показать или скрыть рамку">Рамка</button>
+            <button type="button" class="chip" data-toggle="legend" aria-pressed="true" title="Показать или скрыть легенду на листе">Легенда</button>
+            <button type="button" class="chip" data-toggle="scale" aria-pressed="true" title="Показать или скрыть масштабную линейку">Масштаб</button>
+            <button type="button" class="chip" data-toggle="north" aria-pressed="true" title="Показать или скрыть стрелку севера">Север</button>
+            <button type="button" class="chip" data-toggle="grid" aria-pressed="false" title="Показать сетку 5 мм и включить привязку к ней">Сетка</button>
+          </div>
+          <span class="mx-hint" aria-hidden="true">Тяните карту и объекты · <kbd>Alt</kbd> — без привязки</span>
+        </div>
+      </section>
+
+      <aside class="mx-side" aria-label="Настройки экспорта">
+        <div class="mx-tabs" role="tablist" aria-label="Настройки экспорта">
+          <button type="button" role="tab" id="tabStyle" data-tab="style" aria-selected="true" aria-controls="panelStyle">Стиль</button>
+          <button type="button" role="tab" id="tabSheet" data-tab="sheet" aria-selected="false" aria-controls="panelSheet" tabindex="-1">Лист</button>
+          <button type="button" role="tab" id="tabText" data-tab="text" aria-selected="false" aria-controls="panelText" tabindex="-1">Подписи</button>
+        </div>
+
+        <div class="mx-panel" id="panelStyle" role="tabpanel" aria-labelledby="tabStyle" data-panel="style">
+          <div class="style-grid" id="styleGrid" role="group" aria-label="Стиль оформления"></div>
+          <div class="style-caption" id="styleCaption" aria-live="polite"><strong id="styleName"></strong><span id="styleDesc"></span></div>
+          <div class="paper-row">
+            <label class="paper-label" for="paperColor">Бумага</label>
+            <input type="color" id="paperColor" aria-label="Цвет бумаги">
+            <span class="hex" id="paperHex">#F7F2E7</span>
+            <button type="button" class="link-btn" id="paperReset" hidden>Сбросить</button>
+          </div>
+          <div class="mx-field">
+            <label class="field-head" for="legendRadius"><span>Скругление легенды</span><output id="radiusOut">0,3 мм</output></label>
+            <input type="range" id="legendRadius" min="0" max="6" step="0.5" value="0.3">
+          </div>
+          <p class="hint">У объектов листа нет теней. Положение легенды, заголовка, севера и масштаба можно менять на превью.</p>
+        </div>
+
+        <div class="mx-panel" id="panelSheet" role="tabpanel" aria-labelledby="tabSheet" data-panel="sheet" hidden>
+          <div class="grid-2">
+            <div class="mx-field">
+              <label for="formatSel">Формат</label>
+              <select id="formatSel">
+                <option value="A3">A3 · 297×420</option>
+                <option value="A4">A4 · 210×297</option>
+                <option value="A5">A5 · 148×210</option>
+                <option value="Letter">Letter · 216×279</option>
+              </select>
+            </div>
+            <div class="mx-field">
+              <label for="dpiSel">DPI</label>
+              <select id="dpiSel"><option value="150">150</option><option value="300">300</option></select>
+            </div>
+          </div>
+          <div class="mx-field">
+            <span>Ориентация</span>
+            <div class="seg seg-wide" id="orientSeg" role="group" aria-label="Ориентация">
+              <button type="button" data-orient="portrait" aria-pressed="false">Книжная</button>
+              <button type="button" data-orient="landscape" aria-pressed="true">Альбомная</button>
+            </div>
+          </div>
+          <div class="mx-field">
+            <label class="field-head" for="marginRange"><span>Поля</span><output id="marginOut">12 мм</output></label>
+            <input type="range" id="marginRange" min="5" max="30" step="1" value="12">
+          </div>
+          <details class="mx-fold" id="positionFold">
+            <summary><span>Положение карты</span><span class="fold-meta" id="posSummary">100% · по центру</span></summary>
+            <div class="fold-body">
+              <div class="mx-field">
+                <label class="field-head" for="shiftX"><span>Сдвиг по горизонтали</span><output id="shiftXOut">0%</output></label>
+                <input type="range" id="shiftX" min="-100" max="100" step="1" value="0">
+              </div>
+              <div class="mx-field">
+                <label class="field-head" for="shiftY"><span>Сдвиг по вертикали</span><output id="shiftYOut">0%</output></label>
+                <input type="range" id="shiftY" min="-100" max="100" step="1" value="0">
+              </div>
+              <div class="mx-field">
+                <label class="field-head" for="mapScale"><span>Масштаб</span><output id="mapScaleOut">100%</output></label>
+                <input type="range" id="mapScale" min="1" max="3" step="0.05" value="1">
+              </div>
+              <button type="button" class="link-btn" id="resetMapBtn">Вернуть карту по центру</button>
+            </div>
+          </details>
+          <p class="hint">Карту можно тянуть прямо в превью, колесо мыши меняет масштаб вокруг курсора. Двойной клик по карте сбрасывает её положение.</p>
+        </div>
+
+        <div class="mx-panel" id="panelText" role="tabpanel" aria-labelledby="tabText" data-panel="text" hidden>
+          <div class="mx-field">
+            <label for="titleInput">Заголовок</label>
+            <input type="text" id="titleInput" maxlength="120" autocomplete="off" placeholder="Например: Южный берег Крыма">
+          </div>
+          <div class="mx-field">
+            <label for="subtitleInput">Подзаголовок</label>
+            <input type="text" id="subtitleInput" maxlength="120" autocomplete="off" placeholder="Краткое описание или район">
+          </div>
+          <div class="mx-field">
+            <label for="authorInput">Автор и дата</label>
+            <input type="text" id="authorInput" maxlength="120" autocomplete="off" placeholder="Имя · дата">
+          </div>
+          <p class="hint">Пустые поля не выводятся на лист.</p>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="mx-foot">
+      <div class="foot-note" tabindex="0">
+        <span class="info-i" aria-hidden="true">i</span>
+        <span>Только видимые слои · атрибуция обязательна</span>
+        <div class="foot-pop" role="tooltip">В экспорт и его легенду попадают только видимые слои. Скрытые слои не добавляются. Атрибуция источников обязательна; исходные тайлы не выгружаются.</div>
+      </div>
+      <div class="foot-actions">
+        <div class="seg seg-file" id="fileSeg" role="group" aria-label="Формат файла">
+          <button type="button" data-file="PNG" aria-pressed="true">PNG</button>
+          <button type="button" data-file="PDF" aria-pressed="false">PDF</button>
+        </div>
+        <button type="button" class="ghost-btn" id="cancelBtn">Отмена</button>
+        <button type="button" class="primary-btn" id="downloadBtn">Скачать PNG</button>
+      </div>
+    </footer>
+  </section>
+
+  <section class="closed-pane" id="closedPane" hidden aria-live="polite">
+    <img src="../../brand/48.png" alt="">
+    <strong>Окно экспорта закрыто</strong>
+    <span>Прототип сохранил выбранные настройки листа.</span>
+    <button type="button" class="primary-btn" id="reopenBtn">Открыть снова</button>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
