@@ -65,6 +65,30 @@
    tasks:long.length,taskMs:long.reduce((a,b)=>a+b,0),min,rest:canvas.width,
    heap:performance.memory?.usedJSHeapSize,loaded:map.areTilesLoaded(),finish,stats:perfSnapshot()})
  }
+ if(measureIdle){
+  await pause(3000);
+  check();
+  const idleStart=Date.now();
+  let idleFrames=0;
+  const count=()=>idleFrames++;
+  map.on('render',count);
+  await pause(20050);
+  map.off('render',count);
+  check();
+  const sources={};
+  for(const [id,manager] of Object.entries(map.style.tileManagers)){
+   if(map.isSourceLoaded(id))continue;
+   const states={},renderable=new Set(manager.getRenderableIds());
+   for(const key of manager.getIds()){
+    const state=manager.getTileByID(key)?.state;
+    const label=(renderable.has(key)?'renderable:':'other:')+state;
+    states[label]=(states[label]||0)+1;
+   }
+   sources[id]=states;
+  }
+  send({sources,dem:perfSnapshot().dem,idleStart,idleMs:Date.now()-idleStart,idleFrames,loaded:map.areTilesLoaded(),
+        moving:map.isMoving(),width:canvas.width,heap:performance.memory?.usedJSHeapSize})
+ }
  observer.disconnect();
  document.title='Atlas QA Probe OK'
 })().catch(e=>{document.title='QA probe '+e.message});

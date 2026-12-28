@@ -17,6 +17,7 @@ parser.add_argument("label")
 parser.add_argument("--runs", type=int, default=1)
 parser.add_argument("--soak", type=int, default=0, help="seconds")
 parser.add_argument("--compare", action="store_true")
+parser.add_argument("--idle", action="store_true", help="observe 20 stationary seconds after warmup")
 parser.add_argument("--network", action="store_true")
 args = parser.parse_args()
 out = ROOT / "artifacts" / "desktop-probes"
@@ -44,7 +45,7 @@ for n in range(args.runs):
     modes = ['vulkan', 'd3d11'] if args.compare else ['vulkan']
     for mode in modes[::(-1 if n % 2 else 1)]:
         key = uuid.uuid4().hex
-        (app / 'qa.html').write_text(html + f"const probeId='{key}',soakMs={args.soak*1000};\n" +
+        (app / 'qa.html').write_text(html + f"const probeId='{key}',soakMs={args.soak*1000},measureIdle={int(args.idle)};\n" +
                                       script + "</script></body></html>", encoding="utf-8")
         cmd = [str(folder / 'GeoLoom.exe'), '--qa-' + mode]
         if args.soak:
@@ -61,7 +62,7 @@ do {
 } while(!$p.HasExited -and $title -notmatch 'Probe OK|QA probe ' -and ((Get-Date)-$p.StartTime).TotalSeconds -lt %d)
 if(!$p.HasExited){$null=$p.CloseMainWindow()}
 $title
-""" % (proc.pid, args.soak+80)
+""" % (proc.pid, args.soak+80+25*args.idle)
         title = subprocess.check_output(['powershell', '-NoProfile', '-Command', ps]).decode(errors='replace').strip()
         proc.wait(timeout=10)
         logs = Path(os.environ["LOCALAPPDATA"]) / "GeoLoom"
@@ -80,9 +81,13 @@ $title
                     samples.append([entry['t'], processes])
                 if entry.get('probe') == key:
                     rows.append(entry)
-        if args.soak and (not rows or rows[-1].get("elapsed",0)<args.soak*1000):
+        if args.idle:
+            if not rows or rows[-1].get("idleMs", 0) < 20000:
+                raise RuntimeError(("Incomplete idle sample", title))
+            print("idle", rows[-1], flush=True)
+        if args.soak and (not rows or rows[-2 if args.idle else -1].get("elapsed",0)<args.soak*1000):
             raise RuntimeError("Incomplete soak")
-        if len(rows) < 3 or 'Probe OK' not in title:
+        if len(rows) < 3 + args.idle or 'Probe OK' not in title:
             raise RuntimeError((mode, title, len(rows)))
         renderer = rows[0]['renderer'].lower()
         assert ('vulkan' if mode == 'vulkan' else 'direct3d11') in renderer, renderer
