@@ -58,6 +58,7 @@
 
         <div class="mx-stage" id="previewStage">
           <canvas id="previewCanvas" width="800" height="566" role="img" aria-label="Предпросмотр листа карты. Перетаскивайте карту и объекты; колесо мыши приближает лист."></canvas>
+          <div class="map-badge" id="mapBadge" hidden></div>
           <div class="mx-zoom" role="group" aria-label="Масштаб листа в редакторе">
             <button type="button" class="mx-zoom-btn" id="zoomInBtn" title="Приблизить лист (колесо мыши)" aria-label="Приблизить лист">+</button>
             <button type="button" class="mx-zoom-btn" id="zoomOutBtn" title="Отдалить лист" aria-label="Отдалить лист">−</button>
@@ -76,7 +77,6 @@
             <button type="button" class="chip" data-toggle="north" aria-pressed="true" title="Показать или скрыть стрелку севера">Север</button>
             <button type="button" class="chip" data-toggle="grid" aria-pressed="false" title="Показать сетку 5 мм и включить привязку к ней">Сетка 5 мм</button>
             <button type="button" class="chip" data-toggle="mag" aria-pressed="false" title="Показать реальные изогоны магнитного склонения по WMM2025 и магнитную стрелку">Магн. сетка</button>
-            <button type="button" class="chip chip-tool" id="knifeBtn" aria-pressed="false" title="Нож: выделить фрагмент карты; он заполнит рамку без пустых вырезов"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 20 15 5l4 2-9 13H3Z"/><path d="m16 17 4 3"/><path d="m14 8 4 2"/></svg>Нож</button>
           </div>
           <span class="mx-hint" id="underHint" aria-hidden="true">Тяните объекты · <kbd>Alt</kbd> без привязки</span>
         </div>
@@ -86,6 +86,7 @@
         <div class="mx-tabs" role="tablist" aria-label="Настройки экспорта">
           <button type="button" role="tab" id="tabStyle" data-tab="style" aria-selected="true" aria-controls="panelStyle">Стиль</button>
           <button type="button" role="tab" id="tabSheet" data-tab="sheet" aria-selected="false" aria-controls="panelSheet" tabindex="-1">Лист</button>
+          <button type="button" role="tab" id="tabMap" data-tab="map" aria-selected="false" aria-controls="panelMap" tabindex="-1">Карта</button>
           <button type="button" role="tab" id="tabText" data-tab="text" aria-selected="false" aria-controls="panelText" tabindex="-1">Подписи</button>
           <button type="button" role="tab" id="tabObject" data-tab="object" aria-selected="false" aria-controls="panelObject" tabindex="-1">Объект</button>
         </div>
@@ -140,6 +141,44 @@
               <label>Слева<input type="number" id="marginLeft" min="0" max="100" step="1" value="12" aria-label="Поле слева, мм"></label>
             </div>
           </div>
+          <details class="mx-fold" id="frameFold">
+            <summary><span>Координатная рамка</span><span class="fold-meta" id="frameSummary">1 линия</span></summary>
+            <div class="fold-body">
+              <div class="grid-2">
+                <div class="mx-field"><label for="frameLines">Линии рамки</label>
+                  <select id="frameLines"><option value="1">Одинарная</option><option value="2">Двойная</option><option value="3">Тройная</option></select>
+                </div>
+                <div class="mx-field"><label for="frameColor">Цвет рамки</label>
+                  <select id="frameColor"><option value="">Как в стиле</option><option value="#111111">Чёрный</option><option value="#1d2d44">Тёмно-синий</option><option value="#9e3d2f">Красно-коричневый</option><option value="#2864a5">Синий</option><option value="#ffffff">Белый</option></select>
+                </div>
+              </div>
+              <div class="obj-toggles">
+                <label class="mx-check"><input type="checkbox" id="frameMinute"><span>Минутная ч/б (Генштаб)</span></label>
+                <label class="mx-check"><input type="checkbox" id="frameSubdiv" checked><span>Промежуточные деления</span></label>
+                <label class="mx-check"><input type="checkbox" id="frameCorners"><span>Угловые координаты</span></label>
+                <label class="mx-check"><input type="checkbox" id="frameLabelsAll"><span>Подписи со всех 4 сторон</span></label>
+                <label class="mx-check"><input type="checkbox" id="frameNeighbors"><span>Соседние листы</span></label>
+              </div>
+              <div class="mx-field">
+                <label for="frameNomenclature">Номенклатура листа</label>
+                <input type="text" id="frameNomenclature" maxlength="24" value="N-33-144" autocomplete="off">
+              </div>
+              <div class="grid-2">
+                <div class="mx-field">
+                  <label class="field-head" for="frameWidth"><span>Толщина линии</span><output id="frameWidthOut">0,5 мм</output></label>
+                  <input type="range" id="frameWidth" min="0.2" max="2" step="0.1" value="0.5">
+                </div>
+                <div class="mx-field">
+                  <label class="field-head" for="frameInset"><span>Отступ внутрь</span><output id="frameInsetOut">0 мм</output></label>
+                  <input type="range" id="frameInset" min="0" max="8" step="0.5" value="0">
+                </div>
+              </div>
+              <div class="mx-field">
+                <label class="field-head" for="frameGap"><span>Зазор между линиями</span><output id="frameGapOut">1,5 мм</output></label>
+                <input type="range" id="frameGap" min="0.8" max="5" step="0.1" value="1.5">
+              </div>
+            </div>
+          </details>
           <details class="mx-fold" id="positionFold">
             <summary><span>Положение карты</span><span class="fold-meta" id="posSummary">100% · по центру</span></summary>
             <div class="fold-body">
@@ -159,6 +198,98 @@
             </div>
           </details>
           <p class="hint">Карту можно тянуть прямо в превью. Колесо мыши и кнопки + / − приближают весь лист в редакторе (Space+перетаскивание — сдвиг вида), а ползунок ниже меняет масштаб самой карты внутри рамки. Двойной клик по карте сбрасывает её положение.</p>
+        </div>
+
+        <div class="mx-panel" id="panelMap" role="tabpanel" aria-labelledby="tabMap" data-panel="map" hidden>
+          <div class="obj-subhead">Проекция</div>
+          <div class="mx-field">
+            <label for="projSel">Картографическая проекция</label>
+            <select id="projSel">
+              <option value="mercator">Web Mercator (EPSG:3857)</option>
+              <option value="equirect">Равнопромежуточная</option>
+              <option value="lcc">Ламберт (LCC)</option>
+              <option value="albers">Альберс (равновеликая)</option>
+              <option value="stereo">Стереографическая (полярная)</option>
+              <option value="utm">UTM / Гаусс–Крюгер</option>
+            </select>
+          </div>
+          <div class="grid-2" id="projUtmRow" hidden>
+            <div class="mx-field">
+              <label for="projSystem">Система</label>
+              <select id="projSystem"><option value="utm">UTM</option><option value="gk">Гаусс–Крюгер</option></select>
+            </div>
+            <div class="mx-field">
+              <label class="field-head" for="projZone"><span>Зона</span><button type="button" class="link-btn" id="projAutoZone">Авто</button></label>
+              <input type="number" id="projZone" min="1" max="60" step="1" value="33">
+            </div>
+          </div>
+          <div class="grid-2" id="projLonRow">
+            <div class="mx-field">
+              <label for="projLon0">Центр. меридиан, °</label>
+              <input type="number" id="projLon0" min="-180" max="180" step="0.5" value="12.5">
+            </div>
+            <div class="mx-field" id="projLat0Wrap">
+              <label for="projLat0">Широта начала, °</label>
+              <input type="number" id="projLat0" min="-80" max="80" step="0.5" value="42.5">
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="mx-field" id="projLat1Wrap">
+              <label for="projLat1">φ₁ / масшт. широта, °</label>
+              <input type="number" id="projLat1" min="-80" max="89" step="0.5" value="38">
+            </div>
+            <div class="mx-field" id="projLat2Wrap">
+              <label for="projLat2">φ₂, °</label>
+              <input type="number" id="projLat2" min="-80" max="80" step="0.5" value="46">
+            </div>
+          </div>
+          <p class="hint" id="projNote">Проекция меняет геометрию карты и координатных линий.</p>
+
+          <div class="panel-subhead">Тайлы и детализация</div>
+          <label class="mx-check"><input type="checkbox" id="tilesEnabled" checked><span>Загружать реальные тайлы</span></label>
+          <div class="mx-field">
+            <label class="field-head" for="lodRange"><span>Детализация (LOD), зум тайлов</span><output id="lodOut">z12</output></label>
+            <input type="range" id="lodRange" min="6" max="17" step="1" value="12">
+            <div class="tile-progress"><span id="tileProgressFill"></span></div>
+            <p class="hint" id="tileStatus">Слой загружается…</p>
+          </div>
+          <p class="hint" id="tileSourceNote"></p>
+
+          <div class="panel-subhead">Координатная сетка</div>
+          <div class="grid-2">
+            <div class="mx-field"><label for="gridMode">Тип сетки</label>
+              <select id="gridMode">
+                <option value="geo">Географическая градусная</option>
+                <option value="rect">Прямоугольная километровая</option>
+                <option value="utm">UTM</option>
+                <option value="gk">Гаусса–Крюгера</option>
+              </select>
+            </div>
+            <div class="mx-field"><label for="gridStyle">Линии</label>
+              <select id="gridStyle"><option value="solid">Сплошные</option><option value="dashed">Пунктир</option><option value="cross">Перекрестия</option></select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="mx-field"><label for="gridFormat">Формат координат</label>
+              <select id="gridFormat"><option value="dd">DD · 42,50°</option><option value="dms">DMS · 42°30′00″</option><option value="ddm">DDM · 42°30,0′</option></select>
+            </div>
+            <div class="mx-field"><label for="gridLabelPos">Подписи сетки</label>
+              <select id="gridLabelPos"><option value="top-left">Сверху и слева</option><option value="all">Со всех 4 сторон</option></select>
+            </div>
+          </div>
+          <div class="grid-2" id="gridGeostepRow">
+            <div class="mx-field"><label for="gridStepLon">Шаг по долготе, °</label><input type="number" id="gridStepLon" min="0" max="30" step="0.1" value="0" title="0 — автоматический шаг"></div>
+            <div class="mx-field"><label for="gridStepLat">Шаг по широте, °</label><input type="number" id="gridStepLat" min="0" max="30" step="0.1" value="0" title="0 — автоматический шаг"></div>
+          </div>
+          <div class="mx-field" id="gridMeterStepWrap" hidden>
+            <label for="gridStepMeters">Шаг километровой сетки, км</label>
+            <input type="number" id="gridStepMeters" min="1" max="500" step="1" value="50">
+          </div>
+          <div class="mx-field">
+            <label class="field-head" for="gridRotation"><span>Поворот подписей</span><output id="gridRotationOut">0°</output></label>
+            <input type="range" id="gridRotation" min="-90" max="90" step="5" value="0">
+          </div>
+          <p class="hint">Поворот до 45° действует на все подписи; больше 45° — только на боковые, верхние и нижние остаются горизонтальными. 0° в шаге — авто.</p>
         </div>
 
         <div class="mx-panel" id="panelText" role="tabpanel" aria-labelledby="tabText" data-panel="text" hidden>
@@ -261,17 +392,6 @@
               </div>
             </div>
 
-            <div class="obj-duo">
-              <div class="mx-field">
-                <label class="field-head" for="objOpacity"><span>Прозрачность</span><output id="objOpacityOut">100%</output></label>
-                <input type="range" id="objOpacity" min="20" max="100" step="5" value="100">
-              </div>
-              <div class="mx-field">
-                <label class="field-head" for="objRotate"><span>Поворот</span><output id="objRotateOut">0°</output></label>
-                <input type="range" id="objRotate" min="-30" max="30" step="1" value="0">
-              </div>
-            </div>
-
             <div class="mx-field" id="objRadiusWrap">
               <label class="field-head" for="objRadius"><span>Скругление углов</span><output id="objRadiusOut">0,3 мм</output></label>
               <input type="range" id="objRadius" min="0" max="8" step="0.1" value="0.3">
@@ -346,18 +466,34 @@
             </div>
 
             <div class="obj-specific" data-obj-only="scale" hidden>
-              <div class="obj-subhead">Масштабная линейка</div>
-              <div class="grid-2">
-                <div class="mx-field"><label for="objScaleUnits">Единицы</label>
-                  <select id="objScaleUnits"><option value="km">Километры</option><option value="mi">Мили</option><option value="m">Метры</option></select>
-                </div>
-                <div class="mx-field"><label for="objScaleStyle">Стиль шкалы</label>
-                  <select id="objScaleStyle"><option value="segmented">Контрастные секции</option><option value="solid">Сплошная</option><option value="gradient">Градиент</option></select>
-                </div>
+              <div class="obj-subhead">Масштаб</div>
+              <div class="obj-toggles">
+                <label class="mx-check"><input type="checkbox" id="scaleNumeric" checked><span>Численный 1:N</span></label>
+                <label class="mx-check"><input type="checkbox" id="scaleNamed"><span>Именованный</span></label>
+                <label class="mx-check"><input type="checkbox" id="scaleLinear" checked><span>Линейный</span></label>
+                <label class="mx-check"><input type="checkbox" id="scaleTransverse"><span>Поперечный</span></label>
               </div>
               <div class="mx-field">
-                <label class="field-head" for="objScaleSegments"><span>Число секций</span><output id="objScaleSegmentsOut">3</output></label>
-                <input type="range" id="objScaleSegments" min="2" max="6" step="1" value="3">
+                <label class="field-head" for="scaleManualDenom"><span>Свой знаменатель 1:N</span><span class="hint-inline">0 — авто</span></label>
+                <input type="number" id="scaleManualDenom" min="0" max="80000000" step="1000" value="0">
+                <span class="hint-inline" id="scaleAutoInfo">Авто по геометрии карты</span>
+              </div>
+              <div class="obj-subhead">Шкалы единиц одновременно</div>
+              <div class="obj-toggles">
+                <label class="mx-check"><input type="checkbox" id="scaleUnitM"><span>Метры</span></label>
+                <label class="mx-check"><input type="checkbox" id="scaleUnitKm" checked><span>Километры</span></label>
+                <label class="mx-check"><input type="checkbox" id="scaleUnitFt"><span>Футы</span></label>
+                <label class="mx-check"><input type="checkbox" id="scaleUnitMi"><span>Мили</span></label>
+                <label class="mx-check"><input type="checkbox" id="scaleUnitNmi"><span>Морские мили</span></label>
+              </div>
+              <div class="grid-2">
+                <div class="mx-field"><label for="objScaleStyle">Стиль линейной шкалы</label>
+                  <select id="objScaleStyle"><option value="segmented">Контрастные секции</option><option value="solid">Сплошная</option><option value="gradient">Градиент</option></select>
+                </div>
+                <div class="mx-field">
+                  <label class="field-head" for="objScaleSegments"><span>Секций</span><output id="objScaleSegmentsOut">3</output></label>
+                  <input type="range" id="objScaleSegments" min="2" max="8" step="1" value="3">
+                </div>
               </div>
               <div class="obj-toggles">
                 <label class="mx-check"><input type="checkbox" id="objScaleLabels" checked><span>Подписи</span></label>
@@ -366,9 +502,21 @@
             </div>
 
             <div class="obj-specific" data-obj-only="north" hidden>
-              <div class="obj-subhead">Север и магнитное склонение</div>
+              <div class="obj-subhead">Ориентирование и север</div>
               <div class="mx-field"><label for="objNorthVariant">Форма указателя</label>
-                <select id="objNorthVariant"><option value="auto">Как в стиле</option><option value="arrow">Стрелка</option><option value="rose">Роза ветров</option><option value="minimal">Только стрелка без круга</option></select>
+                <select id="objNorthVariant">
+                  <option value="auto">Как в стиле</option>
+                  <option value="arrow">Стрелка севера</option>
+                  <option value="rose">Роза ветров</option>
+                  <option value="minimal">Только стрелка без круга</option>
+                  <option value="triad">Схема трёх северов</option>
+                </select>
+              </div>
+              <div class="obj-toggles">
+                <label class="mx-check"><input type="checkbox" id="objNorthTrue" checked><span>Истинный</span></label>
+                <label class="mx-check"><input type="checkbox" id="objNorthMagnetic" checked><span>Магнитный</span></label>
+                <label class="mx-check"><input type="checkbox" id="objNorthGrid"><span>Сеточный</span></label>
+                <label class="mx-check"><input type="checkbox" id="objNorthDiagram"><span>Схема направлений</span></label>
               </div>
               <div class="obj-toggles">
                 <label class="mx-check"><input type="checkbox" id="objNorthRing" checked><span>Окружность</span></label>
@@ -376,8 +524,12 @@
                 <label class="mx-check"><input type="checkbox" id="objNorthMag"><span>Магнитная сетка</span></label>
               </div>
               <div class="mag-readout">
-                <span>Склонение в центре карты</span>
+                <span>Склонение (WMM2025)</span>
                 <strong id="magValue">+4,1° В</strong>
+              </div>
+              <div class="mag-readout">
+                <span>Сходимость меридианов</span>
+                <strong id="convValue">+0,0°</strong>
               </div>
               <p class="hint" id="magNote">WMM2025 · рассчитывается по координатам и дате.</p>
             </div>
@@ -454,6 +606,8 @@
 </main>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="projections.js"></script>
+<script src="tiles.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
