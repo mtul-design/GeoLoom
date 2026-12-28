@@ -17,8 +17,8 @@ def run(pw, url):
     p.click('#layersBtn')
     assert p.locator('#layers').is_visible()
 
-    # Quick legend access in the WorldCover row (group is collapsed by default).
-    p.locator('.lui-qgroup[data-qgroup="data"]>summary').click()
+    # Quick legend access in the WorldCover row (inactive favorites start collapsed).
+    p.locator('#layerFavorites summary').click()
     wc_row = p.locator('.lui-qrow[data-layer="worldcover"]')
     assert wc_row.locator('.legendBtn').is_visible()
     wc_row.locator('.legendBtn').click()

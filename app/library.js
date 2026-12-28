@@ -885,6 +885,9 @@ function applyLayers(){
   applyImagery();draw();
   if(typeof syncWeather==='function')syncWeather()
  }
+ saveLayerPreferences();
+}
+function saveLayerPreferences(){
  if(typeof syncLayersUI==='function')syncLayersUI();
  try{localStorage.setItem(layerKey,JSON.stringify(preferences))}catch(error){
   if(typeof logIssue==='function')logIssue('storage','Настройки слоёв не сохранены: '+error.message,error,{stage:'save',key:layerKey});
@@ -897,10 +900,11 @@ function layersOpen(open){
  $('layersBtn').setAttribute('aria-expanded',String(open));
  $('layersBtn').classList.toggle('on',open);
  $('dock').classList.toggle('layers-open',open);
+ if(!open)window.closeLayerLibrary?.(false);
  if(open&&typeof syncLayersUI==='function')syncLayersUI()
 }
 $('layersBtn').onclick=()=>layersOpen($('layers').hidden);$('hideLayers').onclick=()=>layersOpen(false);
 document.addEventListener('pointerdown',e=>{
- if(!$('dock').contains(e.target)&&!e.target.closest?.('#layerLibrary'))layersOpen(false);
+ if(!$('dock').contains(e.target)&&!e.target.closest?.('#layerDetails'))layersOpen(false);
  if(!$('search').parentElement.contains(e.target))$('hits').replaceChildren()
 });

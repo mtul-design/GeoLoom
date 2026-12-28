@@ -507,7 +507,7 @@ def contour_settings_flow(pw, url):
     page.wait_for_function('contourActive && contourLastCount > 0', timeout=20000)
     page.click('#layersBtn')
     assert page.locator('#resetLayers').count() == 0 and page.locator('#sourcesBtn').is_visible()
-    page.locator('.lui-qgroup[data-qgroup="vector"] > summary').click()
+    page.locator('#layerFavorites summary').click()
     page.locator('.lui-qrow[data-layer="contours"] [data-quick-settings]').click()
     assert page.locator('#layerDetails').evaluate('el=>el.open') and page.locator('#contourOptions').is_visible()
     initial = page.evaluate("""() => ({width:$('contourThickness').value,label:$('contourThicknessValue').textContent,

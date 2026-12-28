@@ -86,167 +86,63 @@ def check_ui(pw, url):
     panel = page.locator("#layers").bounding_box()
     assert panel["width"] <= 372.5 and panel["height"] <= 640.5, panel
     assert panel["x"] >= 0 and panel["y"] >= 0 and panel["x"] + panel["width"] <= 1280.5 and panel["y"] + panel["height"] <= 800.5, panel
-    assert page.locator("#pinnedSummary").inner_text() == "17 из 30"
-    assert page.locator("#enabledSummary").inner_text() == "вкл. 4"
-    groups = page.evaluate("[...document.querySelectorAll('#pinnedContent>.lui-qgroup')].map(g=>({id:g.dataset.qgroup,open:g.open,n:g.querySelector('.lui-qg-count').textContent}))")
-    assert groups == [{"id": "vector", "open": False, "n": "3/5"}, {"id": "basemaps", "open": False, "n": "0/1"}, {"id": "weather", "open": False, "n": "0/7"}, {"id": "data", "open": False, "n": "0/2"}], groups
-    assert page.locator("#layerBaseList .lui-base-card").count() == 2
-    assert page.locator("#layerBaseList .lui-base-card.on").count() == 1
-    # Quiet, design-system "More layers" action at the bottom under the data group.
-    quiet = page.evaluate("""() => {
-      const el = document.getElementById('moreLayersBtn'), s = getComputedStyle(el), r = el.getBoundingClientRect();
-      const more = el.closest('.lui-quick-more').getBoundingClientRect(), data = document.querySelector('.lui-qgroup[data-qgroup="data"]').getBoundingClientRect();
-      const c=document.getElementById('pinnedContent');
-      return {bg:s.backgroundColor,border:s.borderTopWidth+' '+s.borderLeftWidth,weight:s.fontWeight,h:r.height,below:data.bottom<=more.top+1,after:!!(c.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING)&&!document.getElementById('layersForm').contains(el)};
-    }""")
-    assert quiet["bg"] == "rgba(0, 0, 0, 0)" and quiet["border"] == "0px 0px" and quiet["weight"] == "500" and quiet["h"] <= 30, quiet
-    assert quiet["below"] and quiet["after"], quiet
-    # Weather controls live in the pinned weather group (moved node, same handlers).
-    page.locator('.lui-qgroup[data-qgroup="weather"]>summary').click()
-    page.wait_for_timeout(150)
-    assert page.evaluate("!!document.querySelector('#pinnedContent #ecmwfModel') && !!document.querySelector('#pinnedContent #ecmwfStep')")
-    page.locator("#ecmwfModel").select_option("ifs01")
-    page.wait_for_timeout(150)
-    assert page.evaluate("preferences.weather.model === 'ifs01'")
-    page.locator("#ecmwfModel").select_option("ifs025")
-    page.wait_for_timeout(150)
-
-    # Toggle vector layer in the quick panel.
-    page.locator('.lui-qgroup[data-qgroup="vector"]>summary').click()
-    page.wait_for_timeout(120)
-    chk = page.locator('.lui-qrow[data-layer="city"] input')
-    assert chk.is_checked()
-    chk.click()
-    page.wait_for_timeout(250)
-    assert page.evaluate("preferences.city === false && map.getLayoutProperty('cities','visibility') === 'none'")
-    assert page.inner_text("#enabledSummary") == "вкл. 3"
-    assert page.locator('.lui-qgroup[data-qgroup="vector"] .lui-qg-count').inner_text() == "2/5"
-    chk.click()
-    page.wait_for_timeout(200)
-    assert page.evaluate("preferences.city === true && map.getLayoutProperty('cities','visibility') === 'visible'")
-    assert page.inner_text("#enabledSummary") == "вкл. 4"
-    assert page.locator('.lui-qgroup[data-qgroup="vector"] .lui-qg-count').inner_text() == "3/5"
-
-    # Open the library.
+    assert page.locator("#layerBaseList .on").count() == 1
+    assert page.locator("#myLayers .layer-import").is_visible()
+    assert page.locator("#addLayer").is_visible()
+    assert page.locator("#pinnedContent .lui-qrow").count() == 3
     page.click("#moreLayersBtn")
-    page.wait_for_timeout(350)
-    assert page.locator("#layerLibrary").evaluate("d=>d.open")
-    assert page.locator("#layerLibrary #libResetBtn, #layerLibrary [data-action=reset]").count() == 0
-    assert page.locator("#luiLibSubtitle").inner_text() == "30 слоёв · включено 4 · закреплено 17"
-    cats = page.evaluate("[...document.querySelectorAll('#luiCats .lui-cat')].map(b=>b.dataset.cat+':'+b.querySelector('.lui-cat-count').textContent)")
-    assert cats == ["all:30", "active:4", "pinned:17", "base:2", "vector:5", "basemaps:1", "satellite:2", "relief:3", "earth:3", "climate:2", "weather:7", "data:2", "society:1", "places:1", "events:1"], cats
-    assert page.locator("#luiCards .lui-card").count() == 30
-    assert page.locator("#luiCards .lui-card.is-on").count() == 4
-    assert page.locator("#luiCards .lui-card .lui-pin-toggle svg").count() == 30
-    assert page.evaluate("[...document.querySelectorAll('#luiCards .lui-pin-toggle')].every(b=>b.innerText.trim()==='')")
-    page.wait_for_function("[...document.querySelectorAll('#luiCards .lui-preview img')].every(i=>i.complete && i.naturalWidth===480 && i.naturalHeight===365)")
-    previews = page.evaluate("[...document.querySelectorAll('#luiCards .lui-preview img')].map(i=>i.getAttribute('src'))")
-    assert len(previews) == 30 and len(set(previews)) == 30 and all(src.endswith('.webp') and '/layer-previews/' in src for src in previews), previews
-    assert page.locator('[class*="lui-pv-"]').count() == 0
-    # Clear "active layers" category shows only enabled cards.
-    page.click('#luiCats [data-cat="active"]')
-    page.wait_for_timeout(200)
-    active_cards = page.evaluate("[...document.querySelectorAll('#luiCards .lui-card')].map(c=>c.dataset.id)")
-    assert active_cards == ["satellite", "city", "line", "water"], active_cards
-    assert page.evaluate("[...document.querySelectorAll('#luiCards .lui-card .lui-badge.state')].every(b=>b.textContent==='Включён')")
-    page.click('#luiCats [data-cat="all"]')
-    page.wait_for_timeout(150)
-
-    # Search with Russian inflection, clear button, only-active filter, empty state.
-    page.fill("#luiLibSearch", "геология")
-    page.wait_for_timeout(200)
-    assert page.locator("#luiCards .lui-card h3").all_inner_texts() == ["Macrostrat · геологическая карта"]
-    page.fill("#luiLibSearch", "температура")
-    page.wait_for_timeout(200)
-    assert page.locator("#luiCards .lui-card").count() == 4
-    page.click("#luiClearSearch")
-    page.wait_for_timeout(200)
-    assert page.input_value("#luiLibSearch") == "" and page.locator("#luiCards .lui-card").count() == 30
-    page.check("#luiOnlyActive")
-    page.wait_for_timeout(200)
-    active_ids = page.evaluate("[...document.querySelectorAll('#luiCards .lui-card')].map(c=>c.dataset.id)")
-    assert active_ids == ["satellite", "city", "line", "water"], active_ids
-    page.uncheck("#luiOnlyActive")
-    page.wait_for_timeout(150)
-    page.fill("#luiLibSearch", "несуществующийслой")
-    page.wait_for_timeout(200)
-    assert page.locator("#luiEmpty").is_visible() and page.locator("#luiCards .lui-card").count() == 0
+    assert page.locator("#layers #layerLibrary").is_visible()
+    assert page.locator("#layersForm").is_hidden()
+    assert page.locator("#luiLibSearch").evaluate("el=>el===document.activeElement")
+    assert page.locator("#luiCards article").count() == 30
+    page.select_option("#luiCats", "relief")
+    assert page.locator("#luiCards article").count() == 3
+    page.fill("#luiLibSearch", "zzz-no-layer")
+    assert page.locator("#luiEmpty").is_visible()
     page.click("#luiEmptyReset")
-    page.wait_for_timeout(200)
-    assert page.input_value("#luiLibSearch") == "" and page.locator("#luiCards .lui-card").count() == 30
-    # Escape closes dialog.
+    page.fill("#luiLibSearch", "emodnet")
+    card = page.locator('[data-id="emodnet"]')
+    assert card.locator(".lui-star").get_attribute("aria-pressed") == "false"
+    card.locator(".lui-toggle").focus()
+    page.keyboard.press("Space")
+    assert card.locator(".lui-toggle").evaluate("el=>el===document.activeElement")
+    assert page.input_value("#luiLibSearch") == "emodnet"
     page.keyboard.press("Escape")
-    page.wait_for_timeout(250)
-    assert not page.locator("#layerLibrary").evaluate("d=>d.open")
-
-    # Pin Macrostrat, check persistence and quick-panel group.
+    assert page.locator("#moreLayersBtn").evaluate("el=>el===document.activeElement")
+    active = page.locator('#pinnedContent input[data-layer="emodnet"]')
+    assert active.is_checked()
+    active.click()
+    assert active.count() == 0 and not page.evaluate("LayersUI.isLayerOn('emodnet')")
     page.click("#moreLayersBtn")
-    page.wait_for_timeout(300)
-    page.fill("#luiLibSearch", "Macrostrat")
-    page.wait_for_timeout(200)
-    card = page.locator('#luiCards .lui-card[data-id="macrostrat"]')
-    card.locator('[data-action="pin"]').click()
-    page.wait_for_timeout(300)
-    assert page.inner_text("#luiLibSubtitle") == "30 слоёв · включено 4 · закреплено 18"
-    assert page.get_attribute('#luiCards .lui-card[data-id="macrostrat"] [data-action="pin"]', "aria-pressed") == "true"
-    page.click("#luiClearSearch")
-    page.wait_for_timeout(150)
+    card.locator(".lui-star").click()
+    assert not page.evaluate("LayersUI.isLayerOn('emodnet')")
+    page.select_option("#luiCats", "pinned")
+    assert card.count() == 1
+    page.select_option("#luiCats", "base")
+    page.click('[data-id="satellite"] .lui-star')
+    page.click('[data-id="osm"] .lui-toggle')
     page.click("#luiDone")
-    page.wait_for_timeout(300)
-    assert page.inner_text("#pinnedSummary") == "18 из 30"
-    assert "earth" in page.evaluate("[...document.querySelectorAll('#pinnedContent .lui-qgroup')].map(g=>g.dataset.qgroup)")
-    page.reload(wait_until="load")
+    assert page.locator("#layerBaseList .lui-base-card:visible").count() == 2
+    assert page.locator("#osm").get_attribute("aria-pressed") == "true"
+    page.click("#satellite")
+    page.reload()
     wait_ready(page)
-    assert page.inner_text("#pinnedSummary") == "18 из 30"
-    assert page.evaluate("preferences.pinned.includes('macrostrat')")
-
-    # Unpin through the pinned category.
     page.click("#layersBtn")
-    page.wait_for_timeout(200)
+    assert page.evaluate("LayersUI.isPinned('emodnet') && !LayersUI.isPinned('satellite')")
+    assert page.locator("#satellite.on").is_visible()
+    page.click("#layerFavorites summary")
+    page.click('#favoriteRows input[data-layer="emodnet"]')
+    assert active.is_checked()
+    page.click('#favoriteRows input[data-layer="temp2m"]')
+    assert page.locator("#pinnedContent #ecmwfModel").is_visible()
+    page.select_option("#ecmwfModel", "ifs01")
+    assert page.evaluate("preferences.weather.model === 'ifs01'")
+    page.click('#pinnedContent input[data-layer="temp2m"]')
     page.click("#moreLayersBtn")
-    page.wait_for_timeout(300)
-    page.click('#luiCats [data-cat="pinned"]')
-    page.wait_for_timeout(200)
-    assert page.locator("#luiCards .lui-card").count() == 18
-    page.locator('#luiCards .lui-card[data-id="macrostrat"] [data-action="pin"]').click()
-    page.wait_for_timeout(300)
-    assert page.inner_text("#luiLibSubtitle") == "30 слоёв · включено 4 · закреплено 17"
-    assert page.locator("#luiCards .lui-card").count() == 17
-    page.click('#luiCats [data-cat="all"]')
-    page.wait_for_timeout(150)
-
-    # Active base unpinned -> note + quick pin.
-    page.fill("#luiLibSearch", "Спутник")
-    page.wait_for_timeout(200)
-    page.locator('#luiCards .lui-card[data-id="satellite"] [data-action="pin"]').click()
-    page.wait_for_timeout(300)
-    page.click("#luiClearSearch")
-    page.wait_for_timeout(150)
-    page.click("#luiDone")
-    page.wait_for_timeout(300)
-    note = page.locator("#layerBaseNote")
-    assert note.is_visible() and "Активная основа «Спутник» не закреплена" in note.inner_text()
-    assert page.locator("#satellite").is_hidden()
-    note.locator("[data-quick-pin]").click()
-    page.wait_for_timeout(350)
-    assert page.inner_text("#pinnedSummary") == "17 из 30"
-    assert page.locator("#satellite").is_visible() and page.locator("#layerBaseNote").is_hidden()
-
-    # Toggle Macrostrat via UI, opacity, settings dialog, then turn off.
-    page.click("#moreLayersBtn")
-    page.wait_for_timeout(300)
     page.fill("#luiLibSearch", "Macrostrat")
-    page.wait_for_timeout(200)
-    page.locator('#luiCards .lui-card[data-id="macrostrat"] [data-action="toggle"]').click()
-    page.wait_for_timeout(1800)
-    assert page.evaluate("preferences.macrostrat === true && !!map.getSource('macrostrat') && !!map.getLayer('macrostrat')")
-    badges = page.evaluate("[...document.querySelectorAll('#luiCards .lui-card[data-id=macrostrat] .lui-badge')].map(x=>x.textContent)")
-    assert badges[1] == "Включён", badges
-    assert "is-on" in page.get_attribute('#luiCards .lui-card[data-id="macrostrat"]', "class")
-    assert page.inner_text("#luiLibSubtitle") == "30 слоёв · включено 5 · закреплено 17"
-    assert page.locator("#luiCards .lui-card.is-off").count() == 0
-    page.locator('#luiCards .lui-card[data-id="macrostrat"] [data-action="details"]').click()
-    page.wait_for_timeout(250)
+    page.click('[data-id="macrostrat"] [data-action="toggle"]')
+    page.click('[data-id="macrostrat"] [data-action="details"]')
+
     assert page.locator("#lui-more-macrostrat").is_visible()
     slider = page.locator('#luiCards .lui-card[data-id="macrostrat"] input[data-opacity]')
     slider.evaluate("el=>{el.value=50;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))}")
@@ -254,36 +150,19 @@ def check_ui(pw, url):
     assert page.evaluate("preferences.paperOpacity.macrostrat === 50 && Math.abs(map.getPaintProperty('macrostrat','raster-opacity')-.5) < .001")
     page.locator('#luiCards .lui-card[data-id="macrostrat"] [data-action="settings"]').click()
     page.wait_for_timeout(350)
-    assert not page.locator("#layerLibrary").evaluate("d=>d.open")
+    assert page.locator("#layerLibrary").is_visible()
     assert page.locator("#layerDetails").evaluate("d=>d.open") and page.inner_text("#detailTitle") == "Macrostrat · геологическая карта"
     assert page.locator("#paperLevel").is_visible()
     page.click("#closeDetails")
     page.wait_for_timeout(200)
     assert not page.locator("#layerDetails").evaluate("d=>d.open")
-    if page.locator("#layers").is_hidden():
-        page.click("#layersBtn")
-        page.wait_for_timeout(200)
-    page.click("#moreLayersBtn")
-    page.wait_for_timeout(300)
-    page.fill("#luiLibSearch", "Macrostrat")
-    page.wait_for_timeout(200)
-    page.locator('#luiCards .lui-card[data-id="macrostrat"] [data-action="toggle"]').click()
-    page.wait_for_timeout(350)
-    assert page.evaluate("preferences.macrostrat === false && !map.getSource('macrostrat') && !map.getLayer('macrostrat')")
-    assert "is-off" in page.get_attribute('#luiCards .lui-card[data-id="macrostrat"]', "class")
-    assert page.inner_text("#luiLibSubtitle") == "30 слоёв · включено 4 · закреплено 17"
-    page.click("#luiClearSearch")
-    page.wait_for_timeout(150)
-
+    page.click('[data-id="macrostrat"] [data-action="toggle"]')
+    assert not page.evaluate("LayersUI.isLayerOn('macrostrat')")
     # Light theme contrast sanity (wait for the app's theme transition).
     page.evaluate("document.documentElement.dataset.theme='light'")
     page.wait_for_timeout(1600)
-    light_bg = page.evaluate("""() => {
-      const c = getComputedStyle(document.querySelector('#luiCards .lui-card')).backgroundColor;
-      const m = (c.match(/[0-9.]+/g) || []).map(Number);
-      return {c, ok: m.length >= 3 && m.slice(0, 3).every(v => v > 0.7)};
-    }""")
-    assert light_bg["ok"], light_bg
+    assert page.locator("#luiCards .lui-info").first.evaluate(
+        "el=>getComputedStyle(el).color===getComputedStyle(document.querySelector('#layers')).color")
     page.evaluate("document.documentElement.dataset.theme='dark'")
     page.wait_for_timeout(1600)
     page.click("#luiDone")
@@ -305,12 +184,11 @@ def check_ui(pw, url):
     assert m.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
     m.click("#moreLayersBtn")
     m.wait_for_timeout(350)
-    shell = m.locator(".lui-shell").bounding_box()
+    shell = m.locator("#layerLibrary").bounding_box()
     assert shell["x"] >= 0 and shell["x"] + shell["width"] <= 390.5 and shell["y"] >= 0 and shell["y"] + shell["height"] <= 844.5, shell
-    assert m.evaluate("document.querySelector('.lui-shell').scrollWidth <= document.querySelector('.lui-shell').clientWidth + 1")
-    m.locator('#luiCats [data-cat="relief"]').scroll_into_view_if_needed()
-    m.locator('#luiCats [data-cat="relief"]').click()
-    m.wait_for_timeout(200)
+    assert m.evaluate("document.querySelector('#layerLibrary').scrollWidth <= document.querySelector('#layerLibrary').clientWidth + 1")
+    m.select_option("#luiCats", "relief")
+    assert m.locator("#luiCards").evaluate("el=>el.scrollWidth <= el.clientWidth + 1")
     assert m.locator("#luiCards .lui-card").count() == 3
     assert m.locator("#luiCards .lui-card").evaluate_all("els=>els.every(e=>e.getBoundingClientRect().right <= 390.5)")
     assert not merrs, merrs

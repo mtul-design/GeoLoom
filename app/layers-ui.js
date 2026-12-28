@@ -1,7 +1,4 @@
 // Layer panel and library UI for GeoLoom.
-// The quick panel keeps the real "Мои слои" block and renders only pinned
-// map layers; the library dialog exposes every working layer with search,
-// categories, pinning and visibility switches.
 (() => {
  'use strict';
  const $ = (sel, root = document) => root.querySelector(sel);
@@ -13,26 +10,7 @@
  const ICON = {
   pin: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3Z"/></svg>',
   starOutline: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3Z"/></svg>',
-  layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 7.5 12 12l9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="M12 16.5v3.7M10.2 18.3h3.6"/></svg>',
-  chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
   chevronDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
-  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
-  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.4"/><path d="m16 16 4.3 4.3"/></svg>',
-  dots: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
-  all: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>',
-  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6.2 9.5-6.2 9.5 6.2 9.5 6.2-3.5 6.2-9.5 6.2S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.7"/></svg>',
-  base: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15M15 6v15"/></svg>',
-  vector: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 18 5-9 4 5 5-8"/><circle cx="5" cy="18" r="1.5" fill="currentColor" stroke="none"/><circle cx="10" cy="9" r="1.5" fill="currentColor" stroke="none"/><circle cx="14" cy="14" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="6" r="1.5" fill="currentColor" stroke="none"/></svg>',
-  basemaps: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15M15 6v15"/></svg>',
-  satellite: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="12" r="3.2"/><path d="M7.2 5 8.5 3h7L16.8 5"/></svg>',
-  relief: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 19 6.5-10 4 6 2.5-4L22 19H2Z"/><path d="m8.5 9 1.8 2.8L12 9.5"/></svg>',
-  earth: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5c-3 3-3 14 0 17M3.5 12h17M5 7.2c4.3 1.8 9.7 1.8 14 0M5 16.8c4.3-1.8 9.7-1.8 14 0"/></svg>',
-  climate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 9v7.4"/></svg>',
-  weather: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 18H7a4 4 0 0 1-.8-7.9A5.5 5.5 0 0 1 17 8.5a4.8 4.8 0 0 1 .5 9.5Z"/><path d="M9 21l1-2M13 21l1-2M17 21l1-2"/></svg>',
-  data: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.8"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></svg>',
-  society: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.3"/><path d="M16.5 14.6c2.5.2 4.5 2.3 4.5 5.4"/></svg>',
-  places: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.1 7-11.5A7 7 0 0 0 5 9.5C5 14.9 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
-  events: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5-7 5 14L17 12h4"/></svg>'
  };
  // Short metadata for the 16 working layers that existed before the library.
  const BASE_META = {
@@ -109,16 +87,10 @@
  const CATS = [
   { id: 'all', label: 'Все слои', icon: 'all' },
   { id: 'active', label: 'Включённые', icon: 'eye' },
-  { id: 'pinned', label: 'Закреплённые', icon: 'pin' },
+  { id: 'pinned', label: 'Избранное', icon: 'pin' },
   ...GROUP_ORDER.map((g) => ({ id: g, label: GROUPS[g]?.label || g, icon: g }))
  ];
- const CAT_DESC = {
-  all: 'Все доступные слои карты. Зелёная метка «Включён» и лёгкий зелёный фон карточки показывают слои, которые сейчас видны на карте; звезда закрепляет слой на панели.',
-  active: 'Слои, которые сейчас включены и видны на карте. Переключатель в карточке выключает и снова включает слой.',
-  pinned: 'Слои, закреплённые на панели «Карта и слои».',
-  ...Object.fromEntries(GROUP_ORDER.map((g) => [g, GROUPS[g]?.desc || '']))
- };
- const ui = { ready: false, category: 'all', search: '', onlyActive: false, expanded: new Set(), openGroups: {}, openSub: {}, quickSig: '', library: null };
+ const ui = { ready: false, category: 'all', search: '', expanded: new Set(), quickSig: '', library: null };
 
  function ensurePinned() {
   if (!Array.isArray(preferences.pinned)) preferences.pinned = DEFAULT_PINNED.slice();
@@ -134,7 +106,6 @@
   if (LEGACY.has(id)) { const input = document.getElementById(id); return !!(input && input.checked); }
   return !!preferences[id];
  }
- function layerKind(id) { return isBase(id) ? 'base' : LEGACY.has(id) ? 'dom' : 'pref'; }
  function setLayerOn(id, on) {
   const layer = LAYER_BY_ID.get(id);
   if (!layer) return;
@@ -159,15 +130,11 @@
   if (on && at < 0) list.push(id);
   else if (!on && at >= 0) list.splice(at, 1);
   else return;
-  applyLayers();
+  saveLayerPreferences();
   if (typeof notify === 'function') {
    const title = LAYER_BY_ID.get(id).title;
-   notify(on ? '«' + title + '» закреплён на панели' : '«' + title + '» откреплён от панели');
+   notify(on ? '«' + title + '» добавлен в избранное' : '«' + title + '» убран из избранного');
   }
- }
- function openLayerDetails(id) {
-  if (ui.library && ui.library.open) ui.library.close();
-  layerDetails(id);
  }
  function setOpacityFromUI(id, value) {
   if (!LAYER_BY_ID.has(id) || !OPEN_RASTERS[id]) return;
@@ -190,6 +157,10 @@
  }
 
  /* ---------- quick panel ---------- */
+ function starButton(layer) {
+  const pinned = isPinned(layer.id);
+  return `<button type="button" class="lui-star" data-action="pin" aria-label="Избранное · ${esc(layer.title)}" aria-pressed="${pinned}" title="${pinned ? 'Убрать из избранного' : 'В избранное'}">${pinned ? ICON.pin : ICON.starOutline}</button>`;
+ }
  function quickRowHTML(layer) {
   const on = isLayerOn(layer.id);
   const legendOn = layer.id === 'worldcover' && !document.getElementById('wcLegend')?.hidden;
@@ -197,133 +168,64 @@
    ? `<button class="lui-qrow-more legendBtn${legendOn ? ' on' : ''}" type="button" data-wc-legend title="Показать или скрыть легенду WorldCover" aria-label="Показать или скрыть легенду WorldCover" aria-pressed="${legendOn}">▦</button>`
    : '';
   return `<div class="lui-qrow ${on ? 'is-on' : ''}" data-layer="${layer.id}">
-    <label><input type="checkbox" class="lui-q-check" data-layer="${layer.id}" ${on ? 'checked' : ''}><span class="lui-qrow-name">${esc(layer.title)}</span></label>
-    ${legend}<button class="lui-qrow-more" type="button" data-quick-settings="${layer.id}" title="Настройки слоя «${esc(layer.title)}»" aria-label="Настройки слоя «${esc(layer.title)}»">⋯</button>
+    <label><input type="checkbox" role="switch" class="lui-q-check" data-layer="${layer.id}" ${on ? 'checked' : ''}><span class="lui-qrow-name">${esc(layer.title)}</span></label>
+    ${legend}${starButton(layer)}<button class="lui-qrow-more" type="button" data-quick-settings="${layer.id}" title="Настройки слоя «${esc(layer.title)}»" aria-label="Настройки слоя «${esc(layer.title)}»">⋯</button>
   </div>`;
  }
- function quickGroupHTML(group, layers) {
-  const open = !!ui.openGroups[group];
-  let body = '';
-  if (group === 'weather') {
-   const temp = layers.filter((l) => l.id.startsWith('temp'));
-   const wind = layers.filter((l) => l.id.startsWith('wind'));
-   body += `<div class="lui-weather-host" data-weather-host></div>`;
-   for (const [title, list, key] of [['Температура', temp, 'weather:temp'], ['Ветер', wind, 'weather:wind']]) {
-    if (!list.length) continue;
-    const subOpen = !!ui.openSub[key];
-    const subOn = list.filter((l) => isLayerOn(l.id)).length;
-    body += `<details class="lui-qsub" data-qsub="${key}" ${subOpen ? 'open' : ''}><summary>${title}<span class="${subOn ? 'has-on' : ''}">${subOn}/${list.length}</span></summary><div class="lui-qsub-body">${list.map(quickRowHTML).join('')}</div></details>`;
-   }
-  } else body = layers.map(quickRowHTML).join('');
-  const onCount = layers.filter((l) => isLayerOn(l.id)).length;
-  return `<details class="lui-qgroup" data-qgroup="${group}" ${open ? 'open' : ''}>
-    <summary><span class="lui-q-chev">${ICON.chevron}</span><span class="lui-qg-name">${esc(GROUPS[group].label)}</span><span class="lui-qg-dot ${onCount ? 'on' : ''}" title="${onCount ? 'Включено слоёв: ' + onCount : 'Все слои выключены'}"></span><span class="lui-qg-count ${onCount ? 'has-on' : ''}" title="Включено ${onCount} из ${layers.length} закреплённых">${onCount}/${layers.length}</span></summary>
-    <div class="lui-qgroup-body">${body}</div>
-  </details>`;
- }
  function renderQuick() {
-  const host = $('#pinnedContent');
-  if (!host) return;
+  const active = LAYERS.filter(l => !isBase(l.id) && isLayerOn(l.id));
+  const favorites = LAYERS.filter(l => !isBase(l.id) && isPinned(l.id) && !isLayerOn(l.id));
+  const sig = JSON.stringify([active.map(l => l.id), preferences.pinned]);
+  if (sig === ui.quickSig) return;
+  ui.quickSig = sig;
+  const focused = document.activeElement || document.body;
+  const row = focused.closest('.lui-qrow');
+  const parent = row?.parentElement;
+  const index = row ? $$('.lui-qrow',parent).indexOf(row) : -1;
   parkWeatherControls();
-  const pinned = preferences.pinned;
-  for (const id of ['satellite','osm']) { const el = document.getElementById(id); if (el) el.hidden = !isPinned(id); }
-  const baseNote = $('#layerBaseNote');
-  const pinnedBases = LAYERS.filter((l) => l.group === 'base' && isPinned(l.id));
-  const active = LAYER_BY_ID.get(preferences.base);
-  if (baseNote) {
-   if (!pinnedBases.length) {
-    baseNote.hidden = false;
-    baseNote.innerHTML = `Основные карты не закреплены. <button class="lui-q-link" type="button" data-quick-open-cat="base">Выбрать основу в библиотеке</button>`;
-   } else if (active && !isPinned(active.id)) {
-    baseNote.hidden = false;
-    baseNote.innerHTML = `Активная основа «${esc(active.title)}» не закреплена. <button class="lui-q-link" type="button" data-quick-pin="${active.id}">Закрепить</button>`;
-   } else { baseNote.hidden = true; baseNote.textContent = ''; }
+  $('#pinnedContent').innerHTML = `<h3 class="lui-sec-title">На карте · ${active.length}</h3>
+   ${active.map(quickRowHTML).join('') || '<p>Нет дополнительных слоёв. Выберите слой в каталоге.</p>'}
+   ${active.some(l => l.group === 'weather') ? '<div class="lui-weather-host"></div>' : ''}`;
+  moveWeatherControls($('.lui-weather-host'));
+  $('#layerFavorites summary').textContent = 'Избранное · выключено ' + favorites.length;
+  $('#favoriteRows').innerHTML = favorites.map(quickRowHTML).join('') ||
+   '<p>Здесь появятся выключенные слои со звездой из каталога.</p>';
+  if (row) {
+   const rows = $$('.lui-q-check', parent);
+   const next = rows[index] || rows.at(-1);
+   const target = focused.matches('.lui-star') ? next?.closest('.lui-qrow').querySelector('.lui-star') : next;
+   (target || $('#moreLayersBtn')).focus({preventScroll:true});
   }
-  const extraGroups = GROUP_ORDER.filter((g) => g !== 'base' && LAYERS.some((l) => l.group === g && isPinned(l.id)));
-  let html = '';
-  if (extraGroups.length) html = extraGroups.map((g) => quickGroupHTML(g, LAYERS.filter((l) => l.group === g && isPinned(l.id)))).join('');
-  else html = `<div class="lui-pinned-empty">Дополнительные слои не закреплены.<br><button class="lui-q-link" type="button" data-quick-open-cat="all">Открыть библиотеку слоёв</button></div>`;
-  host.innerHTML = html;
-  moveWeatherControls(host.querySelector('[data-weather-host]'));
-  for (const details of $$('details', host)) details.addEventListener('toggle', () => {
-   if (details.matches('[data-qgroup]')) ui.openGroups[details.dataset.qgroup] = details.open;
-   if (details.matches('[data-qsub]')) ui.openSub[details.dataset.qsub] = details.open;
-  });
-  updateQuickMeta();
-  ui.quickSig = preferences.pinned.join(',') + '|' + preferences.base;
- }
- function enabledCount() { return LAYERS.filter((l) => isLayerOn(l.id)).length; }
- function updateQuickMeta() {
-  const count = preferences.pinned.length;
-  const total = LAYERS.length;
-  const on = enabledCount();
-  const sum = $('#pinnedSummary'); if (sum) sum.textContent = count + ' из ' + total;
-  const enabled = $('#enabledSummary'); if (enabled) enabled.textContent = 'вкл. ' + on;
-  const btn = $('#moreLayersBtn'); if (btn) btn.setAttribute('aria-label', 'Открыть библиотеку слоёв, закреплено ' + count + ' из ' + total + ', включено ' + on);
- }
- function updateQuickState() {
-  const host = $('#pinnedContent');
-  if (!host) return;
-  for (const row of $$('.lui-qrow', host)) {
-   const id = row.dataset.layer; const on = isLayerOn(id);
-   row.classList.toggle('is-on', on);
-   const input = $('input', row); if (input) input.checked = on;
-  }
-  for (const group of $$('.lui-qgroup', host)) {
-   const layers = $$('.lui-qrow', group).map((r) => r.dataset.layer);
-   const onCount = layers.filter(isLayerOn).length;
-   const dot = $('.lui-qg-dot', group);
-   if (dot) { dot.classList.toggle('on', onCount > 0); dot.title = onCount ? 'Включено слоёв: ' + onCount : 'Все слои выключены'; }
-   const count = $('.lui-qg-count', group);
-   if (count) { count.textContent = onCount + '/' + layers.length; count.classList.toggle('has-on', onCount > 0); count.title = 'Включено ' + onCount + ' из ' + layers.length + ' закреплённых'; }
-  }
-  for (const sub of $$('details[data-qsub]', host)) {
-   const rows = $$('.lui-qrow', sub).map((r) => r.dataset.layer);
-   const onCount = rows.filter(isLayerOn).length;
-   const count = $('summary span', sub);
-   if (count) { count.textContent = onCount + '/' + rows.length; count.classList.toggle('has-on', onCount > 0); }
-  }
-  updateQuickMeta();
  }
  function syncLayersUI() {
   if (!ui.ready) return;
   ensurePinned();
-  const sig = preferences.pinned.join(',') + '|' + preferences.base;
-  if (sig !== ui.quickSig) renderQuick(); else updateQuickState();
-  if (ui.library && ui.library.open) renderLibrary(true);
+  renderQuick();
+  if (!ui.library.hidden) renderLibrary(true);
  }
 
- /* ---------- library ---------- */
  function buildLibrary() {
-  const dlg = document.createElement('dialog');
-  dlg.id = 'layerLibrary';
-  dlg.className = 'lui-library';
-  dlg.setAttribute('aria-labelledby', 'luiLibTitle');
-  dlg.innerHTML = `<div class="lui-shell">
-    <div class="lui-lib-head">
-      <div class="lui-title-wrap">
-        <div class="lui-mark" aria-hidden="true">${ICON.layers}</div>
-        <div><h1 id="luiLibTitle">Библиотека слоёв</h1><p id="luiLibSubtitle"></p></div>
-      </div>
-      <button class="lui-lib-close" id="luiLibClose" type="button" title="Закрыть библиотеку" aria-label="Закрыть библиотеку">${ICON.close}</button>
-    </div>
-    <div class="lui-search-row">
-      <label class="lui-search"><span class="sr-only">Поиск по слоям</span>${ICON.search}<input type="search" id="luiLibSearch" placeholder="Найти слой: геология, осадки, аэропорты…" autocomplete="off"><button class="lui-search-clear" id="luiClearSearch" type="button" title="Очистить поиск" aria-label="Очистить поиск" hidden>${ICON.close}</button><kbd class="lui-search-kbd" aria-hidden="true">/</kbd></label>
-      <label class="lui-filter-switch" title="Показать только включённые сейчас слои"><input type="checkbox" id="luiOnlyActive"><span class="lui-slider" aria-hidden="true"></span><span>Только включённые</span></label>
-    </div>
-    <div class="lui-body">
-      <div class="lui-side" aria-label="Категории слоёв"><div class="lui-side-label">Категории</div><div class="lui-cats" id="luiCats" role="tablist" aria-orientation="vertical" aria-label="Категории слоёв"></div></div>
-      <div class="lui-content" aria-label="Слои">
-        <div class="lui-content-head"><div><h2 id="luiCatTitle">Все слои</h2><p id="luiCatDesc"></p></div><span class="lui-result-count" id="luiResultCount"></span></div>
-        <div class="lui-cards" id="luiCards"></div>
-        <div class="lui-empty" id="luiEmpty" hidden><strong>Ничего не найдено</strong><span>Попробуйте изменить запрос или сбросить фильтр «Только включённые».</span><button class="lui-btn" id="luiEmptyReset" type="button">Сбросить фильтры</button></div>
-      </div>
-    </div>
-    <div class="lui-foot"><div class="lui-foot-info"><span class="lui-foot-dot" aria-hidden="true"></span><strong id="luiFootSummary"></strong><span class="lui-foot-sep" aria-hidden="true">·</span><span class="lui-foot-extra">изменения сразу видны на панели «Карта и слои»</span></div><button class="lui-btn lui-primary" id="luiDone" type="button">Готово</button></div>
-  </div>`;
-  document.body.append(dlg);
-  return dlg;
+  const section = document.createElement('section');
+  section.id = 'layerLibrary';
+  section.hidden = true;
+  section.setAttribute('aria-label','Каталог слоёв');
+  section.innerHTML = `<div class="lui-search">
+    <input id="luiLibSearch" type="search" placeholder="Поиск по названию или источнику" aria-label="Поиск слоёв">
+    <select id="luiCats" aria-label="Категория">${CATS.map(c => `<option value="${c.id}">${esc(c.label)}</option>`).join('')}</select>
+    <span id="luiResultCount" role="status"></span>
+   </div>
+   <div id="luiCards"></div>
+   <div id="luiEmpty" hidden>Слои не найдены<button type="button" id="luiEmptyReset">Сбросить фильтры</button></div>`;
+  $('#layers').append(section);
+  const back = document.createElement('button');
+  back.id = 'luiDone';
+  back.type = 'button';
+  back.hidden = true;
+  back.textContent = '← Назад';
+  $('#layers .panel-head').prepend(back);
+  return section;
  }
+
  function categoryLayers(cat) {
   if (cat === 'all') return LAYERS;
   if (cat === 'active') return LAYERS.filter((l) => isLayerOn(l.id));
@@ -333,98 +235,118 @@
  function normalized(s) { return String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim(); }
  function layerMatches(layer, q) {
   if (!q) return true;
-  const hay = normalized([layer.title, layer.desc, layer.details, layer.source].join(' '));
+  const hay = normalized([GROUPS[layer.group]?.label,layer.title, layer.desc, layer.details, layer.source].join(' '));
   return q.split(' ').filter(Boolean).every((word) => hay.includes(word) || (word.length > 5 && hay.includes(word.slice(0, -2))));
  }
- function renderCats() {
-  const host = $('#luiCats');
-  if (!host) return;
-  host.innerHTML = CATS.map((c) => {
-   const count = categoryLayers(c.id).length;
-   const active = ui.category === c.id;
-   return `<button class="lui-cat ${active ? 'active' : ''}" type="button" role="tab" aria-selected="${active}" data-cat="${c.id}"><span class="lui-cat-ic">${ICON[c.icon] || ICON.all}</span><span class="lui-cat-label">${esc(c.label)}</span><span class="lui-cat-count">${count}</span></button>`;
-  }).join('');
- }
  function cardHTML(layer) {
-  const pinned = isPinned(layer.id);
+
   const on = isLayerOn(layer.id);
   const expanded = ui.expanded.has(layer.id);
   const base = layer.group === 'base';
-  const control = base
-   ? `<button class="lui-base-action ${on ? 'is-active' : ''}" type="button" data-action="activate" ${on ? 'aria-current="true"' : ''} title="${on ? 'Сейчас это основная карта' : 'Сделать основной картой'}">${on ? '✓ Основная карта' : 'Сделать основной'}</button>`
-   : `<button class="lui-vis-toggle" type="button" role="switch" aria-checked="${on}" data-action="toggle" title="${on ? 'Выключить слой' : 'Включить слой'}"><span class="lui-switch-ui" aria-hidden="true"></span><span>${on ? 'Включён' : 'Выключен'}</span></button>`;
   const raster = !!OPEN_RASTERS[layer.id];
   const alpha = raster ? (typeof paperAlpha === 'function' ? paperAlpha(layer.id) : (layer.opacity ?? 80)) : 0;
-  const more = `
+  const more = expanded ? `
     <div class="lui-block"><span class="lui-more-label">О слое</span><p>${esc(layer.details)}</p></div>
     ${raster ? `<label class="lui-opacity"><span>Непрозрачность <output data-op-output="${layer.id}">${alpha}%</output></span><input type="range" min="10" max="100" step="5" value="${alpha}" data-opacity="${layer.id}" aria-label="Непрозрачность слоя «${esc(layer.title)}»"></label>` : ''}
-    <div class="lui-more-row"><div class="lui-block"><span class="lui-more-label">Источник и лицензия</span><p>${esc(layer.source)} · <a href="${esc(layer.url)}" target="_blank" rel="noopener noreferrer">открыть источник ↗</a></p></div>${base ? '' : `<button class="lui-btn lui-small" type="button" data-action="settings" data-settings="${layer.id}">Настройки и легенда…</button>`}</div>`;
-  return `<article class="lui-card ${pinned ? 'is-pinned' : ''} ${on ? 'is-on' : 'is-off'} ${expanded ? 'is-expanded' : ''}" data-id="${layer.id}">
+    <div class="lui-more-row"><div class="lui-block"><span class="lui-more-label">Источник и лицензия</span><p>${esc(layer.source)} · <a href="${esc(layer.url)}" target="_blank" rel="noopener noreferrer">открыть источник ↗</a></p></div>${base ? '' : `<button class="lui-btn lui-small" type="button" data-action="settings" data-settings="${layer.id}">Настройки и легенда…</button>`}</div>` : '';
+  return `<article class="lui-card ${on ? 'is-on' : ''}" data-id="${layer.id}">
     <div class="lui-main">
-      <div class="lui-card-copy">
-        <div class="lui-badges"><span class="lui-badge">${esc(GROUPS[layer.group]?.label || layer.group)}</span><span class="lui-badge state ${on ? 'on' : 'off'}">${on ? 'Включён' : 'Выключен'}</span></div>
-        <h3>${esc(layer.title)}</h3>
-        <p class="lui-card-desc">${esc(layer.desc)}</p>
-        <div class="lui-card-actions">
-          <button class="lui-pin-toggle ${pinned ? 'active' : ''}" type="button" data-action="pin" aria-pressed="${pinned}" aria-label="${pinned ? `Открепить слой «${esc(layer.title)}»` : `Закрепить слой «${esc(layer.title)}»`}" title="${pinned ? 'Открепить от панели' : 'Закрепить на панели'}">${pinned ? ICON.pin : ICON.starOutline}</button>
-          ${control}
-          <button class="lui-details-toggle" type="button" data-action="details" aria-expanded="${expanded}" aria-controls="lui-more-${layer.id}"><span>${expanded ? 'Свернуть' : 'Подробнее'}</span>${ICON.chevronDown}</button>
-        </div>
-      </div>
-      <div class="lui-preview" aria-hidden="true"><img src="data/layer-previews/${esc(layer.id)}.webp" alt="" width="480" height="365" decoding="async" draggable="false"></div>
+     <button type="button" class="lui-info" data-action="details" aria-expanded="${expanded}" aria-controls="lui-more-${layer.id}">
+      <img src="data/layer-previews/${esc(layer.id)}.webp" alt="" width="44" height="40" decoding="async">
+      <span>${esc(layer.title)}<small>${esc(GROUPS[layer.group]?.label || layer.group)}</small></span>${ICON.chevronDown}
+     </button>
+     ${starButton(layer)}
+     <button type="button" class="lui-toggle" data-action="${base ? 'activate' : 'toggle'}" aria-label="${base ? 'Основная карта · ' : ''}${esc(layer.title)}" ${base ? `aria-pressed="${on}"` : `role="switch" aria-checked="${on}"`} title="${base ? 'Выбрать основную карту' : on ? 'Выключить' : 'Включить'}"><span></span></button>
     </div>
     <div class="lui-more" id="lui-more-${layer.id}" ${expanded ? '' : 'hidden'}>${more}</div>
-  </article>`;
+   </article>`;
  }
  function renderLibrary(keepScroll = false) {
-  const dlg = ui.library;
-  if (!dlg) return;
-  const cards = $('#luiCards', dlg);
-  if (!cards) return;
+  const cards = $('#luiCards');
   const q = normalized(ui.search);
-  const list = categoryLayers(ui.category).filter((l) => (!ui.onlyActive || isLayerOn(l.id)) && layerMatches(l, q));
-  const prevScroll = keepScroll ? cards.scrollTop : 0;
-  const total = LAYERS.length, pinnedCount = preferences.pinned.length, onCount = enabledCount();
-  $('#luiLibSubtitle', dlg).textContent = `${total} слоёв · включено ${onCount} · закреплено ${pinnedCount}`;
-  $('#luiFootSummary', dlg).textContent = `Включено ${onCount} из ${total} · закреплено ${pinnedCount}`;
-  const cat = CATS.find((c) => c.id === ui.category) || CATS[0];
-  $('#luiCatTitle', dlg).textContent = cat.label;
-  $('#luiCatDesc', dlg).textContent = CAT_DESC[cat.id] || '';
-  $('#luiResultCount', dlg).textContent = `Показано ${list.length} из ${categoryLayers(ui.category).length}`;
-  renderCats();
+  const list = categoryLayers(ui.category).filter(l => layerMatches(l,q));
+  const scroll = keepScroll ? cards.scrollTop : 0;
+  const focused = document.activeElement || document.body;
+  const id = focused.closest('.lui-card')?.dataset.id;
+  const index = id ? $$('.lui-card',cards).findIndex(el => el.dataset.id === id) : -1;
+  $('#luiResultCount').textContent = 'Найдено ' + list.length;
+  $('#luiCats').value = ui.category;
+  $('#luiEmpty').hidden = !!list.length;
+  cards.hidden = !list.length;
   cards.innerHTML = list.map(cardHTML).join('');
-  const empty = $('#luiEmpty', dlg);
-  empty.hidden = list.length > 0;
-  cards.hidden = list.length === 0;
-  if (!list.length) {
-   const strong = $('strong', empty), text = $('span', empty);
-   if (ui.category === 'active' && !q && !ui.onlyActive) {
-    if (strong) strong.textContent = 'Нет включённых слоёв';
-    if (text) text.textContent = 'Включите нужный слой переключателем в категории «Все слои» или в его группе.';
-   } else {
-    if (strong) strong.textContent = 'Ничего не найдено';
-    if (text) text.textContent = 'Попробуйте изменить запрос или сбросить фильтр «Только включённые».';
-   }
+  if (id) {
+   const card = $(`[data-id="${id}"]`,cards) || cards.children[index] || cards.lastElementChild;
+   const selector = focused.dataset.opacity ? '[data-opacity]' : `[data-action="${focused.dataset.action}"]`;
+   (card?.querySelector(selector) || card?.querySelector('.lui-info') || $('#luiEmptyReset')).focus({preventScroll:true});
   }
-  const search = $('#luiLibSearch', dlg), clear = $('#luiClearSearch', dlg);
-  if (search && search.value !== ui.search && document.activeElement !== search) search.value = ui.search;
-  if (clear) clear.hidden = !ui.search;
-  const only = $('#luiOnlyActive', dlg); if (only) only.checked = ui.onlyActive;
-  cards.scrollTop = prevScroll;
+  cards.scrollTop = scroll;
  }
- function openLayerLibrary(category) {
-  ensurePinned();
-  if (category && CATS.some((c) => c.id === category)) ui.category = category;
-  const dlg = ui.library || (ui.library = buildLibrary());
-  if (!dlg.open) {
-   renderLibrary();
-   dlg.showModal();
-   requestAnimationFrame(() => { const s = $('#luiLibSearch', dlg); if (s) s.focus({ preventScroll: true }); });
-  } else renderLibrary();
+ function showCatalog(open) {
+  ui.library.hidden = !open;
+  $('#luiDone').hidden = !open;
+  $('#layersForm').hidden = open;
+  $('#layers .panel-foot').hidden = open;
+  const title = open ? 'Каталог слоёв' : 'Карта и слои';
+  $('#layers .panel-head h2').textContent = title;
+  $('#layers').setAttribute('aria-label',title);
  }
- function closeLayerLibrary() { if (ui.library && ui.library.open) ui.library.close(); }
+ function openLayerLibrary(category = 'all') {
+  if ($('#layers').hidden) layersOpen(true);
+  ui.category = CATS.some(c => c.id === category) ? category : 'all';
+  ui.search = $('#luiLibSearch').value = '';
+  ui.expanded.clear();
+  showCatalog(true);
+  renderLibrary();
+  $('#luiLibSearch').focus();
+ }
+ function closeLayerLibrary(restore = true) {
+  if (!ui.library || ui.library.hidden) return;
+  showCatalog(false);
+  if (restore) {
+   $('#layersForm').scrollTop = 0;
+   $('#moreLayersBtn').focus({preventScroll:true});
+  }
+ }
+ function bindLibrary(dlg) {
+  $('#luiDone').onclick = () => closeLayerLibrary();
+  $('#luiCats').onchange = e => { ui.category = e.target.value; renderLibrary(); };
+  $('#luiLibSearch').oninput = e => { ui.search = e.target.value; renderLibrary(); };
+  $('#luiEmptyReset').onclick = () => openLayerLibrary();
+  $('#layers').addEventListener('keydown', e => {
+   if (e.key === 'Escape') {
+    e.preventDefault();
+    if (!dlg.hidden) closeLayerLibrary();
+    else { layersOpen(false); $('#layersBtn').focus(); }
+   } else if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.matches('input,textarea,select')) {
+    e.preventDefault();
+    if (dlg.hidden) openLayerLibrary();
+    else $('#luiLibSearch').select();
+   }
+  });
+  dlg.addEventListener('click', e => {
+   const card = e.target.closest('.lui-card');
+   if (!card) return;
+   const id = card.dataset.id;
+   switch (e.target.closest('[data-action]')?.dataset.action) {
+    case 'pin': setPinned(id,!isPinned(id)); break;
+    case 'toggle': setLayerOn(id,!isLayerOn(id)); break;
+    case 'activate': setLayerOn(id,true); break;
+    case 'settings': layerDetails(id); break;
+    case 'details':
+     if (ui.expanded.has(id)) ui.expanded.delete(id); else ui.expanded.add(id);
+     renderLibrary(true);
+     break;
+   }
+  });
+  dlg.addEventListener('input', ({target}) => {
+   const id = target.dataset.opacity;
+   if (!id) return;
+   $(`[data-op-output="${id}"]`,dlg).textContent = target.value + '%';
+   setOpacityFromUI(id,target.value);
+  });
+  dlg.addEventListener('change', e => { if (e.target.dataset.opacity) applyLayers(); });
+ }
 
- /* ---------- events ---------- */
  function bindQuick() {
   const panel = $('#layers');
   if (!panel) return;
@@ -433,62 +355,17 @@
    if (t.matches('input.lui-q-check')) setLayerOn(t.dataset.layer, t.checked);
   });
   panel.addEventListener('click', (e) => {
+   const star = e.target.closest('.lui-qrow .lui-star');
+   if (star) {
+    const id = star.closest('.lui-qrow').dataset.layer;
+    setPinned(id,!isPinned(id));
+    return;
+   }
    const legend = e.target.closest('[data-wc-legend]');
    if (legend) { e.preventDefault(); if (typeof toggleWcLegend === 'function') toggleWcLegend(document.getElementById('wcLegend')?.hidden); return; }
    const settings = e.target.closest('[data-quick-settings]');
    if (settings) { e.preventDefault(); if (typeof layerDetails === 'function') layerDetails(settings.dataset.quickSettings); return; }
-   const pin = e.target.closest('[data-quick-pin]');
-   if (pin) { e.preventDefault(); setPinned(pin.dataset.quickPin, true); return; }
-   const openCat = e.target.closest('[data-quick-open-cat]');
-   if (openCat) { e.preventDefault(); openLayerLibrary(openCat.dataset.quickOpenCat); return; }
    if (e.target.closest('#moreLayersBtn')) { e.preventDefault(); openLayerLibrary(); }
-  });
- }
- function bindLibrary(dlg) {
-  dlg.addEventListener('click', (e) => {
-   if (e.target === dlg) { dlg.close(); return; }
-   if (e.target.closest('#luiLibClose') || e.target.closest('#luiDone')) { dlg.close(); return; }
-   if (e.target.closest('#luiClearSearch')) { e.preventDefault(); ui.search = ''; renderLibrary(); const s = $('#luiLibSearch', dlg); if (s) { s.value = ''; s.focus(); } return; }
-   const cat = e.target.closest('[data-cat]');
-   if (cat) { ui.category = cat.dataset.cat; renderLibrary(); return; }
-   const card = e.target.closest('.lui-card');
-   if (!card) return;
-   const id = card.dataset.id;
-   const action = e.target.closest('[data-action]')?.dataset.action;
-   if (action === 'pin') { setPinned(id, !isPinned(id)); return; }
-   if (action === 'toggle') { setLayerOn(id, !isLayerOn(id)); return; }
-   if (action === 'activate') { setLayerOn(id, true); return; }
-   if (action === 'details') { if (ui.expanded.has(id)) ui.expanded.delete(id); else ui.expanded.add(id); renderLibrary(true); return; }
-   if (action === 'settings') { openLayerDetails(id); return; }
-   if (e.target.closest('#luiEmptyReset')) return;
-  });
-  dlg.addEventListener('click', (e) => { if (e.target.closest('#luiEmptyReset')) { ui.search = ''; ui.onlyActive = false; ui.category = 'all'; renderLibrary(); const s = $('#luiLibSearch', dlg); if (s) s.focus(); } });
-  dlg.addEventListener('input', (e) => {
-   const t = e.target;
-   if (t.id === 'luiLibSearch') { ui.search = t.value; renderLibrary(); return; }
-   if (t.dataset && t.dataset.opacity) {
-    const id = t.dataset.opacity, val = Number(t.value);
-    const out = $(`[data-op-output="${id}"]`, dlg); if (out) out.textContent = val + '%';
-    setOpacityFromUI(id, val);
-   }
-  });
-  dlg.addEventListener('change', (e) => {
-   const t = e.target;
-   if (t.id === 'luiOnlyActive') { ui.onlyActive = t.checked; renderLibrary(); return; }
-   if (t.dataset && t.dataset.opacity) { setOpacityFromUI(t.dataset.opacity, t.value); applyLayers(); }
-  });
-  dlg.addEventListener('input', (e) => { if (e.target.id === 'luiLibSearch') { const clear = $('#luiClearSearch', dlg); if (clear) clear.hidden = !ui.search; } });
-  dlg.addEventListener('close', () => { const btn = $('#moreLayersBtn'); if (btn && !document.body.inert) btn.focus({ preventScroll: true }); });
-  dlg.addEventListener('keydown', (e) => {
-   if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !/input|textarea|select/i.test(e.target.tagName)) {
-    e.preventDefault(); const s = $('#luiLibSearch', dlg); if (s) { s.focus(); s.select(); }
-   }
-   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.target.closest('[data-cat]')) {
-    e.preventDefault();
-    const cats = $$('[data-cat]', dlg), i = cats.indexOf(e.target.closest('[data-cat]'));
-    const next = cats[(i + (e.key === 'ArrowDown' ? 1 : -1) + cats.length) % cats.length];
-    if (next) { next.focus(); ui.category = next.dataset.cat; renderLibrary(); }
-   }
   });
  }
  function init() {

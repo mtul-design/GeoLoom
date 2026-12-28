@@ -195,9 +195,12 @@ function renderUserLayers(){
  if(bin)for(const g of [...book.layers,...book.folders].filter(g=>g.deleted)){
   trash.append(control('↶ '+g.name,()=>restoreGroup(g.id),'Восстановить '+g.name))
  }
- const create=actionList([['Пустой слой',()=>newLayer(prompt('Название слоя'))],['Импорт файла…',()=>Exchange.open()],['Таблица координат…',()=>Exchange.open(true)]]);
- create.options[0].textContent='+ Слой';create.id='addLayer';
- const title=document.createElement('div');title.className='catalogTitle';title.append('Мои слои',create);box.append(title);
+ const create=actionList([['Пустой слой',()=>newLayer(prompt('Название слоя'))],['Таблица координат…',()=>Exchange.open(true)]]);
+ create.options[0].textContent='+ Создать';create.id='addLayer';
+ create.setAttribute('aria-label','Создать слой или таблицу координат');
+ const importFile=control('Импорт',()=>Exchange.open(),'Импорт данных');
+ importFile.className='layer-import';
+ const title=document.createElement('div');title.className='catalogTitle';title.append('Мои слои',importFile,create);box.append(title);
  const count=new Map();
  for(const r of rows)if(!r.deleted){
   for(const key of [r.layerId,r.folderId||r.layerId+'-none'])count.set(key,(count.get(key)||0)+1)
