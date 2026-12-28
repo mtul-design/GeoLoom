@@ -360,11 +360,14 @@
 <script src="vendor/maplibre-gl.js?v=4"></script><script src="logs.js?v=9"></script><script src="settings.js?v=34"></script><script src="atlas.js?v=38"></script><script src="menus.js?v=17"></script><script src="osm.js?v=33"></script><script src="project.js?v=6"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=2"></script><script src="library.js?v=54"></script><script src="features.js?v=4"></script><script src="import-tables.js?v=1"></script><script src="exchange.js?v=2"></script><script src="navigation.js?v=33"></script><script src="ui.js?v=38"></script><script src="color-library.js?v=2"></script><script src="analysis-core.js?v=5"></script><script src="analysis.js?v=5"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=6"></script><script src="palette.js?v=7"></script><script src="properties.js?v=10"></script><script src="editor.js?v=16"></script><script src="vertices.js?v=3"></script><script src="terrain.js?v=48"></script><script src="profile.js?v=4"></script><script src="contours.js?v=37"></script><script src="atmosphere.js?v=30"></script><script src="sky.js?v=29"></script><script src="water.js?v=8"></script><script src="weather-core.js?v=2"></script><script src="weather.js?v=12"></script><script src="imagery.js?v=73"></script><script src="route.js?v=9"></script><script>
 map.getCanvas().style.pointerEvents='none';
 const terrainTest=window.__geoLoomAppInfo?.terrainTest;
+const backend=window.__geoLoomAppInfo?.backend||'Vulkan';
+let terrainStage='initial idle';
+const terrainTimeout=()=>Error(backend+' terrain timeout: '+terrainStage);
 const terrainDeadline=performance.now()+135000;
 function waitForTerrainTest(promise){
  if(!terrainTest)return promise;
  return new Promise((resolve,reject)=>{
-  const timer=setTimeout(()=>reject(Error('Vulkan terrain timeout')),Math.max(0,terrainDeadline-performance.now()));
+  const timer=setTimeout(()=>reject(terrainTimeout()),Math.max(0,terrainDeadline-performance.now()));
   promise.then(resolve,reject).finally(()=>clearTimeout(timer))
  })
 }
@@ -372,7 +375,6 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
  try{
  if(terrainTest){
   const center=[42.439,43.355];
-  const backend=window.__geoLoomAppInfo.backend||'Vulkan';
   const quality=window.__geoLoomAppInfo.qaQuality||'high';
   options.graphicsQuality=quality;
   preferences.base='satellite';
@@ -383,9 +385,12 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
   applyGraphics();
   while(performance.now()<terrainDeadline){
    await new Promise(resolve=>setTimeout(resolve,200));
+   terrainStage='DEM';
    if(!demReady||!map.getTerrain()||!(map.queryTerrainElevation(center)>3000))continue;
    // The DEM manager may retain non-visible tiles after the last network response.
+   terrainStage='Sentinel-2';
    if(!map.getSource('satellite')||!map.isSourceLoaded('satellite'))continue;
+   terrainStage='flight';
    const canvas=map.getCanvas();
    const restWidth=canvas.width,restHeight=canvas.height;
    let starts=0,ends=0;
@@ -437,6 +442,7 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
    preferences.mine=true;selected=editId='ball';draw();
    await waitForTerrainTest(map.once('render'));
    for(let cycle=0;cycle<3;cycle++){
+    terrainStage='context '+(cycle+1);
     const loss=gl.getExtension('WEBGL_lose_context');
     const restoredDebug=()=>gl.getExtension('WEBGL_debug_renderer_info');
     if(!loss)throw Error('missing context loss extension');
@@ -463,7 +469,7 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
    document.title='Atlas QA '+backend+' OK '+Math.round(height)+' m · '+fps+' FPS · p95 '+p95+' ms';
    return
   }
-  throw Error('Vulkan terrain timeout')
+  throw terrainTimeout()
  }
  if(document.body.inert||!map.getLayer('points')||!map.getSource('draw')||!map.getLayer('water-surface'))throw Error('startup');
  if(!localStorage.geoTheme&&document.documentElement.dataset.theme!=='dark')throw Error('default theme');
