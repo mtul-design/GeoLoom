@@ -119,6 +119,7 @@
       pos: { title: 'tl', legend: 'bl', north: 'tr', scale: 'br' }
     }
   };
+  for (const [id, st] of Object.entries(STYLES)) st.id = id;
 
   // ---------------------------------------------------------------------------
   // Демонстрационные слои: одна и та же карта Италии в разных источниках.
@@ -133,57 +134,206 @@
   const EMODNET_STOPS = [[0, '#fe5960'], [.125, '#f92e10'], [.25, '#faf308'], [.375, '#c9fb00'], [.5, '#71e044'], [.625, '#00e7d6'], [.75, '#0023f6'], [.875, '#000051'], [1, '#00003e']];
   const EMODNET_TICKS = [{ at: 0, label: '0' }, { at: .125, label: '10' }, { at: .25, label: '50' }, { at: .375, label: '150' }, { at: .5, label: '450' }, { at: .625, label: '1000' }, { at: .75, label: '2000' }, { at: .875, label: '3500' }, { at: 1, label: '6000' }];
 
-  function legendModel(demo) {
-    if (demo === 'emodnet') return { sections: [{ kind: 'scale', caption: 'Глубина, м', stops: EMODNET_STOPS, ticks: EMODNET_TICKS }] };
+  function baseLegendModel(demo) {
+    if (demo === 'emodnet') return { sections: [{ id: 'depth', kind: 'scale', caption: 'Глубина, м', stops: EMODNET_STOPS, ticks: EMODNET_TICKS }] };
     if (demo === 'temp2m') return {
-      sections: [{ kind: 'scale', caption: 'Температура, °C', stops: WEATHER_TEMP_STOPS, ticks: [{ at: 0, label: '−40' }, { at: .235, label: '−20' }, { at: .47, label: '0' }, { at: .706, label: '20' }, { at: .941, label: '40' }] }]
+      sections: [{ id: 'temp', kind: 'scale', caption: 'Температура, °C', stops: WEATHER_TEMP_STOPS, ticks: [{ at: 0, label: '−40' }, { at: .235, label: '−20' }, { at: .47, label: '0' }, { at: .706, label: '20' }, { at: .941, label: '40' }] }]
     };
     if (demo === 'opentopo') return {
       sections: [
-        { kind: 'symbol', shape: 'fill', color: '#8efd67', label: 'Лес' },
-        { kind: 'symbol', shape: 'fill', color: '#84c5f4', label: 'Вода' },
-        { kind: 'symbol', shape: 'line', color: '#a77d52', label: 'Горизонтали', width: 1.1 },
-        { kind: 'symbol', shape: 'line', color: '#fdb548', label: 'Магистрали', width: 2.3 },
-        { kind: 'symbol', shape: 'dash', color: '#5d5d5d', label: 'Тропы' }
+        { id: 'forest', kind: 'symbol', shape: 'fill', color: '#8efd67', label: 'Лес' },
+        { id: 'water', kind: 'symbol', shape: 'fill', color: '#84c5f4', label: 'Вода' },
+        { id: 'contours', kind: 'symbol', shape: 'line', color: '#a77d52', label: 'Горизонтали', width: 1.1 },
+        { id: 'roads', kind: 'symbol', shape: 'line', color: '#fdb548', label: 'Магистрали', width: 2.3 },
+        { id: 'trails', kind: 'symbol', shape: 'dash', color: '#5d5d5d', label: 'Тропы' }
       ]
     };
     return {
       sections: [
-        { kind: 'row', label: 'Спутник · Sentinel-2', stops: [[0, '#2c6b4f'], [.45, '#b6a174'], [1, '#2c5f8f']] },
-        { kind: 'scale', caption: 'Высоты, м', stops: [[0, '#3e7a4f'], [.35, '#a89c6e'], [.68, '#d8c7a2'], [1, '#f5f2e8']], ticks: [{ at: 0, label: '0' }, { at: .33, label: '1000' }, { at: .67, label: '2000' }, { at: 1, label: '3000' }] }
+        { id: 's2', kind: 'row', label: 'Спутник · Sentinel-2', stops: [[0, '#2c6b4f'], [.45, '#b6a174'], [1, '#2c5f8f']] },
+        { id: 'elev', kind: 'scale', caption: 'Высоты, м', stops: [[0, '#3e7a4f'], [.35, '#a89c6e'], [.68, '#d8c7a2'], [1, '#f5f2e8']], ticks: [{ at: 0, label: '0' }, { at: .33, label: '1000' }, { at: .67, label: '2000' }, { at: 1, label: '3000' }] },
+        { id: 'route', kind: 'symbol', shape: 'line', color: '#e9a44c', label: 'Избранный маршрут', width: 1.8 }
       ]
     };
+  }
+  function sectionLabel(sec) { return sec.caption || sec.label || sec.id; }
+  function getLegendModel(stateRef) {
+    const base = baseLegendModel(stateRef.demoLayer);
+    const byId = new Map(base.sections.map(s => [s.id, s]));
+    const ordered = [];
+    for (const id of Array.isArray(stateRef.legendOrder) ? stateRef.legendOrder : []) {
+      if (byId.has(id) && !ordered.some(s => s.id === id)) { ordered.push(byId.get(id)); byId.delete(id); }
+    }
+    for (const s of base.sections) if (byId.has(s.id)) ordered.push(s);
+    const hidden = new Set(stateRef.legendHidden || []);
+    return { sections: ordered.filter(s => !hidden.has(s.id)), all: ordered };
+  }
+  function legendModelForThumb(demo) { return baseLegendModel(demo); }
+
+  // Цветокоррекция карты: стиль не тонирует карту, пока пользователь не двинул ползунок.
+  function mapFilterFor(st, stateRef) {
+    const t = clamp((stateRef.mapTint || 0) / 100, 0, 1);
+    if (t <= 0) return 'none';
+    switch (st.id) {
+      case 'atlas': return `saturate(${1 - .1 * t}) sepia(${.08 * t}) contrast(${1 + .02 * t})`;
+      case 'military': return `saturate(${1 - .3 * t}) sepia(${.16 * t}) contrast(${1 + .02 * t}) brightness(${1 - .02 * t})`;
+      case 'swiss': return `saturate(${1 - .14 * t}) contrast(${1 + .03 * t}) brightness(${1 + .02 * t})`;
+      case 'marine': return `saturate(${1 + .05 * t}) contrast(${1 + .02 * t})`;
+      case 'engineering': return `grayscale(${t}) contrast(${1 + .05 * t}) brightness(${1 + .12 * t})`;
+      case 'science': return `saturate(${1 - .05 * t}) contrast(${1 + .02 * t}) brightness(${1 + .01 * t})`;
+      case 'engraving': return `sepia(${.42 * t}) saturate(${1 - .22 * t}) contrast(${1 - .02 * t}) brightness(${1 - .04 * t})`;
+      case 'dark': return `saturate(${1 - .08 * t}) brightness(${1 - .14 * t}) contrast(${1 + .04 * t})`;
+      case 'poster': return `saturate(${1 + .08 * t}) contrast(${1 + .03 * t})`;
+      default: return `saturate(${1 - .03 * t}) contrast(${1 + .02 * t})`;
+    }
+  }
+  function mapOverlayFor(st, stateRef) {
+    const t = clamp((stateRef.mapTint || 0) / 100, 0, 1);
+    if (t <= 0) return null;
+    if (st.id === 'dark') return `rgba(10,15,20,${(.16 * t).toFixed(3)})`;
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // WMM2025 (NOAA/NCEI): реальное магнитное склонение для координат листа.
+  // ---------------------------------------------------------------------------
+  const WMM_COF = {"gnm": [0.0, -29351.8, -1410.8, -2556.6, 2951.1, 1649.3, 1361.0, -2404.1, 1243.8, 453.6, 895.0, 799.5, 55.7, -281.1, 12.1, -233.2, 368.9, 187.2, -138.7, -142.0, 20.9, 64.4, 63.8, 76.9, -115.7, -40.9, 14.9, -60.7, 79.5, -77.0, -8.8, 59.3, 15.8, 2.5, -11.1, 14.2, 23.2, 10.8, -17.5, 2.0, -21.7, 16.9, 15.0, -16.8, 0.9, 4.6, 7.8, 3.0, -0.2, -2.5, -13.1, 2.4, 8.6, -8.7, -12.9, -1.3, -6.4, 0.2, 2.0, -1.0, -0.6, -0.9, 1.5, 0.9, -2.7, -3.9, 2.9, -1.5, -2.5, 2.4, -0.6, -0.1, -0.6, -0.1, 1.1, -1.0, -0.2, 2.6, -2.0, -0.2, 0.3, 1.2, -1.3, 0.6, 0.6, 0.5, -0.1, -0.4, -0.2, -1.3, -0.7], "hnm": [0.0, 0.0, 4545.4, 0.0, -3133.6, -815.1, 0.0, -56.6, 237.5, -549.5, 0.0, 278.6, -133.9, 212.0, -375.6, 0.0, 45.4, 220.2, -122.9, 43.0, 106.1, 0.0, -18.4, 16.8, 48.8, -59.8, 10.9, 72.7, 0.0, -48.9, -14.4, -1.0, 23.4, -7.4, -25.1, -2.3, 0.0, 7.1, -12.6, 11.4, -9.7, 12.7, 0.7, -5.2, 3.9, 0.0, -24.8, 12.2, 8.3, -3.3, -5.2, 7.2, -0.6, 0.8, 10.0, 0.0, 3.3, 0.0, 2.4, 5.3, -9.1, 0.4, -4.2, -3.8, 0.9, -9.1, 0.0, 0.0, 2.9, -0.6, 0.2, 0.5, -0.3, -1.2, -1.7, -2.9, -1.8, -2.3, 0.0, -1.3, 0.7, 1.0, -1.4, 0.0, 0.6, -0.1, 0.8, 0.1, -1.0, 0.1, 0.2], "gtnm": [0.0, 12.0, 9.7, -11.6, -5.2, -8.0, -1.3, -4.2, 0.4, -15.6, -1.6, -2.4, -6.0, 5.6, -7.0, 0.6, 1.4, 0.0, 0.6, 2.2, 0.9, -0.2, -0.4, 0.9, 1.2, -0.9, 0.3, 0.9, 0.0, -0.1, -0.1, 0.5, -0.1, -0.8, -0.8, 0.8, -0.1, 0.2, 0.0, 0.5, -0.1, 0.3, 0.2, 0.0, 0.2, 0.0, -0.1, 0.1, 0.3, -0.3, 0.0, 0.3, -0.1, 0.1, -0.1, 0.1, 0.0, 0.1, 0.1, 0.0, -0.3, 0.0, -0.1, -0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.1, 0.0, 0.0, -0.1, -0.1, -0.1, -0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0, -0.1, 0.0, -0.1], "htnm": [0.0, 0.0, -21.5, 0.0, -27.7, -12.1, 0.0, 4.0, -0.3, -4.1, 0.0, -1.1, 4.1, 1.6, -4.4, 0.0, -0.5, 2.2, 0.4, 1.7, 1.9, 0.0, 0.3, -1.6, -0.4, 0.9, 0.7, 0.9, 0.0, 0.6, 0.5, -0.8, 0.0, -1.0, 0.6, -0.2, 0.0, -0.2, 0.5, -0.4, 0.4, -0.5, -0.6, 0.3, 0.2, 0.0, -0.3, 0.3, -0.3, 0.3, 0.2, -0.1, -0.2, 0.4, 0.1, 0.0, 0.0, 0.0, -0.2, 0.1, -0.1, 0.1, 0.0, -0.1, 0.2, 0.0, 0.0, 0.0, 0.1, 0.0, 0.1, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.1, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.1]};
+  function wmmDecimalYear(date) {
+    const start = Date.UTC(date.getFullYear(), 0, 1), end = Date.UTC(date.getFullYear() + 1, 0, 1);
+    return date.getFullYear() + (date.getTime() - start) / (end - start);
+  }
+  const GEO_DATE = new Date();
+  const GEO_YEAR = clamp(wmmDecimalYear(GEO_DATE), 2025, 2030);
+  const GEO_DATE_LABEL = `${String(GEO_DATE.getDate()).padStart(2, '0')}.${String(GEO_DATE.getMonth() + 1).padStart(2, '0')}.${GEO_DATE.getFullYear()}`;
+  function wmmDeclination(latDeg, lonDeg, altKm = 0, year = GEO_YEAR) {
+    const D2R = Math.PI / 180, N = 12;
+    const lat = clamp(latDeg, -89.9999, 89.9999);
+    const phi = lat * D2R, lambda = lonDeg * D2R;
+    const a = 6378.137, e2 = 0.0066943799901413165, ref = 6371.2;
+    const sp = Math.sin(phi), cp = Math.cos(phi);
+    const rc = a / Math.sqrt(1 - e2 * sp * sp);
+    const px = (rc + altKm) * cp, pz = (rc * (1 - e2) + altKm) * sp;
+    const r = Math.sqrt(px * px + pz * pz), phiG = Math.asin(pz / r);
+    const ct = Math.sin(phiG), st = Math.cos(phiG);
+    const pnm = [], dpnm = [], snorm = [];
+    for (let n = 0; n <= N; n++) { pnm.push(new Float64Array(N + 1)); dpnm.push(new Float64Array(N + 1)); snorm.push(new Float64Array(N + 1)); }
+    pnm[0][0] = 1;
+    for (let n = 1; n <= N; n++) {
+      for (let m = 0; m <= n; m++) {
+        if (n === m) { pnm[n][m] = st * pnm[n - 1][m - 1]; dpnm[n][m] = st * dpnm[n - 1][m - 1] + ct * pnm[n - 1][m - 1]; }
+        else if (n === 1 && m === 0) { pnm[1][0] = ct * pnm[0][0]; dpnm[1][0] = ct * dpnm[0][0] - st * pnm[0][0]; }
+        else {
+          const k = n === 1 ? 0 : ((n - 1) * (n - 1) - m * m) / ((2 * n - 1) * (2 * n - 3));
+          const prev2 = n >= 2 ? pnm[n - 2][m] : 0, dprev2 = n >= 2 ? dpnm[n - 2][m] : 0;
+          pnm[n][m] = ct * pnm[n - 1][m] - k * prev2;
+          dpnm[n][m] = ct * dpnm[n - 1][m] - st * pnm[n - 1][m] - k * dprev2;
+        }
+      }
+    }
+    snorm[0][0] = 1;
+    for (let n = 1; n <= N; n++) {
+      snorm[n][0] = snorm[n - 1][0] * (2 * n - 1) / n;
+      for (let m = 1; m <= n; m++) { const delta = m === 1 ? 2 : 1; snorm[n][m] = snorm[n][m - 1] * Math.sqrt((n - m + 1) * delta / (n + m)); }
+    }
+    const dt = clamp(year, 2025, 2030) - 2025.0;
+    let north = 0, east = 0, down = 0;
+    const ratio = ref / r, { gnm, hnm, gtnm, htnm } = WMM_COF;
+    for (let n = 1; n <= N; n++) {
+      for (let m = 0; m <= n; m++) {
+        const idx = n * (n + 1) / 2 + m;
+        const g = gnm[idx] + dt * gtnm[idx], h = hnm[idx] + dt * htnm[idx];
+        const rn = Math.pow(ratio, n + 2);
+        const cosM = Math.cos(m * lambda), sinM = Math.sin(m * lambda);
+        const pn = pnm[n][m] * snorm[n][m], dpn = dpnm[n][m] * snorm[n][m];
+        const term = g * cosM + h * sinM;
+        north += rn * term * dpn;
+        east += rn * m * (g * sinM - h * cosM) * pn / st;
+        down -= rn * (n + 1) * term * pn;
+      }
+    }
+    const psi = phi - phiG;
+    return Math.atan2(east, north * Math.cos(psi) + down * Math.sin(psi)) / D2R;
+  }
+  function mapCenterDeclination(stateRef, F) {
+    const geo = pageToGeo(stateRef, F, F.x + F.w / 2, F.y + F.h / 2);
+    return wmmDeclination(geo.lat, geo.lon, 0, GEO_YEAR);
   }
 
   // ---------------------------------------------------------------------------
   // Состояние
   // ---------------------------------------------------------------------------
+  function defaultObjStyles() {
+    return {
+      title: { opacity: 100, rotate: 0, locked: false, fill: true, border: true, accent: true, font: 'auto', weight: 'auto', italic: false, upper: null, align: 'auto', fontScale: 100, ink: '', accentColor: '', showSub: true, showAuthor: true },
+      legend: { opacity: 100, rotate: 0, locked: false, fill: true, border: true, accent: true, font: 'auto', fontScale: 100, titleScale: 100, density: 'normal', ink: '', accentColor: '' },
+      scale: { opacity: 100, rotate: 0, locked: false, fill: true, border: true, font: 'auto', fontScale: 100, segments: 3, units: 'km', labels: true, ticks: true, barStyle: 'segmented', ink: '', accentColor: '' },
+      north: { opacity: 100, rotate: 0, locked: false, variant: 'auto', ring: true, letter: true, ink: '' },
+      watermark: { opacity: 100, rotate: 0, locked: false, fill: true, border: true, logoScale: 100, ink: '' }
+    };
+  }
+  function defaultZOrder() { return ['legend', 'scale', 'north', 'title', 'watermark']; }
+  function fontChoice(name, fallback) { return name === 'sans' ? SANS : name === 'serif' ? SERIF : name === 'mono' ? MONO : name === 'cond' ? COND : fallback; }
+  function objCfg(key) {
+    if (!state.objStyles) state.objStyles = defaultObjStyles();
+    if (!state.objStyles[key]) state.objStyles[key] = defaultObjStyles()[key];
+    return state.objStyles[key];
+  }
   function defaultState() {
     return {
-      style: 'atlas', demoLayer: 'satellite', format: 'A4', orientation: 'landscape', dpi: 300, margin: 12,
+      style: 'atlas', demoLayer: 'satellite', format: 'A4', orientation: 'landscape', dpi: 300, margins: { t: 12, r: 12, b: 12, l: 12 },
       title: 'Италия · Тирренское море', subtitle: 'Спутник Sentinel-2 · рельеф и глубины', author: 'GeoLoom · 29.12.2026',
-      paper: null, legendRadius: STYLES.atlas.legend.radius,
-      show: { frame: true, legend: true, scale: true, north: true, grid: false },
-      camera: 'top', file: 'PNG', map: { x: 0, y: 0, scale: 1 }, positions: {}, view: 'style'
+      paper: null, mapTint: 0,
+      radii: { legend: STYLES.atlas.legend.radius, title: STYLES.atlas.title.radius, scale: STYLES.atlas.scale.radius, watermark: 1.6 },
+      scales: { title: 1, legend: 1, north: 1, scale: 1, watermark: 1 },
+      objStyles: defaultObjStyles(), zOrder: defaultZOrder(),
+      show: { frame: true, title: true, legend: true, scale: true, north: true, grid: false, coordGrid: true, mag: false },
+      coordFont: 2.1, coordFontFamily: 'auto', coordWeight: 600, coordPlace: 'inside', coordOffsetX: 0, coordOffsetY: 0, tool: null, crop: { l: 0, r: 0, t: 0, b: 0 },
+      legendOrder: [], legendHidden: [], legendTitle: true,
+      camera: 'top', file: 'PNG', map: { x: 0, y: 0, scale: 1 }, positions: {}, view: 'style',
+      stage: { zoom: 1, cx: .5, cy: .5 }
     };
   }
   let state = defaultState();
-  let selected = null, guides = null, dragging = null, layout = null, view = null;
+  let selected = null, hoverKey = null, guides = null, dragging = null, layout = null, view = null, renderDeclination = 0;
   let captureToken = 0, captureTimer = 0, toastTimer = 0, thumbsTimer = 0, renderRaf = 0, downloadBusy = false;
   const images = {};
+  let logoImg = null;
 
   // ---------------------------------------------------------------------------
   // DOM refs
   // ---------------------------------------------------------------------------
   const dialog = $('#exportDialog'), closedPane = $('#closedPane'), stage = $('#previewStage'), canvas = $('#previewCanvas');
   const ctx = canvas.getContext('2d');
-  const styleGrid = $('#styleGrid'), styleName = $('#styleName'), styleDesc = $('#styleDesc');
-  const paperColor = $('#paperColor'), paperHex = $('#paperHex'), paperReset = $('#paperReset'), legendRadius = $('#legendRadius'), radiusOut = $('#radiusOut');
-  const formatSel = $('#formatSel'), dpiSel = $('#dpiSel'), marginRange = $('#marginRange'), marginOut = $('#marginOut');
+  const styleGrid = $('#styleGrid');
+  const paperPick = $('#paperPick'), paperChip = $('#paperChip'), paperHex = $('#paperHex'), paperReset = $('#paperReset');
+  const colorPop = $('#colorPop'), colorSwatches = $('#colorSwatches'), paperHexInput = $('#paperHexInput');
+  const cpMore = $('#cpMore'), cpPreview = $('#cpPreview'), cpHsv = $('#cpHsv'), cpSv = $('#cpSv'), cpSvThumb = $('#cpSvThumb'), cpHue = $('#cpHue'), cpCancel = $('#cpCancel'), cpApply = $('#cpApply'), cpAuto = $('#cpAuto'), cpTitle = $('#cpTitle');
+  const mapTintRange = $('#mapTintRange'), mapTintOut = $('#mapTintOut');
+  const formatSel = $('#formatSel'), dpiSel = $('#dpiSel'), marginTop = $('#marginTop'), marginRight = $('#marginRight'), marginBottom = $('#marginBottom'), marginLeft = $('#marginLeft');
   const shiftX = $('#shiftX'), shiftY = $('#shiftY'), mapScale = $('#mapScale'), shiftXOut = $('#shiftXOut'), shiftYOut = $('#shiftYOut'), mapScaleOut = $('#mapScaleOut'), posSummary = $('#posSummary');
   const titleInput = $('#titleInput'), subtitleInput = $('#subtitleInput'), authorInput = $('#authorInput');
-  const headMeta = $('#headMeta'), resetLayoutBtn = $('#resetLayoutBtn'), loadingOverlay = $('#loadingOverlay'), loadingText = $('#loadingText');
-  const downloadBtn = $('#downloadBtn'), toast = $('#toast'), themeBtn = $('#themeBtn');
+  const coordGridToggle = $('#coordGridToggle'), coordFontRange = $('#coordFontRange'), coordFontOut = $('#coordFontOut');
+  const coordFontFamilySel = $('#coordFontFamily'), coordWeightSel = $('#coordWeight'), coordPlaceSeg = $('#coordPlaceSeg');
+  const coordOffsetX = $('#coordOffsetX'), coordOffsetY = $('#coordOffsetY'), coordOffsetXOut = $('#coordOffsetXOut'), coordOffsetYOut = $('#coordOffsetYOut');
+  const objectEmpty = $('#objectEmpty'), objectPick = $('#objectPick'), objectProps = $('#objectProps'), objName = $('#objName'), objMeta = $('#objMeta'), objReset = $('#objReset');
+  const objRadiusWrap = $('#objRadiusWrap'), objRadius = $('#objRadius'), objRadiusOut = $('#objRadiusOut'), objScaleRange = $('#objScaleRange'), objScaleOut = $('#objScaleOut');
+  const objX = $('#objX'), objY = $('#objY'), legendItemsWrap = $('#legendItemsWrap'), legendItemsList = $('#legendItemsList'), legendTitleToggle = $('#legendTitleToggle');
+  const objVisible = $('#objVisible'), objLock = $('#objLock'), objFront = $('#objFront'), objBack = $('#objBack');
+  const objOpacity = $('#objOpacity'), objOpacityOut = $('#objOpacityOut'), objRotate = $('#objRotate'), objRotateOut = $('#objRotateOut');
+  const objFillWrap = $('#objFillWrap'), objBorderWrap = $('#objBorderWrap'), objAccentWrap = $('#objAccentWrap');
+  const objFill = $('#objFill'), objBorder = $('#objBorder'), objAccent = $('#objAccent');
+  const objInkWrap = $('#objInkWrap'), objInkRow = $('#objInkRow'), objAccentColorWrap = $('#objAccentColorWrap'), objAccentRow = $('#objAccentRow');
+  const objFontWrap = $('#objFontWrap'), objFontFamily = $('#objFontFamily'), objFontScale = $('#objFontScale'), objFontScaleOut = $('#objFontScaleOut');
+  const objTitleWeight = $('#objTitleWeight'), objTitleAlign = $('#objTitleAlign'), objTitleItalic = $('#objTitleItalic'), objTitleUpper = $('#objTitleUpper'), objTitleSub = $('#objTitleSub'), objTitleAuthor = $('#objTitleAuthor');
+  const objLegendDensity = $('#objLegendDensity'), objLegendTitleScale = $('#objLegendTitleScale'), objLegendTitleScaleOut = $('#objLegendTitleScaleOut');
+  const objScaleUnits = $('#objScaleUnits'), objScaleStyle = $('#objScaleStyle'), objScaleSegments = $('#objScaleSegments'), objScaleSegmentsOut = $('#objScaleSegmentsOut'), objScaleLabels = $('#objScaleLabels'), objScaleTicks = $('#objScaleTicks');
+  const objNorthVariant = $('#objNorthVariant'), objNorthRing = $('#objNorthRing'), objNorthLetter = $('#objNorthLetter'), objNorthMag = $('#objNorthMag'), magValue = $('#magValue'), magNote = $('#magNote');
+  const objWatermarkLogo = $('#objWatermarkLogo'), objWatermarkLogoOut = $('#objWatermarkLogoOut');
+  const objSpecifics = $$('.obj-specific');
+  const objAlignBtns = $$('.obj-align-grid button[data-align]');
+  const headMeta = $('#headMeta'), resetLayoutBtn = $('#resetLayoutBtn'), resetCropBtn = $('#resetCropBtn'), knifeBtn = $('#knifeBtn'), underHint = $('#underHint');
+  const loadingOverlay = $('#loadingOverlay'), loadingText = $('#loadingText'), downloadBtn = $('#downloadBtn'), toast = $('#toast'), themeBtn = $('#themeBtn');
+  const zoomInBtn = $('#zoomInBtn'), zoomOutBtn = $('#zoomOutBtn');
 
   // ---------------------------------------------------------------------------
   // Canvas helpers
@@ -258,9 +408,19 @@
     const { w, h } = pageDims(st), f = st.dpi / 25.4;
     return { w: Math.round(w * f), h: Math.round(h * f) };
   }
+  function clampMarginsForPage() {
+    const { w, h } = pageDims(), m = state.margins || (state.margins = { t: 12, r: 12, b: 12, l: 12 });
+    const maxX = w * .72, maxY = h * .72;
+    if (m.l + m.r > maxX) { const k = maxX / (m.l + m.r || 1); m.l = Math.floor(m.l * k); m.r = Math.floor(m.r * k); }
+    if (m.t + m.b > maxY) { const k = maxY / (m.t + m.b || 1); m.t = Math.floor(m.t * k); m.b = Math.floor(m.b * k); }
+  }
   function getFrame(W, H, st = state) {
-    const m = clamp(Number(st.margin) || 12, 3, Math.min(W, H) / 3);
-    return { x: m, y: m, w: W - 2 * m, h: H - 2 * m };
+    const m = st.margins || { t: 12, r: 12, b: 12, l: 12 };
+    let t = clamp(Number(m.t) || 0, 0, Math.max(0, H)), b = clamp(Number(m.b) || 0, 0, Math.max(0, H));
+    let l = clamp(Number(m.l) || 0, 0, Math.max(0, W)), r = clamp(Number(m.r) || 0, 0, Math.max(0, W));
+    if (l + r > W * .72) { const q = W * .72 / (l + r || 1); l *= q; r *= q; }
+    if (t + b > H * .72) { const q = H * .72 / (t + b || 1); t *= q; b *= q; }
+    return { x: l, y: t, w: Math.max(8, W - l - r), h: Math.max(8, H - t - b) };
   }
   function placeDefault(code, w, h, F, W, H, bottomPad = 5.2) {
     const pad = 5.2;
@@ -268,29 +428,86 @@
     const y = code[0] === 't' ? F.y + pad : code[0] === 'b' ? F.y + F.h - bottomPad - h : F.y + (F.h - h) / 2;
     return { x, y, w, h };
   }
-  function clampAxis(pos, size, total, margin) {
-    const safe = total - 2 * margin;
-    if (size >= safe) return clamp(pos, 0, Math.max(0, total - size));
-    return clamp(pos, margin, total - margin - size);
+  // Объекты можно выносить на поля и за пределы рамки карты: ограничение только краем листа.
+  function clampAxis(pos, size, total) {
+    return clamp(pos, 0, Math.max(0, total - size));
   }
   function placeBox(key, w, h, F, W, H, st, stateRef) {
     const bottomPad = (key === 'legend' || key === 'scale') ? 9.8 : 5.2;
     const def = placeDefault(st.pos[key], w, h, F, W, H, bottomPad);
     const p = stateRef.positions && stateRef.positions[key];
     if (!p) return def;
-    const x = clampAxis(p.x * W, w, W, stateRef.margin);
-    const y = clampAxis(p.y * H, h, H, stateRef.margin);
+    const x = clampAxis(p.x * W, w, W);
+    const y = clampAxis(p.y * H, h, H);
     return { x, y, w, h };
   }
-  function mapMetrics(st, W, H, stateRef) {
-    const F = getFrame(W, H, st), img = images[stateRef.demoLayer];
-    const iw = (img && img.naturalWidth) || 480, ih = (img && img.naturalHeight) || 365;
-    const base = Math.max(F.w / iw, F.h / ih) * stateRef.map.scale;
-    const dw = iw * base, dh = ih * base, slackX = dw - F.w, slackY = dh - F.h;
+  function cropRectOf(F, crop) {
+    const c = crop || {};
+    const l = clamp(Number(c.l) || 0, 0, .8) * F.w, r = clamp(Number(c.r) || 0, 0, .8) * F.w;
+    const t = clamp(Number(c.t) || 0, 0, .8) * F.h, b = clamp(Number(c.b) || 0, 0, .8) * F.h;
+    return { x: F.x + l, y: F.y + t, w: Math.max(8, F.w - l - r), h: Math.max(8, F.h - t - b) };
+  }
+  function hasCrop(crop) { return ['l', 'r', 't', 'b'].some(k => (Number(crop && crop[k]) || 0) > .001); }
+  // Нож выбирает фрагмент, но не двигает рамку: выбранная область заполняет её целиком, без пустых вырезов.
+  function baseFitPlacement(F, iw, ih) {
+    const base = Math.max(F.w / iw, F.h / ih), dw = iw * base, dh = ih * base;
+    return { dx: F.x + (F.w - dw) / 2, dy: F.y + (F.h - dh) / 2, dw, dh };
+  }
+  function croppedFitPlacement(F, stateRef, iw, ih) {
+    const p = baseFitPlacement(F, iw, ih);
+    if (!hasCrop(stateRef.crop)) return p;
+    const R = cropRectOf(F, stateRef.crop), s = Math.max(F.w / R.w, F.h / R.h);
     return {
-      img, iw, ih, F, dw, dh, slackX, slackY,
-      dx: F.x + (F.w - dw) / 2 + (stateRef.map.x / 100) * (slackX / 2),
-      dy: F.y + (F.h - dh) / 2 + (stateRef.map.y / 100) * (slackY / 2)
+      dx: F.x + (F.w - R.w * s) / 2 + (p.dx - R.x) * s,
+      dy: F.y + (F.h - R.h * s) / 2 + (p.dy - R.y) * s,
+      dw: p.dw * s, dh: p.dh * s
+    };
+  }
+  function finalMapPlacement(F, stateRef, iw, ih, opts = {}) {
+    const preview = opts.preview || stateRef.tool === 'knife';
+    const p = preview ? baseFitPlacement(F, iw, ih) : croppedFitPlacement(F, stateRef, iw, ih);
+    if (preview) return p;
+    const scale = clamp(Number(stateRef.map && stateRef.map.scale) || 1, 1, 3);
+    const dw = p.dw * scale, dh = p.dh * scale;
+    const dx = F.x + (F.w - dw) / 2 + ((stateRef.map && stateRef.map.x) || 0) / 100 * Math.max(0, dw - F.w) / 2;
+    const dy = F.y + (F.h - dh) / 2 + ((stateRef.map && stateRef.map.y) || 0) / 100 * Math.max(0, dh - F.h) / 2;
+    return { dx, dy, dw, dh };
+  }
+  const DEMO_GEO = { lon0: 5, lon1: 20, lat0: 46.5, lat1: 38.5 };
+  function mapPlacementFor(stateRef, F) {
+    const img = images[stateRef.demoLayer], iw = (img && img.naturalWidth) || 480, ih = (img && img.naturalHeight) || 365;
+    return finalMapPlacement(F, stateRef, iw, ih);
+  }
+  function pageToGeo(stateRef, F, x, y) {
+    const p = mapPlacementFor(stateRef, F);
+    const u = (x - p.dx) / p.dw, v = (y - p.dy) / p.dh;
+    return { lon: DEMO_GEO.lon0 + u * (DEMO_GEO.lon1 - DEMO_GEO.lon0), lat: DEMO_GEO.lat0 + v * (DEMO_GEO.lat1 - DEMO_GEO.lat0), u, v };
+  }
+  function geoToPage(stateRef, F, lon, lat) {
+    const p = mapPlacementFor(stateRef, F);
+    return {
+      x: p.dx + (lon - DEMO_GEO.lon0) / (DEMO_GEO.lon1 - DEMO_GEO.lon0) * p.dw,
+      y: p.dy + (lat - DEMO_GEO.lat0) / (DEMO_GEO.lat1 - DEMO_GEO.lat0) * p.dh
+    };
+  }
+  function defaultWatermarkBox(w, h, W, H, F, margins) {
+    const m = margins || { t: 12, r: 12, b: 12, l: 12 };
+    const mb = clamp(Number(m.b) || 0, 0, H * .72), mr = clamp(Number(m.r) || 0, 0, W * .72);
+    let x = F.x + F.w - w, y = H - mb + (mb - h) / 2;
+    if (mb - h < 2) { x = F.x + F.w - w - 2; y = F.y + F.h - h - 2; }
+    if (mr > W * .4) x = F.x + F.w - w;
+    return { x: clamp(x, 0, Math.max(0, W - w)), y: clamp(y, 0, Math.max(0, H - h)), w, h };
+  }
+  function objectBaseDims() {
+    return { title: { w: 1, h: 1 }, legend: { w: 1, h: 1 }, north: { w: 18, h: 21 }, scale: { w: 54, h: 12 }, watermark: { w: 34, h: 8.4 } };
+  }
+  function mapMetrics(st, W, H, stateRef) {
+    const F = getFrame(W, H, stateRef), img = images[stateRef.demoLayer];
+    const iw = (img && img.naturalWidth) || 480, ih = (img && img.naturalHeight) || 365;
+    const p = mapPlacementFor(stateRef, F);
+    return {
+      img, iw, ih, F, dw: p.dw, dh: p.dh,
+      slackX: p.dw - F.w, slackY: p.dh - F.h, dx: p.dx, dy: p.dy
     };
   }
 
@@ -357,20 +574,166 @@
     c.restore();
   }
 
-  function drawMap(c, W, H, st, stateRef, mini = false) {
+  function formatCoord(v, ns) {
+    const abs = Math.round(Math.abs(v) * 10) / 10;
+    return `${String(abs).replace('.', ',')}° ${v >= 0 ? ns[0] : ns[1]}`;
+  }
+  function drawCoordLabels(c, F, st, stateRef) {
+    const fs = clamp(Number(stateRef.coordFont) || 2.1, 1.2, 3.6);
+    const mono = st.frameKind === 'engineering' || st.frameKind === 'military';
+    const family = stateRef.coordFontFamily && stateRef.coordFontFamily !== 'auto' ? fontChoice(stateRef.coordFontFamily, mono ? MONO : SANS) : (mono ? MONO : SANS);
+    const weight = Number(stateRef.coordWeight) || 600;
+    const place = stateRef.coordPlace === 'frame' ? 'frame' : 'inside';
+    const offX = clamp(Number(stateRef.coordOffsetX) || 0, -40, 40), offY = clamp(Number(stateRef.coordOffsetY) || 0, -40, 40);
+    const tl = pageToGeo(stateRef, F, F.x, F.y), br = pageToGeo(stateRef, F, F.x + F.w, F.y + F.h);
+    const lonMin = Math.min(tl.lon, br.lon), lonMax = Math.max(tl.lon, br.lon);
+    const latMin = Math.min(tl.lat, br.lat), latMax = Math.max(tl.lat, br.lat);
+    const step = (span) => span > 20 ? 5 : span > 9 ? 2 : span > 4 ? 1 : .5;
+    const lonStep = step(lonMax - lonMin), latStep = step(latMax - latMin);
+    const page = pageDims(stateRef);
+    c.save();
+    c.font = fontStr(weight, fs, family);
+    c.textBaseline = 'middle'; c.lineJoin = 'round';
+    const put = (text, x, y, align) => {
+      const outside = x < F.x || x > F.x + F.w || y < F.y || y > F.y + F.h;
+      c.save(); c.textAlign = align; c.lineWidth = Math.max(.55, fs * .34);
+      c.strokeStyle = outside ? hexToRgba(stateRef.paper || st.paper, .88) : 'rgba(8,18,24,.72)';
+      c.strokeText(text, x, y);
+      c.fillStyle = outside ? st.ink : '#ffffff'; c.fillText(text, x, y); c.restore();
+    };
+    // Линии сетки остаются в пределах карты, подписи можно выносить на поля и рамку.
+    c.save(); roundRectPath(c, F.x, F.y, F.w, F.h, st.mapRadius); c.clip();
+    c.strokeStyle = st.gridColor; c.lineWidth = .22;
+    const lonPad = fs * 4.6, latPad = fs * 3.0;
+    const lonLabels = [], latLabels = [];
+    for (let lon = Math.ceil((lonMin - 1e-6) / lonStep) * lonStep; lon <= lonMax + 1e-6; lon += lonStep) {
+      const x = geoToPage(stateRef, F, lon, 0).x;
+      if (x < F.x + .2 || x > F.x + F.w - .2) continue;
+      c.beginPath(); c.moveTo(x, F.y); c.lineTo(x, F.y + F.h); c.stroke();
+      if (x >= F.x + lonPad && x <= F.x + F.w - lonPad) {
+        const txt = formatCoord(lon, ['в. д.', 'з. д.']), tw = c.measureText(txt).width;
+        const ly = place === 'frame' ? F.y - fs * .55 - 1.25 : F.y + fs * .95 + 1.1;
+        lonLabels.push([txt, clamp(x + offX, 1.5 + tw / 2, page.w - 1.5 - tw / 2), clamp(ly + offY, fs * .7 + 1, page.h - fs * .7 - 1)]);
+      }
+    }
+    for (let lat = Math.ceil((latMin - 1e-6) / latStep) * latStep; lat <= latMax + 1e-6; lat += latStep) {
+      const y = geoToPage(stateRef, F, 0, lat).y;
+      if (y < F.y + .2 || y > F.y + F.h - .2) continue;
+      c.beginPath(); c.moveTo(F.x, y); c.lineTo(F.x + F.w, y); c.stroke();
+      if (y >= F.y + latPad && y <= F.y + F.h - latPad) {
+        const txt = formatCoord(lat, ['с. ш.', 'ю. ш.']), tw = c.measureText(txt).width;
+        const lx = place === 'frame' ? F.x - 1.6 : F.x + 1.55;
+        const px = place === 'frame'
+          ? clamp(lx + offX, tw + 1.5, page.w - 1.5)
+          : clamp(lx + offX, 1.5, page.w - 1.5 - tw);
+        latLabels.push([txt, px, clamp(y + offY, fs * .7 + 1, page.h - fs * .7 - 1)]);
+      }
+    }
+    c.restore();
+    for (const [txt, x, y] of lonLabels) put(txt, x, y, 'center');
+    for (const [txt, x, y] of latLabels) put(txt, x, y, place === 'frame' ? 'right' : 'left');
+    c.restore();
+  }
+  function chainIsogonSegments(segments) {
+    if (!segments.length) return [];
+    const key = p => `${p[0].toFixed(2)},${p[1].toFixed(2)}`, byPoint = new Map();
+    segments.forEach((seg, idx) => seg.forEach(p => {
+      const k = key(p); if (!byPoint.has(k)) byPoint.set(k, []); byPoint.get(k).push(idx);
+    }));
+    const used = new Set(), chains = [];
+    for (let start = 0; start < segments.length; start++) {
+      if (used.has(start)) continue;
+      used.add(start);
+      const chain = [segments[start][0], segments[start][1]];
+      const extend = (atEnd) => {
+        while (true) {
+          const tip = atEnd ? chain[chain.length - 1] : chain[0], adj = byPoint.get(key(tip)) || [];
+          const next = adj.find(i => !used.has(i)); if (next == null) break;
+          used.add(next);
+          const s = segments[next];
+          if (key(s[0]) === key(tip)) { if (atEnd) chain.push(s[1]); else chain.unshift(s[1]); }
+          else { if (atEnd) chain.push(s[0]); else chain.unshift(s[0]); }
+        }
+      };
+      extend(true); extend(false); chains.push(chain);
+    }
+    return chains;
+  }
+  function drawMagneticIsogons(c, F, st, stateRef) {
+    if (!stateRef.show.mag) return;
+    const cols = 12, rows = 8, xs = [], ys = [], vals = [];
+    for (let i = 0; i <= cols; i++) xs.push(F.x + F.w * i / cols);
+    for (let j = 0; j <= rows; j++) ys.push(F.y + F.h * j / rows);
+    let min = Infinity, max = -Infinity;
+    for (let j = 0; j <= rows; j++) {
+      const row = [];
+      for (let i = 0; i <= cols; i++) {
+        const geo = pageToGeo(stateRef, F, xs[i], ys[j]);
+        const d = wmmDeclination(geo.lat, geo.lon, 0, GEO_YEAR);
+        row.push(d); if (d < min) min = d; if (d > max) max = d;
+      }
+      vals.push(row);
+    }
+    const span = max - min;
+    const levelStep = span > 10 ? 2 : span > 4 ? 1 : span > 1.2 ? .5 : .25;
+    const col = '#ffd07a', halo = 'rgba(8,16,22,.66)';
+    c.save();
+    roundRectPath(c, F.x, F.y, F.w, F.h, st.mapRadius); c.clip();
+    const labelSpots = [];
+    for (let level = Math.ceil((min - .001) / levelStep) * levelStep; level <= max + .001; level += levelStep) {
+      const segs = [];
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const a = vals[j][i], b = vals[j][i + 1], cc = vals[j + 1][i + 1], d = vals[j + 1][i];
+        const pts = [];
+        if ((a < level) !== (b < level)) pts.push([xs[i] + (level - a) / (b - a) * (xs[i + 1] - xs[i]), ys[j]]);
+        if ((b < level) !== (cc < level)) pts.push([xs[i + 1], ys[j] + (level - b) / (cc - b) * (ys[j + 1] - ys[j])]);
+        if ((cc < level) !== (d < level)) pts.push([xs[i + 1] - (level - cc) / (d - cc) * (xs[i + 1] - xs[i]), ys[j + 1]]);
+        if ((d < level) !== (a < level)) pts.push([xs[i], ys[j + 1] - (level - d) / (a - d) * (ys[j + 1] - ys[j])]);
+        if (pts.length === 2) segs.push([pts[0], pts[1]]);
+        else if (pts.length === 4) { segs.push([pts[0], pts[1]]); segs.push([pts[2], pts[3]]); }
+      }
+      const chains = chainIsogonSegments(segs);
+      const drawChains = () => {
+        c.beginPath();
+        for (const ch of chains) { c.moveTo(ch[0][0], ch[0][1]); for (let k = 1; k < ch.length; k++) c.lineTo(ch[k][0], ch[k][1]); }
+      };
+      c.lineCap = 'round'; c.setLineDash([]);
+      drawChains(); c.strokeStyle = halo; c.lineWidth = .86; c.stroke();
+      c.setLineDash([1.9, 1.05]);
+      drawChains(); c.strokeStyle = col; c.lineWidth = .38; c.stroke();
+      // Одна подпись на изогону — в самой длинной ветви, подальше от краёв.
+      const best = chains.slice().sort((a, b) => b.length - a.length)[0];
+      if (best && best.length > 5) {
+        for (const t of [.28, .5, .72, .15, .85]) {
+          const p = best[Math.floor(t * (best.length - 1))];
+          if (p[0] < F.x + 16 || p[0] > F.x + F.w - 16 || p[1] < F.y + 14 || p[1] > F.y + F.h - 14) continue;
+          if (labelSpots.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 26)) continue;
+          labelSpots.push(p);
+          const txt = `${level >= 0 ? '+' : '−'}${Math.abs(level).toFixed(1).replace('.', ',')}°`;
+          c.setLineDash([]); c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+          c.font = fontStr(700, Math.max(2.1, (stateRef.coordFont || 2.1) * 1.02), MONO);
+          c.lineWidth = 1.1; c.strokeStyle = halo; c.strokeText(txt, p[0] + 1.3, p[1] - 1.3);
+          c.fillStyle = col; c.fillText(txt, p[0] + 1.3, p[1] - 1.3);
+          break;
+        }
+      }
+    }
+    c.restore();
+  }
+
+  function drawMap(c, W, H, st, stateRef) {
     const F = getFrame(W, H, stateRef);
     const img = images[stateRef.demoLayer];
-    const radius = st.mapRadius * (mini ? .55 : 1);
+    const radius = st.mapRadius;
+    const tint = clamp((stateRef.mapTint || 0) / 100, 0, 1);
     c.save(); roundRectPath(c, F.x, F.y, F.w, F.h, radius); c.clip();
     c.fillStyle = '#10252c'; c.fillRect(F.x, F.y, F.w, F.h);
+    const p = mapPlacementFor(stateRef, F);
     if (img && img.complete && img.naturalWidth) {
-      const base = Math.max(F.w / img.naturalWidth, F.h / img.naturalHeight) * (mini ? 1 : stateRef.map.scale);
-      const dw = img.naturalWidth * base, dh = img.naturalHeight * base;
-      const dx = F.x + (F.w - dw) / 2 + (mini ? 0 : (stateRef.map.x / 100) * (Math.max(0, dw - F.w) / 2));
-      const dy = F.y + (F.h - dh) / 2 + (mini ? 0 : (stateRef.map.y / 100) * (Math.max(0, dh - F.h) / 2));
       c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-      if (st.filter && st.filter !== 'none') c.filter = st.filter;
-      c.drawImage(img, dx, dy, dw, dh);
+      const filter = mapFilterFor(st, stateRef);
+      if (filter !== 'none') c.filter = filter;
+      c.drawImage(img, p.dx, p.dy, p.dw, p.dh);
       c.filter = 'none';
     } else {
       const g = c.createLinearGradient(F.x, F.y, F.x + F.w, F.y + F.h);
@@ -378,20 +741,19 @@
       c.fillStyle = 'rgba(255,255,255,.6)'; c.font = fontStr(500, 4, SANS); c.textAlign = 'center'; c.textBaseline = 'middle';
       c.fillText('Пример карты загружается…', F.x + F.w / 2, F.y + F.h / 2);
     }
-    if (st.overlay) { c.fillStyle = st.overlay; c.fillRect(F.x, F.y, F.w, F.h); }
-    if (st.gridAlpha > 0) {
-      c.strokeStyle = st.gridColor; c.lineWidth = .22;
-      for (let i = 1; i < 6; i++) { const x = F.x + F.w * i / 6; c.beginPath(); c.moveTo(x, F.y); c.lineTo(x, F.y + F.h); c.stroke(); }
-      for (let j = 1; j < 4; j++) { const y = F.y + F.h * j / 4; c.beginPath(); c.moveTo(F.x, y); c.lineTo(F.x + F.w, y); c.stroke(); }
-    }
-    if (st.frameKind === 'engraving') {
+    const overlay = mapOverlayFor(st, stateRef);
+    if (overlay) { c.fillStyle = overlay; c.fillRect(F.x, F.y, F.w, F.h); }
+    if (stateRef.show.mag) drawMagneticIsogons(c, F, st, stateRef);
+    if (tint > .01 && st.frameKind === 'engraving') {
       const vg = c.createRadialGradient(F.x + F.w * .5, F.y + F.h * .46, Math.min(F.w, F.h) * .3, F.x + F.w * .5, F.y + F.h * .5, Math.max(F.w, F.h) * .64);
-      vg.addColorStop(0, 'rgba(72,51,34,0)'); vg.addColorStop(1, 'rgba(72,51,34,.24)'); c.fillStyle = vg; c.fillRect(F.x, F.y, F.w, F.h);
-    } else if (st.frameKind === 'dark') {
+      vg.addColorStop(0, 'rgba(72,51,34,0)'); vg.addColorStop(1, `rgba(72,51,34,${(.24 * tint).toFixed(3)})`); c.fillStyle = vg; c.fillRect(F.x, F.y, F.w, F.h);
+    } else if (tint > .01 && st.frameKind === 'dark') {
       const vg = c.createRadialGradient(F.x + F.w * .5, F.y + F.h * .45, Math.min(F.w, F.h) * .3, F.x + F.w * .5, F.y + F.h * .5, Math.max(F.w, F.h) * .65);
-      vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.38)'); c.fillStyle = vg; c.fillRect(F.x, F.y, F.w, F.h);
+      vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, `rgba(0,0,0,${(.38 * tint).toFixed(3)})`); c.fillStyle = vg; c.fillRect(F.x, F.y, F.w, F.h);
     }
     c.restore();
+    // Подписи координат рисуем после снятия клипа карты: их можно выносить на поля и рамку.
+    if (stateRef.show.coordGrid && st.gridAlpha > 0) drawCoordLabels(c, F, st, stateRef);
   }
 
   function drawFrame(c, st, F, W, H) {
@@ -477,20 +839,25 @@
 
   // ---------- Заголовок ----------
   function measureTitle(c, st, stateRef, maxW) {
-    const t = stateRef.title.trim(), sub = stateRef.subtitle.trim(), author = stateRef.author.trim();
+    const O = stateRef.objStyles && stateRef.objStyles.title ? stateRef.objStyles.title : {};
+    const t = stateRef.title.trim(), sub = O.showSub === false ? '' : stateRef.subtitle.trim(), author = O.showAuthor === false ? '' : stateRef.author.trim();
     if (!t && !sub && !author) return null;
     const cfg = st.title, padX = cfg.padX, padY = cfg.padY;
+    const fontScale = clamp((Number(O.fontScale) || 100) / 100, .7, 1.6);
+    const family = fontChoice(O.font, cfg.font);
+    const weight = O.weight === 'regular' ? 500 : O.weight === 'bold' ? Math.max(700, cfg.weight) : cfg.weight;
+    const upper = O.upper == null ? cfg.upper : !!O.upper;
     const innerMax = Math.max(16, maxW - 2 * padX);
     let titleLines = [], subLines = [], authorLines = [], titleFont = '', subFont = '', authorFont = '';
     const widths = {};
-    function prep(text, font, upper, maxLines) {
+    function prep(text, font, upperCase, maxLines) {
       if (!text) return [];
       c.font = font; widths[font] = widths[font] || {};
-      return wrapLines(c, upper ? text.toUpperCase() : text, innerMax, maxLines);
+      return wrapLines(c, upperCase ? text.toUpperCase() : text, innerMax, maxLines);
     }
-    if (t) { titleFont = fontStr(cfg.weight, cfg.size, cfg.font); titleLines = prep(t, titleFont, cfg.upper, 2); }
-    if (sub) { subFont = fontStr(cfg.subWeight, cfg.subSize, cfg.subFont, cfg.subItalic); subLines = prep(sub, subFont, cfg.subUpper, 2); }
-    if (author) { authorFont = fontStr(500, cfg.authorSize, MONO); authorLines = prep(author, authorFont, false, 2); }
+    if (t) { titleFont = fontStr(weight, cfg.size * fontScale, family, !!O.italic); titleLines = prep(t, titleFont, upper, 2); }
+    if (sub) { subFont = fontStr(cfg.subWeight, cfg.subSize * fontScale, family, cfg.subItalic); subLines = prep(sub, subFont, cfg.subUpper, 2); }
+    if (author) { authorFont = fontStr(500, cfg.authorSize * fontScale, MONO); authorLines = prep(author, authorFont, false, 2); }
     const lines = [];
     for (const [list, font] of [[titleLines, titleFont], [subLines, subFont], [authorLines, authorFont]]) {
       if (!list.length || !font) continue;
@@ -499,7 +866,7 @@
     const naturalW = lines.length ? Math.max(...lines) : 0;
     const maxCardW = Math.max(24, Math.min(maxW, cfg.maxW));
     const cardW = clamp(naturalW + 2 * padX, Math.min(cfg.minW, maxCardW), maxCardW);
-    const titleLH = cfg.size * 1.12, subLH = cfg.subSize * 1.24, authorLH = cfg.authorSize * 1.32;
+    const titleLH = cfg.size * fontScale * 1.12, subLH = cfg.subSize * fontScale * 1.24, authorLH = cfg.authorSize * fontScale * 1.32;
     let cy = padY, ruleY = null, metaRuleY = null, subTop = null, authorTop = null;
     const hasTitle = titleLines.length > 0, hasSub = subLines.length > 0, hasAuthor = authorLines.length > 0;
     const titleTop = cy;
@@ -515,115 +882,134 @@
     return { titleLines, subLines, authorLines, titleFont, subFont, authorFont, titleLH, subLH, authorLH, titleTop, subTop, authorTop, ruleY, metaRuleY, cardW, cardH, naturalW };
   }
 
-  function drawTitle(c, box, info, st) {
+  function drawTitle(c, box, info, st, stateRef) {
     if (!box || !info) return;
-    const cfg = st.title, r = Math.min(cfg.radius || 0, box.w / 2, box.h / 2);
-    drawPanel(c, box.x, box.y, box.w, box.h, { fill: cfg.bg, border: cfg.border, bw: cfg.bw, radius: r });
-    if (cfg.accent === 'double') {
-      c.save(); c.strokeStyle = cfg.accentColor || cfg.border; c.lineWidth = .16;
-      roundRectPath(c, box.x + 1.15, box.y + 1.15, Math.max(0, box.w - 2.3), Math.max(0, box.h - 2.3), Math.max(0, r - 1.15)); c.stroke(); c.restore();
+    const O = objCfg('title'), cfg = st.title, s = box.w / info.cardW, w = info.cardW, h = info.cardH;
+    const r = clamp(stateRef && stateRef.radii ? stateRef.radii.title : cfg.radius, 0, Math.min(box.w, box.h) / 2);
+    const fill = O.fill === false ? null : cfg.bg, border = O.border === false ? null : cfg.border;
+    const accentOn = O.accent !== false, ink = O.ink || st.ink;
+    const accent = O.accentColor || st.accent, accentLine = O.accentColor || cfg.accentColor || cfg.border;
+    drawPanel(c, box.x, box.y, box.w, box.h, { fill, border, bw: cfg.bw, radius: r });
+    c.save(); c.translate(box.x, box.y); c.scale(s, s);
+    if (accentOn && cfg.accent === 'double') {
+      c.save(); c.strokeStyle = accentLine; c.lineWidth = .16;
+      roundRectPath(c, 1.15, 1.15, Math.max(0, w - 2.3), Math.max(0, h - 2.3), Math.max(0, (cfg.radius || 0) - .8)); c.stroke(); c.restore();
     }
-    if (cfg.accent === 'bar') {
-      c.fillStyle = cfg.accentColor || st.accent;
-      roundRectPath(c, box.x + 1.5, box.y + cfg.padY - .2, cfg.accentW, box.h - 2 * cfg.padY + .4, Math.min(.5, cfg.accentW / 2)); c.fill();
-    } else if (cfg.accent === 'top') {
-      c.fillStyle = cfg.accentColor || st.accent;
-      roundRectPath(c, box.x + 1.3, box.y + 1.15, box.w - 2.6, cfg.accentW, Math.min(.4, cfg.accentW / 2)); c.fill();
-    } else if (cfg.accent === 'banner') {
-      c.fillStyle = cfg.accentColor || st.ink;
-      c.fillRect(box.x + 1.5, box.y + 1.2, box.w - 3.0, cfg.accentW);
-      c.fillRect(box.x + 1.5, box.y + box.h - 1.2 - cfg.accentW, box.w - 3.0, cfg.accentW);
-      c.fillStyle = st.accent; c.fillRect(box.x + 1.5, box.y + 1.2 + cfg.accentW + .28, box.w - 3.0, .16);
+    if (accentOn && cfg.accent === 'bar') {
+      c.fillStyle = accent;
+      roundRectPath(c, 1.5, cfg.padY - .2, cfg.accentW, h - 2 * cfg.padY + .4, Math.min(.5, cfg.accentW / 2)); c.fill();
+    } else if (accentOn && cfg.accent === 'top') {
+      c.fillStyle = accent;
+      roundRectPath(c, 1.3, 1.15, w - 2.6, cfg.accentW, Math.min(.4, cfg.accentW / 2)); c.fill();
+    } else if (accentOn && cfg.accent === 'banner') {
+      c.fillStyle = accentLine;
+      c.fillRect(1.5, 1.2, w - 3.0, cfg.accentW);
+      c.fillRect(1.5, h - 1.2 - cfg.accentW, w - 3.0, cfg.accentW);
+      c.fillStyle = accent; c.fillRect(1.5, 1.2 + cfg.accentW + .28, w - 3.0, .16);
     }
-    const centered = cfg.layout === 'center';
-    const tx = centered ? box.x + box.w / 2 : box.x + cfg.padX;
-    c.save(); c.textAlign = centered ? 'center' : 'left'; c.textBaseline = 'top';
+    const align = O.align && O.align !== 'auto' ? O.align : (cfg.layout === 'center' ? 'center' : cfg.layout === 'right' ? 'right' : 'left');
+    const tx = align === 'center' ? w / 2 : align === 'right' ? w - cfg.padX : cfg.padX;
+    const limit = w - 2 * cfg.padX;
+    c.textAlign = align; c.textBaseline = 'top';
     if (info.titleFont) {
-      c.font = info.titleFont; c.fillStyle = st.ink;
-      let y = box.y + info.titleTop;
-      for (const line of info.titleLines) { c.fillText(fitText(c, line, box.w - 2 * cfg.padX), tx, y); y += info.titleLH; }
+      c.font = info.titleFont; c.fillStyle = ink;
+      let y = info.titleTop;
+      for (const line of info.titleLines) { c.fillText(fitText(c, line, limit), tx, y); y += info.titleLH; }
     }
     if (info.ruleY != null) {
-      const rx1 = box.x + cfg.padX, rx2 = box.x + box.w - cfg.padX;
-      c.strokeStyle = cfg.accentColor || st.accent; c.lineWidth = .3; c.beginPath(); c.moveTo(rx1, box.y + info.ruleY); c.lineTo(rx2, box.y + info.ruleY); c.stroke();
-      c.strokeStyle = hexToRgba(st.ink, .5); c.lineWidth = .14; c.beginPath(); c.moveTo(rx1, box.y + info.ruleY + .65); c.lineTo(rx2, box.y + info.ruleY + .65); c.stroke();
+      const rx1 = cfg.padX, rx2 = w - cfg.padX;
+      c.strokeStyle = accent; c.lineWidth = .3; c.beginPath(); c.moveTo(rx1, info.ruleY); c.lineTo(rx2, info.ruleY); c.stroke();
+      c.strokeStyle = hexToRgba(ink, .5); c.lineWidth = .14; c.beginPath(); c.moveTo(rx1, info.ruleY + .65); c.lineTo(rx2, info.ruleY + .65); c.stroke();
     }
     if (info.subTop != null) {
-      c.font = info.subFont; c.fillStyle = st.ink;
-      let y = box.y + info.subTop;
-      for (const line of info.subLines) { c.fillText(fitText(c, line, box.w - 2 * cfg.padX), tx, y); y += info.subLH; }
+      c.font = info.subFont; c.fillStyle = ink;
+      let y = info.subTop;
+      for (const line of info.subLines) { c.fillText(fitText(c, line, limit), tx, y); y += info.subLH; }
     }
     if (info.metaRuleY != null) {
-      c.strokeStyle = hexToRgba(st.ink, .5); c.lineWidth = .2; c.beginPath(); c.moveTo(box.x + cfg.padX, box.y + info.metaRuleY); c.lineTo(box.x + box.w - cfg.padX, box.y + info.metaRuleY); c.stroke();
+      c.strokeStyle = hexToRgba(ink, .5); c.lineWidth = .2; c.beginPath(); c.moveTo(cfg.padX, info.metaRuleY); c.lineTo(w - cfg.padX, info.metaRuleY); c.stroke();
     }
     if (info.authorTop != null) {
-      c.font = info.authorFont; c.fillStyle = st.muted;
-      let y = box.y + info.authorTop;
-      for (const line of info.authorLines) { c.fillText(fitText(c, line, box.w - 2 * cfg.padX), tx, y); y += info.authorLH; }
+      c.font = info.authorFont; c.fillStyle = O.ink ? hexToRgba(O.ink, .78) : st.muted;
+      let y = info.authorTop;
+      for (const line of info.authorLines) { c.fillText(fitText(c, line, limit), tx, y); y += info.authorLH; }
     }
     c.restore();
   }
 
   // ---------- Легенда ----------
   const LEGEND_BASE_W = 62, LEGEND_PAD_X = 4.4, LEGEND_PAD_Y = 3.4;
-  function buildLegendPlan(st, model) {
-    const L = st.legend, titleH = L.titleS * 1.15;
-    let cy = LEGEND_PAD_Y + titleH + 1.6;
+  function buildLegendPlan(st, model, showTitle = true, stateRef) {
+    const L = st.legend, O = stateRef && stateRef.objStyles && stateRef.objStyles.legend ? stateRef.objStyles.legend : {};
+    const bs = clamp((Number(O.fontScale) || 100) / 100, .65, 1.6);
+    const ts = clamp((Number(O.titleScale) || 100) / 100, .65, 1.5);
+    const dens = O.density === 'compact' ? .82 : O.density === 'spacious' ? 1.24 : 1;
+    const unit = (bs * .55 + .45) * dens;
+    const titleH = showTitle ? L.titleS * ts * 1.15 : 0;
+    let cy = LEGEND_PAD_Y + (showTitle ? titleH + 1.6 * unit : 0);
     const items = [];
     for (let i = 0; i < model.sections.length; i++) {
       const sec = model.sections[i], item = { ...sec, y: cy };
-      if (sec.kind === 'row') { items.push(item); cy += 4.6; if (i < model.sections.length - 1 && model.sections[i + 1].kind !== 'symbol') cy += 1.2; }
-      else if (sec.kind === 'symbol') { items.push(item); cy += 4.1; }
-      else if (sec.kind === 'scale') { items.push(item); cy += 2.9 + .6 + 3.0 + 4.1; if (i < model.sections.length - 1) cy += 1.4; }
+      if (sec.kind === 'row') { items.push(item); cy += 4.6 * unit; if (i < model.sections.length - 1 && model.sections[i + 1].kind !== 'symbol') cy += 1.2 * unit; }
+      else if (sec.kind === 'symbol') { items.push(item); cy += 4.1 * unit; }
+      else if (sec.kind === 'scale') { items.push(item); cy += (2.9 + .6 + 3.0 + 4.1) * unit; if (i < model.sections.length - 1) cy += 1.4 * unit; }
     }
-    return { W: LEGEND_BASE_W, H: cy + LEGEND_PAD_Y, items, titleH };
+    return { W: LEGEND_BASE_W, H: cy + LEGEND_PAD_Y, items, titleH, showTitle, bs, ts, dens, unit };
   }
   function drawLegend(c, box, plan, st, stateRef) {
     if (!box || !plan) return;
-    const L = st.legend, radius = clamp(Number(stateRef.legendRadius) || 0, 0, Math.min(box.w, box.h) / 2), k = box.w / LEGEND_BASE_W;
+    const L = st.legend, O = objCfg('legend');
+    const baseRadius = stateRef && stateRef.radii ? stateRef.radii.legend : L.radius;
+    const radius = clamp(Number(baseRadius) || 0, 0, Math.min(box.w, box.h) / 2), k = box.w / LEGEND_BASE_W;
+    const titleFont = fontChoice(O.font, L.titleFont), bodyFont = fontChoice(O.font, L.bodyFont), tickFont = fontChoice(O.font, L.tickFont);
+    const ink = O.ink || st.ink, accent = O.accentColor || st.accent, accentLine = O.accentColor || L.accentColor || L.border;
+    const accentOn = O.accent !== false, fillOn = O.fill !== false, borderOn = O.border !== false;
+    const bs = plan.bs || 1, ts = plan.ts || 1, unit = plan.unit || 1;
     c.save();
-    roundRectPath(c, box.x, box.y, box.w, box.h, radius); c.fillStyle = L.bg; c.fill(); c.clip();
+    roundRectPath(c, box.x, box.y, box.w, box.h, radius); if (fillOn) { c.fillStyle = L.bg; c.fill(); } c.clip();
     c.translate(box.x, box.y); c.scale(k, k);
-    if (L.accent === 'top') { c.fillStyle = L.accentColor || st.accent; c.fillRect(1.3, 1.15, LEGEND_BASE_W - 2.6, L.accentW); }
-    else if (L.accent === 'bar') { c.fillStyle = L.accentColor || st.accent; c.fillRect(1.3, 1.5, L.accentW, plan.H - 3.0); }
+    if (accentOn && L.accent === 'top') { c.fillStyle = accent; c.fillRect(1.3, 1.15, LEGEND_BASE_W - 2.6, L.accentW); }
+    else if (accentOn && L.accent === 'bar') { c.fillStyle = accent; c.fillRect(1.3, 1.5, L.accentW, plan.H - 3.0); }
     c.textBaseline = 'top'; c.textAlign = 'left';
-    c.font = fontStr(L.titleW, L.titleS, L.titleFont); c.fillStyle = st.ink;
-    c.fillText(fitText(c, L.titleUpper ? 'ЛЕГЕНДА' : 'Легенда', LEGEND_BASE_W - 2 * LEGEND_PAD_X), LEGEND_PAD_X, LEGEND_PAD_Y);
-    if (L.accent === 'double') {
-      c.strokeStyle = L.accentColor || L.border; c.lineWidth = .28;
-      c.beginPath(); c.moveTo(LEGEND_PAD_X, LEGEND_PAD_Y + plan.titleH + .8); c.lineTo(LEGEND_BASE_W - LEGEND_PAD_X, LEGEND_PAD_Y + plan.titleH + .8); c.stroke();
-      c.strokeStyle = hexToRgba(st.ink, .35); c.lineWidth = .12;
-      c.beginPath(); c.moveTo(LEGEND_PAD_X, LEGEND_PAD_Y + plan.titleH + 1.15); c.lineTo(LEGEND_BASE_W - LEGEND_PAD_X, LEGEND_PAD_Y + plan.titleH + 1.15); c.stroke();
+    if (plan.showTitle) {
+      c.font = fontStr(L.titleW, L.titleS * ts, titleFont); c.fillStyle = ink;
+      c.fillText(fitText(c, L.titleUpper ? 'ЛЕГЕНДА' : 'Легенда', LEGEND_BASE_W - 2 * LEGEND_PAD_X), LEGEND_PAD_X, LEGEND_PAD_Y);
+      if (accentOn && L.accent === 'double') {
+        c.strokeStyle = accentLine; c.lineWidth = .28;
+        c.beginPath(); c.moveTo(LEGEND_PAD_X, LEGEND_PAD_Y + plan.titleH + .8); c.lineTo(LEGEND_BASE_W - LEGEND_PAD_X, LEGEND_PAD_Y + plan.titleH + .8); c.stroke();
+        c.strokeStyle = hexToRgba(ink, .35); c.lineWidth = .12;
+        c.beginPath(); c.moveTo(LEGEND_PAD_X, LEGEND_PAD_Y + plan.titleH + 1.15); c.lineTo(LEGEND_BASE_W - LEGEND_PAD_X, LEGEND_PAD_Y + plan.titleH + 1.15); c.stroke();
+      }
     }
     const innerW = LEGEND_BASE_W - 2 * LEGEND_PAD_X;
     for (const item of plan.items) {
       if (item.kind === 'row') {
-        const sx = LEGEND_PAD_X, sy = item.y + .35, sw = 5.6, sh = 3.6;
-        if (item.stops) { gradientBar(c, sx, sy, sw, sh, item.stops, .6); c.strokeStyle = hexToRgba(st.ink, .28); c.lineWidth = .2; roundRectPath(c, sx, sy, sw, sh, .6); c.stroke(); }
-        else { c.fillStyle = item.color || st.accent; c.fillRect(sx, sy, sw, sh); }
-        c.font = fontStr(L.bodyW, L.bodyS, L.bodyFont); c.fillStyle = st.ink; c.textBaseline = 'middle';
+        const sx = LEGEND_PAD_X, sy = item.y + .35 * unit, sw = 5.6, sh = 3.6;
+        if (item.stops) { gradientBar(c, sx, sy, sw, sh, item.stops, .6); c.strokeStyle = hexToRgba(ink, .28); c.lineWidth = .2; roundRectPath(c, sx, sy, sw, sh, .6); c.stroke(); }
+        else { c.fillStyle = item.color || accent; c.fillRect(sx, sy, sw, sh); }
+        c.font = fontStr(L.bodyW, L.bodyS * bs, bodyFont); c.fillStyle = ink; c.textBaseline = 'middle';
         c.fillText(fitText(c, item.label, innerW - 7.2), sx + 7.0, sy + sh / 2 + .1);
         c.textBaseline = 'top';
       } else if (item.kind === 'symbol') {
-        const cy2 = item.y + 2.15, lx = LEGEND_PAD_X, ex = LEGEND_PAD_X + 7.0;
+        const cy2 = item.y + 2.15 * unit, lx = LEGEND_PAD_X, ex = LEGEND_PAD_X + 7.0;
         if (item.shape === 'fill') {
           c.fillStyle = item.color; roundRectPath(c, lx + .4, cy2 - 1.65, 6.2, 3.3, .6); c.fill();
-          c.strokeStyle = hexToRgba(st.ink, .22); c.lineWidth = .18; c.stroke();
+          c.strokeStyle = hexToRgba(ink, .22); c.lineWidth = .18; c.stroke();
         } else {
           c.strokeStyle = item.color; c.lineWidth = item.width || 1.5; c.lineCap = 'round';
           if (item.shape === 'dash') { c.setLineDash([1.4, 1.0]); c.beginPath(); c.moveTo(lx, cy2); c.lineTo(ex, cy2); c.stroke(); c.setLineDash([]); }
           else { c.beginPath(); c.moveTo(lx, cy2); c.lineTo(ex, cy2); c.stroke(); }
           c.lineCap = 'butt';
         }
-        c.font = fontStr(L.bodyW, L.bodyS, L.bodyFont); c.fillStyle = st.ink; c.textBaseline = 'middle';
+        c.font = fontStr(L.bodyW, L.bodyS * bs, bodyFont); c.fillStyle = ink; c.textBaseline = 'middle';
         c.fillText(fitText(c, item.label, innerW - 9.0), ex + 2.0, cy2 + .1); c.textBaseline = 'top';
       } else if (item.kind === 'scale') {
-        c.font = fontStr(600, L.bodyS + .05, L.bodyFont); c.fillStyle = st.ink; c.textBaseline = 'top';
+        c.font = fontStr(600, (L.bodyS + .05) * bs, bodyFont); c.fillStyle = ink; c.textBaseline = 'top';
         c.fillText(fitText(c, item.caption, innerW), LEGEND_PAD_X, item.y);
-        const by = item.y + 3.5, bh = 3.0;
+        const by = item.y + 3.5 * unit, bh = 3.0;
         gradientBar(c, LEGEND_PAD_X, by, innerW, bh, item.stops, .9);
-        c.strokeStyle = hexToRgba(st.ink, .24); c.lineWidth = .2; roundRectPath(c, LEGEND_PAD_X, by, innerW, bh, .9); c.stroke();
-        c.font = fontStr(500, L.tickS, L.tickFont); c.fillStyle = st.muted; c.strokeStyle = hexToRgba(st.ink, .35); c.lineWidth = .18;
+        c.strokeStyle = hexToRgba(ink, .24); c.lineWidth = .2; roundRectPath(c, LEGEND_PAD_X, by, innerW, bh, .9); c.stroke();
+        c.font = fontStr(500, L.tickS * bs, tickFont); c.fillStyle = O.ink ? hexToRgba(O.ink, .78) : st.muted; c.strokeStyle = hexToRgba(ink, .35); c.lineWidth = .18;
         for (const tick of item.ticks || []) {
           const tx = LEGEND_PAD_X + innerW * clamp(tick.at, 0, 1);
           c.beginPath(); c.moveTo(tx, by + bh); c.lineTo(tx, by + bh + .95); c.stroke();
@@ -634,19 +1020,27 @@
       }
     }
     c.restore();
-    if (L.accent === 'double') {
-      c.save(); c.strokeStyle = hexToRgba(L.accentColor || L.border, .7); c.lineWidth = .16;
+    if (accentOn && L.accent === 'double' && borderOn) {
+      c.save(); c.strokeStyle = hexToRgba(accentLine, .7); c.lineWidth = .16;
       roundRectPath(c, box.x + 1.1, box.y + 1.1, Math.max(0, box.w - 2.2), Math.max(0, box.h - 2.2), Math.max(0, radius - 1.1)); c.stroke(); c.restore();
     }
-    c.save(); c.strokeStyle = L.border; c.lineWidth = L.bw; roundRectPath(c, box.x, box.y, box.w, box.h, radius); c.stroke(); c.restore();
+    if (borderOn) { c.save(); c.strokeStyle = L.border; c.lineWidth = L.bw; roundRectPath(c, box.x, box.y, box.w, box.h, radius); c.stroke(); c.restore(); }
   }
 
   // ---------- Север ----------
-  function drawNorth(c, box, st) {
+  function drawNorth(c, box, st, stateRef) {
     if (!box) return;
-    const kind = st.frameKind, cx = box.x + box.w / 2, cy = box.y + 12.1, r = 6.35;
-    const ink = st.ink, accent = st.accent, accent2 = st.accent2 || st.accent;
-    const circle = (fill, stroke, lw) => { c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); } };
+    const O = objCfg('north');
+    const k = box.w / 18;
+    c.save(); c.translate(box.x, box.y); c.scale(k, k);
+    const kind = st.frameKind, cx = 9, cy = 12.1, r = 6.35;
+    const ink = O.ink || st.ink, accent = st.accent, accent2 = st.accent2 || st.accent;
+    const variant = O.variant || 'auto', ring = O.ring !== false;
+    const circle = (fill, stroke, lw) => {
+      if (!ring) return;
+      c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2);
+      if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
+    };
     const arrow = (left, right, tip = 4.55, tail = 2.15, half = 1.75) => {
       c.beginPath(); c.moveTo(cx, cy - tip); c.lineTo(cx - half, cy + tail); c.lineTo(cx, cy + .55); c.closePath(); c.fillStyle = left; c.fill();
       c.beginPath(); c.moveTo(cx, cy - tip); c.lineTo(cx + half, cy + tail); c.lineTo(cx, cy + .55); c.closePath(); c.fillStyle = right; c.fill();
@@ -663,8 +1057,17 @@
       c.beginPath(); c.arc(cx, cy, .95, 0, Math.PI * 2); c.fillStyle = st.paper; c.fill(); c.strokeStyle = colA; c.lineWidth = .16; c.stroke();
     };
     let nColor = ink, nFont = fontStr(700, 2.55, SANS);
-    c.save();
-    if (kind === 'hair') { circle('rgba(255,255,255,.92)', 'rgba(23,33,43,.25)', .25); arrow(ink, accent); }
+    if (variant !== 'auto') {
+      if (variant === 'rose') {
+        circle('rgba(247,242,231,.92)', ink, .32);
+        star(4.65, ink, accent); nFont = fontStr(700, 2.7, SERIF);
+      } else if (variant === 'minimal') {
+        arrow(ink, accent, 5.25, 2.7, 1.9); nFont = fontStr(700, 2.55, SANS);
+      } else {
+        circle('rgba(247,242,231,.92)', ink, .32);
+        arrow(ink, accent, 4.55, 2.15, 1.75);
+      }
+    } else if (kind === 'hair') { circle('rgba(255,255,255,.92)', 'rgba(23,33,43,.25)', .25); arrow(ink, accent); }
     else if (kind === 'atlas') { circle('rgba(247,242,231,.92)', ink, .32); c.save(); c.beginPath(); c.arc(cx, cy, r - 1.15, 0, Math.PI * 2); c.strokeStyle = hexToRgba(ink, .45); c.lineWidth = .16; c.stroke(); c.restore(); star(4.6, ink, accent); nFont = fontStr(700, 2.7, SERIF); }
     else if (kind === 'military') { circle('rgba(246,241,223,.94)', ink, .36); c.strokeStyle = ink; c.lineWidth = .24; c.beginPath(); for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { c.moveTo(cx + dx * (r - .3), cy + dy * (r - .3)); c.lineTo(cx + dx * (r + 1.25), cy + dy * (r + 1.25)); } c.stroke(); arrow(ink, accent); nFont = fontStr(700, 2.65, COND); }
     else if (kind === 'swiss') { circle('rgba(250,250,246,.94)', accent, .32); arrow(ink, accent, 4.5, 2.1, 1.55); c.strokeStyle = accent; c.lineWidth = .22; c.beginPath(); c.moveTo(cx - 2.6, cy + 3.5); c.lineTo(cx + 2.6, cy + 3.5); c.stroke(); nFont = fontStr(700, 2.45, SANS); nColor = accent; }
@@ -674,44 +1077,126 @@
     else if (kind === 'engraving') { circle('rgba(239,224,193,.92)', ink, .32); c.save(); c.beginPath(); c.arc(cx, cy, r - 1.1, 0, Math.PI * 2); c.strokeStyle = hexToRgba(ink, .5); c.lineWidth = .16; c.stroke(); c.restore(); star(4.55, ink, accent); nFont = fontStr(700, 2.7, SERIF); }
     else if (kind === 'dark') { circle('rgba(31,38,43,.94)', hexToRgba(ink, .38), .3); arrow(accent, ink, 4.5, 2.1, 1.65); nFont = fontStr(700, 2.45, SANS); }
     else if (kind === 'poster') { circle(accent, ink, .48); arrow('#fff8ec', ink, 4.35, 2.05, 1.75); nFont = fontStr(800, 2.65, SANS); }
-    c.font = nFont; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillStyle = nColor;
-    c.fillText('N', cx, box.y + 1.35);
-    c.restore();
-  }
-
-  // ---------- Масштабная линейка ----------
-  function drawScale(c, box, st) {
-    if (!box) return;
-    const k = box.w / 54;
-    c.save(); c.translate(box.x, box.y); c.scale(k, k);
-    const S = st.scale;
-    drawPanel(c, 0, 0, 54, 12, { fill: S.bg, border: S.border, bw: S.bw, radius: S.radius });
-    const bx = 4.5, by = 4.25, bw = 45, bh = 2.65, seg = bw / 3;
-    for (let i = 0; i < 3; i++) { c.fillStyle = i % 2 === 0 ? S.on : S.off; c.fillRect(bx + i * seg, by, seg, bh); }
-    c.strokeStyle = S.border || hexToRgba(S.text, .55); c.lineWidth = .22; c.strokeRect(bx, by, bw, bh);
-    c.font = fontStr(S.weight, 2.05, S.font); c.fillStyle = S.text; c.textBaseline = 'top';
-    const labels = ['0', '10', '20', '30 км'];
-    for (let i = 0; i < labels.length; i++) {
-      const x = bx + i * seg;
-      c.textAlign = i === 0 ? 'left' : i === labels.length - 1 ? 'right' : 'center';
-      c.fillText(labels[i], x, by + bh + 1.35);
+    if (O.ink) nColor = O.ink;
+    if (stateRef && stateRef.show && stateRef.show.mag) {
+      const dec = clamp(Number(renderDeclination) || 0, -30, 30);
+      const rad = dec * Math.PI / 180;
+      const dir = [Math.sin(rad), -Math.cos(rad)], len = (variant === 'minimal' ? 3.4 : r - .85);
+      const ex = cx + dir[0] * len, ey = cy + dir[1] * len;
+      const mg = '#ffd07a', mh = 'rgba(8,16,22,.72)';
+      c.save(); c.lineCap = 'round';
+      for (const pass of [{ color: mh, w: .72, dash: [] }, { color: mg, w: .34, dash: [1.05, .72] }]) {
+        c.strokeStyle = pass.color; c.fillStyle = pass.color; c.lineWidth = pass.w; c.setLineDash(pass.dash);
+        c.beginPath(); c.moveTo(cx, cy); c.lineTo(ex, ey); c.stroke();
+        const bx = ex - dir[0] * 1.1, by = ey - dir[1] * 1.1, px = -dir[1] * .68, py = dir[0] * .68;
+        c.beginPath(); c.moveTo(ex, ey); c.lineTo(bx + px, by + py); c.lineTo(bx - px, by - py); c.closePath(); c.fill();
+      }
+      c.setLineDash([]);
+      c.restore();
+    }
+    if (O.letter !== false) {
+      c.font = nFont; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillStyle = nColor;
+      c.fillText('N', cx, 1.35);
     }
     c.restore();
   }
 
-  // ---------- Атрибуция ----------
-  function drawAttribution(c, F, st, stateRef, paper) {
+  // ---------- Масштабная линейка ----------
+  function drawScale(c, box, st, stateRef) {
+    if (!box) return;
+    const O = objCfg('scale'), k = box.w / 54, S = st.scale;
+    const pageRadius = stateRef && stateRef.radii ? stateRef.radii.scale : S.radius;
+    const localRadius = clamp(Number(pageRadius) || 0, 0, Math.min(box.w, box.h) / 2) / k;
+    const ink = O.ink || S.text, accent = O.accentColor || S.on, off = S.off;
+    const fill = O.fill === false ? null : S.bg, border = O.border === false ? null : S.border;
+    const font = fontChoice(O.font, S.font), fs = clamp((Number(O.fontScale) || 100) / 100, .7, 1.6);
+    c.save(); c.translate(box.x, box.y); c.scale(k, k);
+    drawPanel(c, 0, 0, 54, 12, { fill, border, bw: S.bw, radius: localRadius });
+    const bx = 4.5, by = 4.25, bw = 45, bh = 2.65;
+    const n = clamp(Math.round(Number(O.segments) || 3), 2, 6), style = O.barStyle || 'segmented';
+    if (style === 'gradient') gradientBar(c, bx, by, bw, bh, [[0, accent], [1, off]], .25);
+    else if (style === 'solid') { c.fillStyle = accent; c.fillRect(bx, by, bw, bh); }
+    else {
+      const seg = bw / n;
+      for (let i = 0; i < n; i++) { c.fillStyle = i % 2 === 0 ? accent : off; c.fillRect(bx + i * seg, by, seg, bh); }
+    }
+    if (border) { c.strokeStyle = border; c.lineWidth = .22; c.strokeRect(bx, by, bw, bh); }
+    if (O.ticks !== false) {
+      c.strokeStyle = O.ink ? hexToRgba(O.ink, .55) : S.text; c.lineWidth = .2; c.beginPath();
+      for (let i = 0; i <= n; i++) { const x = bx + i * bw / n; c.moveTo(x, by + bh); c.lineTo(x, by + bh + .8); }
+      c.stroke();
+    }
+    if (O.labels !== false) {
+      const units = O.units || 'km', maxV = units === 'm' ? 1500 : 30, suffix = units === 'm' ? 'м' : units === 'mi' ? 'ми' : 'км';
+      c.font = fontStr(S.weight, 2.05 * fs, font); c.fillStyle = ink; c.textBaseline = 'top';
+      for (let i = 0; i <= n; i++) {
+        const x = bx + i * bw / n, value = Math.round(maxV * i / n);
+        const text = i === n ? `${value} ${suffix}` : String(value);
+        c.textAlign = i === 0 ? 'left' : i === n ? 'right' : 'center';
+        c.fillText(text, x, by + bh + 1.35);
+      }
+    }
+    c.restore();
+  }
+
+  // ---------- Водяной знак GeoLoom ----------
+  function drawWatermark(c, box, st, stateRef) {
+    if (!box) return;
+    const O = objCfg('watermark'), k = box.w / 34, paper = stateRef.paper || st.paper;
+    const radius = clamp(stateRef.radii && stateRef.radii.watermark != null ? stateRef.radii.watermark : 1.6, 0, Math.min(box.w, box.h) / 2);
+    const bg = O.fill === false ? null : hexToRgba(paper, .86);
+    const border = O.border === false ? null : (st.dark ? hexToRgba(st.ink, .26) : hexToRgba(st.ink, .14));
+    const ink = O.ink || st.ink;
+    c.save();
+    drawPanel(c, box.x, box.y, box.w, box.h, { fill: bg, border, bw: .18, radius });
+    c.translate(box.x, box.y); c.scale(k, k);
+    const ls = clamp((Number(O.logoScale) || 100) / 100, .7, 1.4), s = 5.8 * ls, lx = 1.4, ly = (8.4 - s) / 2;
+    if (logoImg && logoImg.complete && logoImg.naturalWidth) {
+      c.save(); roundRectPath(c, lx, ly, s, s, Math.min(1.28, s * .22)); c.clip();
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(logoImg, lx, ly, s, s); c.restore();
+    } else {
+      drawPanel(c, lx, ly, s, s, { fill: '#0d1a13', border: hexToRgba(ink, .4), bw: .18, radius: 1.28 });
+      c.fillStyle = '#e8efe6'; c.font = fontStr(700, Math.min(3.4, s * .6), SANS); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('G', lx + s / 2, ly + s / 2 + .15);
+    }
+    const wx = lx + s + .95;
+    c.font = fontStr(600, 4.05, SANS); c.fillStyle = ink; c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.fillText(fitText(c, 'GeoLoom', 34 - wx - .8), wx, 4.28);
+    c.restore();
+  }
+
+  // ---------- Атрибуция: только текст внизу карты, без подложки ----------
+  const lumCanvas = document.createElement('canvas'); lumCanvas.width = 24; lumCanvas.height = 8;
+  const lumCtx = lumCanvas.getContext('2d', { willReadFrequently: true });
+  // Оценка фона под атрибуцией по самому снимку: без чтения пикселей основного canvas.
+  function autoAttributionWhite(stateRef, mapRect, W, H) {
+    const img = images[stateRef.demoLayer];
+    if (!img || !img.naturalWidth) return null;
+    const F = getFrame(W, H, stateRef), p = mapPlacementFor(stateRef, F);
+    try {
+      const sx = clamp((mapRect.x + 3.4 - p.dx) / p.dw * img.naturalWidth, 0, Math.max(0, img.naturalWidth - 2));
+      const sy = clamp((mapRect.y + mapRect.h - 4.3 - p.dy) / p.dh * img.naturalHeight, 0, Math.max(0, img.naturalHeight - 2));
+      const sw = Math.max(2, Math.min(img.naturalWidth - sx, (Math.min(mapRect.w - 6, 130) / p.dw) * img.naturalWidth));
+      const sh = Math.max(2, Math.min(img.naturalHeight - sy, (3.0 / p.dh) * img.naturalHeight));
+      lumCtx.clearRect(0, 0, 24, 8); lumCtx.drawImage(img, sx, sy, sw, sh, 0, 0, 24, 8);
+      const data = lumCtx.getImageData(0, 0, 24, 8).data;
+      let sum = 0, n = 0;
+      for (let i = 0; i < data.length; i += 4) { sum += (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255; n++; }
+      return n > 0 && sum / n > .56;
+    } catch { return null; }
+  }
+  function drawAttribution(c, mapRect, st, stateRef, W, H) {
     const text = (DEMO[stateRef.demoLayer] || DEMO.satellite).attrib;
-    const font = fontStr(500, 1.9, SANS);
-    c.save(); c.font = font;
-    const tw = Math.min(c.measureText(text).width, F.w - 11.0), h = 3.55, w = tw + 4.4;
-    const x = F.x + 3.1, y = F.y + F.h - h - 2.8;
-    const bg = st.dark ? 'rgba(12,17,21,.74)' : hexToRgba(paper, .84);
-    const border = st.dark ? 'rgba(255,255,255,.16)' : hexToRgba(st.ink, .14);
-    const radius = st.frameKind === 'engineering' || st.frameKind === 'poster' || st.frameKind === 'military' ? .2 : 1.0;
-    drawPanel(c, x, y, w, h, { fill: bg, border, bw: .18, radius });
-    c.fillStyle = st.dark ? st.ink : st.ink; c.textAlign = 'left'; c.textBaseline = 'middle';
-    c.fillText(fitText(c, text, tw), x + 2.2, y + h / 2 + .05);
+    const fs = 1.85;
+    const x = mapRect.x + 3.2, y = mapRect.y + mapRect.h - 2.35;
+    c.save(); c.font = fontStr(500, fs, SANS); c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    const label = fitText(c, text, mapRect.w - 6.4);
+    const lightBg = autoAttributionWhite(stateRef, mapRect, W, H);
+    const useWhite = lightBg == null ? (st.dark || stateRef.demoLayer === 'satellite' || stateRef.demoLayer === 'emodnet') : !lightBg;
+    c.lineJoin = 'round'; c.lineWidth = Math.max(.32, fs * .24);
+    c.strokeStyle = useWhite ? 'rgba(0,0,0,.42)' : 'rgba(255,255,255,.38)';
+    c.strokeText(label, x, y);
+    c.fillStyle = useWhite ? '#ffffff' : '#12191d';
+    c.fillText(label, x, y);
     c.restore();
   }
 
@@ -722,59 +1207,151 @@
     c.restore();
   }
 
+  function withObjTransform(c, box, key, fn) {
+    const o = objCfg(key);
+    c.save();
+    c.globalAlpha *= clamp((Number(o.opacity) || 100) / 100, .05, 1);
+    const deg = Number(o.rotate) || 0;
+    if (deg) {
+      const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      c.translate(cx, cy); c.rotate(deg * Math.PI / 180); c.translate(-cx, -cy);
+    }
+    fn();
+    c.restore();
+  }
   // ---------- Полная отрисовка страницы ----------
   function drawPage(c, W, H, stateRef, opts = {}) {
     const st = STYLES[stateRef.style] || STYLES.atlas;
     const paper = stateRef.paper || st.paper;
     const F = getFrame(W, H, stateRef);
+    const mapRect = F;
+    renderDeclination = mapCenterDeclination(stateRef, F);
     c.save();
     c.fillStyle = paper; c.fillRect(0, 0, W, H);
     drawPaperDecor(c, W, H, st, paper);
-    drawMap(c, W, H, st, stateRef, !!opts.mini);
-    if (!opts.mini && stateRef.show.frame) drawFrame(c, st, F, W, H);
+    drawMap(c, W, H, st, stateRef);
+    if (stateRef.show.frame) drawFrame(c, st, F, W, H);
+    if (!opts.mini && hasCrop(stateRef.crop) && stateRef.tool !== 'knife') {
+      c.save(); c.strokeStyle = hexToRgba(st.ink, .3); c.lineWidth = .28; c.strokeRect(mapRect.x, mapRect.y, mapRect.w, mapRect.h); c.restore();
+    }
     if (!opts.mini && stateRef.show.grid) drawSnapGrid(c, W, H);
-    const model = legendModel(stateRef.demoLayer);
-    const legendWidth = clamp(W * .23, 44, 62);
-    const legendPlan = buildLegendPlan(st, model);
-    const legendH = legendPlan.H * (legendWidth / LEGEND_BASE_W);
+
+    const model = getLegendModel(stateRef);
+    const legendPlan = buildLegendPlan(st, model, stateRef.legendTitle !== false, stateRef);
+    const baseLegendW = clamp(W * .23, 44, 62), baseLegendH = legendPlan.H * (baseLegendW / LEGEND_BASE_W);
+    const ls = stateRef.scales.legend || 1, ns = stateRef.scales.north || 1, ss = stateRef.scales.scale || 1, ts = stateRef.scales.title || 1, ws = stateRef.scales.watermark || 1;
+    const legendBox = placeBox('legend', baseLegendW * ls, baseLegendH * ls, F, W, H, st, stateRef);
+    const northBox = placeBox('north', 18 * ns, 21 * ns, F, W, H, st, stateRef);
+    const scaleBox = placeBox('scale', 54 * ss, 12 * ss, F, W, H, st, stateRef);
     const titleMaxW = Math.min(st.title.maxW, Math.max(60, F.w - 12));
     const titleInfo = measureTitle(c, st, stateRef, titleMaxW);
-    const lay = { st, paper, F, map: null, legendPlan, objects: {} };
-    const legendBox = placeBox('legend', legendWidth, legendH, F, W, H, st, stateRef);
-    const northBox = placeBox('north', 18, 21, F, W, H, st, stateRef);
-    const scaleBox = placeBox('scale', 54, 12, F, W, H, st, stateRef);
     let titleBox = null;
-    if (titleInfo) {
-      titleBox = placeBox('title', titleInfo.cardW, titleInfo.cardH, F, W, H, st, stateRef);
-      lay.titleInfo = titleInfo;
+    if (titleInfo) titleBox = placeBox('title', titleInfo.cardW * ts, titleInfo.cardH * ts, F, W, H, st, stateRef);
+    const wmBase = { w: 34, h: 8.4 };
+    let wmBox = defaultWatermarkBox(wmBase.w * ws, wmBase.h * ws, W, H, F, stateRef.margins);
+    const wmPos = stateRef.positions && stateRef.positions.watermark;
+    if (wmPos) {
+      const w = wmBase.w * ws, h = wmBase.h * ws;
+      wmBox = { x: clampAxis(wmPos.x * W, w, W), y: clampAxis(wmPos.y * H, h, H), w, h };
     }
-    lay.objects = { title: titleBox, legend: stateRef.show.legend ? legendBox : null, north: stateRef.show.north ? northBox : null, scale: stateRef.show.scale ? scaleBox : null };
-    lay.F = F;
-    if (lay.objects.legend) drawLegend(c, lay.objects.legend, legendPlan, st, stateRef);
-    if (lay.objects.scale) drawScale(c, lay.objects.scale, st);
-    if (lay.objects.north) drawNorth(c, lay.objects.north, st);
-    if (lay.objects.title) drawTitle(c, lay.objects.title, titleInfo, st);
-    if (!opts.mini) drawAttribution(c, F, st, stateRef, paper);
-    lay.objects.title = lay.objects.title || null;
-    lay.objects.legend = lay.objects.legend || null; lay.objects.north = lay.objects.north || null; lay.objects.scale = lay.objects.scale || null;
-    lay.title = lay.objects.title; lay.legend = lay.objects.legend; lay.north = lay.objects.north; lay.scale = lay.objects.scale;
+    const objects = {
+      title: stateRef.show.title !== false ? titleBox : null,
+      legend: stateRef.show.legend ? legendBox : null,
+      north: stateRef.show.north ? northBox : null,
+      scale: stateRef.show.scale ? scaleBox : null,
+      watermark: wmBox
+    };
+    const lay = {
+      st, paper, F, mapRect, cropRect: cropRectOf(F, stateRef.crop), legendPlan, titleInfo, objects,
+      base: {
+        title: titleInfo ? { w: titleInfo.cardW, h: titleInfo.cardH } : null,
+        legend: { w: baseLegendW, h: baseLegendH }, north: { w: 18, h: 21 },
+        scale: { w: 54, h: 12 }, watermark: { w: wmBase.w, h: wmBase.h }
+      }
+    };
+    lay.title = objects.title; lay.legend = objects.legend; lay.north = objects.north; lay.scale = objects.scale; lay.watermark = objects.watermark;
+    const zOrder = Array.isArray(stateRef.zOrder) && stateRef.zOrder.length ? stateRef.zOrder : defaultZOrder();
+    for (const key of zOrder) {
+      const box = objects[key]; if (!box) continue;
+      withObjTransform(c, box, key, () => {
+        if (key === 'legend') drawLegend(c, box, legendPlan, st, stateRef);
+        else if (key === 'scale') drawScale(c, box, st, stateRef);
+        else if (key === 'north') drawNorth(c, box, st, stateRef);
+        else if (key === 'title') drawTitle(c, box, titleInfo, st, stateRef);
+        else if (key === 'watermark') drawWatermark(c, box, st, stateRef);
+      });
+    }
+    if (!opts.mini) drawAttribution(c, mapRect, st, stateRef, W, H);
     c.restore();
     return lay;
   }
 
-  function drawSelection(c, box, key, st) {
-    const names = { title: 'заголовок', legend: 'легенда', north: 'север', scale: 'масштаб' };
+  const OBJ_NAMES = { title: 'название', legend: 'легенда', north: 'север', scale: 'масштаб', watermark: 'логотип' };
+  function objAngle(key) { return (Number(objCfg(key).rotate) || 0) * Math.PI / 180; }
+  function withRotated(c, box, angle, fn) {
+    if (!angle) { fn(); return; }
+    const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+    c.save(); c.translate(cx, cy); c.rotate(angle); c.translate(-cx, -cy); fn(); c.restore();
+  }
+  function drawSelection(c, box, key, angle = 0) {
     c.save();
     c.strokeStyle = '#7fb8ff'; c.lineWidth = .32; c.setLineDash([1.6, 1.2]);
-    roundRectPath(c, box.x - 1.0, box.y - 1.0, box.w + 2.0, box.h + 2.0, 2.0); c.stroke();
+    withRotated(c, box, angle, () => {
+      roundRectPath(c, box.x - 1.0, box.y - 1.0, box.w + 2.0, box.h + 2.0, 2.0); c.stroke();
+    });
     c.setLineDash([]);
-    const tag = names[key] || key, f = fontStr(600, 2.25, SANS);
+    const tag = OBJ_NAMES[key] || key, f = fontStr(600, 2.25, SANS);
     c.font = f; const tw = c.measureText(tag).width + 2.4, th = 4.2;
     const tx = clamp(box.x - 1.0, 1.2, Math.max(1.2, (view ? view.w : 297) - tw - 1.2));
     let ty = box.y - th - 2.2; if (ty < 1.2) ty = box.y + 1.6;
     c.fillStyle = 'rgba(22,40,61,.94)'; roundRectPath(c, tx, ty, tw, th, 1.3); c.fill();
     c.strokeStyle = hexToRgba('#7fb8ff', .55); c.lineWidth = .22; c.stroke();
     c.fillStyle = '#eaf4ff'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(tag, tx + 1.2, ty + th / 2 + .1);
+    c.restore();
+  }
+  function handleCenter(box, angle = 0) {
+    const px = box.x + box.w, py = box.y;
+    if (!angle) return { x: px, y: py };
+    const cx = box.x + box.w / 2, cy = box.y + box.h / 2, dx = px - cx, dy = py - cy;
+    return { x: cx + dx * Math.cos(angle) - dy * Math.sin(angle), y: cy + dx * Math.sin(angle) + dy * Math.cos(angle) };
+  }
+  function drawResizeHandle(c, box, active = true, angle = 0) {
+    const hc = handleCenter(box, angle), r = 3.0;
+    c.save();
+    if (angle) { const cx = box.x + box.w / 2, cy = box.y + box.h / 2; c.translate(cx, cy); c.rotate(angle); c.translate(-cx, -cy); }
+    c.beginPath(); c.arc(hc.x, hc.y, r, 0, Math.PI * 2); c.fillStyle = active ? '#7fb8ff' : 'rgba(127,184,255,.85)'; c.fill();
+    c.strokeStyle = 'rgba(10,22,35,.8)'; c.lineWidth = .34; c.stroke();
+    c.strokeStyle = '#11243a'; c.lineWidth = .38; c.lineCap = 'round'; c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(hc.x - 1.25, hc.y + 1.25); c.lineTo(hc.x + 1.25, hc.y - 1.25); c.stroke();
+    c.beginPath(); c.moveTo(hc.x + .1, hc.y - 1.25); c.lineTo(hc.x + 1.25, hc.y - 1.25); c.lineTo(hc.x + 1.25, hc.y - .1); c.stroke();
+    c.beginPath(); c.moveTo(hc.x - .1, hc.y + 1.25); c.lineTo(hc.x - 1.25, hc.y + 1.25); c.lineTo(hc.x - 1.25, hc.y + .1); c.stroke();
+    c.restore();
+  }
+  function drawKnifeOverlay(c, lay, stateRef) {
+    const F = lay.F, r = lay.mapRect;
+    c.save();
+    const hatch = (x, y, w, h) => {
+      if (w <= .05 || h <= .05) return;
+      c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+      c.fillStyle = 'rgba(10,22,28,.2)'; c.fillRect(x, y, w, h);
+      c.strokeStyle = 'rgba(127,184,255,.38)'; c.lineWidth = .26;
+      for (let k = -h; k < w + h; k += 4) { c.beginPath(); c.moveTo(x + k, y + h); c.lineTo(x + k + h, y); c.stroke(); }
+      c.restore();
+    };
+    hatch(F.x, F.y, F.w, r.y - F.y); hatch(F.x, r.y + r.h, F.w, F.y + F.h - (r.y + r.h));
+    hatch(F.x, r.y, r.x - F.x, r.h); hatch(r.x + r.w, r.y, F.x + F.w - (r.x + r.w), r.h);
+    c.strokeStyle = '#7fb8ff'; c.lineWidth = .4; c.setLineDash([2.2, 1.4]); c.strokeRect(r.x, r.y, r.w, r.h); c.setLineDash([]);
+    const pill = (cx, cy, vertical) => {
+      const w = vertical ? 4.4 : 16, h = vertical ? 16 : 4.4;
+      roundRectPath(c, cx - w / 2, cy - h / 2, w, h, 1.6); c.fillStyle = '#203a58'; c.fill();
+      c.strokeStyle = '#7fb8ff'; c.lineWidth = .3; c.stroke();
+      c.strokeStyle = '#e8f2ff'; c.lineWidth = .28; c.lineCap = 'round'; c.beginPath();
+      if (vertical) { for (let i = -1; i <= 1; i++) { c.moveTo(cx - 1.15, cy + i); c.lineTo(cx + 1.15, cy + i); } }
+      else { for (let i = -1; i <= 1; i++) { c.moveTo(cx + i, cy - 1.15); c.lineTo(cx + i, cy + 1.15); } }
+      c.stroke();
+    };
+    pill(r.x, r.y + r.h / 2, true); pill(r.x + r.w, r.y + r.h / 2, true);
+    pill(r.x + r.w / 2, r.y, false); pill(r.x + r.w / 2, r.y + r.h, false);
     c.restore();
   }
   function drawGuides(c, g, W, H) {
@@ -801,19 +1378,22 @@
     const img = images[stateRef.demoLayer];
     if (img && img.complete && img.naturalWidth) {
       const base = Math.max(F.w / img.naturalWidth, F.h / img.naturalHeight), dw = img.naturalWidth * base, dh = img.naturalHeight * base;
-      if (st.filter && st.filter !== 'none') c.filter = st.filter;
+      const filter = mapFilterFor(st, stateRef);
+      if (filter !== 'none') c.filter = filter;
       c.drawImage(img, F.x + (F.w - dw) / 2, F.y + (F.h - dh) / 2, dw, dh); c.filter = 'none';
     }
-    if (st.overlay) { c.fillStyle = st.overlay; c.fillRect(F.x, F.y, F.w, F.h); }
-    if (st.gridAlpha > 0) {
+    const overlay = mapOverlayFor(st, stateRef);
+    if (overlay) { c.fillStyle = overlay; c.fillRect(F.x, F.y, F.w, F.h); }
+    if (stateRef.show.coordGrid !== false && st.gridAlpha > 0) {
       c.strokeStyle = st.gridColor; c.lineWidth = .22;
       for (let i = 1; i < 4; i++) { const x = F.x + F.w * i / 4; c.beginPath(); c.moveTo(x, F.y); c.lineTo(x, F.y + F.h); c.stroke(); }
       for (let j = 1; j < 3; j++) { const y = F.y + F.h * j / 3; c.beginPath(); c.moveTo(F.x, y); c.lineTo(F.x + F.w, y); c.stroke(); }
     }
-    if (st.frameKind === 'engraving' || st.frameKind === 'dark') {
+    const tint = clamp((stateRef.mapTint || 0) / 100, 0, 1);
+    if (tint > .01 && (st.frameKind === 'engraving' || st.frameKind === 'dark')) {
       const vg = c.createRadialGradient(F.x + F.w * .5, F.y + F.h * .45, 28, F.x + F.w * .5, F.y + F.h * .5, 85);
       vg.addColorStop(0, 'rgba(0,0,0,0)');
-      vg.addColorStop(1, st.frameKind === 'engraving' ? 'rgba(72,51,34,.3)' : 'rgba(0,0,0,.4)');
+      vg.addColorStop(1, st.frameKind === 'engraving' ? `rgba(72,51,34,${(.3 * tint).toFixed(3)})` : `rgba(0,0,0,${(.4 * tint).toFixed(3)})`);
       c.fillStyle = vg; c.fillRect(F.x, F.y, F.w, F.h);
     }
     c.restore();
@@ -849,7 +1429,7 @@
     }
 
     // Миниатюрная легенда: карточка, акцент и образцы текущего демо-слоя.
-    const model = legendModel(stateRef.demoLayer);
+    const model = getLegendModel(stateRef);
     const lw = 27, lh = model.sections.some(s => s.kind === 'scale') && model.sections.length > 1 ? 19 : (model.sections.length >= 4 ? 19 : 14.5);
     const lb = placeDefault(st.pos.legend, lw, lh, F, TW, TH);
     const lc = st.legend, lr = Math.min(Math.max(0, lc.radius), 2.4);
@@ -895,9 +1475,14 @@
     c.strokeStyle = hexToRgba(S.text, .5); c.lineWidth = .3; c.strokeRect(sx, sy, sw, sh);
     c.fillStyle = hexToRgba(S.text, .65); for (let i = 0; i < 4; i++) c.fillRect(sx + i * seg - .35, sy + sh + .8, .7, 1.0);
 
-    // Миниатюрная строка атрибуции.
-    c.fillStyle = st.dark ? 'rgba(12,17,21,.7)' : hexToRgba(paper, .82);
-    roundRectPath(c, F.x + 2.0, F.y + F.h - 4.4, 30, 2.7, .6); c.fill();
+    // Миниатюрная атрибуция — строка без подложки; миниатюрный логотип GeoLoom в поле справа.
+    c.fillStyle = (st.dark || stateRef.demoLayer === 'satellite' || stateRef.demoLayer === 'emodnet') ? 'rgba(255,255,255,.82)' : 'rgba(18,25,29,.82)';
+    c.fillRect(F.x + 2.0, F.y + F.h - 3.6, 24, .75);
+    const ww = 23, wh = 5.8, wx = F.x + F.w - ww, wy = Math.min(TH - wh - .3, F.y + F.h + 1.0);
+    drawPanel(c, wx, wy, ww, wh, { fill: hexToRgba(paper, .88), border: hexToRgba(st.ink, .16), bw: .22, radius: 1.2 });
+    if (logoImg && logoImg.complete && logoImg.naturalWidth) { c.save(); roundRectPath(c, wx + 1.1, wy + 1.0, 3.8, 3.8, .85); c.clip(); c.drawImage(logoImg, wx + 1.1, wy + 1.0, 3.8, 3.8); c.restore(); }
+    else { c.fillStyle = st.ink; c.fillRect(wx + 1.2, wy + 1.1, 3.6, 3.6); }
+    c.fillStyle = st.ink; c.fillRect(wx + 5.9, wy + 2.1, 11.5, 2.1);
   }
 
   function renderThumbs() {
@@ -910,26 +1495,89 @@
   // ---------------------------------------------------------------------------
   // Основной предпросмотр и выбор объектов
   // ---------------------------------------------------------------------------
+  function drawResizeHud(c, box, scale) {
+    const txt = `${Math.round(scale * 100)}%`;
+    const maxW = view ? view.w : 297, maxH = view ? view.h : 210;
+    c.save(); c.font = fontStr(600, 2.45, SANS);
+    const w = c.measureText(txt).width + 3.2, h = 5.0;
+    const x = clamp(box.x + box.w - w, 1.2, Math.max(1.2, maxW - w - 1.2));
+    let y = box.y + box.h + 2.0; if (y > maxH - h - 1.2) y = Math.max(1.2, box.y - h - 2.0);
+    roundRectPath(c, x, y, w, h, 1.4); c.fillStyle = 'rgba(22,40,61,.95)'; c.fill();
+    c.strokeStyle = 'rgba(127,184,255,.65)'; c.lineWidth = .25; c.stroke();
+    c.fillStyle = '#eaf4ff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x + w / 2, y + h / 2 + .1);
+    c.restore();
+  }
+  function stageBaseSize(W, H) {
+    const dims = pageDims(), aspect = dims.w / dims.h;
+    const availW = Math.max(80, W - 20), availH = Math.max(80, H - 20);
+    let w = availW, h = w / aspect;
+    if (h > availH) { h = availH; w = h * aspect; }
+    return { w, h };
+  }
+  function clampStageCenter() {
+    const W = stage.clientWidth, H = stage.clientHeight; if (W < 80 || H < 80) return;
+    const base = stageBaseSize(W, H), s = state.stage, cw = base.w * s.zoom, ch = base.h * s.zoom;
+    if (cw <= W + .01) s.cx = .5; else { const m = W / (2 * cw); s.cx = clamp(s.cx, m, 1 - m); }
+    if (ch <= H + .01) s.cy = .5; else { const m = H / (2 * ch); s.cy = clamp(s.cy, m, 1 - m); }
+  }
+  function positionPreviewCanvas() {
+    const W = stage.clientWidth, H = stage.clientHeight; if (W < 80 || H < 80) return;
+    const base = stageBaseSize(W, H), s = state.stage, cw = base.w * s.zoom, ch = base.h * s.zoom;
+    canvas.style.left = `${(W / 2 - s.cx * cw).toFixed(2)}px`;
+    canvas.style.top = `${(H / 2 - s.cy * ch).toFixed(2)}px`;
+  }
+  function zoomStageAt(clientX, clientY, factor) {
+    if (!state.stage) state.stage = { zoom: 1, cx: .5, cy: .5 };
+    const cur = state.stage.zoom, next = clamp(Math.round(cur * factor * 20) / 20, 1, 3);
+    if (Math.abs(next - cur) < .001) return false;
+    const sr = stage.getBoundingClientRect(), cr = canvas.getBoundingClientRect();
+    if (cr.width < 20 || cr.height < 20) return false;
+    const W = stage.clientWidth, H = stage.clientHeight;
+    const lx = clientX - (sr.left + stage.clientLeft), ly = clientY - (sr.top + stage.clientTop);
+    const fx = clamp((clientX - cr.left) / cr.width, 0, 1), fy = clamp((clientY - cr.top) / cr.height, 0, 1);
+    const baseW = cr.width / cur, baseH = cr.height / cur, nw = baseW * next, nh = baseH * next;
+    state.stage.zoom = next;
+    state.stage.cx = (W / 2 - (lx - fx * nw)) / nw;
+    state.stage.cy = (H / 2 - (ly - fy * nh)) / nh;
+    clampStageCenter(); render(); return true;
+  }
+  function zoomStageStep(dir) {
+    const sr = stage.getBoundingClientRect();
+    zoomStageAt(sr.left + sr.width / 2, sr.top + sr.height / 2, dir > 0 ? 1.25 : .8);
+  }
   function render() {
     if (!dialog || dialog.hidden) return;
-    const stageRect = stage.getBoundingClientRect();
-    if (stageRect.width < 80 || stageRect.height < 80) return;
-    const dims = pageDims(), aspect = dims.w / dims.h;
-    const availW = Math.max(80, stageRect.width - 20), availH = Math.max(80, stageRect.height - 20);
-    let cssW = availW, cssH = cssW / aspect;
-    if (cssH > availH) { cssH = availH; cssW = cssH * aspect; }
+    const W = stage.clientWidth, H = stage.clientHeight;
+    if (W < 80 || H < 80) return;
+    const dims = pageDims(), base = stageBaseSize(W, H);
+    if (!state.stage) state.stage = { zoom: 1, cx: .5, cy: .5 };
+    clampStageCenter();
+    const zoom = state.stage.zoom, cssW = base.w * zoom, cssH = base.h * zoom;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.style.width = `${cssW.toFixed(2)}px`; canvas.style.height = `${cssH.toFixed(2)}px`;
+    positionPreviewCanvas();
     const bw = Math.max(1, Math.round(cssW * dpr)), bh = Math.max(1, Math.round(cssH * dpr));
     if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, bw, bh);
     ctx.setTransform(bw / dims.w, 0, 0, bh / dims.h, 0, 0);
     const lay = drawPage(ctx, dims.w, dims.h, state);
     layout = lay; view = dims;
-    const st = STYLES[state.style];
-    if (selected && lay[selected]) drawSelection(ctx, lay[selected], selected, st);
+    if (state.tool === 'knife') drawKnifeOverlay(ctx, lay, state);
+    const keys = [];
+    if (selected && lay[selected]) keys.push(selected);
+    if (hoverKey && lay[hoverKey] && hoverKey !== selected) keys.push(hoverKey);
+    for (const key of keys) {
+      const b = lay[key]; if (!b) continue;
+      const angle = objAngle(key);
+      if (key === selected) drawSelection(ctx, b, key, angle);
+      drawResizeHandle(ctx, b, key === selected, angle);
+    }
+    if (dragging && dragging.type === 'resize' && lay[dragging.key]) drawResizeHud(ctx, lay[dragging.key], state.scales[dragging.key] || 1);
     if (guides) drawGuides(ctx, guides, dims.w, dims.h);
     resetLayoutBtn.hidden = Object.keys(state.positions).length === 0;
+    resetCropBtn.hidden = !hasCrop(state.crop);
+    syncUnderHint();
+    syncZoomButtons();
     updateMeta(); syncMapSummary();
   }
   function scheduleRender() {
@@ -945,19 +1593,62 @@
     return { x: (evt.clientX - r.left) / r.width * dims.w, y: (evt.clientY - r.top) / r.height * dims.h };
   }
   function inside(p, F) { return !!F && p.x >= F.x && p.x <= F.x + F.w && p.y >= F.y && p.y <= F.y + F.h; }
-  function inBox(p, b, tol = 0) { return !!b && p.x >= b.x - tol && p.x <= b.x + b.w + tol && p.y >= b.y - tol && p.y <= b.y + b.h + tol; }
+  function hitOrder() {
+    const z = Array.isArray(state.zOrder) && state.zOrder.length ? state.zOrder : defaultZOrder();
+    return [...z].reverse();
+  }
+  function inRotatedBox(p, b, tol = 0, angle = 0) {
+    if (!b) return false;
+    if (!angle) return p.x >= b.x - tol && p.x <= b.x + b.w + tol && p.y >= b.y - tol && p.y <= b.y + b.h + tol;
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2, dx = p.x - cx, dy = p.y - cy;
+    const lx = dx * Math.cos(-angle) - dy * Math.sin(-angle) + cx, ly = dx * Math.sin(-angle) + dy * Math.cos(-angle) + cy;
+    return lx >= b.x - tol && lx <= b.x + b.w + tol && ly >= b.y - tol && ly <= b.y + b.h + tol;
+  }
   function hitObject(p) {
     if (!layout) return null;
-    for (const key of ['title', 'north', 'scale', 'legend']) {
+    for (const key of hitOrder()) {
       const b = layout[key];
-      if (b && inBox(p, b, 1.1)) return key;
+      if (b && inRotatedBox(p, b, 1.1, objAngle(key))) return key;
     }
     return null;
   }
-  function updateCursor(p) {
-    if (dragging) { canvas.style.cursor = 'grabbing'; return; }
+  function handleHit(p) {
+    if (!layout) return null;
+    for (const key of hitOrder()) {
+      const b = layout[key]; if (!b) continue;
+      const hc = handleCenter(b, objAngle(key));
+      if (Math.hypot(p.x - hc.x, p.y - hc.y) <= 4.2) return key;
+    }
+    return null;
+  }
+  function hitCropEdge(p) {
+    if (!layout) return null;
+    const r = cropRectOf(layout.F, state.crop), tol = 3.4;
+    const inY = p.y >= r.y - 3 && p.y <= r.y + r.h + 3, inX = p.x >= r.x - 3 && p.x <= r.x + r.w + 3;
+    const hits = [];
+    if (inY) { if (Math.abs(p.x - r.x) <= tol) hits.push(['l', Math.abs(p.x - r.x)]); if (Math.abs(p.x - (r.x + r.w)) <= tol) hits.push(['r', Math.abs(p.x - (r.x + r.w))]); }
+    if (inX) { if (Math.abs(p.y - r.y) <= tol) hits.push(['t', Math.abs(p.y - r.y)]); if (Math.abs(p.y - (r.y + r.h)) <= tol) hits.push(['b', Math.abs(p.y - (r.y + r.h))]); }
+    hits.sort((a, b) => a[1] - b[1]);
+    return hits.length ? hits[0][0] : null;
+  }
+  function updateHoverAt(p) {
+    if (dragging) { canvas.style.cursor = dragging.type === 'map' || dragging.type === 'object' ? 'grabbing' : dragging.type === 'resize' ? 'nwse-resize' : (dragging.side === 'l' || dragging.side === 'r' ? 'col-resize' : 'row-resize'); return; }
     if (!layout) { canvas.style.cursor = 'default'; return; }
-    canvas.style.cursor = hitObject(p) ? 'grab' : inside(p, layout.F) ? 'grab' : 'default';
+    let next = null, cursor = 'default';
+    if (state.tool === 'knife') {
+      const side = hitCropEdge(p);
+      if (side) cursor = side === 'l' || side === 'r' ? 'col-resize' : 'row-resize';
+    } else {
+      const hk = handleHit(p);
+      if (hk && !objCfg(hk).locked) { next = hk; cursor = 'nwse-resize'; }
+      else {
+        const ok = hitObject(p);
+        if (ok) { next = ok; cursor = objCfg(ok).locked ? 'default' : 'grab'; }
+        else if (inside(p, layout.mapRect)) cursor = 'grab';
+      }
+    }
+    canvas.style.cursor = cursor;
+    if (next !== hoverKey) { hoverKey = next; render(); }
   }
 
   // ---------- Перетаскивание и привязка ----------
@@ -968,45 +1659,82 @@
     if (gridOn) return { pos: Math.round(raw / 5) * 5, guide: null };
     return { pos: raw, guide: null };
   }
-  function guideCandidates(pageW, pageH, F, w, h, margin) {
-    return {
-      x: [
-        { pos: F.x, guide: F.x }, { pos: F.x + F.w - w, guide: F.x + F.w }, { pos: F.x + (F.w - w) / 2, guide: F.x + F.w / 2 },
-        { pos: pageW / 2 - w / 2, guide: pageW / 2 }, { pos: margin, guide: margin }, { pos: pageW - margin - w, guide: pageW - margin }
-      ],
-      y: [
-        { pos: F.y, guide: F.y }, { pos: F.y + F.h - h, guide: F.y + F.h }, { pos: F.y + (F.h - h) / 2, guide: F.y + F.h / 2 },
-        { pos: pageH / 2 - h / 2, guide: pageH / 2 }, { pos: margin, guide: margin }, { pos: pageH - margin - h, guide: pageH - margin }
-      ]
-    };
+  function guideCandidates(pageW, pageH, F, w, h, excludeKey) {
+    const mg = state.margins || { t: 12, r: 12, b: 12, l: 12 };
+    const x = [
+      { pos: F.x, guide: F.x }, { pos: F.x + F.w - w, guide: F.x + F.w }, { pos: F.x + (F.w - w) / 2, guide: F.x + F.w / 2 },
+      { pos: pageW / 2 - w / 2, guide: pageW / 2 }, { pos: 0, guide: 0 }, { pos: pageW - w, guide: pageW },
+      { pos: mg.l, guide: mg.l }, { pos: pageW - mg.r - w, guide: pageW - mg.r }
+    ];
+    const y = [
+      { pos: F.y, guide: F.y }, { pos: F.y + F.h - h, guide: F.y + F.h }, { pos: F.y + (F.h - h) / 2, guide: F.y + F.h / 2 },
+      { pos: pageH / 2 - h / 2, guide: pageH / 2 }, { pos: 0, guide: 0 }, { pos: pageH - h, guide: pageH },
+      { pos: mg.t, guide: mg.t }, { pos: pageH - mg.b - h, guide: pageH - mg.b }
+    ];
+    if (layout) {
+      for (const key of [...defaultZOrder()].reverse()) {
+        if (key === excludeKey) continue;
+        const b = layout[key]; if (!b) continue;
+        x.push({ pos: b.x, guide: b.x }, { pos: b.x + b.w - w, guide: b.x + b.w }, { pos: b.x + b.w / 2 - w / 2, guide: b.x + b.w / 2 });
+        y.push({ pos: b.y, guide: b.y }, { pos: b.y + b.h - h, guide: b.y + b.h }, { pos: b.y + b.h / 2 - h / 2, guide: b.y + b.h / 2 });
+      }
+    }
+    return { x, y };
   }
 
   canvas.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || !layout) return;
-    const p = toMm(e), key = hitObject(p);
+    if (e.button !== 0 || !layout || !view) return;
+    const p = toMm(e);
+    if (state.tool === 'knife') {
+      const side = hitCropEdge(p);
+      if (side) {
+        dragging = { type: 'crop', side, start: p, moved: false };
+        try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        e.preventDefault(); updateHoverAt(p);
+      }
+      return;
+    }
+    const hk = handleHit(p);
+    if (hk && layout[hk]) {
+      const b = layout[hk], base = layout.base[hk];
+      selected = hk; hoverKey = hk; guides = null;
+      if (state.view !== 'object') { state.view = 'object'; syncTabs(); }
+      syncObjectUI();
+      if (objCfg(hk).locked) { dragging = null; render(); updateHoverAt(p); return; }
+      if (!state.positions[hk]) state.positions[hk] = { x: b.x / view.w, y: b.y / view.h };
+      dragging = { type: 'resize', key: hk, start: p, box: { ...b }, baseW: base.w, baseH: base.h, origScale: state.scales[hk] || 1, moved: false };
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      e.preventDefault(); render(); updateHoverAt(p); return;
+    }
+    const key = hitObject(p);
     if (key) {
-      selected = key; guides = null;
+      selected = key; hoverKey = key; guides = null;
+      if (state.view !== 'object') { state.view = 'object'; syncTabs(); }
+      syncObjectUI();
+      if (objCfg(key).locked) { dragging = null; render(); updateHoverAt(p); return; }
       dragging = { type: 'object', key, start: p, box: { ...layout[key] }, moved: false };
       try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-      e.preventDefault(); render(); updateCursor(p);
-    } else if (inside(p, layout.F)) {
+      e.preventDefault(); render(); updateHoverAt(p); return;
+    }
+    if (inside(p, layout.mapRect)) {
       selected = null; guides = null;
       dragging = { type: 'map', start: p, orig: { ...state.map }, moved: false };
+      syncObjectUI();
       try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-      e.preventDefault(); render(); updateCursor(p);
-    } else {
-      selected = null; guides = null; dragging = null; render();
+      e.preventDefault(); render(); updateHoverAt(p); return;
     }
+    selected = null; guides = null; dragging = null; hoverKey = null;
+    syncObjectUI(); render(); updateHoverAt(p);
   });
   canvas.addEventListener('pointermove', e => {
     const p = toMm(e);
-    if (!dragging) { updateCursor(p); return; }
+    if (!dragging) { updateHoverAt(p); return; }
     if (!layout || !view) return;
     if (dragging.type === 'object') {
       const b = dragging.box, key = dragging.key;
       let rawX = b.x + (p.x - dragging.start.x), rawY = b.y + (p.y - dragging.start.y), newX = rawX, newY = rawY, nextGuides = null;
       if (!e.altKey) {
-        const gc = guideCandidates(view.w, view.h, layout.F, b.w, b.h, state.margin);
+        const gc = guideCandidates(view.w, view.h, layout.F, b.w, b.h, key);
         const sx = snapAxis(rawX, b.w, gc.x, state.show.grid), sy = snapAxis(rawY, b.h, gc.y, state.show.grid);
         newX = sx.pos; newY = sy.pos;
         const v = [], h = [];
@@ -1014,9 +1742,25 @@
         if (sy.guide != null) h.push(sy.guide);
         if (v.length || h.length) nextGuides = { v, h };
       }
-      newX = clampAxis(newX, b.w, view.w, state.margin); newY = clampAxis(newY, b.h, view.h, state.margin);
+      newX = clampAxis(newX, b.w, view.w); newY = clampAxis(newY, b.h, view.h);
       state.positions[key] = { x: newX / view.w, y: newY / view.h };
       guides = nextGuides; dragging.moved = true; render();
+    } else if (dragging.type === 'resize') {
+      const b = dragging.box, key = dragging.key;
+      const startDist = Math.hypot(b.w, b.h) || 1, curDist = Math.hypot(p.x - b.x, p.y - b.y);
+      let ns = dragging.origScale * (curDist / startDist);
+      ns = clamp(ns, .55, 2.4);
+      ns = Math.min(ns, Math.max(.55, Math.min((view.w - b.x) / dragging.baseW, (view.h - b.y) / dragging.baseH)));
+      if (!e.altKey) ns = Math.round(ns * 100) / 100;
+      state.scales[key] = Math.round(ns * 100) / 100;
+      dragging.moved = true; render();
+    } else if (dragging.type === 'crop') {
+      const F = layout.F, side = dragging.side, c = state.crop;
+      if (side === 'l') c.l = clamp((p.x - F.x) / F.w, 0, Math.max(0, .82 - c.r));
+      else if (side === 'r') c.r = clamp((F.x + F.w - p.x) / F.w, 0, Math.max(0, .82 - c.l));
+      else if (side === 't') c.t = clamp((p.y - F.y) / F.h, 0, Math.max(0, .82 - c.b));
+      else if (side === 'b') c.b = clamp((F.y + F.h - p.y) / F.h, 0, Math.max(0, .82 - c.t));
+      dragging.moved = true; render();
     } else if (dragging.type === 'map') {
       const m = mapMetrics(STYLES[state.style], view.w, view.h, state);
       const dx = p.x - dragging.start.x, dy = p.y - dragging.start.y;
@@ -1029,38 +1773,89 @@
   });
   function endDrag(e) {
     if (!dragging) return;
+    const d = dragging;
     dragging = null; guides = null;
     try { if (e && canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+    if (d.type === 'resize') {
+      syncObjectUI();
+    } else if (d.type === 'object') {
+      syncObjectUI();
+    } else if (d.type === 'crop') {
+      syncObjectUI();
+    }
     render();
-    if (e) updateCursor(toMm(e));
+    if (e) updateHoverAt(toMm(e));
   }
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
-  canvas.addEventListener('pointerleave', () => { if (!dragging) canvas.style.cursor = 'default'; });
-  canvas.addEventListener('wheel', e => {
-    if (!layout || !view) return;
-    const p = toMm(e); if (!inside(p, layout.F)) return;
+  canvas.addEventListener('pointerleave', () => {
+    if (dragging) return;
+    if (hoverKey !== null) { hoverKey = null; render(); }
+    canvas.style.cursor = 'default';
+  });
+  let viewPanning = null, spaceDown = false;
+  function isFormTarget(t) { return !!(t && t.closest && t.closest('input,textarea,select,button,a,[contenteditable="true"]')); }
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space' && !dialog.hidden && !isFormTarget(e.target)) { spaceDown = true; e.preventDefault(); }
+  });
+  document.addEventListener('keyup', e => { if (e.code === 'Space') spaceDown = false; });
+  window.addEventListener('blur', () => { spaceDown = false; });
+  stage.addEventListener('pointerdown', e => {
+    if (!(e.button === 1 || (e.button === 0 && spaceDown))) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!state.stage || state.stage.zoom <= 1.001) return;
+    viewPanning = { sx: e.clientX, sy: e.clientY, cx: state.stage.cx, cy: state.stage.cy };
+    canvas.style.cursor = 'grabbing';
+  }, true);
+  function moveViewPan(e) {
+    if (!viewPanning) return;
+    const cr = canvas.getBoundingClientRect();
+    state.stage.cx = viewPanning.cx - (e.clientX - viewPanning.sx) / cr.width;
+    state.stage.cy = viewPanning.cy - (e.clientY - viewPanning.sy) / cr.height;
+    clampStageCenter(); positionPreviewCanvas();
+  }
+  function endViewPan(e) {
+    if (!viewPanning) return;
+    viewPanning = null; canvas.style.cursor = '';
+    if (e && e.clientX != null) {
+      const r = canvas.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) updateHoverAt(toMm(e));
+    }
+  }
+  window.addEventListener('pointermove', moveViewPan);
+  window.addEventListener('pointerup', endViewPan);
+  window.addEventListener('pointercancel', endViewPan);
+  stage.addEventListener('wheel', e => {
+    if (dialog.hidden) return;
     e.preventDefault();
-    const m = mapMetrics(STYLES[state.style], view.w, view.h, state);
-    const cur = state.map.scale;
-    const next = clamp(Math.round((cur * Math.exp(-e.deltaY * .0014)) * 20) / 20, 1, 3);
-    if (Math.abs(next - cur) < .001) return;
-    const F = m.F, base = Math.max(F.w / m.iw, F.h / m.ih), dw = m.iw * base * next, dh = m.ih * base * next;
-    const u = (p.x - m.dx) / m.dw, v = (p.y - m.dy) / m.dh;
-    const dx = p.x - u * dw, dy = p.y - v * dh, slackX = dw - F.w, slackY = dh - F.h;
-    state.map.scale = next;
-    state.map.x = slackX > .2 ? Math.round(clamp((dx - (F.x + (F.w - dw) / 2)) / (slackX / 2) * 100, -100, 100) * 10) / 10 : 0;
-    state.map.y = slackY > .2 ? Math.round(clamp((dy - (F.y + (F.h - dh) / 2)) / (slackY / 2) * 100, -100, 100) * 10) / 10 : 0;
-    syncMapControls(); render();
+    zoomStageAt(e.clientX, e.clientY, Math.exp(-e.deltaY * .0014));
   }, { passive: false });
   canvas.addEventListener('dblclick', e => {
     if (!layout || !view) return;
-    const p = toMm(e), key = hitObject(p);
+    const p = toMm(e);
+    if (state.tool === 'knife') {
+      const side = hitCropEdge(p);
+      if (side) { state.crop[side] = 0; render(); syncObjectUI(); showToast('Кадрирование края сброшено'); }
+      return;
+    }
+    const hk = handleHit(p);
+    if (hk && layout[hk]) {
+      const b = layout[hk];
+      if (!state.positions[hk]) state.positions[hk] = { x: b.x / view.w, y: b.y / view.h };
+      state.scales[hk] = 1; selected = hk;
+      if (state.view !== 'object') { state.view = 'object'; syncTabs(); }
+      syncObjectUI(); render(); showToast('Размер: 100%');
+      return;
+    }
+    const key = hitObject(p);
     if (key) {
       if (state.positions[key]) {
-        delete state.positions[key]; selected = key; guides = null; render(); showToast('Объект возвращён на место стиля');
-      } else { selected = key; render(); }
-    } else if (inside(p, layout.F)) {
+        delete state.positions[key]; selected = key; guides = null; syncObjectUI(); render(); showToast('Объект возвращён на место стиля');
+      } else {
+        selected = key; if (state.view !== 'object') { state.view = 'object'; syncTabs(); }
+        syncObjectUI(); render();
+      }
+    } else if (inside(p, layout.mapRect)) {
       state.map = { x: 0, y: 0, scale: 1 }; syncMapControls(); render(); showToast('Карта выровнена по центру');
     }
   });
@@ -1079,17 +1874,191 @@
     });
     $$('.mx-panel[data-panel]').forEach(panel => { panel.hidden = panel.dataset.panel !== state.view; });
   }
+  const COLOR_PRESETS = ['#a8390b', '#df5b39', '#efa822', '#65a30d', '#059669', '#0891b2', '#2563eb', '#7c3aed', '#db2777', '#704631', '#64748b', '#15281f', '#f5e8bc', '#ffffff'];
+  const OBJ_LABELS = { title: 'Название', legend: 'Легенда', scale: 'Масштаб', north: 'Север', watermark: 'Логотип GeoLoom' };
+  let pickerOriginal = null, pickerDraft = { h: 0, s: 0, v: 1, hex: '#ffffff' }, pickerExpanded = false, svDragging = false;
+  let pickerTarget = 'paper', pickerAnchor = null, pickerOwner = null;
+
+  function fmtRadius(v) { return `${String(Math.round(v * 10) / 10).replace('.', ',')} мм`; }
+  function fmtOne(v) { return String(Math.round(v * 10) / 10).replace('.', ','); }
+  function defaultRadius(key) {
+    const st = STYLES[state.style];
+    return key === 'legend' ? st.legend.radius : key === 'title' ? st.title.radius : key === 'scale' ? st.scale.radius : 1.6;
+  }
+  function normalizeHex(v) {
+    let s = String(v || '').trim();
+    if (!s.startsWith('#')) s = '#' + s;
+    if (/^#[0-9a-f]{3}$/i.test(s)) s = '#' + s.slice(1).split('').map(c => c + c).join('');
+    return /^#[0-9a-f]{6}$/i.test(s) ? s.toLowerCase() : null;
+  }
+  function hexToRgb(hex) {
+    const norm = normalizeHex(hex); if (!norm) return null;
+    const n = parseInt(norm.slice(1), 16);
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+  function rgbToHex(r, g, b) {
+    return '#' + [r, g, b].map(v => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join('');
+  }
+  function rgbToHsv(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    let h = 0;
+    if (d) {
+      if (max === r) h = ((g - b) / d) % 6;
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60; if (h < 0) h += 360;
+    }
+    return { h, s: max ? d / max : 0, v: max };
+  }
+  function hsvToRgb(h, s, v) {
+    h = ((h % 360) + 360) % 360;
+    const c = v * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = v - c;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; } else if (h < 120) { r = x; g = c; } else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; } else if (h < 300) { r = x; b = c; } else { r = c; b = x; }
+    return { r: (r + m) * 255, g: (g + m) * 255, b: (b + m) * 255 };
+  }
+  function buildColorSwatches() {
+    colorSwatches.replaceChildren();
+    for (const hex of COLOR_PRESETS) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'color-swatch'; b.dataset.color = hex; b.style.background = hex;
+      b.title = hex.toUpperCase(); b.setAttribute('aria-label', 'Цвет ' + hex.toUpperCase());
+      b.addEventListener('click', () => { setPickerDraftFromColor(hex); applyPickerPreview(); });
+      colorSwatches.append(b);
+    }
+  }
+  function syncPaperUI() {
+    const cur = normalizeHex(state.paper || STYLES[state.style].paper) || '#ffffff';
+    paperChip.style.background = cur; paperHex.textContent = cur.toUpperCase(); paperReset.hidden = !state.paper;
+  }
+  function paintPicker() {
+    const hex = pickerDraft.hex;
+    cpPreview.style.background = hex;
+    if (document.activeElement !== paperHexInput) paperHexInput.value = hex.toUpperCase();
+    paperHexInput.classList.remove('is-invalid');
+    $$('.color-swatch', colorSwatches).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.color === hex)));
+    cpSv.style.background = `hsl(${Math.round(pickerDraft.h)},100%,50%)`;
+    cpSvThumb.style.left = `${pickerDraft.s * 100}%`; cpSvThumb.style.top = `${(1 - pickerDraft.v) * 100}%`;
+    cpHue.value = String(Math.round(pickerDraft.h));
+  }
+  function setPickerDraftFromColor(hex) {
+    const rgb = hexToRgb(hex); if (!rgb) return false;
+    const hsv = rgbToHsv(rgb.r, rgb.g, rgb.b);
+    pickerDraft = { h: hsv.h, s: hsv.s, v: hsv.v, hex: rgbToHex(rgb.r, rgb.g, rgb.b) };
+    paintPicker(); return true;
+  }
+  function setPickerDraftFromHsv(h, s, v) {
+    pickerDraft.h = ((h % 360) + 360) % 360; pickerDraft.s = clamp(s, 0, 1); pickerDraft.v = clamp(v, 0, 1);
+    const rgb = hsvToRgb(pickerDraft.h, pickerDraft.s, pickerDraft.v);
+    pickerDraft.hex = rgbToHex(rgb.r, rgb.g, rgb.b); paintPicker();
+  }
+  function pickerTargetValue(target = pickerTarget, owner = pickerOwner) {
+    if (target === 'paper') return state.paper || '';
+    if (!owner) return '';
+    const cfg = objCfg(owner);
+    return target === 'ink' ? (cfg.ink || '') : (cfg.accentColor || '');
+  }
+  function pickerTargetInitialHex(target = pickerTarget, owner = pickerOwner) {
+    const cur = normalizeHex(pickerTargetValue(target, owner));
+    if (cur) return cur;
+    const st = STYLES[state.style];
+    if (target === 'ink') return normalizeHex(st.ink) || '#14232c';
+    if (target === 'accent') return normalizeHex(st.accent) || '#1d6f8b';
+    return normalizeHex(state.paper || st.paper) || '#ffffff';
+  }
+  function setPickerTargetValue(target, owner, raw) {
+    const norm = normalizeHex(raw); if (!norm) return;
+    if (target === 'paper') {
+      const def = normalizeHex(STYLES[state.style].paper);
+      state.paper = norm === def ? null : norm; syncPaperUI();
+    } else if (owner) {
+      const cfg = objCfg(owner);
+      if (target === 'ink') cfg.ink = norm; else if (target === 'accent') cfg.accentColor = norm;
+    }
+  }
+  function applyPickerPreview() {
+    const norm = normalizeHex(pickerDraft.hex); if (!norm) return;
+    setPickerTargetValue(pickerTarget, pickerOwner, norm);
+    if (pickerTarget === 'paper') queueThumbs();
+    render(); if (pickerTarget !== 'paper') syncObjectUI();
+  }
+  function positionColorPop() {
+    if (colorPop.hidden) return;
+    const anchor = pickerAnchor || paperPick;
+    const r = anchor.getBoundingClientRect();
+    const w = colorPop.offsetWidth || 322, h = colorPop.offsetHeight || 360, gap = 10;
+    let left = r.left - w - gap;
+    if (left < 8) left = r.right + gap;
+    left = clamp(left, 8, Math.max(8, window.innerWidth - w - 8));
+    let top = r.top;
+    if (top + h > window.innerHeight - 8) top = window.innerHeight - h - 8;
+    top = Math.max(8, top);
+    colorPop.style.left = `${Math.round(left)}px`; colorPop.style.top = `${Math.round(top)}px`;
+  }
+  function openColorPicker(target = 'paper', anchor = paperPick) {
+    if (!colorPop.hidden) hideColorPickerSilent();
+    pickerTarget = target; pickerAnchor = anchor || paperPick; pickerOwner = target === 'paper' ? null : selected;
+    pickerOriginal = target === 'paper' ? state.paper : pickerTargetValue(target, pickerOwner);
+    const cur = pickerTargetInitialHex(target, pickerOwner);
+    pickerExpanded = target === 'paper' ? !COLOR_PRESETS.includes(cur) : true;
+    cpMore.setAttribute('aria-expanded', String(pickerExpanded)); cpHsv.hidden = !pickerExpanded;
+    cpAuto.hidden = target === 'paper';
+    cpTitle.textContent = target === 'paper' ? 'Цвет бумаги' : target === 'ink' ? 'Цвет текста / знака' : 'Цвет акцента';
+    setPickerDraftFromColor(cur);
+    colorPop.hidden = false;
+    if (pickerAnchor && pickerAnchor.setAttribute) pickerAnchor.setAttribute('aria-expanded', 'true');
+    positionColorPop();
+  }
+  function hideColorPickerSilent() {
+    colorPop.hidden = true;
+    if (pickerAnchor && pickerAnchor.setAttribute) pickerAnchor.setAttribute('aria-expanded', 'false');
+    paperPick.setAttribute('aria-expanded', 'false');
+    pickerOriginal = null; pickerOwner = null; pickerTarget = 'paper'; pickerAnchor = null;
+    if (svDragging) svDragging = false;
+  }
+  function closeColorPicker(commit) {
+    if (colorPop.hidden) return;
+    const target = pickerTarget, owner = pickerOwner, anchor = pickerAnchor || paperPick, orig = pickerOriginal, draft = normalizeHex(pickerDraft.hex);
+    colorPop.hidden = true;
+    if (anchor && anchor.setAttribute) anchor.setAttribute('aria-expanded', 'false');
+    if (anchor !== paperPick) paperPick.setAttribute('aria-expanded', 'false');
+    if (commit) setPickerTargetValue(target, owner, draft);
+    else if (target === 'paper') { state.paper = orig; syncPaperUI(); }
+    else if (owner) { const cfg = objCfg(owner); if (target === 'ink') cfg.ink = orig || ''; else cfg.accentColor = orig || ''; }
+    pickerOriginal = null; pickerOwner = null; pickerTarget = 'paper'; pickerAnchor = null;
+    if (target === 'paper') { syncPaperUI(); queueThumbs(); }
+    render();
+    if (target !== 'paper') syncObjectUI();
+    if (document.activeElement && colorPop.contains(document.activeElement) && anchor && anchor.focus) anchor.focus();
+  }
+  function applyPickerAuto() {
+    if (pickerTarget === 'paper' || !pickerOwner) return;
+    const target = pickerTarget, owner = pickerOwner, anchor = pickerAnchor;
+    const cfg = objCfg(owner);
+    if (target === 'ink') cfg.ink = ''; else cfg.accentColor = '';
+    hideColorPickerSilent();
+    render(); syncObjectUI();
+    showToast('Цвет как в стиле');
+    if (anchor && anchor.focus) anchor.focus();
+  }
   function syncStyleUI() {
     const st = STYLES[state.style];
     $$('.style-tile', styleGrid).forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.style === state.style)));
-    styleName.textContent = st.label; styleDesc.textContent = st.desc;
-    paperColor.value = state.paper || st.paper; paperHex.textContent = (state.paper || st.paper).toUpperCase(); paperReset.hidden = !state.paper;
-    legendRadius.value = String(state.legendRadius); radiusOut.textContent = fmtRadius(state.legendRadius);
+    syncPaperUI();
+    mapTintRange.value = String(state.mapTint); mapTintOut.textContent = `${state.mapTint}%`;
   }
-  function fmtRadius(v) { return `${String(Math.round(v * 10) / 10).replace('.', ',')} мм`; }
+  function syncZoomButtons() {
+    if (!zoomInBtn || !zoomOutBtn) return;
+    const z = state.stage ? state.stage.zoom : 1;
+    zoomInBtn.disabled = z >= 2.999;
+    zoomOutBtn.disabled = z <= 1.001;
+    zoomInBtn.title = `Приблизить лист (${Math.round(z * 100)}%)`;
+  }
   function syncMapControls() {
     shiftX.value = String(state.map.x); shiftY.value = String(state.map.y); mapScale.value = String(state.map.scale);
-    syncMapSummary();
+    syncMapSummary(); syncZoomButtons();
   }
   function syncMapSummary() {
     shiftXOut.textContent = `${Math.round(state.map.x)}%`; shiftYOut.textContent = `${Math.round(state.map.y)}%`;
@@ -1100,28 +2069,194 @@
   function syncSheetUI() {
     formatSel.value = state.format; dpiSel.value = String(state.dpi);
     $$('#orientSeg button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.orient === state.orientation)));
-    marginRange.value = String(state.margin); marginOut.textContent = `${state.margin} мм`;
+    marginTop.value = String(state.margins.t); marginRight.value = String(state.margins.r); marginBottom.value = String(state.margins.b); marginLeft.value = String(state.margins.l);
     syncMapControls();
   }
-  function syncTextUI() { titleInput.value = state.title; subtitleInput.value = state.subtitle; authorInput.value = state.author; }
-  function syncChips() { $$('.mx-chips [data-toggle]').forEach(btn => btn.setAttribute('aria-pressed', String(!!state.show[btn.dataset.toggle]))); }
+  function syncTextUI() {
+    titleInput.value = state.title; subtitleInput.value = state.subtitle; authorInput.value = state.author;
+    coordGridToggle.checked = state.show.coordGrid !== false;
+    coordFontRange.value = String(state.coordFont); coordFontOut.textContent = `${fmtOne(state.coordFont)} мм`;
+    coordFontFamilySel.value = state.coordFontFamily || 'auto';
+    coordWeightSel.value = String(state.coordWeight || 600);
+    $$('#coordPlaceSeg button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.coordPlace === (state.coordPlace || 'inside'))));
+    coordOffsetX.value = String(state.coordOffsetX || 0); coordOffsetXOut.textContent = `${fmtOne(state.coordOffsetX || 0)} мм`;
+    coordOffsetY.value = String(state.coordOffsetY || 0); coordOffsetYOut.textContent = `${fmtOne(state.coordOffsetY || 0)} мм`;
+  }
+  function syncUnderHint() {
+    if (!underHint) return;
+    underHint.textContent = state.tool === 'knife'
+      ? 'Нож: тяните края внутрь — фрагмент заполнит рамку без пустот'
+      : 'Колесо — масштаб листа · Space+тянуть — сдвиг · Alt — без привязки';
+  }
+  function syncChips() {
+    $$('.mx-chips [data-toggle]').forEach(btn => btn.setAttribute('aria-pressed', String(!!state.show[btn.dataset.toggle])));
+    knifeBtn.setAttribute('aria-pressed', String(state.tool === 'knife'));
+    resetCropBtn.hidden = !hasCrop(state.crop);
+    syncZoomButtons();
+    syncUnderHint();
+  }
   function syncSegs() {
     $$('#cameraSeg button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.camera === state.camera)));
     $$('#fileSeg button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.file === state.file)));
     $$('#demoSeg button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.demo === state.demoLayer)));
     downloadBtn.textContent = `Скачать ${state.file}`;
   }
+  function applyObjectScale(key, desired, boxOverride) {
+    const base = layout && layout.base && layout.base[key], box = boxOverride || (layout && layout[key]);
+    if (!base || !box || !view) { state.scales[key] = clamp(desired, .55, 2.4); return; }
+    const ns = Math.round(clamp(desired, .55, 2.4) * 100) / 100;
+    const nw = base.w * ns, nh = base.h * ns;
+    // Если объект у края листа, при увеличении пододвигаем его внутрь, а не обрезаем масштаб.
+    const nx = clamp(Math.min(box.x, Math.max(0, view.w - nw)), 0, Math.max(0, view.w - nw));
+    const ny = clamp(Math.min(box.y, Math.max(0, view.h - nh)), 0, Math.max(0, view.h - nh));
+    state.scales[key] = ns;
+    state.positions[key] = { x: nx / view.w, y: ny / view.h };
+  }
+  function renderLegendOrder(all) {
+    const hidden = new Set(state.legendHidden || []);
+    const frag = document.createDocumentFragment();
+    all.forEach((sec, i) => {
+      const row = document.createElement('div'); row.className = 'legend-order-row' + (hidden.has(sec.id) ? ' is-hidden' : '');
+      const label = document.createElement('span'); label.className = 'legend-order-label'; label.textContent = sectionLabel(sec); label.title = sectionLabel(sec);
+      const mk = (action, text, title, disabled) => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'legend-order-btn';
+        b.dataset.action = action; b.dataset.id = sec.id; b.textContent = text; b.title = title; b.setAttribute('aria-label', title); b.disabled = !!disabled; return b;
+      };
+      row.append(label,
+        mk('up', '↑', 'Поднять элемент выше', i === 0),
+        mk('down', '↓', 'Опустить элемент ниже', i === all.length - 1),
+        mk('toggle', hidden.has(sec.id) ? '○' : '◉', hidden.has(sec.id) ? 'Показать элемент' : 'Скрыть элемент', false));
+      frag.append(row);
+    });
+    legendItemsList.replaceChildren(frag);
+  }
+  const OBJ_COLOR_PRESETS = ['', '#14232c', '#ffffff', '#b84a1e', '#1d6f8b', '#d7a239'];
+  function buildObjSwatches() {
+    for (const [row, attr] of [[objInkRow, 'ink'], [objAccentRow, 'accent']]) {
+      if (!row) continue;
+      row.replaceChildren();
+      for (const val of OBJ_COLOR_PRESETS) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'mini-swatch' + (val ? '' : ' is-auto');
+        b.dataset.val = val; b.title = val ? val.toUpperCase() : 'Авто, как в стиле';
+        b.setAttribute('aria-label', val ? `Цвет ${val.toUpperCase()}` : 'Авто, как в стиле');
+        if (val) b.style.background = val; else b.textContent = 'А';
+        b.addEventListener('click', () => {
+          if (!selected) return;
+          if (!colorPop.hidden) hideColorPickerSilent();
+          const cfg = objCfg(selected);
+          if (attr === 'ink') cfg.ink = val; else if (selected !== 'north' && selected !== 'watermark') cfg.accentColor = val;
+          render(); queueThumbs(); syncObjectUI();
+        });
+        row.append(b);
+      }
+      const more = document.createElement('button');
+      more.type = 'button'; more.className = 'obj-color-more'; more.dataset.custom = attr;
+      more.title = 'Выбрать свой цвет'; more.setAttribute('aria-label', 'Выбрать свой цвет');
+      more.setAttribute('aria-haspopup', 'dialog'); more.setAttribute('aria-expanded', 'false');
+      const wheel = document.createElement('span'); wheel.className = 'obj-color-wheel'; wheel.setAttribute('aria-hidden', 'true');
+      more.append(wheel);
+      more.addEventListener('click', e => { e.stopPropagation(); openColorPicker(attr, more); });
+      row.append(more);
+    }
+  }
+  function syncSwatchRow(row, value) {
+    if (!row) return;
+    $$('.mini-swatch', row).forEach(b => b.setAttribute('aria-pressed', String((b.dataset.val || '') === (value || ''))));
+  }
+  function syncObjectUI() {
+    if (!layout || !view) return;
+    const avail = { title: !!layout.title, legend: !!layout.legend, scale: !!layout.scale, north: !!layout.north, watermark: !!layout.watermark };
+    $$('#objectPick [data-select]').forEach(btn => {
+      const k = btn.dataset.select; btn.disabled = !avail[k]; btn.setAttribute('aria-pressed', String(selected === k));
+    });
+    if (selected && !avail[selected]) selected = null;
+    if (!selected) {
+      if (!colorPop.hidden && pickerTarget !== 'paper') hideColorPickerSilent();
+      objectEmpty.hidden = false; objectProps.hidden = true; return;
+    }
+    const key = selected, b = layout[key], cfg = objCfg(key);
+    if (!colorPop.hidden && pickerTarget !== 'paper' && pickerOwner !== key) hideColorPickerSilent();
+    objectEmpty.hidden = true; objectProps.hidden = false;
+    objName.textContent = OBJ_LABELS[key] || key;
+    objMeta.textContent = `${fmtOne(b.w)} × ${fmtOne(b.h)} мм`;
+    objSpecifics.forEach(el => { el.hidden = el.dataset.objOnly !== key; });
+    const hasPanel = key === 'title' || key === 'legend' || key === 'scale' || key === 'watermark';
+    const hasAccent = key === 'title' || key === 'legend' || key === 'scale';
+    const hasFont = key === 'title' || key === 'legend' || key === 'scale';
+    objRadiusWrap.hidden = key === 'north';
+    objFillWrap.hidden = !hasPanel;
+    objBorderWrap.hidden = !hasPanel;
+    objAccentWrap.hidden = key !== 'title' && key !== 'legend';
+    objInkWrap.hidden = false;
+    objAccentColorWrap.hidden = !hasAccent;
+    objFontWrap.hidden = !hasFont;
+    objVisible.checked = key === 'watermark' ? true : state.show[key] !== false;
+    objVisible.disabled = key === 'watermark';
+    objLock.checked = !!cfg.locked;
+    const z = state.zOrder || defaultZOrder(), zi = z.indexOf(key);
+    objBack.disabled = zi <= 0; objFront.disabled = zi < 0 || zi >= z.length - 1;
+    objFill.checked = cfg.fill !== false; objBorder.checked = cfg.border !== false; objAccent.checked = cfg.accent !== false;
+    objOpacity.value = String(cfg.opacity != null ? cfg.opacity : 100); objOpacityOut.textContent = `${cfg.opacity != null ? cfg.opacity : 100}%`;
+    objRotate.value = String(cfg.rotate || 0); objRotateOut.textContent = `${cfg.rotate > 0 ? '+' : ''}${cfg.rotate || 0}°`;
+    syncSwatchRow(objInkRow, cfg.ink); syncSwatchRow(objAccentRow, cfg.accentColor);
+    $$('.obj-color-more').forEach(btn => {
+      const t = btn.dataset.custom, active = !!(t === 'ink' ? cfg.ink : (hasAccent && cfg.accentColor));
+      btn.classList.toggle('is-custom', active);
+      btn.setAttribute('aria-expanded', String(!colorPop.hidden && pickerTarget === t && pickerOwner === key));
+    });
+    objFontFamily.value = cfg.font || 'auto';
+    objFontScale.value = String(cfg.fontScale || 100); objFontScaleOut.textContent = `Кегль ${cfg.fontScale || 100}%`;
+    if (key === 'title') {
+      const tc = STYLES[state.style].title;
+      objTitleWeight.value = cfg.weight || 'auto'; objTitleAlign.value = cfg.align || 'auto';
+      objTitleItalic.checked = !!cfg.italic;
+      objTitleUpper.checked = cfg.upper == null ? !!tc.upper : !!cfg.upper;
+      objTitleSub.checked = cfg.showSub !== false; objTitleAuthor.checked = cfg.showAuthor !== false;
+    } else if (key === 'legend') {
+      objLegendDensity.value = cfg.density || 'normal';
+      objLegendTitleScale.value = String(cfg.titleScale || 100); objLegendTitleScaleOut.textContent = `${cfg.titleScale || 100}%`;
+      legendTitleToggle.checked = state.legendTitle !== false;
+      renderLegendOrder(getLegendModel(state).all);
+    } else if (key === 'scale') {
+      objScaleUnits.value = cfg.units || 'km'; objScaleStyle.value = cfg.barStyle || 'segmented';
+      objScaleSegments.value = String(cfg.segments || 3); objScaleSegmentsOut.textContent = String(cfg.segments || 3);
+      objScaleLabels.checked = cfg.labels !== false; objScaleTicks.checked = cfg.ticks !== false;
+    } else if (key === 'north') {
+      objNorthVariant.value = cfg.variant || 'auto'; objNorthRing.checked = cfg.ring !== false; objNorthLetter.checked = cfg.letter !== false;
+      objNorthMag.checked = !!state.show.mag;
+      const dec = mapCenterDeclination(state, layout.F);
+      magValue.textContent = `${dec >= 0 ? '+' : '−'}${fmtOne(Math.abs(dec))}° ${dec >= 0 ? 'В' : 'З'}`;
+      magNote.textContent = `WMM2025 · ${GEO_DATE_LABEL} · по центру рамки`;
+    } else if (key === 'watermark') {
+      objWatermarkLogo.value = String(cfg.logoScale || 100); objWatermarkLogoOut.textContent = `${cfg.logoScale || 100}%`;
+    }
+    if (key !== 'north') {
+      const r = state.radii[key] != null ? state.radii[key] : defaultRadius(key);
+      objRadius.value = String(r); objRadiusOut.textContent = fmtRadius(r);
+    }
+    const sc = state.scales[key] || 1;
+    objScaleRange.value = String(Math.round(sc * 100)); objScaleOut.textContent = `${Math.round(sc * 100)}%`;
+    objX.max = String(Math.max(0, Math.round((view.w - b.w) * 10) / 10)); objY.max = String(Math.max(0, Math.round((view.h - b.h) * 10) / 10));
+    objX.value = String(Math.round(b.x * 10) / 10); objY.value = String(Math.round(b.y * 10) / 10);
+  }
   function syncControls() {
     syncTabs(); syncStyleUI(); syncSheetUI(); syncTextUI(); syncChips(); syncSegs();
     updateMeta();
     resetLayoutBtn.hidden = Object.keys(state.positions).length === 0;
+    resetCropBtn.hidden = !hasCrop(state.crop);
+    if (layout) syncObjectUI();
   }
 
   function selectStyle(id) {
-    if (!STYLES[id] || id === state.style) { state.view = 'style'; syncTabs(); return; }
-    state.style = id; state.paper = null; state.legendRadius = STYLES[id].legend.radius;
-    state.positions = {}; selected = null; guides = null; dragging = null;
-    syncStyleUI(); renderThumbs(); render();
+    if (!STYLES[id] || id === state.style) return;
+    state.style = id; state.paper = null; state.mapTint = 0;
+    state.radii = { legend: STYLES[id].legend.radius, title: STYLES[id].title.radius, scale: STYLES[id].scale.radius, watermark: 1.6 };
+    state.scales = { title: 1, legend: 1, north: 1, scale: 1, watermark: 1 };
+    state.objStyles = defaultObjStyles(); state.zOrder = defaultZOrder();
+    state.positions = {}; selected = null; hoverKey = null; guides = null; dragging = null;
+    hideColorPickerSilent();
+    syncControls(); renderThumbs(); render(); syncObjectUI();
   }
   function setStyleInitialControls() {
     styleGrid.replaceChildren();
@@ -1147,69 +2282,268 @@
   }
 
   function resetDialog() {
-    state = defaultState(); selected = null; guides = null; dragging = null;
-    dialog.hidden = false; closedPane.hidden = true;
-    syncControls(); renderThumbs(); render();
+    state = defaultState(); selected = null; hoverKey = null; guides = null; dragging = null;
+    hideColorPickerSilent(); dialog.hidden = false; closedPane.hidden = true;
+    syncControls(); renderThumbs(); render(); syncObjectUI();
   }
   function closeDialog() {
     if (dialog.hidden) return;
-    dialog.hidden = true; closedPane.hidden = false; selected = null; guides = null; dragging = null;
+    hideColorPickerSilent(); dialog.hidden = true; closedPane.hidden = false;
+    selected = null; hoverKey = null; guides = null; dragging = null;
   }
   function openDialog() {
     dialog.hidden = false; closedPane.hidden = true;
-    requestAnimationFrame(() => { render(); renderThumbs(); });
+    requestAnimationFrame(() => { render(); renderThumbs(); syncObjectUI(); });
   }
   function updateThemeBtn() {
     themeBtn.textContent = document.documentElement.dataset.theme === 'light' ? 'Тёмная тема' : 'Светлая тема';
   }
   function queueThumbs() { clearTimeout(thumbsTimer); thumbsTimer = setTimeout(() => renderThumbs(), 180); }
+  function commitObjectXY() {
+    if (!selected || !layout || !layout[selected] || !view) return;
+    const b = layout[selected];
+    let x = parseFloat(String(objX.value).replace(',', '.')), y = parseFloat(String(objY.value).replace(',', '.'));
+    if (!Number.isFinite(x)) x = b.x; if (!Number.isFinite(y)) y = b.y;
+    x = clampAxis(x, b.w, view.w); y = clampAxis(y, b.h, view.h);
+    state.positions[selected] = { x: x / view.w, y: y / view.h };
+    render(); syncObjectUI();
+  }
 
   function bindEvents() {
     // Вкладки
-    $$('.mx-tabs button[data-tab]').forEach(btn => btn.addEventListener('click', () => { state.view = btn.dataset.tab; syncTabs(); }));
+    $$('.mx-tabs button[data-tab]').forEach(btn => btn.addEventListener('click', () => {
+      state.view = btn.dataset.tab; syncTabs(); if (state.view === 'object') syncObjectUI();
+    }));
     $('.mx-tabs').addEventListener('keydown', e => {
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      const order = ['style', 'sheet', 'text'], i = order.indexOf(state.view);
+      const order = ['style', 'sheet', 'text', 'object'], i = order.indexOf(state.view);
       state.view = order[(i + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length];
-      syncTabs(); const active = $(`.mx-tabs button[data-tab="${state.view}"]`); if (active) active.focus(); e.preventDefault();
+      syncTabs(); if (state.view === 'object') syncObjectUI();
+      const active = $(`.mx-tabs button[data-tab="${state.view}"]`); if (active) active.focus(); e.preventDefault();
     });
 
-    // Стиль
-    paperColor.addEventListener('input', () => {
-      const hex = paperColor.value.toUpperCase(); if (hex === STYLES[state.style].paper.toUpperCase() && !state.paper) return;
-      state.paper = paperColor.value; paperHex.textContent = hex; paperReset.hidden = false; render();
+    // Стиль, цвет бумаги и знакомый компонент выбора цвета GeoLoom
+    paperPick.addEventListener('click', () => {
+      if (!colorPop.hidden && pickerTarget === 'paper') closeColorPicker(false); else openColorPicker('paper', paperPick);
     });
-    paperReset.addEventListener('click', () => { state.paper = null; paperColor.value = STYLES[state.style].paper; paperHex.textContent = STYLES[state.style].paper.toUpperCase(); paperReset.hidden = true; render(); });
-    legendRadius.addEventListener('input', () => { state.legendRadius = Number(legendRadius.value); radiusOut.textContent = fmtRadius(state.legendRadius); render(); });
+    paperReset.addEventListener('click', () => { hideColorPickerSilent(); state.paper = null; syncPaperUI(); render(); queueThumbs(); });
+    cpMore.addEventListener('click', () => {
+      pickerExpanded = !pickerExpanded; cpHsv.hidden = !pickerExpanded; cpMore.setAttribute('aria-expanded', String(pickerExpanded)); paintPicker(); positionColorPop();
+    });
+    cpCancel.addEventListener('click', () => closeColorPicker(false));
+    cpApply.addEventListener('click', () => closeColorPicker(true));
+    cpAuto.addEventListener('click', applyPickerAuto);
+    paperHexInput.addEventListener('input', () => {
+      const norm = normalizeHex(paperHexInput.value);
+      if (norm) { setPickerDraftFromColor(norm); applyPickerPreview(); }
+      else paperHexInput.classList.add('is-invalid');
+    });
+    paperHexInput.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault(); const norm = normalizeHex(paperHexInput.value);
+      if (norm) { setPickerDraftFromColor(norm); applyPickerPreview(); closeColorPicker(true); }
+      else { paperHexInput.classList.add('is-invalid'); showToast('Введите HEX-код, например #F7F2E7'); }
+    });
+    function setSvFromPointer(e) {
+      const r = cpSv.getBoundingClientRect();
+      const s = clamp((e.clientX - r.left) / r.width, 0, 1), v = clamp(1 - (e.clientY - r.top) / r.height, 0, 1);
+      setPickerDraftFromHsv(pickerDraft.h, s, v); applyPickerPreview();
+    }
+    cpSv.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      svDragging = true; try { cpSv.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      setSvFromPointer(e); e.preventDefault();
+    });
+    cpSv.addEventListener('pointermove', e => { if (!svDragging) return; setSvFromPointer(e); e.preventDefault(); });
+    function endSv(e) {
+      if (!svDragging) return; svDragging = false;
+      try { if (e && cpSv.hasPointerCapture(e.pointerId)) cpSv.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+    }
+    cpSv.addEventListener('pointerup', endSv);
+    cpSv.addEventListener('pointercancel', endSv);
+    cpHue.addEventListener('input', () => { setPickerDraftFromHsv(Number(cpHue.value) || 0, pickerDraft.s, pickerDraft.v); applyPickerPreview(); });
+    document.addEventListener('click', e => {
+      if (!colorPop.hidden && !e.target.closest('#colorPop') && !e.target.closest('.paper-block') && !e.target.closest('.obj-color-more')) closeColorPicker(false);
+    });
+    mapTintRange.addEventListener('input', () => { state.mapTint = Number(mapTintRange.value) || 0; mapTintOut.textContent = `${state.mapTint}%`; render(); queueThumbs(); });
 
     // Лист
-    formatSel.addEventListener('change', () => { state.format = formatSel.value; render(); });
-    dpiSel.addEventListener('change', () => { state.dpi = Number(dpiSel.value) || 300; render(); });
+    formatSel.addEventListener('change', () => { state.format = formatSel.value; clampMarginsForPage(); syncSheetUI(); render(); syncObjectUI(); });
+    dpiSel.addEventListener('change', () => { state.dpi = Number(dpiSel.value) || 300; updateMeta(); });
     $$('#orientSeg button').forEach(btn => btn.addEventListener('click', () => {
       if (state.orientation === btn.dataset.orient) return;
-      state.orientation = btn.dataset.orient; syncSheetUI(); render();
+      state.orientation = btn.dataset.orient; clampMarginsForPage(); syncSheetUI(); render(); syncObjectUI();
     }));
-    marginRange.addEventListener('input', () => { state.margin = Number(marginRange.value) || 12; marginOut.textContent = `${state.margin} мм`; render(); });
+    [['t', marginTop], ['r', marginRight], ['b', marginBottom], ['l', marginLeft]].forEach(([side, input]) => input.addEventListener('change', () => {
+      const dims = pageDims(), horizontal = side === 'l' || side === 'r';
+      const opp = side === 'l' ? state.margins.r : side === 'r' ? state.margins.l : side === 't' ? state.margins.b : state.margins.t;
+      const allowed = Math.max(0, Math.min(100, Math.floor((horizontal ? dims.w : dims.h) * .72 - opp)));
+      const v = clamp(Math.round(Number(input.value) || 0), 0, allowed);
+      state.margins[side] = v; input.value = String(v); render(); syncObjectUI();
+    }));
     shiftX.addEventListener('input', () => { state.map.x = Number(shiftX.value) || 0; syncMapSummary(); render(); });
     shiftY.addEventListener('input', () => { state.map.y = Number(shiftY.value) || 0; syncMapSummary(); render(); });
-    mapScale.addEventListener('input', () => { state.map.scale = Number(mapScale.value) || 1; syncMapSummary(); render(); });
+    mapScale.addEventListener('input', () => { state.map.scale = Number(mapScale.value) || 1; syncMapControls(); render(); });
+    zoomInBtn.addEventListener('click', () => zoomStageStep(1));
+    zoomOutBtn.addEventListener('click', () => zoomStageStep(-1));
     $('#resetMapBtn').addEventListener('click', () => { state.map = { x: 0, y: 0, scale: 1 }; syncMapControls(); render(); });
-    resetLayoutBtn.addEventListener('click', () => { state.positions = {}; selected = null; guides = null; dragging = null; render(); showToast('Объекты возвращены на места стиля'); });
+    resetLayoutBtn.addEventListener('click', () => {
+      state.positions = {}; selected = null; hoverKey = null; guides = null; dragging = null;
+      render(); syncObjectUI(); showToast('Объекты возвращены на места стиля');
+    });
 
-    // Подписи
-    titleInput.addEventListener('input', () => { state.title = titleInput.value; render(); queueThumbs(); });
-    subtitleInput.addEventListener('input', () => { state.subtitle = subtitleInput.value; render(); queueThumbs(); });
-    authorInput.addEventListener('input', () => { state.author = authorInput.value; render(); queueThumbs(); });
+    // Подписи и координатная сетка
+    titleInput.addEventListener('input', () => { state.title = titleInput.value; render(); queueThumbs(); if (selected === 'title') syncObjectUI(); });
+    subtitleInput.addEventListener('input', () => { state.subtitle = subtitleInput.value; render(); queueThumbs(); if (selected === 'title') syncObjectUI(); });
+    authorInput.addEventListener('input', () => { state.author = authorInput.value; render(); queueThumbs(); if (selected === 'title') syncObjectUI(); });
+    coordGridToggle.addEventListener('change', () => { state.show.coordGrid = coordGridToggle.checked; render(); });
+    coordFontRange.addEventListener('input', () => { state.coordFont = Number(coordFontRange.value) || 2.1; coordFontOut.textContent = `${fmtOne(state.coordFont)} мм`; render(); });
+    coordFontFamilySel.addEventListener('change', () => { state.coordFontFamily = coordFontFamilySel.value; render(); });
+    coordWeightSel.addEventListener('change', () => { state.coordWeight = Number(coordWeightSel.value) || 600; render(); });
+    coordPlaceSeg.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-coord-place]'); if (!btn) return;
+      state.coordPlace = btn.dataset.coordPlace; syncTextUI(); render();
+    });
+    coordOffsetX.addEventListener('input', () => {
+      state.coordOffsetX = clamp(Number(coordOffsetX.value) || 0, -40, 40);
+      coordOffsetXOut.textContent = `${fmtOne(state.coordOffsetX)} мм`; render();
+    });
+    coordOffsetY.addEventListener('input', () => {
+      state.coordOffsetY = clamp(Number(coordOffsetY.value) || 0, -40, 40);
+      coordOffsetYOut.textContent = `${fmtOne(state.coordOffsetY)} мм`; render();
+    });
 
-    // Чипы объектов
+    // Чипы объектов на листе
     $$('.mx-chips [data-toggle]').forEach(btn => btn.addEventListener('click', () => {
       const key = btn.dataset.toggle;
       state.show[key] = !state.show[key];
-      if (key === 'legend' && !state.show.legend && selected === 'legend') selected = null;
-      if (key === 'north' && !state.show.north && selected === 'north') selected = null;
-      if (key === 'scale' && !state.show.scale && selected === 'scale') selected = null;
-      syncChips(); render();
+      if (!state.show[key] && (key === 'title' || key === 'legend' || key === 'north' || key === 'scale') && selected === key) selected = null;
+      syncChips(); render(); syncObjectUI();
     }));
+    knifeBtn.addEventListener('click', () => {
+      state.tool = state.tool === 'knife' ? null : 'knife';
+      hoverKey = null; guides = null; dragging = null;
+      syncChips(); render();
+      if (state.tool === 'knife') showToast('Нож: выберите фрагмент — он заполнит рамку без пустых вырезов', 2400);
+    });
+    resetCropBtn.addEventListener('click', () => {
+      state.crop = { l: 0, r: 0, t: 0, b: 0 }; render(); syncChips(); syncObjectUI(); showToast('Кадрирование карты сброшено');
+    });
+
+    // Настройки выбранного объекта
+    objectPick.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-select]'); if (!btn || btn.disabled) return;
+      selected = btn.dataset.select; hoverKey = null; guides = null; syncObjectUI(); render();
+    });
+    objRadius.addEventListener('input', () => {
+      if (!selected || selected === 'north') return;
+      state.radii[selected] = Number(objRadius.value) || 0; objRadiusOut.textContent = fmtRadius(state.radii[selected]); render();
+    });
+    objScaleRange.addEventListener('input', () => {
+      if (!selected) return;
+      applyObjectScale(selected, (Number(objScaleRange.value) || 100) / 100);
+      const pct = Math.round(state.scales[selected] * 100); objScaleRange.value = String(pct); objScaleOut.textContent = `${pct}%`;
+      render();
+    });
+    objX.addEventListener('change', commitObjectXY); objY.addEventListener('change', commitObjectXY);
+    objVisible.addEventListener('change', () => {
+      if (!selected || selected === 'watermark') return;
+      state.show[selected] = objVisible.checked;
+      syncChips(); render(); syncObjectUI();
+    });
+    objLock.addEventListener('change', () => { if (selected) { objCfg(selected).locked = objLock.checked; render(); } });
+    const moveLayer = front => {
+      if (!selected) return;
+      const z = [...(state.zOrder || defaultZOrder())], i = z.indexOf(selected);
+      if (i < 0) return;
+      z.splice(i, 1); if (front) z.push(selected); else z.unshift(selected);
+      state.zOrder = z; render(); syncObjectUI();
+    };
+    objFront.addEventListener('click', () => moveLayer(true));
+    objBack.addEventListener('click', () => moveLayer(false));
+    objAlignBtns.forEach(btn => btn.addEventListener('click', () => {
+      if (!selected || !layout[selected] || !layout.F || !view) return;
+      const b = layout[selected], F = layout.F;
+      let x = b.x, y = b.y, a = btn.dataset.align;
+      if (a === 'left') x = F.x; else if (a === 'hcenter') x = F.x + (F.w - b.w) / 2; else if (a === 'right') x = F.x + F.w - b.w;
+      else if (a === 'top') y = F.y; else if (a === 'vcenter') y = F.y + (F.h - b.h) / 2; else if (a === 'bottom') y = F.y + F.h - b.h;
+      x = clampAxis(x, b.w, view.w); y = clampAxis(y, b.h, view.h);
+      state.positions[selected] = { x: x / view.w, y: y / view.h };
+      render(); syncObjectUI();
+    }));
+    objOpacity.addEventListener('input', () => {
+      if (!selected) return;
+      const v = clamp(Number(objOpacity.value) || 100, 20, 100);
+      objCfg(selected).opacity = v; objOpacityOut.textContent = `${v}%`; render();
+    });
+    objRotate.addEventListener('input', () => {
+      if (!selected) return;
+      const v = clamp(Number(objRotate.value) || 0, -30, 30);
+      objCfg(selected).rotate = v; objRotateOut.textContent = `${v > 0 ? '+' : ''}${v}°`; render();
+    });
+    objFill.addEventListener('change', () => { if (selected) { objCfg(selected).fill = objFill.checked; render(); } });
+    objBorder.addEventListener('change', () => { if (selected) { objCfg(selected).border = objBorder.checked; render(); } });
+    objAccent.addEventListener('change', () => { if (selected) { objCfg(selected).accent = objAccent.checked; render(); } });
+    objFontFamily.addEventListener('change', () => { if (!selected) return; objCfg(selected).font = objFontFamily.value; render(); syncObjectUI(); });
+    objFontScale.addEventListener('input', () => {
+      if (!selected) return;
+      const v = clamp(Number(objFontScale.value) || 100, 70, 160);
+      objCfg(selected).fontScale = v; objFontScaleOut.textContent = `Кегль ${v}%`; render(); syncObjectUI();
+    });
+    [['weight', objTitleWeight, 'change'], ['align', objTitleAlign, 'change'], ['italic', objTitleItalic, 'change'], ['upper', objTitleUpper, 'change'], ['showSub', objTitleSub, 'change'], ['showAuthor', objTitleAuthor, 'change']].forEach(([prop, input, ev]) => input.addEventListener(ev, () => {
+      if (selected !== 'title') return;
+      const cfg = objCfg('title');
+      cfg[prop] = input.type === 'checkbox' ? input.checked : input.value;
+      render(); syncObjectUI();
+    }));
+    objLegendDensity.addEventListener('change', () => { if (selected !== 'legend') return; objCfg('legend').density = objLegendDensity.value; render(); syncObjectUI(); });
+    objLegendTitleScale.addEventListener('input', () => {
+      if (selected !== 'legend') return;
+      const v = clamp(Number(objLegendTitleScale.value) || 100, 70, 150);
+      objCfg('legend').titleScale = v; objLegendTitleScaleOut.textContent = `${v}%`; render(); syncObjectUI();
+    });
+    objScaleUnits.addEventListener('change', () => { if (selected !== 'scale') return; objCfg('scale').units = objScaleUnits.value; render(); });
+    objScaleStyle.addEventListener('change', () => { if (selected !== 'scale') return; objCfg('scale').barStyle = objScaleStyle.value; render(); });
+    objScaleSegments.addEventListener('input', () => {
+      if (selected !== 'scale') return;
+      const v = clamp(Math.round(Number(objScaleSegments.value) || 3), 2, 6);
+      objCfg('scale').segments = v; objScaleSegmentsOut.textContent = String(v); render();
+    });
+    objScaleLabels.addEventListener('change', () => { if (selected !== 'scale') return; objCfg('scale').labels = objScaleLabels.checked; render(); });
+    objScaleTicks.addEventListener('change', () => { if (selected !== 'scale') return; objCfg('scale').ticks = objScaleTicks.checked; render(); });
+    objNorthVariant.addEventListener('change', () => { if (selected !== 'north') return; objCfg('north').variant = objNorthVariant.value; render(); });
+    objNorthRing.addEventListener('change', () => { if (selected !== 'north') return; objCfg('north').ring = objNorthRing.checked; render(); });
+    objNorthLetter.addEventListener('change', () => { if (selected !== 'north') return; objCfg('north').letter = objNorthLetter.checked; render(); });
+    objNorthMag.addEventListener('change', () => {
+      state.show.mag = objNorthMag.checked; syncChips(); render(); syncObjectUI();
+    });
+    objWatermarkLogo.addEventListener('input', () => {
+      if (selected !== 'watermark') return;
+      const v = clamp(Number(objWatermarkLogo.value) || 100, 70, 140);
+      objCfg('watermark').logoScale = v; objWatermarkLogoOut.textContent = `${v}%`; render();
+    });
+    objReset.addEventListener('click', () => {
+      if (!selected) return;
+      const key = selected;
+      delete state.positions[key]; state.scales[key] = 1;
+      state.objStyles[key] = defaultObjStyles()[key];
+      if (key !== 'north') state.radii[key] = defaultRadius(key);
+      if (key === 'legend') { state.legendOrder = []; state.legendHidden = []; state.legendTitle = true; }
+      guides = null; dragging = null; hoverKey = null; render(); syncObjectUI(); showToast('Объект сброшен');
+    });
+    legendTitleToggle.addEventListener('change', () => { state.legendTitle = legendTitleToggle.checked; render(); });
+    legendItemsList.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-action]'); if (!btn) return;
+      const action = btn.dataset.action, id = btn.dataset.id, all = getLegendModel(state).all;
+      const hidden = new Set(state.legendHidden || []);
+      if (action === 'toggle') { if (hidden.has(id)) hidden.delete(id); else hidden.add(id); state.legendHidden = [...hidden]; }
+      else {
+        const ids = all.map(s => s.id), i = ids.indexOf(id), j = action === 'up' ? i - 1 : i + 1;
+        if (i < 0 || j < 0 || j >= ids.length) return;
+        [ids[i], ids[j]] = [ids[j], ids[i]]; state.legendOrder = ids;
+      }
+      render(); syncObjectUI();
+    });
 
     // Камера / обновить
     $('#cameraSeg').addEventListener('click', e => {
@@ -1222,7 +2556,8 @@
     // Пример карты
     $('#demoSeg').addEventListener('click', e => {
       const btn = e.target.closest('button[data-demo]'); if (!btn || state.demoLayer === btn.dataset.demo) return;
-      state.demoLayer = btn.dataset.demo; syncSegs(); renderThumbs(); render();
+      state.demoLayer = btn.dataset.demo; state.legendOrder = []; state.legendHidden = [];
+      syncSegs(); renderThumbs(); render(); syncObjectUI();
     });
 
     // Формат файла и скачивание
@@ -1246,7 +2581,11 @@
     $('#closeBtn').addEventListener('click', closeDialog);
     $('#cancelBtn').addEventListener('click', closeDialog);
     $('#reopenBtn').addEventListener('click', openDialog);
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !dialog.hidden) { closeDialog(); e.preventDefault(); } });
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      if (!colorPop.hidden) { closeColorPicker(false); e.preventDefault(); return; }
+      if (!dialog.hidden) { closeDialog(); e.preventDefault(); }
+    });
 
     // Верхняя панель прототипа
     themeBtn.addEventListener('click', () => {
@@ -1255,6 +2594,8 @@
     $('#resetAllBtn').addEventListener('click', () => { resetDialog(); showToast('Прототип сброшен'); });
 
     window.addEventListener('resize', scheduleRender);
+    window.addEventListener('resize', positionColorPop);
+    $$('.mx-panel').forEach(panel => panel.addEventListener('scroll', positionColorPop));
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(scheduleRender).observe(stage);
   }
 
@@ -1262,26 +2603,43 @@
   // Загрузка изображений и запуск
   // ---------------------------------------------------------------------------
   function preload() {
-    return Promise.all(Object.entries(DEMO).map(([id, d]) => new Promise(resolve => {
+    const imgs = Promise.all(Object.entries(DEMO).map(([id, d]) => new Promise(resolve => {
       const img = new Image();
       img.onload = () => { images[id] = img; resolve(); };
       img.onerror = () => { images[id] = img; resolve(); };
       img.src = d.img;
     })));
+    const logo = new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => { logoImg = img; resolve(); };
+      img.onerror = () => { logoImg = null; resolve(); };
+      img.src = '../../brand/128.png';
+    });
+    return Promise.all([imgs, logo]);
   }
 
   window.__exportProto = {
     getState: () => JSON.parse(JSON.stringify(state)),
-    getLayout: () => layout ? { F: layout.F, legend: layout.legend, title: layout.title, north: layout.north, scale: layout.scale } : null,
-    getSelected: () => selected
+    getLayout: () => layout ? {
+      F: layout.F, mapRect: layout.mapRect, cropRect: layout.cropRect, base: layout.base, legendPlan: layout.legendPlan,
+      legend: layout.legend, title: layout.title, north: layout.north, scale: layout.scale, watermark: layout.watermark
+    } : null,
+    getSelected: () => selected,
+    getHover: () => hoverKey,
+    magDeclination: (lat, lon, year) => wmmDeclination(lat, lon, 0, year),
+    magCenter: () => layout ? mapCenterDeclination(state, layout.F) : null,
+    geoDate: () => ({ year: GEO_YEAR, label: GEO_DATE_LABEL })
   };
 
   preload().then(() => {
+    buildColorSwatches();
+    buildObjSwatches();
     setStyleInitialControls();
     bindEvents();
     syncControls();
     updateThemeBtn();
     renderThumbs();
     render();
+    syncObjectUI();
   });
 })();

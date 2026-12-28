@@ -50,13 +50,18 @@
             <button type="button" data-camera="tilt" aria-pressed="false">С ракурса</button>
           </div>
           <div class="mx-toolbar-right">
+            <button type="button" class="mx-tool-btn" id="resetCropBtn" title="Сбросить кадрирование карты" hidden>⌫ <span>Сбросить кадр</span></button>
             <button type="button" class="mx-tool-btn" id="resetLayoutBtn" title="Вернуть объекты на места стиля" hidden>↺ <span>Сбросить положение</span></button>
             <button type="button" class="mx-tool-btn" id="refreshBtn">↻ <span>Обновить вид</span></button>
           </div>
         </div>
 
         <div class="mx-stage" id="previewStage">
-          <canvas id="previewCanvas" width="800" height="566" role="img" aria-label="Предпросмотр листа карты. Перетаскивайте карту и объекты мышью."></canvas>
+          <canvas id="previewCanvas" width="800" height="566" role="img" aria-label="Предпросмотр листа карты. Перетаскивайте карту и объекты; колесо мыши приближает лист."></canvas>
+          <div class="mx-zoom" role="group" aria-label="Масштаб листа в редакторе">
+            <button type="button" class="mx-zoom-btn" id="zoomInBtn" title="Приблизить лист (колесо мыши)" aria-label="Приблизить лист">+</button>
+            <button type="button" class="mx-zoom-btn" id="zoomOutBtn" title="Отдалить лист" aria-label="Отдалить лист">−</button>
+          </div>
           <div class="mx-loading" id="loadingOverlay" hidden>
             <span class="mx-loading-pill"><i class="mx-spinner" aria-hidden="true"></i><span id="loadingText">Захват вида…</span></span>
           </div>
@@ -65,12 +70,15 @@
         <div class="mx-under">
           <div class="mx-chips" role="group" aria-label="Объекты на листе">
             <button type="button" class="chip" data-toggle="frame" aria-pressed="true" title="Показать или скрыть рамку">Рамка</button>
+            <button type="button" class="chip" data-toggle="title" aria-pressed="true" title="Показать или скрыть название и подписи на листе">Название</button>
             <button type="button" class="chip" data-toggle="legend" aria-pressed="true" title="Показать или скрыть легенду на листе">Легенда</button>
             <button type="button" class="chip" data-toggle="scale" aria-pressed="true" title="Показать или скрыть масштабную линейку">Масштаб</button>
             <button type="button" class="chip" data-toggle="north" aria-pressed="true" title="Показать или скрыть стрелку севера">Север</button>
-            <button type="button" class="chip" data-toggle="grid" aria-pressed="false" title="Показать сетку 5 мм и включить привязку к ней">Сетка</button>
+            <button type="button" class="chip" data-toggle="grid" aria-pressed="false" title="Показать сетку 5 мм и включить привязку к ней">Сетка 5 мм</button>
+            <button type="button" class="chip" data-toggle="mag" aria-pressed="false" title="Показать реальные изогоны магнитного склонения по WMM2025 и магнитную стрелку">Магн. сетка</button>
+            <button type="button" class="chip chip-tool" id="knifeBtn" aria-pressed="false" title="Нож: выделить фрагмент карты; он заполнит рамку без пустых вырезов"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 20 15 5l4 2-9 13H3Z"/><path d="m16 17 4 3"/><path d="m14 8 4 2"/></svg>Нож</button>
           </div>
-          <span class="mx-hint" aria-hidden="true">Тяните карту и объекты · <kbd>Alt</kbd> — без привязки</span>
+          <span class="mx-hint" id="underHint" aria-hidden="true">Тяните объекты · <kbd>Alt</kbd> без привязки</span>
         </div>
       </section>
 
@@ -79,22 +87,25 @@
           <button type="button" role="tab" id="tabStyle" data-tab="style" aria-selected="true" aria-controls="panelStyle">Стиль</button>
           <button type="button" role="tab" id="tabSheet" data-tab="sheet" aria-selected="false" aria-controls="panelSheet" tabindex="-1">Лист</button>
           <button type="button" role="tab" id="tabText" data-tab="text" aria-selected="false" aria-controls="panelText" tabindex="-1">Подписи</button>
+          <button type="button" role="tab" id="tabObject" data-tab="object" aria-selected="false" aria-controls="panelObject" tabindex="-1">Объект</button>
         </div>
 
         <div class="mx-panel" id="panelStyle" role="tabpanel" aria-labelledby="tabStyle" data-panel="style">
           <div class="style-grid" id="styleGrid" role="group" aria-label="Стиль оформления"></div>
-          <div class="style-caption" id="styleCaption" aria-live="polite"><strong id="styleName"></strong><span id="styleDesc"></span></div>
-          <div class="paper-row">
-            <label class="paper-label" for="paperColor">Бумага</label>
-            <input type="color" id="paperColor" aria-label="Цвет бумаги">
-            <span class="hex" id="paperHex">#F7F2E7</span>
-            <button type="button" class="link-btn" id="paperReset" hidden>Сбросить</button>
+          <div class="paper-block">
+            <button type="button" class="color-trigger" id="paperPick" aria-haspopup="dialog" aria-expanded="false" title="Выбрать цвет бумаги">
+              <span class="color-chip" id="paperChip"></span>
+              <span class="color-meta"><small>Бумага</small><b id="paperHex">#F7F2E7</b></span>
+              <span class="color-caret" aria-hidden="true">▾</span>
+            </button>
+            <button type="button" class="link-btn" id="paperReset" hidden>Сброс</button>
           </div>
           <div class="mx-field">
-            <label class="field-head" for="legendRadius"><span>Скругление легенды</span><output id="radiusOut">0,3 мм</output></label>
-            <input type="range" id="legendRadius" min="0" max="6" step="0.5" value="0.3">
+            <label class="field-head" for="mapTintRange"><span>Тонирование карты</span><output id="mapTintOut">0%</output></label>
+            <input type="range" id="mapTintRange" min="0" max="100" step="5" value="0">
+            <p class="hint">0% — цвета карты как в исходнике; стиль сам их не меняет.</p>
           </div>
-          <p class="hint">У объектов листа нет теней. Положение легенды, заголовка, севера и масштаба можно менять на превью.</p>
+          <p class="hint">Нажмите на объект на листе, чтобы настроить его.</p>
         </div>
 
         <div class="mx-panel" id="panelSheet" role="tabpanel" aria-labelledby="tabSheet" data-panel="sheet" hidden>
@@ -121,8 +132,13 @@
             </div>
           </div>
           <div class="mx-field">
-            <label class="field-head" for="marginRange"><span>Поля</span><output id="marginOut">12 мм</output></label>
-            <input type="range" id="marginRange" min="5" max="30" step="1" value="12">
+            <span class="field-head"><span>Поля карты, мм</span><span class="hint-inline">с любой стороны</span></span>
+            <div class="margins-grid">
+              <label>Сверху<input type="number" id="marginTop" min="0" max="100" step="1" value="12" aria-label="Поле сверху, мм"></label>
+              <label>Справа<input type="number" id="marginRight" min="0" max="100" step="1" value="12" aria-label="Поле справа, мм"></label>
+              <label>Снизу<input type="number" id="marginBottom" min="0" max="100" step="1" value="12" aria-label="Поле снизу, мм"></label>
+              <label>Слева<input type="number" id="marginLeft" min="0" max="100" step="1" value="12" aria-label="Поле слева, мм"></label>
+            </div>
           </div>
           <details class="mx-fold" id="positionFold">
             <summary><span>Положение карты</span><span class="fold-meta" id="posSummary">100% · по центру</span></summary>
@@ -142,7 +158,7 @@
               <button type="button" class="link-btn" id="resetMapBtn">Вернуть карту по центру</button>
             </div>
           </details>
-          <p class="hint">Карту можно тянуть прямо в превью, колесо мыши меняет масштаб вокруг курсора. Двойной клик по карте сбрасывает её положение.</p>
+          <p class="hint">Карту можно тянуть прямо в превью. Колесо мыши и кнопки + / − приближают весь лист в редакторе (Space+перетаскивание — сдвиг вида), а ползунок ниже меняет масштаб самой карты внутри рамки. Двойной клик по карте сбрасывает её положение.</p>
         </div>
 
         <div class="mx-panel" id="panelText" role="tabpanel" aria-labelledby="tabText" data-panel="text" hidden>
@@ -159,8 +175,257 @@
             <input type="text" id="authorInput" maxlength="120" autocomplete="off" placeholder="Имя · дата">
           </div>
           <p class="hint">Пустые поля не выводятся на лист.</p>
+          <div class="panel-subhead">Координатная сетка</div>
+          <label class="mx-check"><input type="checkbox" id="coordGridToggle" checked><span>Сетка и подписи координат</span></label>
+          <div class="mx-field">
+            <label class="field-head" for="coordFontRange"><span>Размер подписей сетки</span><output id="coordFontOut">2,1 мм</output></label>
+            <input type="range" id="coordFontRange" min="1.2" max="3.6" step="0.1" value="2.1">
+          </div>
+          <div class="grid-2">
+            <div class="mx-field">
+              <label for="coordFontFamily">Шрифт подписей</label>
+              <select id="coordFontFamily">
+                <option value="auto">Как в стиле</option>
+                <option value="sans">Без засечек</option>
+                <option value="serif">С засечками</option>
+                <option value="mono">Моноширинный</option>
+                <option value="cond">Узкий</option>
+              </select>
+            </div>
+            <div class="mx-field">
+              <label for="coordWeight">Насыщенность</label>
+              <select id="coordWeight">
+                <option value="400">Обычная</option>
+                <option value="600" selected>Полужирная</option>
+                <option value="700">Жирная</option>
+              </select>
+            </div>
+          </div>
+          <div class="mx-field">
+            <span>Положение подписей</span>
+            <div class="seg seg-wide" id="coordPlaceSeg" role="group" aria-label="Положение подписей координат">
+              <button type="button" data-coord-place="inside" aria-pressed="true">Внутри карты</button>
+              <button type="button" data-coord-place="frame" aria-pressed="false">На рамке</button>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="mx-field">
+              <label class="field-head" for="coordOffsetX"><span>Сдвиг X</span><output id="coordOffsetXOut">0 мм</output></label>
+              <input type="range" id="coordOffsetX" min="-40" max="40" step="0.5" value="0">
+            </div>
+            <div class="mx-field">
+              <label class="field-head" for="coordOffsetY"><span>Сдвиг Y</span><output id="coordOffsetYOut">0 мм</output></label>
+              <input type="range" id="coordOffsetY" min="-40" max="40" step="0.5" value="0">
+            </div>
+          </div>
+          <p class="hint">«На рамке» выносит широту и долготу в поля за картой; сдвиг X/Y двигает подписи дальше, в том числе на внешнюю рамку и поля листа. Отрицательные значения — левее и выше.</p>
+        </div>
+
+        <div class="mx-panel" id="panelObject" role="tabpanel" aria-labelledby="tabObject" data-panel="object" hidden>
+          <div id="objectEmpty" class="object-empty">
+            <strong>Настройки объекта</strong>
+            <span>Выберите заголовок, легенду, север или масштаб на листе либо в списке. У выбранного блока справа сверху появится уголок для изменения размера.</span>
+          </div>
+          <div class="object-pick" id="objectPick" role="group" aria-label="Объекты на листе">
+            <button type="button" data-select="title">Название</button>
+            <button type="button" data-select="legend">Легенда</button>
+            <button type="button" data-select="scale">Масштаб</button>
+            <button type="button" data-select="north">Север</button>
+            <button type="button" data-select="watermark">Логотип</button>
+          </div>
+          <div id="objectProps" hidden>
+            <div class="obj-head">
+              <strong id="objName"></strong>
+              <span id="objMeta"></span>
+              <button type="button" class="link-btn" id="objReset">Сбросить</button>
+            </div>
+
+            <div class="obj-quick">
+              <label class="mx-check"><input type="checkbox" id="objVisible" checked><span>Виден</span></label>
+              <label class="mx-check"><input type="checkbox" id="objLock"><span>Закрепить</span></label>
+              <div class="obj-zbtns">
+                <button type="button" class="mini-btn" id="objBack" title="Опустить объект ниже">↓ слой</button>
+                <button type="button" class="mini-btn" id="objFront" title="Поднять объект выше">↑ слой</button>
+              </div>
+            </div>
+
+            <div class="mx-field">
+              <span class="field-head"><span>Выравнивание по рамке</span><span class="hint-inline">6 позиций</span></span>
+              <div class="obj-align-grid" role="group" aria-label="Выровнять объект по рамке карты">
+                <button type="button" data-align="left" title="По левому краю рамки">⇤</button>
+                <button type="button" data-align="hcenter" title="По центру рамки">↔</button>
+                <button type="button" data-align="right" title="По правому краю рамки">⇥</button>
+                <button type="button" data-align="top" title="По верхнему краю рамки">⤒</button>
+                <button type="button" data-align="vcenter" title="По середине рамки">↕</button>
+                <button type="button" data-align="bottom" title="По нижнему краю рамки">⤓</button>
+              </div>
+            </div>
+
+            <div class="obj-duo">
+              <div class="mx-field">
+                <label class="field-head" for="objOpacity"><span>Прозрачность</span><output id="objOpacityOut">100%</output></label>
+                <input type="range" id="objOpacity" min="20" max="100" step="5" value="100">
+              </div>
+              <div class="mx-field">
+                <label class="field-head" for="objRotate"><span>Поворот</span><output id="objRotateOut">0°</output></label>
+                <input type="range" id="objRotate" min="-30" max="30" step="1" value="0">
+              </div>
+            </div>
+
+            <div class="mx-field" id="objRadiusWrap">
+              <label class="field-head" for="objRadius"><span>Скругление углов</span><output id="objRadiusOut">0,3 мм</output></label>
+              <input type="range" id="objRadius" min="0" max="8" step="0.1" value="0.3">
+            </div>
+            <div class="mx-field">
+              <label class="field-head" for="objScaleRange"><span>Размер объекта</span><output id="objScaleOut">100%</output></label>
+              <input type="range" id="objScaleRange" min="55" max="240" step="5" value="100">
+            </div>
+
+            <div class="obj-subhead">Оформление</div>
+            <div class="obj-toggles">
+              <label class="mx-check" id="objFillWrap"><input type="checkbox" id="objFill" checked><span>Подложка</span></label>
+              <label class="mx-check" id="objBorderWrap"><input type="checkbox" id="objBorder" checked><span>Рамка</span></label>
+              <label class="mx-check" id="objAccentWrap"><input type="checkbox" id="objAccent" checked><span>Акцент</span></label>
+            </div>
+            <div class="mx-field" id="objInkWrap">
+              <span class="field-head"><span>Цвет текста / знака</span></span>
+              <div class="mini-swatches" id="objInkRow" role="group" aria-label="Цвет текста или знака"></div>
+            </div>
+            <div class="mx-field" id="objAccentColorWrap">
+              <span class="field-head"><span>Цвет акцента</span></span>
+              <div class="mini-swatches" id="objAccentRow" role="group" aria-label="Цвет акцента"></div>
+            </div>
+            <div class="mx-field" id="objFontWrap">
+              <span class="field-head"><span>Шрифт и кегль</span><span class="hint-inline">внутри блока</span></span>
+              <div class="grid-2">
+                <select id="objFontFamily" aria-label="Семейство шрифта">
+                  <option value="auto">Как в стиле</option>
+                  <option value="sans">Без засечек</option>
+                  <option value="serif">С засечками</option>
+                  <option value="mono">Моноширинный</option>
+                  <option value="cond">Узкий</option>
+                </select>
+                <input type="range" id="objFontScale" min="70" max="160" step="5" value="100" aria-label="Размер текста внутри объекта" title="Размер текста внутри объекта">
+              </div>
+              <span class="hint-inline" id="objFontScaleOut">Кегль 100%</span>
+            </div>
+
+            <div class="obj-specific" data-obj-only="title">
+              <div class="obj-subhead">Заголовок</div>
+              <div class="grid-2">
+                <div class="mx-field"><label for="objTitleWeight">Насыщенность</label>
+                  <select id="objTitleWeight"><option value="auto">Как в стиле</option><option value="regular">Обычная</option><option value="bold">Жирная</option></select>
+                </div>
+                <div class="mx-field"><label for="objTitleAlign">Выравнивание</label>
+                  <select id="objTitleAlign"><option value="auto">Как в стиле</option><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select>
+                </div>
+              </div>
+              <div class="obj-toggles">
+                <label class="mx-check"><input type="checkbox" id="objTitleItalic"><span>Курсив</span></label>
+                <label class="mx-check"><input type="checkbox" id="objTitleUpper"><span>Заглавные</span></label>
+                <label class="mx-check"><input type="checkbox" id="objTitleSub" checked><span>Подзаголовок</span></label>
+                <label class="mx-check"><input type="checkbox" id="objTitleAuthor" checked><span>Автор и дата</span></label>
+              </div>
+            </div>
+
+            <div class="obj-specific" data-obj-only="legend" hidden>
+              <div class="obj-subhead">Легенда</div>
+              <div class="grid-2">
+                <div class="mx-field"><label for="objLegendDensity">Плотность</label>
+                  <select id="objLegendDensity"><option value="compact">Компактно</option><option value="normal">Обычная</option><option value="spacious">Просторно</option></select>
+                </div>
+                <div class="mx-field"><label class="field-head" for="objLegendTitleScale"><span>Заголовок</span><output id="objLegendTitleScaleOut">100%</output></label>
+                  <input type="range" id="objLegendTitleScale" min="70" max="150" step="5" value="100">
+                </div>
+              </div>
+              <div id="legendItemsWrap">
+                <div class="obj-subhead">Элементы легенды</div>
+                <div id="legendItemsList" class="legend-order"></div>
+                <label class="mx-check"><input type="checkbox" id="legendTitleToggle" checked><span>Заголовок «Легенда»</span></label>
+              </div>
+            </div>
+
+            <div class="obj-specific" data-obj-only="scale" hidden>
+              <div class="obj-subhead">Масштабная линейка</div>
+              <div class="grid-2">
+                <div class="mx-field"><label for="objScaleUnits">Единицы</label>
+                  <select id="objScaleUnits"><option value="km">Километры</option><option value="mi">Мили</option><option value="m">Метры</option></select>
+                </div>
+                <div class="mx-field"><label for="objScaleStyle">Стиль шкалы</label>
+                  <select id="objScaleStyle"><option value="segmented">Контрастные секции</option><option value="solid">Сплошная</option><option value="gradient">Градиент</option></select>
+                </div>
+              </div>
+              <div class="mx-field">
+                <label class="field-head" for="objScaleSegments"><span>Число секций</span><output id="objScaleSegmentsOut">3</output></label>
+                <input type="range" id="objScaleSegments" min="2" max="6" step="1" value="3">
+              </div>
+              <div class="obj-toggles">
+                <label class="mx-check"><input type="checkbox" id="objScaleLabels" checked><span>Подписи</span></label>
+                <label class="mx-check"><input type="checkbox" id="objScaleTicks" checked><span>Деления</span></label>
+              </div>
+            </div>
+
+            <div class="obj-specific" data-obj-only="north" hidden>
+              <div class="obj-subhead">Север и магнитное склонение</div>
+              <div class="mx-field"><label for="objNorthVariant">Форма указателя</label>
+                <select id="objNorthVariant"><option value="auto">Как в стиле</option><option value="arrow">Стрелка</option><option value="rose">Роза ветров</option><option value="minimal">Только стрелка без круга</option></select>
+              </div>
+              <div class="obj-toggles">
+                <label class="mx-check"><input type="checkbox" id="objNorthRing" checked><span>Окружность</span></label>
+                <label class="mx-check"><input type="checkbox" id="objNorthLetter" checked><span>Буква N</span></label>
+                <label class="mx-check"><input type="checkbox" id="objNorthMag"><span>Магнитная сетка</span></label>
+              </div>
+              <div class="mag-readout">
+                <span>Склонение в центре карты</span>
+                <strong id="magValue">+4,1° В</strong>
+              </div>
+              <p class="hint" id="magNote">WMM2025 · рассчитывается по координатам и дате.</p>
+            </div>
+
+            <div class="obj-specific" data-obj-only="watermark" hidden>
+              <div class="obj-subhead">Логотип GeoLoom</div>
+              <div class="mx-field">
+                <label class="field-head" for="objWatermarkLogo"><span>Размер знака</span><output id="objWatermarkLogoOut">100%</output></label>
+                <input type="range" id="objWatermarkLogo" min="70" max="140" step="5" value="100">
+              </div>
+              <p class="hint">Фирменный знак и надпись GeoLoom обязательны на каждом листе.</p>
+            </div>
+
+            <div class="mx-field">
+              <span class="field-head"><span>Положение на листе</span><span class="hint-inline">X / Y, мм</span></span>
+              <div class="xy-row">
+                <input type="number" id="objX" min="0" step="0.5" aria-label="X, мм" title="X, мм">
+                <input type="number" id="objY" min="0" step="0.5" aria-label="Y, мм" title="Y, мм">
+              </div>
+            </div>
+          </div>
         </div>
       </aside>
+    </div>
+
+    <div class="color-pop" id="colorPop" role="dialog" aria-label="Выбор цвета" hidden>
+      <div class="cp-title" id="cpTitle">Цвет</div>
+      <div class="color-swatches" id="colorSwatches" role="group" aria-label="Образцы"></div>
+      <div class="cp-code">
+        <button type="button" class="cp-more" id="cpMore" aria-expanded="false">Свой цвет <span class="cp-chev" aria-hidden="true">⌄</span></button>
+        <div class="cp-preview-row">
+          <span class="cp-preview" id="cpPreview" aria-hidden="true"></span>
+          <input type="text" id="paperHexInput" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Код HEX">
+        </div>
+      </div>
+      <div class="cp-hsv" id="cpHsv" hidden>
+        <div class="cp-sv" id="cpSv" tabindex="0" role="group" aria-label="Насыщенность и яркость">
+          <span class="cp-sv-thumb" id="cpSvThumb"></span>
+        </div>
+        <input type="range" id="cpHue" class="cp-hue" min="0" max="359" step="1" aria-label="Оттенок">
+      </div>
+      <div class="cp-actions">
+        <div class="cp-actions-left">
+          <button type="button" class="cp-auto" id="cpAuto" hidden>Как в стиле</button>
+          <button type="button" class="cp-cancel" id="cpCancel">Отмена</button>
+        </div>
+        <button type="button" class="cp-apply" id="cpApply">Применить</button>
+      </div>
     </div>
 
     <footer class="mx-foot">
