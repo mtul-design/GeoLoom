@@ -45,8 +45,8 @@ function perfSnapshot(){
  perfStats.queue.queued=typeof tileQueue!=='undefined'?tileQueue.length:0;
  const reserveMap=typeof reserve!=='undefined'?reserve:null,hdMap=typeof hdReserve!=='undefined'?hdReserve:null;
  let reserveUsed=0,hdUsed=0;
- if(reserveMap)for(const b of reserveMap.values())reserveUsed+=b?.byteLength||0;
- if(hdMap)for(const b of hdMap.values())hdUsed+=b?.byteLength||0;
+ if(typeof reserveBytes!=='number'&&reserveMap)for(const b of reserveMap.values())reserveUsed+=b?.byteLength||0;
+ if(typeof hdReserveBytes!=='number'&&hdMap)for(const b of hdMap.values())hdUsed+=b?.byteLength||0;
  perfStats.cache.reserveBytes=typeof reserveBytes==='number'?reserveBytes:reserveUsed;
  perfStats.cache.hdReserveBytes=typeof hdReserveBytes==='number'?hdReserveBytes:hdUsed;
  const preset=typeof graphicsPreset==='function'?graphicsPreset():null;
@@ -71,19 +71,38 @@ window.__perfSnapshot=perfSnapshot;
 window.__perfReset=perfReset;
 
 function logClamp(s,n){s=String(s??'');return s.length>n?s.slice(0,n-1)+'…':s}
+// Apply the same boundary to new events and records from previous versions.
+function logRedact(value){
+ return String(value??'')
+  .replace(/\bfile:\/\/[^\r\n]*/gi,'[файл]')
+  .replace(/\b[a-z][\w+.-]*:\/\/[^\s"'<>]+/gi,raw=>{
+   try{
+    const u=new URL(raw);
+    if(!/^https?:$/.test(u.protocol))return '[тайл]';
+    const local=u.origin===location.origin&&/^\/[\w.-]+\.(js|css|html|png|ico)$/.test(u.pathname);
+    return u.hostname+(local?u.pathname:'')
+   }catch{return '[адрес]'}
+  })
+  .replace(/(?:[a-z]:[\\/]|\\\\|\/(?:Users|home|tmp)\/)[^\r\n]*/gi,'[путь]')
+  .replace(/\b(?:bbox|token|key|password|authorization|access_token|api_key)\s*[:=]\s*[^\r\n]*/gi,'[скрыто]')
+  .replace(/\b\d{1,2}\/\d+\/\d+\b/g,'[тайл]')
+  .replace(/-?\d{1,3}\.\d{4,}\s*[,; ]\s*-?\d{1,3}\.\d{4,}/g,'[координаты]')
+}
 function logEntrySize(e){try{return JSON.stringify(e).length}catch{return 256}}
 function logSafe(value,depth=0){
  if(value===undefined)return undefined;
  if(value===null||typeof value==='boolean')return value;
  if(typeof value==='number')return Number.isFinite(value)?value:String(value);
- if(typeof value==='string')return logClamp(value,500);
- if(value instanceof Error)return {name:value.name,message:logClamp(value.message,300),stack:logClamp(value.stack||'',1200)};
+ if(typeof value==='string')return logClamp(logRedact(value),500);
+ if(value instanceof Error)return {name:value.name,message:logClamp(logRedact(value.message),300),stack:logClamp(logRedact(value.stack),1200)};
  if(depth>2)return '[глубина]';
  if(Array.isArray(value))return value.slice(0,20).map(v=>logSafe(v,depth+1));
  if(typeof value==='object'){
   const out={};let count=0;
   for(const k of Object.keys(value)){
    if(count++>=25)break;
+   if(logRedact(k)!==k)continue;
+   if(/^(?:__proto__|constructor|prototype|path|file|fileName|appDir|exe|profile|bbox|coords?|coordinates|center|lng|lat|lon|token|secret|password|authorization|apiKey|access_token|key|contents?|notes?|raw|_truncated)$/i.test(k))continue;
    try{const v=logSafe(value[k],depth+1);if(v!==undefined)out[k]=v}catch{}
   }
   return out
@@ -133,11 +152,11 @@ function logEvent(level,category,message,data,stack){
  try{
   logInLog=true;
   level=LOG_LEVELS.includes(level)?level:'info';
-  entry={seq:Math.max(logSeq+1,Date.now()*1000),t:Date.now(),session:logSession,level,category:logClamp(category||'app',40),message:logClamp(message??'',1000)};
+  entry={seq:Math.max(logSeq+1,Date.now()*1000),t:Date.now(),session:logSession,level,category:logClamp(category||'app',40),message:logClamp(logRedact(message),1000)};
   logSeq=entry.seq;
   const safe=logSafeData(data);if(safe!==undefined)entry.data=safe;
-  if(stack)entry.stack=logClamp(stack,2400);
-  if(level==='warn'||level==='error'){const ctx=logsContext();if(Object.keys(ctx).length)entry.ctx=ctx}
+  if(stack)entry.stack=logClamp(logRedact(stack),2400);
+  if(level==='warn'||level==='error'){const ctx=logsContext();if(Object.keys(ctx).length)entry.ctx=logSafeData(ctx)}
   logAppend(entry)
  }catch{}finally{logInLog=false}
  if(entry)logNotify(entry);
@@ -197,7 +216,10 @@ function logWriteFallback(){
 }
 const archiveEnabled=!!(window.__geoLoomAppInfo?.sessionArchive&&window.chrome?.webview);
 function archiveMessage(type,entries){
- if(archiveEnabled)window.chrome.webview.postMessage({type,entries})
+ if(!archiveEnabled)return;
+ if(!entries){window.chrome.webview.postMessage({type});return}
+ // Limit each IPC message even when a flush contains many large stacks.
+ for(let i=0;i<entries.length;i+=16)window.chrome.webview.postMessage({type,entries:entries.slice(i,i+16)})
 }
 window.__geoLoomFlushArchive=()=>{
  window.__geoLoomNetFlush?.();
@@ -234,7 +256,11 @@ function logMerge(rows){
  const seen=new Set(logEntries.map(e=>e.seq));
  for(const e of rows){
   if(!e||typeof e!=='object'||typeof e.message!=='string'||seen.has(e.seq))continue;
-  seen.add(e.seq);logEntries.push(e);logBytes+=logEntrySize(e);
+  if(!Number.isSafeInteger(e.seq)||!Number.isFinite(e.t)||!LOG_LEVELS.includes(e.level))continue;
+  const restored={seq:e.seq,t:e.t,session:logRedact(e.session),level:e.level,category:logRedact(e.category),
+   message:logRedact(e.message),data:logSafeData(e.data),ctx:logSafeData(e.ctx),stack:e.stack?logRedact(e.stack):undefined};
+  if(restored.category==='ui'){restored.message='Действие интерфейса';delete restored.data}
+  seen.add(e.seq);logEntries.push(restored);logBytes+=logEntrySize(restored);
   if((e.seq||0)>logSeq)logSeq=e.seq
  }
  logEntries.sort((a,b)=>(a.seq||0)-(b.seq||0));logTrim()
@@ -488,8 +514,6 @@ function logElMeta(el){
   const info={tag:ctrl.tagName.toLowerCase()};
   if(ctrl.id)info.id=ctrl.id;
   for(const a of ['type','role','data-action','data-satellite-mode','data-scene'])if(ctrl.hasAttribute(a))info[a]=logClamp(ctrl.getAttribute(a),60);
-  const label=ctrl.getAttribute('aria-label')||ctrl.getAttribute('title')||ctrl.textContent||ctrl.value||'';
-  if(label)info.label=logClamp(label.replace(/\s+/g,' ').trim(),80);
   return info
  }catch{return null}
 }
@@ -497,10 +521,9 @@ function logElValue(el){
  try{
   const type=(el.getAttribute('type')||'').toLowerCase();
   if(type==='checkbox'||type==='radio')return el.checked;
-  if(type==='password')return '[скрыто]';
-  if(type==='file')return {name:el.files?.[0]?.name||'',size:el.files?.[0]?.size||0};
-  if(el.tagName==='SELECT'){const o=el.selectedOptions?.[0];return {value:logClamp(el.value,80),label:o?logClamp(o.textContent.trim(),80):''}}
-  return logClamp(el.value,120)
+  if(el.tagName==='SELECT'&&el.id==='fontSize')return {value:logClamp(el.value,8)};
+  if(el.id==='fontSize')return logClamp(el.value,8);
+  return '[скрыто]'
  }catch{return ''}
 }
 function logBindUi(){
@@ -580,7 +603,7 @@ function logMapPerformance(){
  let started=performance.now(),last=null,stopped=null,frames=0,moving=0,gaps=[];
  let settled=[],interrupted=0,tasks=0,longestTask=0,observer;
  // MapLibre destroys the style and its tile managers on context loss.
- let contextLost=false;
+ let contextLost=false,idleReported=false;
  const canSample=()=>!contextLost&&!!map.style?.tileManagers;
  map.on('webglcontextlost',()=>{
   contextLost=true;
@@ -631,6 +654,9 @@ function logMapPerformance(){
   if(document.hidden||!canSample())return;
   const now=performance.now(),ms=now-started;
   if(ms<500)return;
+  const quiet=!frames&&!tasks&&!perfPending&&!perfNetwork.started&&!stopped&&!inMotion();
+  if(quiet&&idleReported){reset(now);return}
+  idleReported=quiet;
   gaps.sort((a,b)=>a-b);
   const loaded=map.areTilesLoaded(),sources={};
   for(const id of ['satellite','hd','heightmap','overview','draw']){

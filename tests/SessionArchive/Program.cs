@@ -17,3 +17,15 @@ for(int i=0;i<5;i++){
 using(var writer=new SessionArchive(folder,e=>throw new Exception(e)))writer.Append("");
 if(Directory.GetFiles(folder).Length!=1||File.ReadAllText(other)!="keep")throw new Exception("unrelated file");
 Console.WriteLine("7 launches, 5 retained, batches and clear OK");
+var warnings = new List<string>();
+using(var writer=new SessionArchive(folder,warnings.Add)){
+    string batch="{\"text\":\""+new string('Я',100000)+"\"}\n";
+    for(int i=0;i<101;i++)writer.Append(batch);
+}
+var log=Directory.GetFiles(folder,"GeoLoom-2*.jsonl").Single();
+if(new FileInfo(log).Length>16*1024*1024||warnings.Count!=1)throw new Exception("unbounded session");
+foreach(var line in File.ReadLines(log))using(JsonDocument.Parse(line)){}
+var diskErrors=new List<string>();
+using(var writer=new SessionArchive(other,diskErrors.Add))writer.Append("{}\n");
+if(diskErrors.Count!=1||diskErrors[0].Contains(folder)||File.ReadAllText(other)!="keep")throw new Exception("archive failure");
+Console.WriteLine("UTF8 byte limit and storage errors OK");
