@@ -814,9 +814,10 @@ b86111c. В открытом видимом окне каждую секунду
 
 ## Реальные скриншоты слоёв · 28.12.2026
 
-Ветка `feature/layer-screenshot-previews`: CSS-заглушки `.lui-pv-*` заменены на настоящие скриншоты всех 30 карточек библиотеки (`app/data/layer-previews/<id>.webp`, 480×365, WebP, ~490 КБ на 30 файлов). Карточка выводит `<img src="data/layer-previews/<id>.webp">`; в `layers-ui.css` остались только размеры контейнера и `object-fit:cover`, при выключенном слое превью приглушается как раньше.
+Ветка `feature/layer-screenshot-previews` (влита в `main` fast-forward `85b5512`): CSS-заглушки `.lui-pv-*` заменены на настоящие скриншоты всех 30 карточек библиотеки (`app/data/layer-previews/<id>.webp`, 480×365, WebP, ~490 КБ на 30 файлов). Карточка выводит `<img src="data/layer-previews/<id>.webp">`; в `layers-ui.css` остались только размеры контейнера и `object-fit:cover`, при выключенном слое превью приглушается как раньше.
 
 - Снимки сделаны с карты Италии: общий вид `12.4, 41.7` zoom `4.55`, для `osm`/`osmOverlay` — zoom `5.0`, `city` — zoom `5.0`, `contours` — zoom `6.3`, `usgs-quakes` — расширенный вид Средиземноморья zoom `4.0` (в кадр попадают актуальные землетрясения). Для `osm` включены все подгруппы улиц (`roads`, `rail`, `buildings`, `names`) и базовые `city`/`line`/`water`, у `osmOverlay` — все подгруппы OSM поверх спутника; на каждый слой ровно один скриншот.
 - Генератор `tools/capture_layer_previews.py` (Playwright + Edge + Pillow, живая сеть для открытых/погодных слоёв) обходит 30 id, включает нужный слой, ждёт тайлы/фичи и сохраняет кадр без UI. Для слоёв с minzoom, погоды и векторов предусмотрены ожидания загрузки; `app/data/layer-previews/` входит в поставку.
 - Ресурсы обновлены в `index.html` и `qa.html`: `layers-ui.css?v=3`, `layers-ui.js?v=4`. `tools/test_layers_library.py` проверяет 30 уникальных загруженных изображений 480×365 и отсутствие классов-заглушек.
-- Проверки: `tools/test_layers_library.py` — OK (панель, библиотека, 30 превью, 14 живых источников); `app/qa.html` — `Atlas QA Don`; `tools/test_startup.py` — OK.
+- Проверки: `tools/test_layers_library.py` — OK (панель, библиотека, 30 превью, 14 живых источников); `app/qa.html` — `Atlas QA Don` на 960×540 и 1920×1080; `tools/test_startup.py` — OK.
+- Сборка: `GeoLoom\GeoLoom.exe` — `ProductVersion 1.0.7+85b5512…`, `GeoLoom/app` совпадает с `app/` (5584 файла), установленная копия `%LOCALAPPDATA%\Programs\GeoLoom` обновлена и запущена.
