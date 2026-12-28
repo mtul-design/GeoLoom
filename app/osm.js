@@ -47,17 +47,21 @@ function syncOSM(){
   show(['rivers','lakes'],false)
  }
  map.setLayerZoomRange('cities',1.5,street?7:24);
- const style=usesOSM()?base+dark+contrast:'';
+ const useOSM=usesOSM(),wantWater=!!preferences.water;
+ const style=(useOSM||wantWater)?base+dark+contrast+(useOSM?'':':water'):'';
  if(style!==osmStyle){
   for(const {id} of osmLayers){map.removeLayer(id);forgetLayerPriority(id)}
   osmLayers.length=0;
   if(!style)map.removeSource('osm');
-  else buildOSM(street,dark,contrast);
+  else buildOSM(street,dark,contrast,!useOSM);
   osmStyle=style;osmWarning=false
  }
  for(const {id,group} of osmLayers){
   if(group==='city')show([id],preferences.city);
-  else if(group==='showRivers'||group==='showLakes')show([id],preferences.water&&$(group).checked);
+  else if(['showRivers','showLakes','riverLabels','lakeLabels'].includes(group)){
+   const showBox=group==='showRivers'||group==='riverLabels'?$('showRivers'):$('showLakes');
+   show([id],preferences.water&&showBox.checked);
+  }
   else show([id],group==='base'||osmEnabled()&&enabledOSM(group))
  }
  updateOpacity()
@@ -68,14 +72,15 @@ function refreshOSM(){
  syncOSM()
 }
 // Only request Shortbread tiles for the current view through the browser cache.
-function buildOSM(street,dark,contrast){
+function buildOSM(street,dark,contrast,waterOnly=false){
  if(!map.getSource('osm'))map.addSource('osm',{type:'vector',
   tiles:['https://vector.openstreetmap.org/shortbread_v1/{z}/{x}/{y}.mvt'],maxzoom:14,
   attribution:'<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>'});
  function add(group,source,type,minzoom,paint,extra={},factor=1){
   const id='osm-'+group+'-'+osmLayers.length;
-  const priority=group==='base'||street&&['showRivers','showLakes'].includes(group)?LAYER_PRIORITY.base:
-   ['showRivers','showLakes'].includes(group)?LAYER_PRIORITY.water:
+  const isWater=['showRivers','showLakes','riverLabels','lakeLabels'].includes(group);
+  const priority=group==='base'||street&&isWater?LAYER_PRIORITY.base:
+   isWater?LAYER_PRIORITY.water:
    ['buildings','roads','rail'].includes(group)?LAYER_PRIORITY.osmOverlay:LAYER_PRIORITY.osmLabels;
   setLayerPriority(id,priority);
   const anchor=priority===LAYER_PRIORITY.base?'overview':layerBefore(id);
@@ -89,8 +94,20 @@ function buildOSM(street,dark,contrast){
   add('base','land','fill',5,{'fill-color':dark?'#263f39':'#d5e7c7'},
    {filter:['in','kind','forest','wood','park','grass','meadow','nature_reserve']});
  }
- add('showLakes','water_polygons','fill',0,{'fill-color':water});
- add('showRivers','water_lines','line',8,{'line-color':street&&dark?'#386383':'#84bdd7','line-width':1.4});
+ add('showLakes','water_polygons','fill',4,{'fill-color':water});
+ add('showRivers','water_lines','line',9,{'line-color':street&&dark?'#386383':'#84bdd7','line-width':['interpolate',['linear'],['zoom'],9,.7,12,1.2,15,1.8]});
+ const waterText={ 'text-color':contrast?'#d8ecff':'#155a8a','text-halo-color':contrast?'#0c1b29':'#f4fbff','text-halo-width':1.5 };
+ add('lakeLabels','water_polygons_labels','symbol',4,waterText,{
+  layout:{'text-field':['coalesce',['get','name'],['get','name_en'],['get','name_de']],
+   'text-font':['Arial Regular'],'text-size':['interpolate',['linear'],['zoom'],4,10,8,12,14,14],
+   'text-max-width':9,'text-padding':4}
+ },1);
+ add('riverLabels','water_lines_labels','symbol',12,waterText,{
+  layout:{'text-field':['coalesce',['get','name'],['get','name_en'],['get','name_de']],
+   'text-font':['Arial Regular'],'text-size':['interpolate',['linear'],['zoom'],12,11,16,13],
+   'symbol-placement':'line','text-rotation-alignment':'map','text-pitch-alignment':'viewport','text-padding':4}
+ },1);
+ if(waterOnly)return;
  add('buildings','buildings','fill',13,{'fill-color':street?(dark?'#52616d':'#cfc4b7'):'#f5dfb2',
   'fill-outline-color':dark?'#728290':'#a3988e'}, {},street ? .94 : .48);
  const rail=['rail','light_rail','tram','subway','narrow_gauge'];

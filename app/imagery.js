@@ -1182,7 +1182,7 @@ function syncRasterOverlays(){
 function applyImagery(){
  const id=preferences.base,night=!!preferences.night,wc=!!preferences.worldcover,sat=id==='satellite',paper=paperLayers.some(key=>preferences[key]);
  const vectorsOn=typeof OPEN_VECTORS!=='undefined'&&Object.keys(OPEN_VECTORS).some(key=>preferences[key]);
- document.body.classList.toggle('onlineMap',sat||paper||usesOSM()||night||wc||vectorsOn||!!preferences.terrain);
+ document.body.classList.toggle('onlineMap',sat||paper||usesOSM()||!!preferences.water||night||wc||vectorsOn||!!preferences.terrain);
  $('night').checked=night;
  $('worldcover').checked=wc;
  $('worldcoverOpacity').value=preferences.worldcoverOpacity??60;$('wcPercent').textContent=$('worldcoverOpacity').value+'%';
@@ -1204,16 +1204,17 @@ function applyImagery(){
   stopForecast();
   if(map.getSource('hdBase'))raster('hdBase',false)
  }
- // Both water overlays fade to zero at z10 on satellite imagery.
- for(const layer of ['rivers','lakes'])map.setLayerZoomRange(layer,2,sat?10:24);
+ // Natural Earth water is only the low-zoom fallback; detailed OSM Shortbread
+ // water polygons/rivers and their labels take over from z4/z9.
+ map.setLayerZoomRange('rivers',2,sat?9:24);
+ map.setLayerZoomRange('lakes',2,sat?6:24);
  loadVisibleWater();
  show(['land'],!sat);
  if(!sat)loadNaturalEarth('land').catch(()=>{});
  map.setPaintProperty('sea','background-color',sat?'#020617':'#28556f');
  satelliteDetail();syncRasterOverlays();raster('night',night);raster('worldcover',wc);
- const fade=['interpolate',['linear'],['zoom'],7,1,10,0];
- map.setPaintProperty('rivers','line-opacity',sat?fade:1);
- map.setPaintProperty('lakes','fill-opacity',sat?['interpolate',['linear'],['zoom'],7,.18,10,0]:(night ? .18 : 1));
+ map.setPaintProperty('rivers','line-opacity',sat?['interpolate',['linear'],['zoom'],7,1,9,0]:1);
+ map.setPaintProperty('lakes','fill-opacity',sat?['interpolate',['linear'],['zoom'],4,1,6,0]:(night ? .18 : 1));
  map.setPaintProperty('cities','text-color',['match',['get','kind'],'water',sat||night?'#b9e2ff':'#1f5f8f','relief',sat||night?'#ffe2b5':'#6f5a45','land',sat||night?'#cdeec6':'#3f6b4a',sat||night?'#ffffff':'#152b36']);
  map.setPaintProperty('cities','text-halo-color',sat||night?'#102136':'#f1f3e7');
  map.setPaintProperty('borders','line-color',sat||night?'#f7f5de':'#493b45');

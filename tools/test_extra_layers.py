@@ -18,7 +18,7 @@ def run(pw, url):
     assert p.locator('#extraMaps, #overlays').count() == 0
     assert ev("typeof extraBaseMaps==='undefined' && typeof rasterMaps==='undefined'") is True
     assert ev("!['cartoLight','cartoDark','esriTopo','ggc250','topo1000','wikimapia'].some(id=>providers[id]||document.getElementById(id))") is True
-    assert ev("LayersUI.layers.length===30 && LayersUI.layers.some(l=>l.id==='opentopo')") is True
+    assert ev("LayersUI.layers.length===33 && LayersUI.layers.some(l=>l.id==='opentopo')") is True
     p.click('#layersBtn')
     assert p.locator('.lui-qrow[data-layer="esriTopo"], .lui-qrow[data-layer="ggc250"]').count() == 0
     p.click('#moreLayersBtn')

@@ -4,7 +4,10 @@ const LayerLegends=(()=>{
  const wc=document.getElementById('wcLegend');
  const notes={
   line:'Пунктир — государственные границы.',city:'Подписи — населённые пункты и природные объекты. Состав зависит от масштаба.',
-  water:'Линии — реки, заливка — озёра.',contours:'Линии соединяют точки одинаковой высоты. Высоты указаны в метрах.',
+  water:'Линии — реки, заливка — озёра; подписи — названия из OpenStreetMap. На мелком обзоре — обзорные данные Natural Earth.',
+  hydrolakes:'Синие контуры и заливка — озёра и водохранилища HydroLAKES площадью от 10 га (внешний рендер UNEP-WCMC).',
+  globathy:'Точка — водоём, цвет — оценка максимальной глубины GLOBathy (Dmax_use_m), м: 0 · 2 · 5 · 10 · 25 · 50 · 100 · 300+. Это оценка по таблице, не растровая батиметрия.',
+  '3dlakes':'Точка — озеро или водохранилище, цвет — перепад высот кривой площадь–высота 3D-LAKES (L1), м: 0 · 2 · 5 · 10 · 25 · 50 · 100 · 300+. Производный слой, не 3D-растр.',contours:'Линии соединяют точки одинаковой высоты. Высоты указаны в метрах.',
   osm:'Линии — дороги и железные дороги, контуры — здания, заливка — суша и вода.',
   osmOverlay:'Линии — пути сообщения. Полигоны — здания. Подписи — названия объектов.',
   night:'Светлые участки — более яркие ночные огни. Данные VIIRS за 2012 год.',
@@ -45,6 +48,14 @@ const LayerLegends=(()=>{
    body.append(bar,cfg.range.join(' … ')+' '+cfg.unit);
   }else if(l.id==='ourairports')swatch('#ffd27a','Аэропорт');
   else if(l.id==='usgs-quakes')for(const [c,d] of [['#ff6b5a',0],['#ffb347',70],['#6ab0ff',300]])swatch(c,'Глубина '+d+' км');
+  else if(l.id==='hydrolakes')swatch('#7acde8','Озёра и водохранилища HydroLAKES');
+  else if(l.id==='globathy'||l.id==='3dlakes'){
+   const bar=document.createElement('div');bar.className='legendRamp';
+   bar.style.background=l.id==='globathy'
+    ? 'linear-gradient(to right,#d9f0ff,#a8d8f5,#72b9e8,#4295d6,#226fba,#15509a,#0d3675,#071e4a)'
+    : 'linear-gradient(to right,#d5f5ee,#9fe3d5,#67c9b8,#2fa99a,#12897a,#086b60,#004d40,#002e26)';
+   body.append(bar,document.createTextNode('0 · 2 · 5 · 10 · 25 · 50 · 100 · 300+ м'));
+  }
  }
  function clamp(el){
   const r=el.getBoundingClientRect();placeFloating(el,r.left,r.top);

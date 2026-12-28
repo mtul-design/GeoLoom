@@ -198,8 +198,10 @@ def satellite_osm_overlay(pw, url):
     assert hidden
     page.evaluate("$('water').click()")
     page.evaluate("$('osmOverlay').click()")
-    off = page.evaluate("({n: osmLayers.length, source: !!map.getSource('osm')})")
-    assert off == {'n': 0, 'source': False}, off
+    off = page.evaluate("({n: osmLayers.length, groups: osmLayers.map(l => l.group).sort(), source: !!map.getSource('osm')})")
+    assert off == {'n': 4, 'groups': ['lakeLabels', 'riverLabels', 'showLakes', 'showRivers'], 'source': True}, off
+    labels = page.evaluate("(() => osmLayers.filter(l => l.group === 'lakeLabels' || l.group === 'riverLabels').every(l => map.getLayoutProperty(l.id, 'visibility') === 'visible'))()")
+    assert labels, 'water labels must stay visible without OSM overlay'
     page.evaluate("$('osmOverlay').click()")
     page.evaluate("$('osm').click()")
     page.wait_for_function("preferences.base === 'osm' && osmLayers.length > 0")

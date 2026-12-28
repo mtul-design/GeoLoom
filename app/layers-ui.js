@@ -68,9 +68,9 @@
   },
   water: {
    title: 'Реки и озёра', group: 'vector', preview: 'water',
-   desc: 'Реки и озёра: синие линии и заливка водоёмов.',
-   details: 'Реки и озёра можно включать раздельно в настройках слоя. На схеме при приближении используется OpenStreetMap.',
-   source: 'Natural Earth · OpenStreetMap', url: 'https://www.naturalearthdata.com/'
+   desc: 'Подробные реки и озёра OpenStreetMap с подписями; на мелком масштабе — обзор Natural Earth.',
+   details: 'Подробные контуры озёр и линии рек OpenStreetMap (Shortbread v1) с названиями; на мелком обзоре остаётся Natural Earth. Реки и озёра можно включать раздельно в настройках слоя.',
+   source: 'OpenStreetMap · Shortbread v1 · Natural Earth', url: 'https://www.openstreetmap.org/copyright'
   },
   contours: {
    title: 'Изолинии высот', group: 'vector', preview: 'contours',

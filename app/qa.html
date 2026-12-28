@@ -430,7 +430,7 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=4"></script><script src="logs.js?v=11"></script><script src="settings.js?v=35"></script><script src="atlas.js?v=40"></script><script src="menus.js?v=25"></script><script src="osm.js?v=34"></script><script src="project.js?v=12"></script><script src="geometry.js?v=6"></script><script src="catalog.js?v=5"></script><script src="library.js?v=60"></script><script src="features.js?v=7"></script><script src="import-tables.js?v=2"></script><script src="exchange.js?v=3"></script><script src="navigation.js?v=34"></script><script src="ui.js?v=42"></script><script src="color-library.js?v=3"></script><script src="analysis-core.js?v=6"></script><script src="analysis.js?v=7"></script><script src="scene.js?v=7"></script><script src="drawing.js?v=10"></script><script src="palette.js?v=10"></script><script src="properties.js?v=11"></script><script src="editor.js?v=21"></script><script src="vertices.js?v=7"></script><script src="terrain.js?v=49"></script><script src="profile.js?v=5"></script><script src="contours.js?v=38"></script><script src="atmosphere.js?v=31"></script><script src="sky.js?v=30"></script><script src="water.js?v=9"></script><script src="weather-core.js?v=3"></script><script src="weather.js?v=13"></script><script src="open-layers.js?v=4"></script><script src="imagery.js?v=80"></script><script src="layer-legends.js?v=3"></script><script src="layers-ui.js?v=9"></script><script src="route.js?v=13"></script><script src="map-export.js?v=3"></script><script src="image-overlay.js?v=4"></script><script>
+<script src="vendor/maplibre-gl.js?v=4"></script><script src="logs.js?v=11"></script><script src="settings.js?v=35"></script><script src="atlas.js?v=40"></script><script src="menus.js?v=25"></script><script src="osm.js?v=35"></script><script src="project.js?v=12"></script><script src="geometry.js?v=6"></script><script src="catalog.js?v=5"></script><script src="library.js?v=60"></script><script src="features.js?v=7"></script><script src="import-tables.js?v=2"></script><script src="exchange.js?v=3"></script><script src="navigation.js?v=34"></script><script src="ui.js?v=42"></script><script src="color-library.js?v=3"></script><script src="analysis-core.js?v=6"></script><script src="analysis.js?v=7"></script><script src="scene.js?v=7"></script><script src="drawing.js?v=10"></script><script src="palette.js?v=10"></script><script src="properties.js?v=11"></script><script src="editor.js?v=21"></script><script src="vertices.js?v=7"></script><script src="terrain.js?v=49"></script><script src="profile.js?v=5"></script><script src="contours.js?v=38"></script><script src="atmosphere.js?v=31"></script><script src="sky.js?v=30"></script><script src="water.js?v=9"></script><script src="weather-core.js?v=3"></script><script src="weather.js?v=13"></script><script src="open-layers.js?v=5"></script><script src="imagery.js?v=81"></script><script src="layer-legends.js?v=4"></script><script src="layers-ui.js?v=10"></script><script src="route.js?v=13"></script><script src="map-export.js?v=3"></script><script src="image-overlay.js?v=4"></script><script>
 map.getCanvas().style.pointerEvents='none';
 const terrainTest=window.__geoLoomAppInfo?.terrainTest;
 const backend=window.__geoLoomAppInfo?.backend||'Vulkan';
@@ -566,7 +566,7 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
   if(ranks.city!=='4'||ranks.line!=='3'||ranks.water!=='2'||ranks.contours!=='—')throw Error('active stack default');
   const cards=[...document.querySelectorAll('#layerBaseList .lui-base-card')];
   if(cards.length!==2||document.querySelectorAll('#layerBaseList .lui-base-card.on').length!==1||!$('satellite')?.classList.contains('on')||$('satellite').querySelector('small').textContent!=='Sentinel-2 · EOX 2016')throw Error('base default');
-  if(document.querySelectorAll('#layerBaseList .lui-base-legend').length!==2||!$('pinnedSummary').textContent.includes('17 из 30')||!$('enabledSummary').textContent.includes('вкл. 4'))throw Error('panel meta');
+  if(document.querySelectorAll('#layerBaseList .lui-base-legend').length!==2||!$('pinnedSummary').textContent.includes('17 из 33')||!$('enabledSummary').textContent.includes('вкл. 4'))throw Error('panel meta');
  }
  if(!sentinelUrl(6,38,20).endsWith('/6/20/38.jpg'))throw Error('WMTS row/column');
  await document.fonts.ready;
@@ -686,7 +686,7 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
  $('osmOverlay').click();
  openSettings();$('defaults').click();$('settingsForm').requestSubmit();
  if($('terrainCheck').disabled||options.units!=='metric')throw Error('reset');
- if(map.getSource('osm')||map.getSource('satellite')||map.getSource('hd')||map.getSource('night'))throw Error('unexpected raster');
+ if(map.getSource('satellite')||map.getSource('hd')||map.getSource('night')||!map.getSource('osm')||osmLayers.some(l=>!['showLakes','showRivers','lakeLabels','riverLabels'].includes(l.group)))throw Error('unexpected raster');
  $('worldcover').click();
  const checkCoverOrder=base=>{
   const ids=map.getStyle().layers.map(layer=>layer.id);
@@ -728,7 +728,7 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
  if(map.getSource('satellite')||map.getSource('hd')||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('satellite sentinel overview');
  if(document.querySelectorAll('#layerInputs input[type=checkbox]').length!==14||!$('ecmwfModel')||!$('ecmwfStep')||!$('temp2m')||!$('wind250'))throw Error('overlay count');
  if(typeof rasterMaps!=='undefined'||['ggc250','topo1000','wikimapia','esriTopo'].some(id=>providers[id]||document.getElementById(id)))throw Error('removed layers');
- if(LayersUI.layers.length!==30||LayersUI.layers.some(l=>['ggc250','topo1000','wikimapia','esriTopo'].includes(l.id)))throw Error('library catalog');
+ if(LayersUI.layers.length!==33||LayersUI.layers.some(l=>['ggc250','topo1000','wikimapia','esriTopo'].includes(l.id)))throw Error('library catalog');
  if(LayersUI.defaultPinned.length!==17)throw Error('default pinned');
  $('osm').click();
  $('contours').click();
@@ -745,7 +745,7 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
  $('satellite').click();
  if(!map.getLayer('contours'))throw Error('satellite contours');
  $('contours').click();
- if(map.getLayer('contours')||map.getSource('contours')||map.getSource('osm'))throw Error('contours cleanup');
+ if(map.getLayer('contours')||map.getSource('contours')||!osmLayers.some(l=>l.group==='lakeLabels'))throw Error('contours cleanup');
  map.jumpTo(home);
  if(!document.body.classList.contains('space')||$('sky').hidden||!$('space').checked||!skyReady)throw Error('sky');
  updateSky();
