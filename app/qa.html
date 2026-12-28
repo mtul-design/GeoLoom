@@ -360,7 +360,7 @@
 <script src="vendor/maplibre-gl.js?v=4"></script><script src="logs.js?v=9"></script><script src="settings.js?v=34"></script><script src="atlas.js?v=38"></script><script src="menus.js?v=17"></script><script src="osm.js?v=33"></script><script src="project.js?v=6"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=2"></script><script src="library.js?v=54"></script><script src="features.js?v=4"></script><script src="import-tables.js?v=1"></script><script src="exchange.js?v=2"></script><script src="navigation.js?v=33"></script><script src="ui.js?v=38"></script><script src="color-library.js?v=2"></script><script src="analysis-core.js?v=5"></script><script src="analysis.js?v=5"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=6"></script><script src="palette.js?v=7"></script><script src="properties.js?v=10"></script><script src="editor.js?v=16"></script><script src="vertices.js?v=3"></script><script src="terrain.js?v=48"></script><script src="profile.js?v=4"></script><script src="contours.js?v=37"></script><script src="atmosphere.js?v=30"></script><script src="sky.js?v=29"></script><script src="water.js?v=8"></script><script src="weather-core.js?v=2"></script><script src="weather.js?v=12"></script><script src="imagery.js?v=73"></script><script src="route.js?v=9"></script><script>
 map.getCanvas().style.pointerEvents='none';
 const terrainTest=window.__geoLoomAppInfo?.terrainTest;
-const terrainDeadline=performance.now()+90000;
+const terrainDeadline=performance.now()+135000;
 function waitForTerrainTest(promise){
  if(!terrainTest)return promise;
  return new Promise((resolve,reject)=>{
@@ -372,7 +372,9 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
  try{
  if(terrainTest){
   const center=[42.439,43.355];
-  options.graphicsQuality='high';
+  const backend=window.__geoLoomAppInfo.backend||'Vulkan';
+  const quality=window.__geoLoomAppInfo.qaQuality||'high';
+  options.graphicsQuality=quality;
   preferences.base='satellite';
   preferences.satelliteMode='sentinel';
   preferences.terrain=true;
@@ -391,7 +393,12 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
    map.on('movestart',onStart);
    map.on('moveend',onEnd);
    const frames=[];
-   const record=()=>frames.push(performance.now());
+   let minWidth=restWidth,minHeight=restHeight;
+   const record=()=>{
+    minWidth=Math.min(minWidth,canvas.width);
+    minHeight=Math.min(minHeight,canvas.height);
+    frames.push(performance.now())
+   };
    map.on('render',record);
    const finished=map.once('moveend');
    map.easeTo({bearing:134.7,duration:8000,easing:t=>t,essential:true});
@@ -407,30 +414,53 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
    map.off('moveend',onEnd);
    if(starts!==1||ends!==1)throw Error('terrain camera events '+starts+'/'+ends);
    if(canvas.width!==restWidth||canvas.height!==restHeight)throw Error('terrain resolution not restored');
+   if(restWidth*restHeight>1200000&&(minWidth>=restWidth||minHeight>=restHeight))throw Error('missing terrain preview');
    const finalFrame=map.once('render');
    map.triggerRepaint();
    await waitForTerrainTest(finalFrame);
    const gl=map.getCanvas().getContext('webgl2');
    const debug=gl.getExtension('WEBGL_debug_renderer_info');
    const renderer=debug&&gl.getParameter(debug.UNMASKED_RENDERER_WEBGL);
-   if(!/vulkan/i.test(renderer)||/swiftshader|llvmpipe/i.test(renderer)||gl.isContextLost())throw Error('Vulkan unavailable');
+   const expected=backend==='D3D11'?/direct3d11/i:/vulkan/i;
+   if(!expected.test(renderer)||/swiftshader|llvmpipe|software|basic render|warp/i.test(renderer)||gl.isContextLost())throw Error(backend+' unavailable');
+   logEvent('info','qa','Terrain flight',{backend,renderer,quality,minWidth,minHeight,restWidth,restHeight,
+    fps:+fps,p50:gaps[Math.ceil(gaps.length*.5)-1],p95,p99:gaps[Math.ceil(gaps.length*.99)-1],
+    max:gaps.at(-1),over100:gaps.filter(t=>t>100).length});
    if(fail||!map.getLayer('points')||!map.getSource('draw'))throw Error('terrain layers');
    const height=map.queryTerrainElevation(center);
    if(!(height>3000))throw Error('terrain elevation lost');
-   // Exercise several diagnostic timer ticks with MapLibre's style detached.
-   const loss=gl.getExtension('WEBGL_lose_context');
-   if(!loss)throw Error('missing context loss extension');
-   const lost=map.once('webglcontextlost');
-   loss.loseContext();
-   await waitForTerrainTest(lost);
-   await new Promise(resolve=>setTimeout(resolve,3500));
-   if($('mapRecovery').hidden||fail)throw Error('context loss handling');
-   const restored=map.once('webglcontextrestored');
-   loss.restoreContext();
-   await waitForTerrainTest(restored);
+   const ids=['water-surface','air-volume','editor-scene'];
+   const [mesh,rtt]={low:[24,256],medium:[36,512],high:[48,512]}[quality];
+   const before=map.getLayersOrder().filter(id=>ids.includes(id)).join();
+   if(before!==ids.join())throw Error('missing initial custom layers');
+   rows=[{id:'ball',kind:'sphere',pts:[center],layerId:'home',name:'QA',threeD:true,size:120,height:200,base:0,color:'#ff0000'}];
+   preferences.mine=true;selected=editId='ball';draw();
    await waitForTerrainTest(map.once('render'));
-   if(!$('mapRecovery').hidden||fail||gl.isContextLost())throw Error('context restoration');
-   document.title='Atlas QA Vulkan OK '+Math.round(height)+' m · '+fps+' FPS · p95 '+p95+' ms';
+   for(let cycle=0;cycle<3;cycle++){
+    const loss=gl.getExtension('WEBGL_lose_context');
+    const restoredDebug=()=>gl.getExtension('WEBGL_debug_renderer_info');
+    if(!loss)throw Error('missing context loss extension');
+    scheduleRetire('hd');
+    const lost=map.once('webglcontextlost');
+    loss.loseContext();
+    await waitForTerrainTest(lost);
+    await new Promise(resolve=>setTimeout(resolve,cycle===0?3500:500));
+    if($('mapRecovery').hidden||fail)throw Error('context loss handling');
+    const restored=map.once('webglcontextrestored');
+    loss.restoreContext();
+    await waitForTerrainTest(restored);
+    while(!recovery.hidden&&recovery.dataset.state!=='failed'){
+     await waitForTerrainTest(new Promise(resolve=>setTimeout(resolve,100)))
+    }
+    const source=map.getSource('heightmap');
+    if(recovery.dataset.state!=='restored'||fail||gl.isContextLost()||!expected.test(gl.getParameter(restoredDebug().UNMASKED_RENDERER_WEBGL))||
+       map.getLayersOrder().filter(id=>ids.includes(id)).join()!==before||map.terrain?.meshSize!==mesh||
+       source?.geoLoomRttSize!==rtt||map.terrain.qualityFactor*map.terrain.tileManager.tileSize!==rtt||
+       !source.calculateTileZoom||!map.getSource('satellite')?.calculateTileZoom||
+       !(map.queryTerrainElevation(center)>3000)||!map.getFeatureState({source:'draw',id:'ball'}).selected||
+       canvas.width!==restWidth||canvas.height!==restHeight)throw Error('context restoration '+cycle+' '+recovery.dataset.state)
+   }
+   document.title='Atlas QA '+backend+' OK '+Math.round(height)+' m · '+fps+' FPS · p95 '+p95+' ms';
    return
   }
   throw Error('Vulkan terrain timeout')

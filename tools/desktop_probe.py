@@ -33,6 +33,7 @@ window.fetch=(input,init)=>{
  const url=String(input?.url||input);
  if(/terrarium|mapterhorn|cop-dem/.test(url))return original('probe.png',init);
  if(/eox\.at|arcgisonline\.com/.test(url))return original('data/sentinel/5/19/10.jpg',init);
+ if(/openstreetmap\.org/.test(url))return Promise.resolve(new Response(null,{status:204}));
  if(/^https?:/.test(url)&&new URL(url).origin!==location.origin)return Promise.reject(new TypeError('offline'));
  return original(input,init)
 };
@@ -46,6 +47,8 @@ for n in range(args.runs):
         (app / 'qa.html').write_text(html + f"const probeId='{key}',soakMs={args.soak*1000};\n" +
                                       script + "</script></body></html>", encoding="utf-8")
         cmd = [str(folder / 'GeoLoom.exe'), '--qa-' + mode]
+        if args.soak:
+            cmd.append('--qa-soak')
         started = time.monotonic()
         proc = subprocess.Popen(cmd)
         # Restrict monitoring and orderly close to this exact QA process.
@@ -63,18 +66,27 @@ $title
         proc.wait(timeout=10)
         logs = Path(os.environ["LOCALAPPDATA"]) / "GeoLoom"
         rows = []
+        samples = []
         for file in logs.glob("DesktopVulkan*Tests/Logs/GeoLoom-*.jsonl"):
             if file.stat().st_mtime < time.time() - (time.monotonic()-started) - 2:
                 continue
-            for line in file.read_text(encoding='utf-8-sig').splitlines():
+            records = file.read_text(encoding='utf-8-sig').splitlines()
+            if not any(key in line for line in records):
+                continue
+            for line in records:
                 entry = json.loads(line)
+                processes = (entry.get('data') or {}).get('processes')
+                if processes:
+                    samples.append([entry['t'], processes])
                 if entry.get('probe') == key:
                     rows.append(entry)
+        if args.soak and (not rows or rows[-1].get("elapsed",0)<args.soak*1000):
+            raise RuntimeError("Incomplete soak")
         if len(rows) < 3 or 'Probe OK' not in title:
             raise RuntimeError((mode, title, len(rows)))
         renderer = rows[0]['renderer'].lower()
         assert ('vulkan' if mode == 'vulkan' else 'direct3d11') in renderer, renderer
         assert not any(x in renderer for x in ('swiftshader','llvmpipe','software','warp','basic render'))
         with (out / (args.label+'.jsonl')).open('a', encoding='utf-8') as f:
-            f.write(json.dumps(dict(mode=mode,run=n,network=args.network,rows=rows))+'\n')
+            f.write(json.dumps(dict(mode=mode,run=n,network=args.network,rows=rows,samples=samples))+'\n')
         print(n, mode, renderer, len(rows)-1, [(round(r['fps'],1),round(r['p95'])) for r in rows[1:3]], flush=True)
