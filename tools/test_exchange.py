@@ -27,6 +27,39 @@ def main(page):
         page.add_script_tag(path=f"app/{module}.js")
     assert page.evaluate("typeof Exchange==='object'"), 'No exchange UI'
     page.evaluate('loadLibrary()')
+    bare = {'type':'Feature', 'geometry':{'type':'Point','coordinates':[37,55]},
+            'properties':{'value':0,'unit':'m'}}
+    load(page,'bare.geojson',json.dumps(bare).encode())
+    assert page.locator('#exchange [type=submit]').is_disabled()
+    assert page.locator('#exchange [name=valueType]').count()==1
+    page.locator('#exchange [name=valueType]').fill('Высота')
+    page.locator('#exchange [name=valueType]').press('Tab')
+    page.locator('#exchange [type=submit]').click()
+    page.wait_for_function('rows.length===1 && !writing')
+    assert page.evaluate("rows[0].value===0 && typeOf(rows[0].typeId).name==='Высота, m'")
+    assert page.evaluate('undoLast()')
+    for fmt in ('csv','geojson'):
+        page.evaluate("""() => Exchange.save([
+          {...item('path',[[37,55],[38,56]],'100 m'),level:100,unit:'m',color:'#003344',
+            stroke:'#112233',opacity:59,strokeOpacity:20,showPoints:false,divisions:false},
+          {...item('line',[[37,55],[38,56]],'L'),level:0,unit:'m',showPoints:true},
+          setRowMeasurements(item('pin',[[37,55]],'M'),[{typeId:'tempC',value:-1.55},{typeId:'humidity',value:0}])
+        ])""")
+        page.locator('#exchange [name=format]').select_option(fmt)
+        with page.expect_download() as save:
+            page.locator('#exchange [type=submit]').click()
+        load(page,'roundtrip.'+fmt,save.value.path().read_bytes())
+        assert page.locator('#exchange [type=submit]').is_enabled(),page.locator('#exchange').inner_text()
+        page.locator('#exchange [type=submit]').click()
+        page.wait_for_function('rows.length===3 && !writing')
+        result = page.evaluate('collection(rows).features.map(f=>f.properties)')
+        assert [x.get('level') for x in result[:2]] == [100,0] and [x.get('unit') for x in result[:2]] == ['m','m'], result
+        assert [x.get('showPoints') for x in result[:2]] == [False,True], result
+        assert all(result[0].get(k)==v for k,v in dict(stroke='#112233',color='#003344',opacity=59,
+                                                        strokeOpacity=20,divisions=False).items()),result
+        assert result[2]['measurements']==[{'type':'Температура, °C','value':-1.55},
+                                           {'type':'Влажность, %','value':0}], result
+        assert page.evaluate('undoLast()')
     for fmt in ('geojson','csv','gpx','kml'):
         page.evaluate('d=>Exchange.save([...parseImport(d),{deleted:true}])', LINES)
         page.locator('#exchange [name=format]').select_option(fmt)

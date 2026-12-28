@@ -1,5 +1,14 @@
 'use strict';
-function changeBook(fields){return commit(rows,false,true,{...book,...fields})}
+async function changeBook(fields){
+ if(!mode||!Object.hasOwn(fields,'activeLayer'))return commit(rows,false,true,{...book,...fields});
+ const {activeLayer:layerId,activeFolder:folderId=''}=fields;
+ if(!canTarget(layerId,folderId,false)&&!fields.layers&&!fields.folders)return false;
+ if(layerId===book.activeLayer&&folderId===book.activeFolder&&Object.keys(fields).every(k=>k==='activeLayer'||k==='activeFolder')){
+  if(layerId===draftTarget.layerId&&folderId===draftTarget.folderId)return true;
+  pushUndo()
+ }else if(!await commit(rows,false,false,{...book,...fields}))return false;
+ draftTarget={layerId,folderId};refresh();return true
+}
 function replaceRecord(list,id,fields){return list.map(x=>x.id===id?{...x,...fields}:x)}
 const liveLayerName=(name,except)=>{const n=String(name??'').trim().toLowerCase();return !n||book.layers.some(l=>l!==except&&!l.deleted&&l.name.trim().toLowerCase()===n)}
 const liveFolderName=(layerId,name,except)=>{const n=String(name??'').trim().toLowerCase();return !n||book.folders.some(f=>f!==except&&!f.deleted&&f.layerId===layerId&&f.name.trim().toLowerCase()===n)}

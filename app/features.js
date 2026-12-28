@@ -38,12 +38,12 @@ function validateObject(r){
 }
 const shapeFields=['size','width','depth','height','angle','sides','base'];
 function feature(r){
- const {id,kind,name,folder,note,favorite,hidden,level,unit,divisions,color,opacity,stroke,strokeOpacity,base,baseMode,angle}=r;
+ const {id,kind,name,folder,note,favorite,hidden,level,unit,divisions,showPoints,color,opacity,stroke,strokeOpacity,base,baseMode,angle}=r;
  const ms=r.kind==='pin'?rowMeasurements(r):[];
  const properties={id,kind,name,folder,note,favorite,hidden,
   value:ms.length?ms[0].value:r.value,
   type:ms.length?typeOf(ms[0].typeId)?.name??r.type:typeOf(r.typeId)?.name??r.type,
-  level,unit,divisions,color,opacity,stroke,strokeOpacity,base,baseMode,angle};
+  level,unit,divisions,showPoints,color,opacity,stroke,strokeOpacity,base,baseMode,angle};
  if(r.kind==='pin'&&ms.length>1){
   properties.measurements=ms.map(m=>({type:typeOf(m.typeId)?.name??'',value:m.value})).filter(m=>m.type);
  }
@@ -77,7 +77,9 @@ function parseImport(data){
    if(f?.type!=='Feature'||!['Point','LineString','Polygon'].includes(g?.type))throw Error('Нужны простые точки, линии или полигоны');
    if(typeof p!=='object'||Array.isArray(p)||kind!=null&&typeof kind!=='string'||
      ['name','folder','note','type','unit'].some(k=>p[k]!=null&&typeof p[k]==='object'))throw Error('Проверьте атрибуты объекта');
-   const name=String(p.name||'Импорт '+(i+1)).slice(0,100);
+   if(String(p.name??'').length>100||String(p.folder??'').trim().length>100||String(p.note??'').length>1500)
+    throw Error('Слишком длинное название, папка или заметка');
+   const name=String(p.name??'').trim()||'Импорт '+(i+1);
    const pin=g.type==='Point',poly=g.type==='Polygon';
    let pts=pin?[g.coordinates]:poly?g.coordinates?.[0]:g.coordinates;
    if(poly&&(!Array.isArray(g.coordinates)||g.coordinates.length>1))throw Error('Полигоны с отверстиями не поддерживаются');
@@ -118,15 +120,20 @@ function parseImport(data){
     if(requestedLine&&pts.length!==2)r.divisions=false;
     if(pin){
      const meas=[];
+     if(p.measurements!=null&&!Array.isArray(p.measurements))throw Error('Проверьте список измерений');
      if(Array.isArray(p.measurements)){
       if(!p.measurements.length)throw Error('Пустой список измерений');
       for(const m of p.measurements){
        if(!m||typeof m!=='object'||Array.isArray(m))throw Error('Проверьте список измерений');
-       const type=String(m.type??'').trim();
+       if(typeof m.type!=='string')throw Error('Проверьте тип измерения');
+       const type=m.type.trim();
        const value=decimal(m.value);
        if(!type)throw Error('У измерения не указан тип');
        meas.push({type,value});
       }
+      const mirror=measurement(p.value,p.type);
+      if(mirror.type&&(mirror.value!==meas[0].value||typeKey(mirror.type)!==typeKey(meas[0].type)))
+       throw Error('Первое измерение не совпадает с полями type и value');
       const seen=new Set();
       for(const m of meas){const k=typeKey(m.type);if(seen.has(k))throw Error('Тип измерения повторяется: '+m.type);seen.add(k)}
      }else{
@@ -137,13 +144,22 @@ function parseImport(data){
       if(meas.length>1)r.measurements=meas;
      }
     }
-    if(p.divisions===false)r.divisions=false;
-    if(p.level!=null){r.level=decimal(p.level);r.unit=String(p.unit??'')}
+    if(p.divisions!=null&&(!requestedLine||pts.length===2))r.divisions=p.divisions;
+    if(p.showPoints!=null)r.showPoints=p.showPoints;
    }
+   if(r.kind!=='pin'&&(p.measurements!=null||p.value!=null||String(p.type??'').trim()))
+    throw Error('Измерения допустимы только для точек. Для изолиний используйте уровень и единицу.');
+   for(const k of ['showPoints','divisions','hidden','favorite'])if(p[k]!=null&&typeof p[k]!=='boolean')
+    throw Error('Поле '+k+' должно быть true или false');
+   if(p.level!=null)r.level=decimal(p.level);
+   if(p.unit!=null)r.unit=String(p.unit);
    if(areaRow(r)){
     r.baseMode=p.baseMode==='sea'?'sea':'terrain';r.base=decimal(p.base??0)
    }
-   for(const key of ['color','stroke'])if(validColor(p[key]))r[key]=p[key];
+   for(const key of ['color','stroke'])if(p[key]!=null&&p[key]!==''){
+    if(!validColor(p[key]))throw Error('Поле '+key+' должно быть цветом #RRGGBB');
+    r[key]=p[key]
+   }
    for(const key of ['opacity','strokeOpacity'])if(p[key]!=null){
     const n=decimal(p[key]);if(n<0||n>100)throw Error('Непрозрачность от 0 до 100');r[key]=n
    }

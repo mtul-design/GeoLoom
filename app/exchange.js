@@ -50,10 +50,12 @@ window.Exchange=(()=>{
    const s=String(v);
    return '"'+(/^[\s\uFEFF]*[=+\-@]/.test(s)?"'":'')+s.replaceAll('"','""')+'"'
   };
-  const lines=[['id','order','lon','lat',...attrs].join(',')];
+  const fields=[...attrs,'opacity','stroke','strokeOpacity','divisions','showPoints','favorite','hidden'];
+  if(features.some(f=>f.properties.measurements?.length))fields.push('measurements');
+  const lines=[['id','order','lon','lat',...fields].join(',')];
   let bytes=0;
   features.forEach(({id,geometry:g,properties:p},i)=>{
-   const tail=attrs.map(k=>cell(p[k])).join(',');
+   const tail=fields.map(k=>cell(k==='measurements'?JSON.stringify(p[k]):p[k])).join(',');
    pts(g).forEach(([x,y],j)=>{
     const line=[cell(p.id??id??i+1),j+1,x,y,tail].join(',');
     guardSize(bytes+=encoder.encode(line).length+2);
@@ -244,11 +246,14 @@ window.Exchange=(()=>{
    const warn=s=>element('p',preview,s);
    if(fmt!=='geojson'){
     warn('Сохраняются геометрия и основные атрибуты. Для полного переноса стиля и параметров фигур выберите GeoJSON.');
-    if(multiple)warn('У меток несколько измерений: в этот формат попадёт только первое измерение. Полный набор сохраняется в GeoJSON.');
+    if(multiple&&fmt!=='csv')warn('У меток несколько измерений: в этот формат попадёт только первое измерение. Полный набор сохраняется в GeoJSON.');
     if(types.has('Polygon'))warn('Объёмные тела и фигуры будут представлены плоскими контурами.');
    }
    if(fmt==='zip')warn('DBF · имена полей до 10 знаков, текст до 254 байт. Ключи сокращены до name, type, value и др.');
-   if(fmt==='csv')warn('Точки и вершины по id и order. Текст, похожий на формулу, получает начальный апостроф.');
+   if(fmt==='csv'){
+    warn('Точки и вершины по id и order. Текст, похожий на формулу, получает начальный апостроф.');
+    if(multiple)warn('Полный список измерений хранится в столбце measurements (JSON). Первое также записано в type и value.')
+   }
    if(fmt==='gpx')warn('Линии → маршруты, пути → треки. Высоты и время не добавляются.');
    if(['csv','gpx'].includes(fmt)&&types.has('Polygon')||fmt==='zip'&&types.size>1){
     warn('Этот набор геометрий не поддерживается. Смените формат или выделение.');submit.disabled=true
@@ -282,6 +287,7 @@ window.Exchange=(()=>{
 
  // ---------- Import wizard ----------
  function previewMeasurements(r){
+  if(r.kind!=='pin'&&r.level!=null)return (r.level+' '+(r.unit||'')).trim();
   if(Array.isArray(r.measurements))return r.measurements.map(m=>m.type+': '+m.value).join('; ');
   if(r.type!=null&&r.value!=null)return r.type+': '+r.value;
   return '—'
@@ -366,7 +372,7 @@ window.Exchange=(()=>{
    layerNewBox.hidden=existing;layerPickBox.hidden=!existing;
   }
   function resetFileUi(){
-   state.added=null;state.plan=null;state.ignored=[];state.roles={};
+   state.added=null;state.plan=null;state.ignored=[];state.roles={};state.valueType='';
    layerName.value='';layerName.dataset.auto='true';layerName.removeAttribute('aria-invalid');
    summary.replaceChildren();previewReplace([]);previewWrap.hidden=true;dest.hidden=true;mappingDetails.hidden=true;mappingBox.replaceChildren();
    clearError();submit.disabled=true;submit.textContent='Импортировать';setStatus('')
@@ -431,23 +437,30 @@ window.Exchange=(()=>{
    const controls=element('div',mappingBox,'','exMapControls');
    if(['csv','tsv','txt'].includes(state.kind)){
     const del=control(controls,'Разделитель','delimiter',{';':'Точка с запятой',',':'Запятая','\t':'Табуляция','|':'Вертикальная черта'},state.delimiter);
-    del.onchange=()=>{state.delimiter=del.value;try{state.rows=ImportTables.parseDelimited(ImportTables.decodeText(state.bytes),state.delimiter);state.roles={};analyzeTable()}catch(e){showError(e.message)}};
+    del.onchange=()=>{state.delimiter=del.value;try{state.rows=ImportTables.parseDelimited(ImportTables.decodeText(state.bytes),state.delimiter);state.roles={};state.valueType='';analyzeTable()}catch(e){showError(e.message)}};
    }
    if(!Array.isArray(state.sheets)||state.sheets.length<1)return;
    if(state.sheets.length>1||state.kind==='xlsx'){
     const sel=control(controls,'Лист','sheet',Object.fromEntries(state.sheets.map((s,i)=>[i,s.name||('Лист '+(i+1))])),String(state.sheetIndex));
-    sel.onchange=()=>{state.sheetIndex=Number(sel.value)||0;state.rows=state.sheets[state.sheetIndex].rows;state.roles={};analyzeTable()}
+    sel.onchange=()=>{state.sheetIndex=Number(sel.value)||0;state.rows=state.sheets[state.sheetIndex].rows;state.roles={};state.valueType='';analyzeTable()}
    }
    const dec=control(controls,'Десятичный знак','decimal',{'': 'Определять автоматически','.':'Точка',',':'Запятая'},state.decimal);
    dec.onchange=()=>{state.decimal=dec.value;analyzeTable()};
    if(!state.plan)return;
+   if(state.plan.needsValueType){
+    const input=control(controls,'Тип для значений без типа','valueType',null,state.valueType);
+    input.maxLength=100;input.placeholder='Например, Высота, м';
+    input.oninput=()=>{submit.disabled=true};
+    input.onchange=()=>{state.valueType=input.value.trim();analyzeTable()};
+    input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();input.blur()}}
+   }
    const grid=element('div',mappingBox,'','exMapGrid');
    state.plan.columns.forEach((c,i)=>{
     const row=element('div',grid,'','exMapRow');
     const title=element('span',row,c.title+(c.unit&&!c.base.includes(',')&&c.role==='measurement'?' · '+c.unit:''),'exMapTitle');
     title.title=c.title;
     const select=element('select',row);select.setAttribute('aria-label','Роль столбца '+c.title);
-    for(const role of ['auto','ignore','lon','lat','name','folder','note','unit','type','value','measurement','kind','id','order','level','color']){
+    for(const role of ['auto','ignore','measurement',...ImportTables.ROLE_ORDER]){
      select.add(new Option(ImportTables.ROLE_LABELS[role],role))
     }
     select.value=state.roles[i]|| (c.role===c.autoRole?'auto':c.role) || 'auto';
@@ -462,7 +475,7 @@ window.Exchange=(()=>{
    setStatus('Разбор таблицы…');
    try{
     const rows=state.rows;
-    const plan=ImportTables.planTable(rows,{decimal:state.decimal,roles:state.roles});
+    const plan=ImportTables.planTable(rows,{decimal:state.decimal,roles:state.roles,valueType:state.valueType});
     state.plan=plan;state.ignored=plan.summary.ignored;
     clearError();
     if(!plan.ok){
@@ -508,6 +521,27 @@ window.Exchange=(()=>{
     setTimeout(()=>{
      if(closed)return;
      try{
+      mappingBox.replaceChildren();
+      mappingDetails.hidden=true;
+      const items=fc?.type==='FeatureCollection'?fc.features:[fc];
+      const missing=Array.isArray(items)?items.filter(f=>f?.geometry?.type==='Point'&&
+       f.properties?.value!=null&&!String(f.properties.type??'').trim()&&f.properties.measurements==null):[];
+      if(missing.length){
+       mappingDetails.hidden=false;mappingDetails.open=true;
+       const input=control(mappingBox,'Тип для значений без типа','valueType',null,'');
+       input.onchange=()=>{
+        submit.disabled=true;state.added=null;
+        try{
+         for(const f of missing){
+          const p=f.properties;
+          p.type=input.value.trim();
+          if(p.type&&p.unit)p.type+=', '+p.unit;
+         }
+         finishPlan(fc)
+        }catch(e){showError(e.message);previewWrap.hidden=true}
+       };
+       throw Error('Укажите тип измерения для значений без типа.')
+      }
       finishPlan(fc)
      }catch(e){state.added=null;showError(e instanceof SyntaxError?'Не удалось разобрать файл.':e.message);summary.replaceChildren();previewWrap.hidden=true;dest.hidden=true;submit.disabled=true;setStatus('')}
     },0)
@@ -516,7 +550,7 @@ window.Exchange=(()=>{
   async function load(f){
    if(busy)return;
    state.file=f;state.bytes=null;state.sheets=null;state.rows=null;state.table=false;state.kind='';
-   state.added=null;state.plan=null;state.ignored=[];state.roles={};state.decimal='';state.sheetIndex=0;state.delimiter=';';
+   state.added=null;state.plan=null;state.ignored=[];state.roles={};state.valueType='';state.decimal='';state.sheetIndex=0;state.delimiter=';';
    resetFileUi();
    const fmt=fileFormat(f.name);
    state.format=inputFormats[fmt]||'Файл';

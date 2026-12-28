@@ -76,6 +76,85 @@ def library_safety(pw, url):
     assert write['afterFail']['storage'] == 'Не сохранено' and 'Ошибка записи' in write['afterFail']['toast'], write
     assert write['ok'] and write['undoState']['handled'] and sorted(write['undoState']['names']) == ['A2', 'B'], write
     assert 'A2' in write['undoState']['raw'] and 'Действие отменено' not in write['undoState']['toast'], write
+    b.wait_for_function("rows.some(r => r.name === 'A2')")
+    assert a.evaluate("newFolder('home','Поле')")
+    b.wait_for_function("book.activeFolder !== ''")
+    folder = a.evaluate('book.activeFolder')
+    a.evaluate("""async () => {
+      choose('path'); addVertex([10,20]); addVertex([11,21]);
+      await applyObject({...currentDraft(), color:'#123456', showPoints:false});
+    }""")
+    a.fill('#editName', 'Съёмка')
+    a.fill('#editNote', 'Участок')
+    assert b.evaluate("newLayer('Внешний')")
+    a.wait_for_function("book.layers.length===2")
+    draft = a.evaluate("currentDraft()")
+    assert draft and draft['name'] == 'Съёмка' and draft['note'] == 'Участок', draft
+    assert draft['pts'] == [[10, 20], [11, 21]] and draft['color'] == '#123456' and not draft['showPoints']
+    assert draft['layerId'] == 'home' and draft['folderId'] == folder and not a.evaluate("undoStack.length")
+    assert b.evaluate("changeLayer('home',{locked:true})")
+    a.wait_for_function("layerOf('home').locked")
+    assert not a.evaluate('completeDraft(currentDraft())')
+    assert a.evaluate('currentDraft()') == draft
+    assert b.evaluate("changeLayer('home',{locked:false,hidden:true})")
+    a.wait_for_function("layerOf('home').hidden")
+    assert not a.evaluate('completeDraft(currentDraft())')
+    assert b.evaluate("trashLayer(layerOf('home'))")
+    a.wait_for_function("layerOf('home').deleted")
+    assert a.evaluate('currentDraft()') == draft
+    assert a.evaluate("assignPlacement('layer',currentDraft(),book.activeLayer,'')")
+    assert a.evaluate('currentDraft().layerId===book.activeLayer && !currentDraft().folderId')
+    assert not a.evaluate("""async () => {
+      const orig=Storage.prototype.setItem;
+      try {
+        Storage.prototype.setItem=()=>{throw new DOMException('quota','QuotaExceededError')};
+        return await completeDraft(currentDraft())
+      } finally {Storage.prototype.setItem=orig}
+    }""")
+    assert a.evaluate("currentDraft().pts.length===2")
+    assert a.evaluate("completeDraft(currentDraft())")
+    assert a.evaluate("undoLast()")
+    assert a.evaluate("currentDraft().name==='Съёмка' && layerOf('home').deleted")
+    assert a.evaluate("redoLast()")
+    assert a.evaluate("rows.length===3 && rows[0].name==='Съёмка' && layerOf('home').deleted")
+    b.wait_for_function("rows.length===3 && rows[0].name==='Съёмка'")
+    # Pending text is a new copy, never a patch based on a superseded row.
+    a.fill('#editName', 'Локальная правка')
+    assert b.evaluate("patch(rows[0],{name:'Внешняя правка'})")
+    a.wait_for_function("rows[0].name==='Внешняя правка'")
+    assert a.evaluate("currentDraft()?.name==='Локальная правка' && currentDraft().showPoints===false")
+    assert a.evaluate("completeDraft(currentDraft())")
+    assert a.evaluate("rows[0].name==='Локальная правка' && rows[1].name==='Внешняя правка'")
+    assert a.evaluate("undoLast()")
+    a.evaluate("choose(''); choose('pin')")
+    b.wait_for_function("rows.length===3 && rows[0].name==='Внешняя правка'")
+    assert b.evaluate("changeLayer(book.activeLayer,{name:'Данные'})")
+    a.wait_for_function("book.layers.some(l=>l.name==='Данные')")
+    assert a.evaluate("mode==='pin' && !route.length && !undoStack.length && !redoStack.length")
+    a.fill('#latitude','55.501')
+    a.fill('#longitude','37.612')
+    a.fill('#reading','0')
+    a.fill('#measureType','Индекс')
+    assert b.evaluate("changeLayer(book.activeLayer,{name:'Новые данные'})")
+    a.wait_for_function("book.layers.some(l=>l.name==='Новые данные')")
+    pin_fields = "['latitude','longitude','reading','measureType'].map(id=>$(id)?.value)"
+    assert a.evaluate(pin_fields) == ['55.501','37.612','0','Индекс']
+    # The active window owns its backup. Another tab can recover it after tab loss.
+    a.wait_for_function("Object.keys(localStorage).some(k=>k.startsWith('geo.draft.v1.'))", timeout=5000)
+    b.reload(wait_until='domcontentloaded')
+    b.evaluate('atlasReady')
+    assert b.evaluate("currentDraft()===null")
+    a.close()
+    b.once('dialog', lambda d: d.accept())
+    b.reload(wait_until='domcontentloaded')
+    b.evaluate('atlasReady')
+    b.wait_for_function("mode==='pin'")
+    assert b.evaluate(pin_fields) == ['55.501','37.612','0','Индекс']
+    assert b.evaluate("!undoStack.length && rows.length===3")
+    assert b.evaluate("finishPinDraft()")
+    assert b.evaluate("rows[0].value===0 && typeOf(rows[0].typeId).name==='Индекс'")
+    assert b.evaluate("!Object.keys(localStorage).some(k=>k.startsWith('geo.draft.v1.'))")
+    a = b
     imported = a.evaluate("""() => {
       const many = Array.from({length: 2001}, (_, i) => ({
         ...item('pin', [[30 + (i % 90) * 0.2, 50 + (i % 30) * 0.2]], 'Точка ' + i), id: 'p' + i, time: i

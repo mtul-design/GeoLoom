@@ -205,21 +205,26 @@ function sampleCursorHeight(p,serial){
  },180);
  return false
 }
-async function demCanvas(m,signal){
- const raw=await fetchDemTile(m[1],m[2],m[3],signal);
- signal.throwIfAborted();
- const cv=new OffscreenCanvas(raw.width,raw.height),ctx=cv.getContext('2d');
- const img=new ImageData(raw.data.slice(),raw.width,raw.height);
- return {cv,ctx,img,d:img.data}
+// putImageData reads the cache without transferring it. Only a tile with
+// bathymetry needs a private copy for the sea-level mesh.
+function terrainPixels(raw){
+ const bytes=raw.data;
+ let i=0;
+ while(i<bytes.length&&bytes[i]>=128)i+=4;
+ if(i===bytes.length)return raw;
+ const d=bytes.slice();
+ for(;i<d.length;i+=4){
+  if(d[i]<128){d[i]=128;d[i+1]=0;d[i+2]=0}
+ }
+ return new ImageData(d,raw.width,raw.height)
 }
 maplibregl.addProtocol('dem',async({url},controller)=>{
  const m=url.match(/^dem:\/\/(\d+)\/(\d+)\/(\d+)$/);
  if(!m)throw Error('Некорректный DEM-тайл');
- const {cv,ctx,img,d}=await demCanvas(m,controller.signal);
- for(let i=0;i<d.length;i+=4){
-  if(d[i]<128){d[i]=128;d[i+1]=0;d[i+2]=0}
- }
- ctx.putImageData(img,0,0);
+ const raw=await fetchDemTile(m[1],m[2],m[3],controller.signal);
+ controller.signal.throwIfAborted();
+ const cv=new OffscreenCanvas(raw.width,raw.height);
+ cv.getContext('2d').putImageData(terrainPixels(raw),0,0);
  return {data:cv.transferToImageBitmap()}
 });
 function removeSunlight(){

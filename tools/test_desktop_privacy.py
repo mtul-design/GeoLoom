@@ -24,6 +24,25 @@ def main():
         }""")
         assert out['leak'] is None and out['provider'] and out['status']==503 and out['ms']==19, out
         assert 'DesktopVulkan' in out['channel'] and not any('releases/latest' in r['url'] for r in rec.requests), out
+        page.route("https://mapproxy.terrascope.be/**", lambda route: route.fulfill(status=503))
+        cover = """async () => {
+          const protocol=maplibregl.config.REGISTERED_PROTOCOLS.worldcover;
+          const {data}=await protocol({url:'worldcover://5/16/12'},new AbortController());
+          const bitmap=await createImageBitmap(new Blob([data]));
+          const size=[bitmap.width,bitmap.height];
+          bitmap.close();
+          return size;
+        }"""
+        assert page.evaluate("("+cover+")().catch(e=>e.message)") == 'WorldCover HTTP 503'
+        page.route("https://mapproxy.terrascope.be/**", lambda route: route.fulfill(
+            content_type="image/png", body=perf.make_dem_png(256)))
+        assert page.evaluate(cover) == [256, 256]
+        assert page.evaluate("""async () => {
+          const controller=new AbortController();
+          controller.abort();
+          try {await maplibregl.config.REGISTERED_PROTOCOLS.worldcover({url:'worldcover://5/16/12'},controller)}
+          catch(e){return e.name}
+        }""") == 'AbortError'
         assert not errors, errors
         ctx.close()
         browser.close()

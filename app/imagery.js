@@ -776,12 +776,13 @@ function drainTiles(){
   }).finally(()=>{activeTiles--;drainTiles()})
  }
 }
-function queueTile(url,key,signal,priority){
+function queueTile(url,key,signal,priority,owner){
  const p=priority==='high'||priority==='low'?priority:'auto';
  const distance=tileDistance(...key.split('/').map(Number));
- const rank=p==='low'?1000:p==='high'?-1:distance;
+ const rank=p==='low'?Infinity:p==='high'?-1:distance;
  return new Promise((resolve,reject)=>{
   const job={url,key,signal,priority:p,rank,resolve,reject,started:false,abortCounted:false};
+  if(owner)owner.request=job;
   job.countAbort=()=>{if(!job.abortCounted){job.abortCounted=true;perfInc('queue','aborted')}};
   job.cancel=()=>{
    const i=tileQueue.indexOf(job);
@@ -814,6 +815,14 @@ async function readTile(key,signal,priority,eox,origin,meta){
  if(!eox){if(ready)consumePrefetch('hd',key);perfInc('cache',ready?'hdReserveHits':'hdReserveMisses')}
  if(ready)return ready.slice(0);
  let job=pending.get(key);
+ const queued=job?.request;
+ if(queued&&!queued.started&&queued.priority==='low'&&priority!=='low'){
+  perfInc('queue','low',-1);
+  queued.priority=priority==='high'?'high':'auto';
+  queued.rank=queued.priority==='high'?-1:tileDistance(...key.split('/').map(Number));
+  perfInc('queue',queued.priority);
+  drainTiles()
+ }
  if(!job){
   if(meta)meta.newJob=true;
   const [z,x,y]=key.split('/');
@@ -821,7 +830,7 @@ async function readTile(key,signal,priority,eox,origin,meta){
   const controller=new AbortController(),epoch=cacheEpoch;
   job={controller,users:0};
   pending.set(key,job);
-  job.promise=queueTile(url,key,controller.signal,priority).then(buf=>{
+  job.promise=queueTile(url,key,controller.signal,priority,job).then(buf=>{
    if(!eox&&epoch===cacheEpoch&&!controller.signal.aborted&&buf.byteLength&&buf.byteLength<=256*1024)reservePut('hd',key,buf,origin&&!job.shared?origin:undefined);
    return buf
   }).finally(()=>{if(pending.get(key)===job)pending.delete(key)})
@@ -1169,7 +1178,7 @@ function raster(id,active){
   const preset=graphicsPreset();
   const coarse=map.isMoving()&&!sat;
   const tileSize=sat||id==='ggc250'?(coarse?preset.zoomTileSize:preset.restTileSize):256;
-  map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':id==='hd'?'hd://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:id==='satellite'?providers.hd.attribution:config.attribution});
+  map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':id==='hd'?'hd://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:config.attribution});
   configureRasterLod(id);
   // Zoom changes recreate the base tiles while overlays stay mounted.
   map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':sat?0:120}},layerBefore(id))

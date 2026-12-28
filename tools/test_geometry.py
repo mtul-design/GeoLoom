@@ -68,6 +68,17 @@ def run(p):
     assert px[0] > px[1] > px[2], px
     frame("GeoScene.update([{...prism,id:'high',base:80},prism],null,'move')")
     assert p.evaluate('GeoScene.hit({x:400,y:300})') == 'high'
+    # The far blue prism must remain visible through the closer red prism.
+    # A cached repaint must draw again after the map clears the framebuffer.
+    frame("""window.front={...prism,id:'front',base:80,opacity:50,color:'#ff0000'};
+      window.back={...prism,id:'back',opacity:50,color:'#0000ff'};
+      GeoScene.update([front,back],null,'')""")
+    mixed = Image.open(io.BytesIO(p.screenshot())).getpixel((400, 300))
+    assert mixed[0] > mixed[2] > mixed[1] + 20, mixed
+    for redraw in ('', 'GeoScene.update([back,front],null,"")', ''):
+        frame(redraw)
+        assert p.evaluate('GeoScene.hit([400,300])') == 'front'
+        assert Image.open(io.BytesIO(p.screenshot())).getpixel((400, 300)) == mixed
     assert p.evaluate('GeoScene.elevation([37,56])') is None
     frame("map.jumpTo({pitch:53,bearing:29});show()")
     for mode in ('move', 'rotate', 'size'):
