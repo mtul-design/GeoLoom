@@ -1,5 +1,6 @@
 """Fixed local visual controls, in a new Edge profile with the original or published client."""
 import argparse
+from datetime import datetime, timezone
 from pathlib import Path
 import perf
 from playwright.sync_api import sync_playwright
@@ -21,6 +22,8 @@ with sync_playwright() as pw:
         options=dict(graphicsQuality='high'), viewport=(1440,900))
     ready, idle = perf.wait_ready_idle(page)
     print('ready, idle', ready, idle)
+    # Sky orientation uses UTC. Keep rAF and performance.now running for camera motion.
+    page.clock.set_fixed_time(datetime(2026, 12, 28, 9, 0, tzinfo=timezone.utc))
     for name, camera in [('globe',[40,50,2,0]),('mountain',[42.439,43.355,12.52,54.2])]:
         page.evaluate("""([x,y,zoom,pitch])=>{
          map.jumpTo({center:[x,y],zoom,pitch,bearing:0});
@@ -34,7 +37,9 @@ with sync_playwright() as pw:
         }""", camera)
         if name == 'mountain':
             page.wait_for_function("demReady&&map.getSource('satellite')&&map.isSourceLoaded('satellite')")
+        page.wait_for_function("map.getSource('satellite')===undefined || map.isSourceLoaded('satellite')")
         page.wait_for_timeout(2500)
+        page.evaluate("updateSky()")
         print(name,page.evaluate("""()=>[map.getZoom(),map.getPitch(),map.getBearing(),map.getCenter().toArray(),
             map.getLayersOrder().filter(id=>map.getLayer(id).type==='custom'),map.terrain?.meshSize]"""))
         page.screenshot(path=out / f'{args.name}-{name}.png')
