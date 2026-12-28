@@ -36,12 +36,13 @@ function syncDrawingLayers(){
   }
   const color=['get','color'],alpha=['get','alpha'];
   add('shape-fill','fill','area',{'fill-color':color,'fill-opacity':alpha});
-  add('shape-outline','line','area',{'line-color':['get','stroke'],'line-opacity':['get','edge'],'line-width':['case',selectedExpr,3,1.6]});
+  add('shape-outline-halo','line','area',{'line-color':'#ffffff','line-opacity':['*',['get','edge'],.8],'line-width':['case',selectedExpr,6,4.4]},{'line-join':'round','line-cap':'round'});
+  add('shape-outline','line','area',{'line-color':['get','stroke'],'line-opacity':['get','edge'],'line-width':['case',selectedExpr,3.4,2.2]},{'line-join':'round','line-cap':'round'});
   add('path','line','path',{'line-color':color,'line-opacity':alpha,'line-width':['case',selectedExpr,4.5,2.8]},
    {'line-join':'round','line-cap':'round'});
-  for(const [id,role,radius] of [['points','pin',['case',selectedExpr,8,5]],['vertices','vertex',4],['path-dividers','divider',3]]){
+  for(const [id,role,radius] of [['points','pin',['case',selectedExpr,8,5]],['vertices','vertex',['case',selectedExpr,5.5,4]],['path-dividers','divider',3]]){
    add(id,'circle',role,{'circle-radius':radius,'circle-color':color,'circle-opacity':alpha,
-    'circle-stroke-width':1.5,'circle-stroke-color':'#ffffff','circle-stroke-opacity':alpha})
+    'circle-stroke-width':1.6,'circle-stroke-color':'#ffffff','circle-stroke-opacity':alpha})
   }
   add('path-labels','symbol','label',{'text-color':'#ffffff','text-halo-color':'#18212b','text-halo-width':1.5,'text-opacity':alpha},
    {'text-field':['get','label'],'text-font':['Arial Regular'],'text-size':12,'text-padding':2,'text-allow-overlap':true,'text-offset':[0,-1.1]})
@@ -62,8 +63,8 @@ function drawingFeatures(r,out){
  }
  if(areaRow(r)&&!(kind==='polygon'&&pts.length<3)){
   if(r.threeD||r.baseMode==='sea'||r.base)return;
-  const edge=(r.strokeOpacity??r.opacity??100)/100;
-  if(alpha||edge)put('area','Polygon',[Geo.ring(r)],{stroke:r.stroke||props.color,edge});
+  const edge=(r.strokeOpacity??r.opacity??100)/100,fill=rowFillAlpha(r);
+  if(fill||edge)put('area','Polygon',[Geo.ring(r)],{stroke:r.stroke||props.color,edge,alpha:fill});
   return
  }
  if(!alpha)return;

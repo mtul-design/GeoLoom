@@ -1,7 +1,7 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=54">
-<link rel="stylesheet" href="editor.css?v=14"><link rel="stylesheet" href="palette.css?v=5"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=2"><link rel="stylesheet" href="scene.css?v=4"><link rel="stylesheet" href="route.css?v=3"><link rel="stylesheet" href="profile.css?v=3"><link rel="stylesheet" href="color-library.css?v=2"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=57">
+<link rel="stylesheet" href="editor.css?v=18"><link rel="stylesheet" href="palette.css?v=6"><link rel="stylesheet" href="analysis.css?v=2"><link rel="stylesheet" href="exchange.css?v=3"><link rel="stylesheet" href="scene.css?v=8"><link rel="stylesheet" href="route.css?v=6"><link rel="stylesheet" href="profile.css?v=4"><link rel="stylesheet" href="color-library.css?v=3"><link rel="stylesheet" href="map-export.css?v=2"><link rel="stylesheet" href="image-overlay.css?v=2"><link rel="stylesheet" href="layers-ui.css?v=3"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='light'?'light':'dark'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -100,20 +100,32 @@
 <div id="dock">
 <div id="layers" role="dialog" aria-label="Карта и слои" hidden>
  <div class="panel-head"><h2>Карта и слои</h2><button id="hideLayers" class="icon-btn" title="Закрыть" data-icon="cross"></button></div>
- <div class="map-scroll" id="layersForm"><section data-private id="myLayers"></section>
-  <h3>Основная карта</h3>
-  <div class="layer-list"><button id="satellite" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Спутник</strong><small>Только Sentinel-2</small></span><span class="layer-radio" aria-hidden="true"></span></button><button id="osm" class="layer-option" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Улицы</strong><small>OpenStreetMap</small></span><span class="layer-radio" aria-hidden="true"></span></button></div>
-  <h3>Дополнительные слои</h3>
-  <div id="overlays"></div>
+ <div class="map-scroll" id="layersForm">
+  <section data-private id="myLayers"></section>
+  <div class="lui-quick-section">
+   <h3 class="lui-sec-title">Основная карта</h3>
+   <div id="layerBaseList">
+    <button id="satellite" class="lui-base-card" type="button" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Спутник</strong><small>Sentinel-2 · EOX 2016</small></span></button>
+    <button id="osm" class="lui-base-card" type="button" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Улицы</strong><small>OpenStreetMap</small></span></button>
+   </div>
+   <div id="layerBaseNote" hidden></div>
+   <h3 class="lui-sec-title">Дополнительные слои</h3>
+   <div id="pinnedContent"></div>
+  </div>
  </div>
- <div class="panel-foot"><button id="sourcesBtn">Источники</button></div>
-</div>
-<div id="satelliteMenu" role="menu" aria-label="Спутник" hidden>
- <button type="button" role="menuitemradio" aria-checked="false" data-satellite-mode="both"><span class="sat-mark" aria-hidden="true"></span>Sentinel-2 и Esri</button>
- <button type="button" role="menuitemradio" aria-checked="false" data-satellite-mode="sentinel"><span class="sat-mark" aria-hidden="true"></span>Только Sentinel-2</button>
- <button type="button" role="menuitemradio" aria-checked="false" data-satellite-mode="esri"><span class="sat-mark" aria-hidden="true"></span>Только Esri</button>
- <div class="menu-sep" role="separator"></div>
- <button type="button" role="menuitem" id="satelliteSources">Источники карт</button>
+ <div class="lui-quick-more">
+  <span class="lui-pinned-meta" title="Закреплённые и включённые слои"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3Z"/></svg><span id="pinnedSummary">17 из 30</span><span class="lui-on-meta" title="Включено сейчас"><span class="lui-on-dot" aria-hidden="true"></span><span id="enabledSummary">вкл. 4</span></span></span>
+  <button id="moreLayersBtn" type="button" aria-haspopup="dialog" aria-controls="layerLibrary" title="Открыть библиотеку слоёв"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 7.5 12 12l9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="M12 16.5v3.7M10.2 18.3h3.6"/></svg>Ещё слои</button>
+ </div>
+ <div class="panel-foot"><button id="sourcesBtn" type="button">Источники</button></div>
+ <div id="layerInputs" hidden></div>
+ <div id="weatherQuickControls" hidden>
+  <div class="weather-controls">
+   <label><span>Модель</span><select id="ecmwfModel" aria-label="Модель ECMWF"><option value="ifs025">IFS · 25 км (0.25°)</option><option value="ifs01">IFS · 9 км (0.1°)</option><option value="aifs025">AIFS · 25 км (0.25°)</option></select></label>
+   <label><span>Срок прогноза</span><select id="ecmwfStep" aria-label="Срок прогноза ECMWF"><option value="0">+0 ч</option><option value="6" selected>+6 ч</option><option value="12">+12 ч</option><option value="18">+18 ч</option><option value="24">+24 ч</option><option value="30">+30 ч</option><option value="36">+36 ч</option><option value="42">+42 ч</option><option value="48">+48 ч</option><option value="54">+54 ч</option><option value="60">+60 ч</option><option value="66">+66 ч</option><option value="72">+72 ч</option></select></label>
+   <small id="ecmwfStatus" class="panel-note" role="status">Данные ECMWF Open Data · CC BY 4.0</small>
+  </div>
+ </div>
 </div>
 <dialog id="layerDetails" aria-labelledby="detailTitle">
  <div class="libtitle"><h2 id="detailTitle"></h2><button id="closeDetails" data-icon="cross" title="Закрыть"></button></div>
@@ -217,6 +229,7 @@
   <button type="button" id="routeColor" class="routeColorBtn" title="Цвет маршрута" aria-label="Цвет маршрута"><span></span></button>
   <button type="button" id="routeClear" class="routeGhost" disabled>Очистить</button>
   <span class="routeSpacer"></span>
+  <button type="button" id="routeApply" class="routeApply" disabled title="Построить маршрут и показать его на карте">Применить</button>
   <button type="button" id="routeSave" class="routePrimary" disabled>Сохранить как путь</button>
  </div>
  <div class="routeAttribution">© OpenStreetMap contributors · OSRM / FOSSGIS · Transitous</div>
@@ -265,6 +278,10 @@
   <button type="button" id="profileDownload" class="profileExportBtn">Скачать</button>
  </div>
 </section>
+<div id="wcLegend" class="floatingLegend" role="dialog" aria-label="Легенда WorldCover" hidden>
+ <div class="floatingLegendHead"><strong>WorldCover 2021</strong><button type="button" id="wcLegendClose" title="Скрыть легенду" aria-label="Скрыть легенду">×</button></div>
+ <div class="floatingLegendGrid" id="wcLegendGrid"></div>
+</div>
 <div id="status" role="status">Загрузка атласа…</div>
 <dialog id="options">
 <form id="settingsForm">
@@ -341,11 +358,23 @@
   courtesy of the U.S. Geological Survey.</pre></details><p><strong>Natural Earth</strong> · береговая линия, границы, реки и озёра. Границы и русла показаны с обобщением.</p>
 <p><strong>GeoNames</strong> · <a href="https://www.geonames.org/">geonames.org</a>, лицензия <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Подписи городов, сёл, рек, озёр, гор, островов и других природных объектов.</p>
 <p><strong>Спутник · EOX Sentinel-2 2016</strong><br>EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0. Обзорные тайлы z0–6 предустановлены в приложении; детали до z14 загружаются автоматически.</p>
-<p><strong>Спутник · Esri World Imagery</strong><br>Esri, Maxar, Earthstar Geographics, and the GIS User Community. Снимки Sentinel-2 используются выше 100 км, на высоте 100 км и ниже в комбинированном режиме загружается Esri World Imagery. В режимах «Sentinel-2 и Esri» и «Только Esri» водные тайлы Sentinel заменяются Esri; в строгом режиме «Только Sentinel-2» используется кадрированный родительский тайл EOX.</p>
-<p><strong>GGC 250m, Topo 1km</strong><br>Тайлы предоставлены сервисом <a href="https://nakarte.me/">Nakarte.me</a>: карты ГосГИСЦентра (ГГЦ) и топографические карты Генштаба. Покрытие неполное, права на исходные карты не проверены; экспорт растров отключён.</p>
+<p><strong>OpenTopoMap</strong><br>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, SRTM, стиль <a href="https://opentopomap.org/">OpenTopoMap</a>, CC BY-SA 3.0. Публичные тайлы z0–17, экспорт растров отключён.</p>
+<p><strong>Mapterhorn Imagery</strong><br>Открытая мозаика Mapterhorn (Copernicus Sentinel-2, NASA Blue Marble, swisstopo и др.); полный список атрибуции — <a href="https://mapterhorn.com/attribution">mapterhorn.com/attribution</a>. Тайлы WebP 512 px.</p>
+<p><strong>NASA GIBS · MODIS Terra</strong><br>MODIS Terra Corrected Reflectance True Color, снимок 01.07.2024 через NASA EOSDIS GIBS. We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).</p>
+<p><strong>GEBCO · батиметрия</strong><br><a href="https://www.gebco.net/">GEBCO</a> 2026 Grid, WMS GEBCO_LATEST. Public domain; не для навигации.</p>
+<p><strong>EMODnet Bathymetry</strong><br><a href="https://emodnet.ec.europa.eu/">EMODnet Bathymetry</a>, WMS-слой emodnet:mean_multicolour. Условия EMODnet — CC BY 4.0, проверить метаданные продукта.</p>
+<p><strong>JRC Global Surface Water</strong><br>Source: <a href="https://global-surface-water.appspot.com/">EC JRC/Google</a>, Pekel et al. (2016), тайлы occurrence 1984–2021.</p>
+<p><strong>SoilGrids 2.0</strong><br><a href="https://soilgrids.org/">SoilGrids 2.0</a>, ISRIC World Soil Information, CC BY 4.0. Слой SOC 0–5 см — модельные оценки.</p>
+<p><strong>Macrostrat</strong><br><a href="https://macrostrat.org/">Macrostrat</a>, CC BY 4.0; геологическая карта собрана из региональных карт первоисточников.</p>
+<p><strong>ETOPO 2022</strong><br><a href="https://www.ncei.noaa.gov/products/etopo-global-relief-model">NOAA NCEI ETOPO 2022</a>, Color Shaded Relief, public domain (CC0). Не для навигации.</p>
+<p><strong>DWD ICON</strong><br><a href="https://www.dwd.de/">Deutscher Wetterdienst</a>, ICON, CC BY 4.0. Модельные данные, не заменяют официальные предупреждения.</p>
+<p><strong>Köppen–Geiger</strong><br>H. E. Beck et al. (2018), Present Köppen-Geiger climate zones, CC BY 4.0; тайлы через ArcGIS Online.</p>
+<p><strong>WorldPop</strong><br><a href="https://www.worldpop.org/">WorldPop</a>, University of Southampton, CC BY 4.0; оценка численности населения 1 км.</p>
+<p><strong>OurAirports</strong><br>Срез открытого справочника <a href="https://ourairports.com/data/">OurAirports</a> (public domain) в локальном файле data/airports.json.</p>
+<p><strong>USGS Earthquakes</strong><br><a href="https://earthquake.usgs.gov/">USGS Earthquake Hazards Program</a>, public domain; живой GeoJSON-фид M2.5+ за неделю, не система предупреждения.</p>
 <p><strong>ESA WorldCover · 2021</strong><br>ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Данные земного покрова 10 м, CC BY 4.0. Тайлы WMS предоставлены Terrascope (VITO Remote Sensing), загружаются только видимые тайлы, экспорт растров отключён.</p>
+
 <p><strong>Погода · ECMWF Open Data</strong><br>Прогнозы IFS и AIFS: Европейский центр среднесрочных прогнозов погоды (ECMWF), <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">Open Data</a>, лицензия <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Данные загружаются по HTTP Range при включении слоя и не распространяются вместе с приложением.</p>
-<p><strong>Викимапия</strong><br>Тайлы <a href="https://wikimapia.org/">Wikimapia</a>, данные сообщества Wikimapia, CC BY-SA. Экспорт растров отключён.</p>
 <p><strong>© OpenStreetMap contributors</strong> · векторные данные Shortbread v1, ODbL 1.0. https://www.openstreetmap.org/copyright</p>
 <p><strong>Ночные огни · 2012</strong><br>VIIRS · NASA Earth Observatory / NOAA. Архивный слой низкого разрешения. Ползунок меняет его непрозрачность.</p>
 <p>We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).</p>
@@ -367,7 +396,8 @@
 <p>Колесо меняет масштаб. Зажмите его над поверхностью и двигайте мышь в стороны для поворота, вверх и вниз для наклона. Ctrl+ЛКМ вращает камеру на месте на полный оборот — как будто вы смотрите по сторонам из текущей точки; при достижении взгляда строго вверх, в небо, камера плавно разворачивается, не переворачиваясь.</p>
 <p>Галочка «3D-рельеф» в меню «Вид» или в настройках приложения включает онлайн-высоты; там же выбираются звёздное небо и облака. Кнопка с замочком в верхней панели блокирует перемещение карты, чтобы удобно ставить метки и пути. Компас возвращает вид сверху.</p><p>Правая кнопка открывает меню точки. Esc возвращает в режим обзора. Стрелка компаса сбрасывает поворот и наклон. Настройки приложения и качество графики открываются в меню «Параметры».</p>
 <p>«Объекты» открывает вкладки 2D и 3D. В «Карте и слоях» создайте слой и папку. Для точки выберите «Точка» и укажите место на карте или введите координаты в карточке. Тип и значение можно оставить пустыми. Построение поверхности доступно в меню папки.</p>
-<p>Линейка и плитка «Линия» измеряют отрезок. Второй клик сохраняет его. Путь и полигон — по Enter или «Готово». Тяните узел или середину ребра. ПКМ или Delete удаляет узел. Стрелки перемещают, кольца вращают. Shift задаёт шаг 15°. Esc отменяет жест. Отмена действия — Ctrl+Z, повтор — Ctrl+Y или Ctrl+Shift+Z.</p>
+<p>Линейка и плитка «Линия» измеряют отрезок. Второй клик сохраняет его. Путь и полигон — по Enter, «Готово» или клику по первой вершине. Тяните узел или середину ребра. Для точного положения выберите вершину и введите широту с долготой в карточке. ПКМ или Delete удаляет узел. Стрелки перемещают, кольца вращают. Shift задаёт шаг 15°. Esc отменяет жест. Отмена действия — Ctrl+Z, повтор — Ctrl+Y или Ctrl+Shift+Z.</p>
+<p>Меню «Файл → Экспорт карты…» готовит лист A3/A4/A5/Letter со стилями оформления, предпросмотром, обязательной атрибуцией, масштабом и севером сверху; камера по умолчанию строго сверху вниз, при строгом виде без рельефа добавляются координатная сетка и легенда высот. В «Файл → Импорт в ГИС…» выбирается тип импорта: таблицы/ГИС-файлы или своё изображение на карту (с координатами четырёх углов и прозрачностью). В «Карте и слоях» доступны картографические подложки, немодальные перетаскиваемые настройки слоя и плавающая легенда WorldCover кнопкой ▦ рядом со слоем.</p>
 <p>«Файл» открывает импорт и экспорт WGS 84. Мастер импорта распознаёт таблицы CSV/TSV, XLSX и ГИС-форматы, единицы и несколько измерений; проверьте сводку и столбцы перед добавлением. GeoJSON сохраняет все измерения и параметры объёмных тел.</p></dialog>
 <div id="pivot" hidden></div>
 <div id="places" hidden>
@@ -380,4 +410,4 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=4"></script><script src="logs.js?v=9"></script><script src="settings.js?v=34"></script><script src="atlas.js?v=38"></script><script src="menus.js?v=17"></script><script src="osm.js?v=33"></script><script src="project.js?v=6"></script><script src="geometry.js?v=2"></script><script src="catalog.js?v=2"></script><script src="library.js?v=54"></script><script src="features.js?v=4"></script><script src="import-tables.js?v=1"></script><script src="exchange.js?v=2"></script><script src="navigation.js?v=33"></script><script src="ui.js?v=38"></script><script src="color-library.js?v=2"></script><script src="analysis-core.js?v=5"></script><script src="analysis.js?v=5"></script><script src="scene.js?v=3"></script><script src="drawing.js?v=6"></script><script src="palette.js?v=7"></script><script src="properties.js?v=10"></script><script src="editor.js?v=16"></script><script src="vertices.js?v=3"></script><script src="terrain.js?v=48"></script><script src="profile.js?v=4"></script><script src="contours.js?v=37"></script><script src="atmosphere.js?v=30"></script><script src="sky.js?v=29"></script><script src="water.js?v=8"></script><script src="weather-core.js?v=2"></script><script src="weather.js?v=12"></script><script src="imagery.js?v=73"></script><script src="route.js?v=9"></script><script src="update.js?v=5"></script></body></html>
+<script src="vendor/maplibre-gl.js?v=4"></script><script src="logs.js?v=11"></script><script src="settings.js?v=35"></script><script src="atlas.js?v=39"></script><script src="menus.js?v=22"></script><script src="osm.js?v=34"></script><script src="project.js?v=10"></script><script src="geometry.js?v=6"></script><script src="catalog.js?v=3"></script><script src="library.js?v=57"></script><script src="features.js?v=7"></script><script src="import-tables.js?v=2"></script><script src="exchange.js?v=3"></script><script src="navigation.js?v=34"></script><script src="ui.js?v=42"></script><script src="color-library.js?v=3"></script><script src="analysis-core.js?v=6"></script><script src="analysis.js?v=6"></script><script src="scene.js?v=7"></script><script src="drawing.js?v=9"></script><script src="palette.js?v=10"></script><script src="properties.js?v=11"></script><script src="editor.js?v=21"></script><script src="vertices.js?v=7"></script><script src="terrain.js?v=49"></script><script src="profile.js?v=5"></script><script src="contours.js?v=38"></script><script src="atmosphere.js?v=31"></script><script src="sky.js?v=30"></script><script src="water.js?v=9"></script><script src="weather-core.js?v=3"></script><script src="weather.js?v=13"></script><script src="open-layers.js?v=4"></script><script src="imagery.js?v=78"></script><script src="layers-ui.js?v=4"></script><script src="route.js?v=13"></script><script src="map-export.js?v=3"></script><script src="image-overlay.js?v=4"></script><script src="update.js?v=6"></script></body></html>

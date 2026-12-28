@@ -58,15 +58,13 @@ function startNaturalEarth(){
 }
 // Built-in layer hierarchy: a higher number paints above a lower one.
 const LAYER_PRIORITY={
- base:1, oceanSurface:2, topo1000:3, ggc250:4, wikimapia:5,
- night:6, worldcover:7, sunlight:8, weather:9,
- contours:10, water:11, borders:12, osmOverlay:13, osmLabels:14, cities:15, atmosphere:16
+ base:1, oceanSurface:2, night:6, worldcover:7, openRaster:7.5, sunlight:8, weather:9,
+ contours:10, water:11, borders:12, osmOverlay:13, osmLabels:14, cities:15, openAirports:15.2, openQuakes:15.4, atmosphere:16
 };
 const builtInLayerPriority={
  sea:LAYER_PRIORITY.base, land:LAYER_PRIORITY.base, overview:LAYER_PRIORITY.base,
  hdBase:LAYER_PRIORITY.base, satellite:LAYER_PRIORITY.base, hd:LAYER_PRIORITY.base,
  'water-surface':LAYER_PRIORITY.oceanSurface,
- topo1000:LAYER_PRIORITY.topo1000, ggc250:LAYER_PRIORITY.ggc250, wikimapia:LAYER_PRIORITY.wikimapia,
  night:LAYER_PRIORITY.night, worldcover:LAYER_PRIORITY.worldcover, sunlight:LAYER_PRIORITY.sunlight,
  contours:LAYER_PRIORITY.contours, lakes:LAYER_PRIORITY.water, rivers:LAYER_PRIORITY.water,
  borders:LAYER_PRIORITY.borders, cities:LAYER_PRIORITY.cities, 'air-volume':LAYER_PRIORITY.atmosphere
@@ -78,6 +76,9 @@ function layerPriority(id){
  const explicit=layerPriorityOverrides.get(id);
  if(explicit!==undefined)return explicit;
  if(Object.hasOwn(builtInLayerPriority,id))return builtInLayerPriority[id];
+ if(id==='open-airports')return LAYER_PRIORITY.openAirports;
+ if(id==='open-quakes')return LAYER_PRIORITY.openQuakes;
+ if(typeof paperLayers!=='undefined'&&paperLayers.includes(id))return LAYER_PRIORITY.openRaster;
  if(id.startsWith('ecmwf-'))return LAYER_PRIORITY.weather;
  return Infinity
 }

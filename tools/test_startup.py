@@ -48,8 +48,8 @@ with sync_playwright() as pw:
     page.click("#layersBtn")
     assert page.evaluate("""() => map.getLayer('points') &&
         map.getLayoutProperty('overview','visibility')==='visible' &&
-        document.querySelectorAll('.layer-option.on').length===1 &&
-        [...document.querySelectorAll('.layer-thumb')].every(el=>getComputedStyle(el).backgroundImage!=='none')
+        document.querySelectorAll('#layerBaseList .lui-base-card.on').length===1 &&
+        [...document.querySelectorAll('#layerBaseList .layer-thumb')].every(el=>getComputedStyle(el).backgroundImage!=='none')
     """)
     assert not errors, errors
     browser.close()

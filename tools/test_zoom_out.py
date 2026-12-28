@@ -47,7 +47,7 @@ def main():
         with sync_playwright() as pw:
             browser=pw.chromium.launch(channel='msedge')
             ctx,page,errors=perf.open_page(browser,f'http://127.0.0.1:{port}/index.html',
-                perf.Recorder(),layers=dict(base='satellite',satelliteMode='both',terrain=False,space=False),
+                perf.Recorder(),layers=dict(base='satellite',satelliteMode='both',modeVersion=2,terrain=False,space=False),
                 viewport=(1920,960),extra_init=INIT)
             perf.wait_ready_idle(page)
             results=[]

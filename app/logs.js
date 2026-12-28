@@ -128,7 +128,7 @@ function logsContext(){
    if(typeof cameraAltitude==='function'){const a=cameraAltitude();if(Number.isFinite(a))ctx.altitude=Math.round(a)}
   }
  }catch{}
- try{if(typeof preferences!=='undefined'&&preferences)ctx.prefs={base:preferences.base,terrain:!!preferences.terrain,contours:!!preferences.contours,space:preferences.space!==false,cloudMode:preferences.cloudMode,osmEnabled:!!preferences.osmEnabled,ggc250:!!preferences.ggc250,worldcover:!!preferences.worldcover,satelliteMode:preferences.satelliteMode};}catch{}
+ try{if(typeof preferences!=='undefined'&&preferences)ctx.prefs={base:preferences.base,terrain:!!preferences.terrain,contours:!!preferences.contours,space:preferences.space!==false,cloudMode:preferences.cloudMode,osmEnabled:!!preferences.osmEnabled,worldcover:!!preferences.worldcover,satelliteMode:preferences.satelliteMode};}catch{}
  try{if(typeof options!=='undefined'&&options)ctx.options={graphicsQuality:options.graphicsQuality,airQuality:options.airQuality,theme:document.documentElement.dataset.theme||'light'};}catch{}
  try{if(typeof contourActive!=='undefined')ctx.contours={active:!!contourActive,count:typeof contourLastCount==='number'?contourLastCount:undefined,key:typeof contourLastKey==='string'?contourLastKey.slice(0,180):undefined};}catch{}
  return ctx
@@ -423,12 +423,17 @@ window.addEventListener('webglcontextlost',e=>{
 },true);
 
 try{
+ const ignoredWarnings=new Set([
+  'calculateFogMatrix is not supported on globe projection.',
+  'cannot calculate elevation if elevation maxzoom > source.maxzoom'
+ ]);
  const wrapConsole=(method,level)=>{
   const original=console[method].bind(console);
   console[method]=(...args)=>{
    try{
     const err=args.find(a=>a instanceof Error);
     const message=args.map(a=>a instanceof Error?a.message:typeof a==='string'?a:(()=>{try{return JSON.stringify(a)}catch{return String(a)}})()).join(' ');
+    if(level==='warn'&&ignoredWarnings.has(message)){try{original(...args)}catch{};return}
     logEvent(level,'console',message,{method},err?.stack)
    }catch{}
    try{original(...args)}catch{}
@@ -491,8 +496,11 @@ function logBindFetch(){
   return promise.then(res=>{
    const ms=Math.round(performance.now()-started);let bytes=0;
    try{bytes=Number(res.headers.get('content-length'))||0}catch{}
-   netAdd(url,res.ok?'ok':'failed',bytes,ms);
-   if(!res.ok)logEvent(res.status>=500?'error':'warn','network','HTTP '+res.status+' '+method+' '+logClamp(url,300),{url:logClamp(url,300),method,status:res.status,ms});
+   // Partial layers (Macrostrat, Global Surface Water) signal empty areas with 404;
+   // open-layers.js turns those responses into a transparent tile, so keep them out of warnings.
+   const blank404=res.status===404&&(/^https:\/\/tiles\.macrostrat\.org\/carto\/\d+\/\d+\/\d+\.png$/.test(url)||/^https:\/\/storage\.googleapis\.com\/global-surface-water\/tiles2021\/occurrence\/\d+\/\d+\/\d+\.png$/.test(url));
+   netAdd(url,res.ok||blank404?'ok':'failed',bytes,ms);
+   if(!res.ok&&!blank404)logEvent(res.status>=500?'error':'warn','network','HTTP '+res.status+' '+method+' '+logClamp(url,300),{url:logClamp(url,300),method,status:res.status,ms});
    return res
   },err=>{
    const ms=Math.round(performance.now()-started),aborted=err?.name==='AbortError';
@@ -674,7 +682,7 @@ function logMapPerformance(){
    loaded,sources,settledCount:settled.length,slowestSettleMs:settled.length?Math.max(...settled):null,
    waitingMs:stopped===null?null:Math.round(now-stopped),interrupted,
    network:{...perfNetwork,pending:perfPending},jsHeapMiB:performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576):null,
-   canvas:canvas.width+'x'+canvas.height,view:logView(),
+   canvas:canvas?canvas.width+'x'+canvas.height:null,view:logView(),
    quality:typeof options==='undefined'?null:options.graphicsQuality};
   reset(now);
   logEvent('debug','performance',fps+' FPS · '+phase+' · тайлы '+(loaded?'готовы':'загружаются')+

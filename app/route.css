@@ -61,7 +61,10 @@
 .routeLeg b{font-weight:500;color:var(--text);white-space:nowrap}
 .routeFoot{flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid var(--rule)}
 .routeSpacer{flex:1}
-.routeFoot button{min-height:32px;padding:0 12px;border-radius:9px;font-size:11.5px;font-weight:600}
+.routeFoot button{min-height:32px;padding:0 10px;border-radius:9px;font-size:11px;font-weight:600}
+.routeFoot .routeApply{padding:0 9px;color:var(--water);background:color-mix(in srgb,var(--water) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--water) 50%,var(--rule))}
+.routeFoot .routeApply:hover:not(:disabled){background:color-mix(in srgb,var(--water) 22%,var(--surface));border-color:var(--water)}
+.routeFoot .routePrimary{padding:0 9px}
 .routeFoot .routeColorBtn{flex:none;width:32px;height:32px;min-width:32px;min-height:32px;padding:0;display:grid;place-items:center;border:1px solid var(--rule);border-radius:9px;background:var(--bg)}
 .routeFoot .routeColorBtn:hover{border-color:color-mix(in srgb,var(--border) 55%,var(--rule))}
 .routeColorBtn span{width:18px;height:18px;border-radius:5px;box-shadow:inset 0 0 0 1px #0002}
@@ -108,6 +111,16 @@
 @media(prefers-reduced-motion:reduce){
  .routeMarker.is-start::after,.routeMarker.is-finish::before,.routePoint.is-finish .routePointDot{animation:none}
 }
+.routeLabel{
+ pointer-events:none;user-select:none;padding:2px 7px;border-radius:999px;
+ background:color-mix(in srgb,var(--surface) 92%,transparent);border:1px solid color-mix(in srgb,var(--water) 50%,var(--rule));
+ color:var(--text);font:600 10px/1.35 var(--mono);white-space:nowrap;
+ box-shadow:0 1px 4px #0007;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)
+}
+.routeLabel.total{font-weight:700;border-color:var(--water);background:color-mix(in srgb,var(--water) 20%,var(--surface))}
+.routeLabel.segment{font-size:9.5px;border-color:var(--rule)}
+.routeLabel.leg{font-size:9.5px}
+.routeLabel.progress,.routeLabel.muted{opacity:.88;font-weight:500;border-style:dashed}
 @media(max-width:720px){
  #routePanel{left:8px;width:calc(100vw - 16px)}
 }

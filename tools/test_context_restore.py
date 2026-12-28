@@ -113,6 +113,39 @@ def exercise(browser, url):
         snap = page.evaluate(SNAPSHOT)
         assert detail in snap['sources'] and snap['lod'] and snap['hit'] == 'ball', snap
         assert not errors, errors[:2]
+    from test_image_overlay import make_png, payload
+    page.evaluate('ImageOverlay.ready')
+    page.set_input_files('#imageOverlayFile', payload('control.png', 'image/png', make_png()))
+    page.wait_for_function('ImageOverlay.list().length===1')
+    page.evaluate('ImageOverlay.flush()')
+    rid = page.evaluate('ImageOverlay.list()[0].id')
+    image = page.evaluate("id=>map.getSource('user-image-'+id).serialize().coordinates", rid)
+    # A vector response can arrive while MapLibre has no style. Apply it to
+    # the reconstructed source, even if the data object is already cached.
+    page.evaluate("""async () => {
+      const ext=map.getCanvas().getContext('webgl2').getExtension('WEBGL_lose_context');
+      const id='ourairports';
+      let complete;
+      openVectorState.loading.set(id,new Promise(resolve=>complete=resolve));
+      preferences[id]=true;
+      syncOpenVectorLayers();
+      const lost=map.once('webglcontextlost');ext.loseContext();await lost;
+      const data={type:'FeatureCollection',features:[{type:'Feature',properties:{},
+                  geometry:{type:'Point',coordinates:[42.439,43.355]}}]};
+      openVectorState.data.set(id,data);
+      openVectorState.loading.delete(id);
+      complete(data);
+      await ImageOverlay.update(ImageOverlay.list()[0].id,{opacity:37});
+      await new Promise(resolve=>setTimeout(resolve,300));
+      const restored=map.once('webglcontextrestored');ext.restoreContext();await restored;
+    }""")
+    page.wait_for_function("recovery.dataset.state==='restored'")
+    assert not errors, errors[:2]
+    assert page.evaluate("""async () => !!map.getLayer('open-airports') &&
+      (await map.getSource('open-ourairports').getData()).features.length===1""")
+    assert page.evaluate("""id=>map.getLayer('user-image-layer-'+id) &&
+        map.getSource('user-image-'+id).serialize().coordinates""", rid) == image
+    assert page.evaluate("id=>map.getPaintProperty('user-image-layer-'+id,'raster-opacity')", rid) == .37
     ctx.close()
 
 

@@ -157,15 +157,15 @@ def satellite_osm_overlay(pw, url):
     browser = pw.chromium.launch(channel='msedge', headless=True)
     layers = {
         'space': False, 'terrain': False, 'contours': False,
-        'base': 'satellite', 'satelliteMode': 'both', 'osmTheme': 'light',
+        'base': 'satellite', 'satelliteMode': 'sentinel', 'osmTheme': 'light',
         'osmEnabled': True, 'city': True, 'line': True, 'water': True,
-        'showRivers': True, 'showLakes': True, 'ggc250': True,
+        'showRivers': True, 'showLakes': True, 'mapterhorn-imagery': True,
     }
     ctx, page, errors = perf.open_page(browser, url, perf.Recorder(), layers=layers,
         options={'airQuality': 0}, viewport=(1280, 720))
     page.evaluate('atlasReady')
     page.evaluate("map.jumpTo({center:[40.2,43.75],zoom:11.2,pitch:0,bearing:0})")
-    page.wait_for_function("map.getLayer('hd') && map.getLayer('ggc250') && osmLayers.length > 0", timeout=8000)
+    page.wait_for_function("map.getLayer('satellite') && map.getLayer('mapterhorn-imagery') && osmLayers.length > 0", timeout=8000)
     state = page.evaluate("""() => {
       const order = map.getLayersOrder();
       const ids = g => osmLayers.filter(l => l.group === g).map(l => l.id);
@@ -178,7 +178,7 @@ def satellite_osm_overlay(pw, url):
         cityText: city.length ? map.getPaintProperty(city[0], 'text-color') : null,
         cityHalo: city.length ? map.getPaintProperty(city[0], 'text-halo-color') : null,
         indexes: {
-          hd: order.indexOf('hd'), ggc: order.indexOf('ggc250'), lake: order.indexOf(lakes[0]),
+          sat: order.indexOf('satellite'), overlay: order.indexOf('mapterhorn-imagery'), lake: order.indexOf(lakes[0]),
           river: order.indexOf(rivers[0]), neLakes: order.indexOf('lakes'), neRivers: order.indexOf('rivers'),
           borders: order.indexOf('borders'), city: order.indexOf(city[0]), cities: order.indexOf('cities')
         }
@@ -190,7 +190,7 @@ def satellite_osm_overlay(pw, url):
     assert state['lakeFill'] == '#aad4e5' and state['riverColor'] == '#84bdd7', state
     assert state['cityText'] == '#fff' and state['cityHalo'] == '#17232f', state
     ix = state['indexes']
-    assert -1 < ix['hd'] < ix['ggc'] < ix['neLakes'] < ix['neRivers'] < ix['lake'] < ix['river'] < ix['borders'], state
+    assert -1 < ix['sat'] < ix['overlay'] < ix['neLakes'] < ix['neRivers'] < ix['lake'] < ix['river'] < ix['borders'], state
     assert ix['borders'] < ix['city'] < ix['cities'], state
     page.evaluate("$('water').click()")
     hidden = page.evaluate("""() => osmLayers.filter(l => ['showLakes','showRivers'].includes(l.group))
@@ -507,8 +507,8 @@ def contour_settings_flow(pw, url):
     page.wait_for_function('contourActive && contourLastCount > 0', timeout=20000)
     page.click('#layersBtn')
     assert page.locator('#resetLayers').count() == 0 and page.locator('#sourcesBtn').is_visible()
-    page.locator('#overlays details', has_text='Векторные слои').locator('summary').click()
-    page.locator('.layer-row', has_text='Изолинии высот').get_by_role('button').click()
+    page.locator('.lui-qgroup[data-qgroup="vector"] > summary').click()
+    page.locator('.lui-qrow[data-layer="contours"] [data-quick-settings]').click()
     assert page.locator('#layerDetails').evaluate('el=>el.open') and page.locator('#contourOptions').is_visible()
     initial = page.evaluate("""() => ({width:$('contourThickness').value,label:$('contourThicknessValue').textContent,
       density:$('contourDensity').value,color:$('contourColor').value.toLowerCase(),
@@ -967,8 +967,7 @@ def layer_hierarchy_flow(pw, url):
         'base': 'satellite', 'satelliteMode': 'sentinel', 'osmTheme': 'light',
         'osmEnabled': True, 'city': True, 'line': True, 'water': True,
         'showRivers': True, 'showLakes': True,
-        'worldcover': True, 'night': True,
-        'ggc250': True, 'topo1000': True, 'wikimapia': True,
+        'worldcover': True, 'night': True, 'mapterhorn-imagery': True,
     }
     ctx = browser.new_context(viewport={'width': 1280, 'height': 720})
     ctx.add_init_script(perf.seed_script(layers=layers))
@@ -995,8 +994,8 @@ def layer_hierarchy_flow(pw, url):
     page.wait_for_function('typeof atlasReady !== "undefined"')
     page.evaluate('atlasReady')
     page.evaluate("map.jumpTo({center:[40,50],zoom:8,pitch:0,bearing:0})")
-    expected_layers = ['satellite', 'water-surface', 'topo1000', 'ggc250', 'wikimapia',
-                       'night', 'worldcover', 'sunlight', 'contours', 'lakes', 'rivers',
+    expected_layers = ['satellite', 'water-surface',
+                       'night', 'worldcover', 'mapterhorn-imagery', 'sunlight', 'contours', 'lakes', 'rivers',
                        'borders', 'cities', 'air-volume', 'editor-scene']
     page.wait_for_function(
         "ids => ids.every(id => map.getLayer(id)) && osmLayers.length > 0",
@@ -1004,8 +1003,8 @@ def layer_hierarchy_flow(pw, url):
     state = page.evaluate("""() => {
       const order = map.getLayersOrder();
       const ids = g => osmLayers.filter(l => l.group === g).map(l => l.id);
-      const fixed = ['sea','land','overview','satellite','hd','water-surface','topo1000','ggc250','wikimapia',
-        'night','worldcover','sunlight','ecmwf-temp2m','contours','lakes','rivers','borders','cities',
+      const fixed = ['sea','land','overview','satellite','hd','water-surface',
+        'night','worldcover','mapterhorn-imagery','sunlight','ecmwf-temp2m','contours','lakes','rivers','borders','cities',
         'air-volume','editor-scene'];
       const priorities = Object.fromEntries(fixed.map(id => {
         const p = layerPriority(id); return [id, p === Infinity ? 'inf' : p];
@@ -1021,8 +1020,7 @@ def layer_hierarchy_flow(pw, url):
     }""")
     expected_priorities = {
         'sea': 1, 'land': 1, 'overview': 1, 'satellite': 1, 'hd': 1,
-        'water-surface': 2, 'topo1000': 3, 'ggc250': 4, 'wikimapia': 5,
-        'night': 6, 'worldcover': 7, 'sunlight': 8, 'ecmwf-temp2m': 9,
+        'water-surface': 2, 'night': 6, 'worldcover': 7, 'mapterhorn-imagery': 7.5, 'sunlight': 8, 'ecmwf-temp2m': 9,
         'contours': 10, 'lakes': 11, 'rivers': 11, 'borders': 12,
         'cities': 15, 'air-volume': 16, 'editor-scene': 'inf',
     }
@@ -1039,8 +1037,8 @@ def layer_hierarchy_flow(pw, url):
                     'city': 14, 'names': 14}
     assert all(expected_osm[g] == p for g, p in state['osmPriorities']), state['osmPriorities']
     sequence = [
-        'overview', 'satellite', 'water-surface', 'topo1000', 'ggc250', 'wikimapia',
-        'night', 'worldcover', 'sunlight', 'contours', 'lakes', 'rivers',
+        'overview', 'satellite', 'water-surface',
+        'night', 'worldcover', 'mapterhorn-imagery', 'sunlight', 'contours', 'lakes', 'rivers',
         osm['lake'], osm['river'], 'borders', osm['building'], osm['roads'][0], osm['roads'][1],
         osm['rail'], osm['city'], osm['names'], 'cities', 'air-volume', 'editor-scene',
     ]
@@ -1053,16 +1051,12 @@ def layer_hierarchy_flow(pw, url):
     }""")
     assert not unsorted, unsorted
 
-    # Enabling cartographic maps in reverse order still must yield Генштаб < ГГЦ < Викимапия.
-    reordered = page.evaluate("""() => {
-      for (const id of ['topo1000','ggc250','wikimapia']) $(id).click();
-      for (const id of ['wikimapia','ggc250','topo1000']) $(id).click();
-      const order = map.getLayersOrder();
-      return { order, missing: ['topo1000','ggc250','wikimapia'].filter(id => !map.getLayer(id)) };
-    }""")
-    assert not reordered['missing'], reordered
-    rorder = reordered['order']
-    assert rorder.index('topo1000') < rorder.index('ggc250') < rorder.index('wikimapia') < rorder.index('night'), rorder
+    # Forbidden layers are gone from the catalog and the project.
+    removed = page.evaluate("""() => ({
+      providers: ['ggc250','topo1000','wikimapia','esriTopo'].filter(id => Object.hasOwn(providers, id)),
+      inputs: ['ggc250','topo1000','wikimapia','esriTopo'].filter(id => !!document.getElementById(id)),
+    })""")
+    assert removed == {'providers': [], 'inputs': []}, removed
 
     # A weather layer moved to top must return to its band under vectors and user objects.
     weather = page.evaluate("""() => {
@@ -1100,7 +1094,7 @@ def layer_hierarchy_flow(pw, url):
     }""")
     assert esri['hd'] and esri['base'], esri
     eix = esri['index']
-    assert eix['hdBase'] < eix['overview'] < eix['hd'] < eix['water-surface'] < eix['topo1000'], esri['order']
+    assert eix['hdBase'] < eix['overview'] < eix['hd'] < eix['water-surface'] < eix['mapterhorn-imagery'], esri['order']
     assert esri['order'][-1] == 'editor-scene', esri['order']
     unsorted = page.evaluate("""() => {
       const order = map.getLayersOrder();

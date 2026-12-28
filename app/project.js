@@ -9,6 +9,15 @@ const SHAPES={circle:'Круг',square:'Квадрат',pentagon:'Пятиуго
 const BODIES={circle:'Цилиндр',square:'Квадратная призма',pentagon:'Пятиугольная призма',rectangle:'Прямоугольная призма',ngon:'N-угольная призма',sphere:'Шар'};
 const isShape=r=>Object.hasOwn(SHAPES,r.kind)||Object.hasOwn(BODIES,r.kind);
 const areaRow=r=>isShape(r)||r.kind==='polygon';
+// Free polygons default to a translucent fill while their outline stays solid.
+function rowFillAlpha(r){
+ return (r.kind==='polygon'&&!r.threeD?(r.fillOpacity??32):(r.opacity??100))/100
+}
+function rowVisiblePaint(r){
+ if(areaRow(r))return rowFillAlpha(r)>0||(r.strokeOpacity??r.opacity??100)>0;
+ return (r.opacity??100)>0
+}
+const polygonDefaults={fillOpacity:32,strokeOpacity:100};
 const uid=()=>crypto.randomUUID();
 // Pins keep all measurements in an array; the first one is mirrored into
 // value/typeId so older data and readers still see a valid single measurement.
@@ -68,7 +77,7 @@ function kindLabel(r){
 }
 function item(kind,pts,name){
  return {id:uid(),kind,pts,name,layerId:book.activeLayer,folderId:book.activeFolder,folder:folderOf(book.activeFolder)?.name||'',
-  note:'',favorite:false,hidden:false,deleted:false,time:Date.now()+seq++,color:draftColor,opacity:100}
+  note:'',favorite:false,hidden:false,deleted:false,time:Date.now()+seq++,color:draftColor,opacity:100,...(kind==='polygon'?polygonDefaults:{})}
 }
 function makeShape(kind,threeD,pos,name=nextName(kind,threeD)){
  return {...item(kind,[pos],name),shape:kind,threeD,size:500,width:1000,depth:600,sides:kind==='pentagon'?5:6,
@@ -81,6 +90,13 @@ function migrate(old){
  return list
 }
 function upgradeRow(r){
+ if(r.kind==='polygon'){
+  // Older projects used a shared percentage. Respect explicit zeroes.
+  const percent=(n,fallback)=>Number.isFinite(n)&&n>=0&&n<=100?n:fallback;
+  const legacy=percent(r.opacity,null);
+  return {...r,fillOpacity:percent(r.fillOpacity,legacy??32),
+   strokeOpacity:percent(r.strokeOpacity,r.fillOpacity==null?legacy??100:100)}
+ }
  if(r.kind==='line'&&r.pts.length>2)return {...r,kind:'path',divisions:false};
  if(r.threeD&&!r.q)return {...r,q:[0,0,0,1]};
  return r
@@ -126,7 +142,7 @@ function legacyProject(raw){
 function loadProject(raw){
  const list=decode(raw),catalog=JSON.parse(raw).book;
  if(!catalog)throw Error();
- rows=list;book=catalog;snapshot=raw
+ rows=list.map(upgradeRow);book=catalog;snapshot=raw
 }
 async function loadLibrary(){
  try{

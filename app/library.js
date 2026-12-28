@@ -109,7 +109,11 @@ async function locate(r){
  if(layer?.hidden||folder?.hidden){notify('Слой или папка скрыты — включите видимость в списке');return}
  if(r.hidden&&!await patch(r,{hidden:false}))return;
  if(!$('mine').checked){$('mine').checked=true;applyLayers()}
- selected=r.id;draw();renderLibrary();
+ if(editId&&editId!==r.id){
+  if(writing||vertexDrag||GeoScene.dragging()){notify('Сначала завершите редактирование');return}
+  resetEditor()
+ }
+ selected=r.id;syncEditUI();draw();renderLibrary();
  if(r.kind==='pin'||isShape(r))map.flyTo({center:r.pts[0],zoom:Math.max(map.getZoom(),isShape(r)?14:6),duration:700});
  else{
   const bounds=new maplibregl.LngLatBounds();let lng=r.pts[0][0];for(const pt of r.pts){lng+=((pt[0]-lng+540)%360+360)%360-180;bounds.extend([lng,pt[1]])}
@@ -832,6 +836,12 @@ window.addEventListener('keydown',e=>{
 const toggles={city:['cities'],line:['borders']};
 let preferences={};
 try{Object.assign(preferences,JSON.parse(localStorage[layerKey]))}catch{}
+// GeoLoom 1.0.8 removes the Esri source modes from the satellite base.
+// Existing profiles are migrated once to the Sentinel-2-only default.
+if(!preferences.modeVersion){
+ if(preferences.satelliteMode==='both'||preferences.satelliteMode==='esri')preferences.satelliteMode='sentinel';
+ preferences.modeVersion=2
+}
 if(!preferences.satelliteMode)preferences.satelliteMode='sentinel';
 // Older versions stored city label size in application settings.
 if(!preferences.fontSize)try{preferences.fontSize=JSON.parse(localStorage.geoOptions).fontSize}catch{}
@@ -846,8 +856,6 @@ if(previousBase==='hybrid'){
  preferences.osmLayers={...preferences.osmLayers,satellite:{buildings:false,...preferences.osmLayers?.hybrid}}
 }
 if(previousBase==='osmDark'&&preferences.osmLayers?.osmDark)preferences.osmLayers.osm=preferences.osmLayers.osmDark;
-if(['ggc250','ggc1000','topo1000','wikimapia'].includes(previousBase))
- preferences[previousBase==='ggc1000'?'ggc250':previousBase]=true;
 if(!Object.hasOwn(baseNames,preferences.base))preferences.base='satellite';
 for(const id of [...Object.keys(toggles),'water','mine']){
  $(id).checked=preferences[id]!==false;$(id).onchange=applyLayers
@@ -877,6 +885,7 @@ function applyLayers(){
   applyImagery();draw();
   if(typeof syncWeather==='function')syncWeather()
  }
+ if(typeof syncLayersUI==='function')syncLayersUI();
  try{localStorage.setItem(layerKey,JSON.stringify(preferences))}catch(error){
   if(typeof logIssue==='function')logIssue('storage','Настройки слоёв не сохранены: '+error.message,error,{stage:'save',key:layerKey});
   notify('Настройки слоёв не сохранены')
@@ -887,10 +896,11 @@ function layersOpen(open){
  $('layers').hidden=!open;$('layersBtn').hidden=open;
  $('layersBtn').setAttribute('aria-expanded',String(open));
  $('layersBtn').classList.toggle('on',open);
- $('dock').classList.toggle('layers-open',open)
+ $('dock').classList.toggle('layers-open',open);
+ if(open&&typeof syncLayersUI==='function')syncLayersUI()
 }
 $('layersBtn').onclick=()=>layersOpen($('layers').hidden);$('hideLayers').onclick=()=>layersOpen(false);
 document.addEventListener('pointerdown',e=>{
- if(!$('dock').contains(e.target))layersOpen(false);
+ if(!$('dock').contains(e.target)&&!e.target.closest?.('#layerLibrary'))layersOpen(false);
  if(!$('search').parentElement.contains(e.target))$('hits').replaceChildren()
 });

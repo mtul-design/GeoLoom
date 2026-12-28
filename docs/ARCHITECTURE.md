@@ -6,8 +6,8 @@
 ┌──────────────────────────────────────────────────────────────────────┐
 │ 1. КЛИЕНТ · WebGL2 (MapLibre GL JS 5.15, патч через tools/vendor.py) │
 │ Камера, глобус, LOD (viewLod), GPU-сцена, слои, UI и библиотека      │
-│ atlas.js · navigation.js · imagery.js · osm.js · terrain.js          │
-│ contours.js · sky.js · library.js · settings.js · ui.js · index.html │
+│ atlas.js · navigation.js · imagery.js · open-layers.js · layers-ui.js │
+│ osm.js · terrain.js · contours.js · sky.js · library.js · ui.js        │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │ map protocols, GeoJSON/Blob URL,
                                 │ worker postMessage, feature-state
@@ -15,8 +15,8 @@
 │ 2. МЕНЕДЖЕР ТАЙЛОВ И ДАННЫХ                                          │
 │ Приоритеты, отмена, декодирование, кэши и фоновые worker'ы           │
 │ MapLibre TileManagers + calculateTileZoom/viewLod                    │
-│ протоколы: sentinel:// nakarte:// wikimapia:// worldcover://         │
-│            dem:// bathy://                                           │
+│ протоколы: sentinel:// worldcover:// macrostrat:// gsw:// dem://      │
+│ открытые растры: XYZ/WMTS/WMS/ArcGIS ImageServer (bbox-шаблоны)       │
 │ декодирование: createImageBitmap + OffscreenCanvas, блоб-Worker      │
 │ изолиний (пул до 4), ленивый загрузчик Natural Earth (idle-гейт)      │
 │ кэши: reserve/hdReserve LRU 8/16/24 и 12/24/32 МиБ · demSamples 16 МиБ│
@@ -26,9 +26,10 @@
                                 │ (HTTP/2–3, диск-кэш WebView2)
 ┌───────────────────────────────▼──────────────────────────────────────┐
 │ 3. СЕТЬ И ВНЕШНИЕ API (без собственного сервера/CDN)                 │
-│ EOX Sentinel-2 WMTS · Esri World Imagery · OSM Shortbread v1        │
-│ Nakarte (GGC/Topo) · Wikimapia · ESA WorldCover WMS                  │
-│ DEM: Mapzen → Mapterhorn → Copernicus GLO-30                         │
+│ EOX Sentinel-2 WMTS · OSM Shortbread v1 · ESA WorldCover WMS         │
+│ OpenTopoMap · Mapterhorn Imagery · NASA GIBS MODIS · GEBCO · EMODnet │
+│ JRC GSW · SoilGrids · Macrostrat · ETOPO · DWD ICON · Köppen · WorldPop │
+│ OurAirports (локально) · USGS Earthquakes · DEM: Mapzen → Mapterhorn → Copernicus │
 │ локально: https://atlas.geoloom.local → app/ (DenyCors),          │
 │ геопоиск по places.json без удалённого API; online-восстановление    │
 │ OSM/растров/DEM/изолиний; повторы 4/12/30 с и 5/15/30 с для DEM      │
@@ -36,8 +37,8 @@
                                 │
 ┌───────────────────────────────▼──────────────────────────────────────┐
 │ 4. ХРАНИЛИЩЕ ГЕОДАННЫХ И ПРОФИЛЯ                                     │
-│ app/data: EOX z0–6 (5461 JPEG), Natural Earth JSON, icy-bay.bin, │
-│ sky/moon, шрифты; data/sentinel, data/sky                               │
+│ app/data: EOX z0–6 (5461 JPEG), Natural Earth JSON, airports.json,  │
+│ icy-bay.bin, sky/moon, шрифты; data/sentinel, data/sky                  │
 │ профиль WebView2: localStorage geo.library.v3, geo.layers,           │
 │ geoOptions, geoView; IndexedDB geoloom-tiles-xyz v2 (tiles/meta/index)│
 │ журнал событий: IndexedDB geoloom-logs (events, до 20 000 / 8 МБ)     │
@@ -54,6 +55,8 @@
 | Карта, стиль, слои, первичная сцена | `app/atlas.js` |
 | Камера, глобус/полюса, орбита и Ctrl+ЛКМ | `app/navigation.js` |
 | Подложки, протоколы, кэш тайлов, online/retry | `app/imagery.js` |
+| Открытые слои библиотеки (растры, OurAirports, USGS) | `app/open-layers.js`, `app/data/airports.json`, `tools/prepare_airports.py` |
+| Компактная панель «Карта и слои» и библиотека слоёв | `app/layers-ui.js`, `app/layers-ui.css` |
 | Меню команд, каталог слоёв и легенды | `app/menus.js` |
 | OSM Shortbread и переключатели деталей | `app/osm.js` |
 | 3D-рельеф, DEM/bathy, hillshade, свет | `app/terrain.js` |
@@ -92,17 +95,19 @@ GPU не отключается (`--disable-gpu` запрещён); WebGPU по�
 
 | Данные | Источник | Реализация |
 |---|---|---|
-| EOX Sentinel-2 2016 z7–14 | `tiles.maps.eox.at` | `sentinel://` + EOX-кэш |
-| Esri World Imagery ≤100 км | `server.arcgisonline.com` | `imagery.js`, `viewLod` |
+| EOX Sentinel-2 2016 z7–14 | `tiles.maps.eox.at` | `sentinel://` + EOX-кэш (Esri-движок остался только для диагностических проверок) |
 | OSM Shortbread v1 | `vector.openstreetmap.org` | `osm.js`, векторный источник |
-| GGC/Topo | `tiles.nakarte.me` | `nakarte://`, TMS-y, 404→прозрачный тайл |
-| Wikimapia | `i0–i15.wikimapia.org` | `wikimapia://` |
+| OpenTopoMap | `tile.opentopomap.org` | `imagery.js` raster provider |
+| Mapterhorn Imagery, NASA GIBS MODIS | `tiles.mapterhorn.com`, `gibs.earthdata.nasa.gov` | `imagery.js` raster providers (XYZ/ WMTS) |
+| GEBCO, EMODnet, SoilGrids, DWD ICON WMS; ETOPO и WorldPop ImageServer; Köppen tiles | `wms.gebco.net`, `ows.emodnet-bathymetry.eu`, `maps.isric.org`, `maps.dwd.de`, `gis.ngdc.noaa.gov`, `worldpop.arcgis.com`, `tiles.arcgis.com` | `open-layers.js` + `{bbox-epsg-3857}` / XYZ raster providers |
+| JRC Global Surface Water; Macrostrat | `storage.googleapis.com/global-surface-water`, `tiles.macrostrat.org` | протоколы `gsw://`, `macrostrat://` (404→прозрачный тайл) |
+| OurAirports; USGS Earthquakes | `data/airports.json`; `earthquake.usgs.gov` | `open-layers.js`, GeoJSON-слои `open-airports`, `open-quakes` |
 | ESA WorldCover 2021 | `mapproxy.terrascope.be` | `worldcover://` WMS |
-| Рельеф | Mapzen → Mapterhorn → Copernicus GLO-30 | `terrain.js`, `dem://`/`bathy://` |
+| Рельеф | Mapzen → Mapterhorn → Copernicus GLO-30 | `terrain.js`, `dem://` |
 | Маршруты | FOSSGIS OSRM (`routing.openstreetmap.de`) и Transitous/MOTIS (`api.transitous.org`) | `route.js`: GET `/route/v1/driving/...` для машины/велосипеда/пешком и GET `/api/v6/plan` по парам точек для общественного транспорта; при отказе не-пешего участка — пеший fallback OSRM для этого участка/пары, при недоступности пешего — прямой отрезок между точками и прямые перемычки к точкам; сегменты с `walk` рисуются пунктирным слоем `route-line-walk` (`line-dasharray: [1.4, 1.6]`, `line-cap: butt`, без тёмной подложки); собственные пешие перемычки/прямые обходы строятся с учётом DEM (`terrainWalkingPath`: A* по локальной сетке до ~1600 узлов, мягкий порог уклона 12%, при отсутствии DEM — прямая); точки маршрута имеют роли start/mid/finish с цветами и анимациями, FLIP-анимацию строк при перестановке и историю undo/redo (`Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y`); цвет/прозрачность линии (`geo.routeColor`/`geo.routeOpacity`) задаются `Palette.color(button,row,{preview,apply})`, применяются к `route-line` и `route-line-walk` и сохраняются в объект-путь; профиль `offroad` («Без тропинок и дорог») не обращается к роутерам, а строит каждый участок через `terrainWalkingPath` по DEM (A* с порогом уклона 12% и высотным штрафом за подъём выше базовой линии, чтобы идти долинами, а не через перевалы; сглаживание не пропускает дуги выше своих концов) |
 | Профиль высоты и уклонов | DEM Mapzen → Mapterhorn → Copernicus GLO-30 (существующие тайлы) | `profile.js`: `fetchDemTile` вдоль линии; экспорт PNG/SVG/HTML формируется локально |
 
-Сетевые ошибки не оставляют вечный баннер: растры повторяются (4/12/30 с), DEM переключает провайдера и повторяется (5/15/30 с и по `online`), OSM пересоздаёт источник по `online`, изолинии пересчитываются. Виртуальный хост `atlas.geoloom.local` обслуживает локальные файлы с `DenyCors`; навигация и сообщения экспорта ограничены `NavigationStarting`/`WebMessageReceived`.
+Сетевые ошибки не оставляют вечный баннер: растры повторяются (4/12/30 с), DEM переключает провайдера и повторяется (5/15/30 с и по `online`), OSM пересоздаёт источник по `online`, изолинии пересчитываются. Ожидаемые 404 пустых тайлов Macrostrat и Global Surface Water протоколы заменяют прозрачным тайлом и не пишут в журнал сетевую ошибку; `logs.js` также не засоряет журнал двумя служебными предупреждениями MapLibre (fog на globe, elevation maxzoom) и ведёт структурированные записи в IndexedDB `geoloom-logs`. Виртуальный хост `atlas.geoloom.local` обслуживает локальные файлы с `DenyCors`; навигация и сообщения экспорта ограничены `NavigationStarting`/`WebMessageReceived`.
 
 ### 4. Хранилище геоданных
 

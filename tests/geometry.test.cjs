@@ -105,6 +105,27 @@ test('raised concave polygon has no fill over its notch in either winding',()=>{
  }
 });
 
+test('spherical polygon area matches exact formula and survives moves across latitudes',()=>{
+ const sq=[[0,0],[1,0],[1,1],[0,1]];
+ const exact=geo.area(sq);
+ // Top edge follows a great circle, not a parallel.
+ const angle=Math.PI/180;
+ const expected=2*Math.atan(Math.tan(angle/2)*Math.sin(angle))*6371008.8**2;
+ near(exact,expected,Math.abs(expected)*1e-5);
+ const poly={kind:'polygon',pts:[[30,10],[30.01,10],[30.01,10.008],[30.004,10.006],[30,10.003]]};
+ const before=geo.area(poly.pts),w0=geo.bounds(poly)[0],d0=geo.bounds(poly)[1];
+ const moved=geo.move(poly,'Y',4000000);
+ const lat=geo.center(moved)[1];
+ assert.ok(lat>45&&lat<50,`lat ${lat}`);
+ near(geo.area(moved.pts)/before,1,2e-3);
+ near(geo.bounds(moved)[0]/w0,1,.02);
+ near(geo.bounds(moved)[1]/d0,1,.02);
+ // Antimeridian polygon keeps the same area as an identical nearby box.
+ const anti=geo.area([[179.99,-10],[-179.99,-10],[-179.99,-10.01],[179.99,-10.01]]);
+ const nearby=geo.area([[0,-10],[0.02,-10],[0.02,-10.01],[0,-10.01]]);
+ near(anti/nearby,1,2e-3);
+});
+
 test('upside-down and sideways bodies have valid projected GIS outlines',()=>{
  for(const axis of ['X','Y','Z'])for(const angle of [90,180,270]){
   for(const body of [cylinder,{...rect,threeD:true,height:40,base:0}]){
@@ -112,5 +133,28 @@ test('upside-down and sideways bodies have valid projected GIS outlines',()=>{
    geo.validatePolygon(pts);
    if(body.kind==='rectangle'||axis!=='Z'&&angle!==180)assert.equal(pts.length,4)
   }
+ }
+});
+
+test('polar caps, winding, antimeridian and exact spherical octant',()=>{
+ const north=[[0,80],[120,81],[-120,81]];
+ const a=geo.area(north);
+ assert.ok(a>1e12&&a<4e12);
+ for(const pts of [north,north.map(([x,y])=>[x,-y]),north.slice().reverse(),north.concat([north[0]])])
+  near(geo.area(pts)/a,1,1e-12);
+ geo.validatePolygon([[0,80],[120,80],[-120,80]]);
+ near(geo.area([[0,0],[90,0],[0,90]])/(Math.PI/2*6371008.8**2),1,1e-12);
+ const ring=[[179,0],[-179,2],[178,4],[-179,6],[176,7],[176,0]];
+ near(geo.area(ring)/geo.area(ring.map(([x,y])=>[x<0?x+180:x-180,y])),1,1e-12);
+});
+test('rigid transfer preserves all pairwise distances and area of an asymmetric polygon',()=>{
+ const r={kind:'polygon',pts:[[0,50],[2,50],[.8,51],[0,52]]};
+ const chord=([x,y],[a,b])=>Math.sin((y-b)*Math.PI/360)**2+
+  Math.cos(y*Math.PI/180)*Math.cos(b*Math.PI/180)*Math.sin((x-a)*Math.PI/360)**2;
+ for(const [axis,d] of [['Y',3000000],['X',12500000]]){
+  const moved=geo.move(r,axis,d);
+  geo.validatePolygon(moved.pts);
+  near(geo.area(moved.pts)/geo.area(r.pts),1,1e-11);
+  r.pts.forEach((p,i)=>r.pts.forEach((q,j)=>near(chord(p,q),chord(moved.pts[i],moved.pts[j]),1e-15)));
  }
 });

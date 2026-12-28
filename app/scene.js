@@ -131,7 +131,7 @@ const GeoScene=(()=>{
  }
  function emit(body,data,pick){
   const {r,vertices:v,geometry:{faces,edges,vertexLight,faceLight}}=body;
-  const fill=color(r.color??'#a8390b',r.opacity??100);
+  const fill=color(r.color??'#a8390b',rowFillAlpha(r)*100);
   const stroke=color(r.stroke??r.color??'#a8390b',r.strokeOpacity??r.opacity??100);
   const visible=edges.length&&stroke[3]?new Set():null;
   function vertex(point,light){
@@ -275,7 +275,7 @@ const GeoScene=(()=>{
   map.triggerRepaint()
  }
  function drawable(v){
-  return raised(v)&&!v.hidden&&!v.deleted&&(v.opacity!==0||v.strokeOpacity>0)
+  return raised(v)&&!v.hidden&&!v.deleted&&rowVisiblePaint(v)
  }
  function resetRenderer(){
   renderer=null;hits=[];vertexCount=0;uploaded=handleView=-1;revision++
