@@ -80,6 +80,14 @@ const OPEN_RASTERS = {
   attribution:'<a href="https://macrostrat.org/">Macrostrat</a> · CC BY 4.0',
   urlTemplate:'macrostrat://{z}/{x}/{y}.png', minzoom:0, maxzoom:14
  },
+ hydrolakes: {
+  title:'HydroLAKES · контуры озёр', group:'earth', preview:'hydrolakes', opacity:82,
+  desc:'Контуры 1,43 млн озёр и водохранилищ площадью от 10 га по данным HydroLAKES.',
+  details:'HydroLAKES v1.0 (Messager et al., 2016), CC BY 4.0. Показаны береговые линии и заливка; средняя глубина и объём в исходных таблицах — оценки HydroLAKES. Внешний рендер UNEP-WCMC ArcGIS MapServer, без ключа; при недоступности сервиса слой не загрузится.',
+  source:'HydroLAKES · HydroSHEDS / UNEP-WCMC', url:'https://www.hydrosheds.org/products/hydrolakes',
+  attribution:'<a href="https://www.hydrosheds.org/products/hydrolakes">HydroLAKES</a> · HydroSHEDS · CC BY 4.0',
+  urlTemplate:'https://data-gis.unep-wcmc.org/server/rest/services/Oceanplus/_Global_lake_distribution_of_HydroLAKES_McGill_University/MapServer/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&f=image', minzoom:0, maxzoom:14
+ },
  etopo: {
   title:'ETOPO 2022 · рельеф и дно', group:'relief', preview:'relief', opacity:88,
   desc:'Глобальная цветовая отмывка рельефа суши и батиметрии NOAA NCEI, 15″.',
@@ -126,6 +134,20 @@ const OPEN_VECTORS = {
   details:'Живой GeoJSON-фид USGS 2.5_week.geojson, обновляется при включении. Public domain; это не система предупреждения. Размер круга зависит от магнитуды, цвет — от глубины.',
   source:'USGS Earthquake Hazards Program', url:'https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php',
   attribution:'<a href="https://earthquake.usgs.gov/">USGS Earthquake Hazards Program</a> · public domain', kind:'live', src:'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson'
+ },
+ globathy: {
+  title:'GLOBathy · макс. глубина (оценка)', group:'earth', preview:'globathy',
+  desc:'Оценки максимальной глубины для 1,43 млн озёр и водохранилищ; цвет точки — глубина в метрах.',
+  details:'Производный слой: точки водоёмов по Pour_long/Pour_lat, цвет — Dmax_use_m из таблицы GLOBathy basic parameters. Это оценка максимальной глубины, а не растровая карта батиметрии; исходные растры GLOBathy (16,7 ГБ, 1,4 млн TIFF) в сборку не входят. Figshare 13402070 указывает CC0 1.0; исходный архив NCAR — CC BY-NC 4.0 (см. LICENSES.md). Khazaei et al., 2022.',
+  source:'GLOBathy · Khazaei et al. · Figshare', url:'https://doi.org/10.6084/m9.figshare.13402070',
+  attribution:'GLOBathy · Khazaei et al. (2022) · Figshare CC0 1.0', kind:'tiles', meta:'globathy.json', tileUrl:'globathy://{z}/{x}/{y}', maxzoom:4
+ },
+ '3dlakes': {
+  title:'3D-LAKES · глубина по A-E (L1)', group:'earth', preview:'3dlakes',
+  desc:'510 530 озёр и водохранилищ; цвет точки — перепад высот кривой площадь–высота L1, в метрах.',
+  details:'Производный слой из открытых данных 3D-LAKES v3: координаты 3D-LAKES-ST.csv и L1 A-E product.json (Zenodo 15869612, CC BY 4.0). Показан перепад max−min высоты кривой L1; это не полная максимальная глубина и не 3D-растр. Трёхмерные карты батиметрии 3D-LAKES доступны только через Google Earth Engine и в сборку не входят. Huang et al., 2025.',
+  source:'3D-LAKES · Huang et al. · Zenodo 15869612', url:'https://zenodo.org/records/15869612',
+  attribution:'<a href="https://zenodo.org/records/15869612">3D-LAKES</a> · Huang et al. (2025) · CC BY 4.0', kind:'tiles', meta:'3dlakes.json', tileUrl:'3dlakes://{z}/{x}/{y}', maxzoom:4
  }
 };
 const OPEN_BLANK_TILE=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg=='),c=>c.charCodeAt(0)).buffer;
@@ -149,16 +171,72 @@ if(typeof maplibregl!=='undefined'){
   return {data:await res.arrayBuffer()}
  })
 }
+// Local compact point tiles for depth estimates. Bundles are loaded only when
+// the corresponding layer requests its first tile.
+const openLakeBundles=new Map();
+function openLakeBundle(id){
+ let job=openLakeBundles.get(id);
+ if(job)return job;
+ const cfg=OPEN_VECTORS[id];
+ job=(async()=>{
+  const base=new URL('data/lake-depth/',location.href);
+  const metaRes=await fetch(new URL(cfg.meta,base),{cache:'force-cache'});
+  if(!metaRes.ok)throw Error('HTTP '+metaRes.status);
+  const meta=await metaRes.json();
+  if(!meta||!meta.tiles||!meta.bin)throw Error('Некорректный указатель тайлов');
+  const binRes=await fetch(new URL(meta.bin,base),{cache:'force-cache'});
+  if(!binRes.ok)throw Error('HTTP '+binRes.status);
+  return {meta,bin:await binRes.arrayBuffer()}
+ })().catch(error=>{openLakeBundles.delete(id);throw error});
+ openLakeBundles.set(id,job);
+ return job
+}
+async function openLakeTile(id,z,x,y){
+ const {meta,bin}=await openLakeBundle(id);
+ const loc=meta.tiles[`${z}/${x}/${y}`];
+ if(!loc||!Array.isArray(loc)||loc[0]<0||loc[1]<=0||loc[0]+loc[1]>bin.byteLength)return new ArrayBuffer(0);
+ const slice=bin.slice(loc[0],loc[0]+loc[1]);
+ if(!meta.gzip)return slice;
+ if(typeof DecompressionStream==='undefined')throw Error('DecompressionStream недоступен');
+ const stream=new Blob([slice]).stream().pipeThrough(new DecompressionStream('gzip'));
+ return new Response(stream).arrayBuffer()
+}
+if(typeof maplibregl!=='undefined'&&typeof DecompressionStream!=='undefined'){
+ for(const id of ['globathy','3dlakes']){
+  maplibregl.addProtocol(id,async({url})=>{
+   const m=url.match(new RegExp('^'+id+':\\/\\/(\\d+)\\/(\\d+)\\/(\\d+)$'));
+   if(!m)throw Error('Некорректный адрес слоя глубины');
+   return {data:await openLakeTile(id,+m[1],+m[2],+m[3])}
+  })
+ }
+}
+function openLakePaint(id){
+ const color=id==='globathy'
+  ? ['interpolate',['linear'],['get','d'],0,'#d9f0ff',2,'#a8d8f5',5,'#72b9e8',10,'#4295d6',25,'#226fba',50,'#15509a',100,'#0d3675',300,'#071e4a']
+  : ['interpolate',['linear'],['get','d'],0,'#d5f5ee',2,'#9fe3d5',5,'#67c9b8',10,'#2fa99a',25,'#12897a',50,'#086b60',100,'#004d40',300,'#002e26'];
+ return {
+  'circle-radius':['interpolate',['linear'],['zoom'],0,1.4,4,3.8,8,5.2,12,6.5],
+  'circle-color':color,'circle-opacity':.86,
+  'circle-stroke-color':'#ffffff','circle-stroke-width':.5,'circle-stroke-opacity':.65
+ }
+}
 const openVectorState={data:new Map(),applied:new Map(),loadedAt:new Map(),loading:new Map(),errors:new Set()};
 function openVectorSourceId(id){return 'open-'+id}
 function openSetVectorData(id,data){
  const source=map.getSource(openVectorSourceId(id));
  if(!source)return;
- if(openVectorState.applied.get(id)===data)return;
- openVectorState.applied.set(id,data);source.setData(data)
+ const previous=openVectorState.applied.get(id);
+ if(previous?.source===source&&previous.data===data)return;
+ source.setData(data);openVectorState.applied.set(id,{source,data})
 }
 function openAddVectorLayers(id){
- const source=openVectorSourceId(id);
+ const cfg=OPEN_VECTORS[id],source=openVectorSourceId(id);
+ if(cfg.kind==='tiles'){
+  if(!map.getSource(source))map.addSource(source,{type:'vector',tiles:[cfg.tileUrl],minzoom:0,maxzoom:cfg.maxzoom??4,attribution:cfg.attribution});
+  if(!map.getLayer(id))map.addLayer({id,type:'circle',source,'source-layer':'lakes',minzoom:0,maxzoom:24,layout:{visibility:'visible'},paint:openLakePaint(id)},layerBefore(id));
+  orderLayer(id);
+  return
+ }
  if(!map.getSource(source))map.addSource(source,{type:'geojson',data:{type:'FeatureCollection',features:[]},attribution:OPEN_VECTORS[id].attribution});
  if(id==='ourairports'){
   if(!map.getLayer('open-airports'))map.addLayer({id:'open-airports',type:'circle',source,minzoom:2,layout:{visibility:'visible'},paint:{
@@ -175,7 +253,7 @@ function openAddVectorLayers(id){
  orderLayer(id==='ourairports'?'open-airports':'open-quakes')
 }
 function openRemoveVectorLayers(id){
- const layer=id==='ourairports'?'open-airports':'open-quakes',source=openVectorSourceId(id);
+ const layer=OPEN_VECTORS[id]?.kind==='tiles'?id:id==='ourairports'?'open-airports':'open-quakes',source=openVectorSourceId(id);
  if(map.getLayer(layer))map.removeLayer(layer);
  if(map.getSource(source))map.removeSource(source);
  openVectorState.applied.delete(id);openVectorState.errors.delete(id)
@@ -213,23 +291,24 @@ function openLoadVector(id,force=false){
  return job
 }
 function syncOpenVectorLayers(){
- if(typeof map==='undefined'||!map.getStyle||!map.getStyle())return;
+ if(typeof map==='undefined'||!map.style?._loaded)return;
  for(const id of Object.keys(OPEN_VECTORS)){
-  const on=!!preferences[id],source=openVectorSourceId(id);
+  const on=!!preferences[id];
   if(!on){openRemoveVectorLayers(id);continue}
+  if(OPEN_VECTORS[id].kind==='tiles'){openAddVectorLayers(id);continue}
   openAddVectorLayers(id);
   const cached=openVectorState.data.get(id);
   if(cached){openSetVectorData(id,cached);continue}
   if(openVectorState.errors.has(id))continue;
   openLoadVector(id).then(data=>{
-   if(!data||!preferences[id]||!map.getSource(source))return;
+   if(!data||!preferences[id]||!map.style?._loaded)return;
    openSetVectorData(id,data)
   })
  }
 }
 window.addEventListener('online',()=>{
  openVectorState.errors.clear();openVectorState.loadedAt.clear();
- if(typeof map!=='undefined'&&map.getStyle&&map.getStyle())syncOpenVectorLayers()
+ syncOpenVectorLayers()
 });
 function openLayerAttribution(id){
  return OPEN_RASTERS[id]?.attribution||OPEN_VECTORS[id]?.attribution||''

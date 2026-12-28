@@ -337,7 +337,7 @@
  const layer={
   id:'water-surface',type:'custom',renderingMode:'2d',
   onAdd(){program=null},
-  onRemove(_,gpu){if(program)gpu.deleteProgram(program.program);program=null},
+  onRemove(_,gpu){if(program){gpu.deleteTexture(program.texture);gpu.deleteProgram(program.program)}program=null},
   render(gpu){
    if(typeof lookSkyBasis==='function'&&lookSkyBasis())return;
    if(!oceanSurfaceEnabled())return;
@@ -394,8 +394,17 @@
   schedule()
  }
  function schedule(){if(!frame&&active())frame=requestAnimationFrame(tick)}
+ window.addWaterLayer=()=>{
+  if(!map.getLayer(layer.id))map.addLayer(layer,layerBefore(layer.id))
+ };
+ map.on('webglcontextlost',()=>{
+  cancelAnimationFrame(frame);frame=0;program=null;
+  pendingAbort?.abort();pendingAbort=null;pendingLoading=false;pendingUpload=null;
+  pendingKey='';pendingSpec=null;requestSerial++;nextMaskCheck=0;
+  maskKey='';maskSpec=null;maskReady=false;wet=false
+ });
  mapReady.then(()=>{
-  map.addLayer(layer,layerBefore(layer.id));
+  addWaterLayer();
   map.on('movestart',()=>{
    if(pendingLoading||pendingUpload){
     pendingAbort?.abort();pendingAbort=null;pendingLoading=false;pendingUpload=null;pendingKey='';pendingSpec=null;requestSerial++

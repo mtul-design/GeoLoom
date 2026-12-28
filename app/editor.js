@@ -15,14 +15,96 @@ let areaUnit='m2';
 try{const saved=localStorage.getItem('geo.areaUnit');if(AREA_UNITS.includes(saved))areaUnit=saved}catch{}
 let pickerKind='', moreOpen=false, confirmEl=null;
 
+// Pin inputs can contain unfinished decimal strings and types not yet in the catalogue.
+function capturePinDraft(){
+ return {lat:$('latitude')?.value||'',lon:$('longitude')?.value||'',
+  values:[...document.querySelectorAll('#editFields .pinMeasureItem')].map(el=>
+   [el.querySelector('.measureValueInput').value,el.querySelector('.measureTypeInput').value])}
+}
+function restorePinDraft(form){
+ $('latitude').value=form.lat;$('longitude').value=form.lon;
+ const list=document.querySelector('#editFields .pinMeasureList');
+ list.replaceChildren();
+ form.values.forEach(([value,type],i)=>appendPinMeasureItem(list,i,value,type));
+ updateMeasureRemoveButtons(list)
+}
+function hasDraftContent(){
+ if(route.length||draftShape||draftName||draftNote||draftFavorite||Object.keys(draftStyle).length)return true;
+ if(mode!=='pin')return false;
+ const form=capturePinDraft();
+ return !!(form.lat||form.lon||form.values.some(pair=>pair.some(Boolean)))
+}
+function parseDraftBackup(raw){
+ const s=JSON.parse(raw),shape=Object.hasOwn(SHAPE_MODES,s.mode),form=s.pinForm;
+ const strings=xs=>xs.every(v=>typeof v==='string');
+ if(!strings([s.mode,s.draftName,s.draftNote,s.draftTarget?.layerId,s.draftTarget?.folderId])||
+    !validColor(s.draftColor)||typeof s.draftFavorite!=='boolean'||!Number.isInteger(s.nodeIndex)||
+    !['','radius','height','confirm'].includes(s.sizeStage)||!Object.hasOwn(EDIT_TOOL_PATHS,s.editTool)||
+    !(s.mode==='pin'||vertexMode(s.mode)||shape)||!Array.isArray(s.route)||!s.route.every(valid)||
+    !s.draftStyle||typeof s.draftStyle!=='object'||Array.isArray(s.draftStyle)||
+    Object.keys(s.draftStyle).some(k=>!DRAFT_STYLE_FIELDS.includes(k)))throw Error();
+ if(s.mode==='pin'&&s.route.length>1||s.mode==='line'&&s.route.length>2||shape&&s.route.length)throw Error();
+ for(const style of [s.draftStyle,s.draftShape].filter(Boolean)){
+  for(const key of ['color','stroke'])if(style[key]!=null&&!validColor(style[key]))throw Error();
+  for(const key of ['divisions','showPoints'])if(style[key]!=null&&typeof style[key]!=='boolean')throw Error();
+  for(const key of ['opacity','fillOpacity','strokeOpacity'])if(style[key]!=null&&(!Number.isFinite(style[key])||style[key]<0||style[key]>100))throw Error();
+  if(style.level!=null&&!Number.isFinite(style.level)||style.unit!=null&&typeof style.unit!=='string')throw Error()
+ }
+ if(s.mode==='pin'&&(!form||!strings([form.lat,form.lon])||!Array.isArray(form.values)||!form.values.length||
+    form.values.some(pair=>!Array.isArray(pair)||pair.length!==2||!strings(pair))))throw Error();
+ if(s.draftShape){
+  const r=s.draftShape;
+  if(!shape||r.id!=='draft'||r.kind!==SHAPE_MODES[s.mode][0]||r.threeD!==SHAPE_MODES[s.mode][1]||
+     !Array.isArray(r.pts)||r.pts.length!==1||typeof r.name!=='string')throw Error();
+  validateObject(r)
+ }
+ return s
+}
+const DRAFT_STYLE_FIELDS=['color','opacity','fillOpacity','stroke','strokeOpacity','divisions','showPoints','baseMode','base','level','unit'];
+function draftStyleOf(r){
+ return Object.fromEntries(DRAFT_STYLE_FIELDS.filter(k=>r[k]!==undefined).map(k=>[k,r[k]]))
+}
+// Preserve pending card edits as a new object. They must never overwrite a newer row.
+function pendingEditCopy(){
+ const original=rows.find(r=>r.id===editId);
+ if(!original)return null;
+ const r=preview?.id===editId?preview:original;
+ const name=$('editName').value,note=$('editNote').value;
+ const pinForm=r.kind==='pin'?capturePinDraft():null;
+ let dirty=r!==original||name!==original.name||note!==original.note;
+ if(pinForm){
+  const values=rowMeasurements(original).map(m=>[String(m.value),typeOf(m.typeId)?.name||'']);
+  if(!values.length)values.push(['','']);
+  dirty||=pinForm.lat!==String(original.pts[0][1])||pinForm.lon!==String(original.pts[0][0])||
+   JSON.stringify(pinForm.values)!==JSON.stringify(values)
+ }
+ if(!dirty)return null;
+ const shape=isShape(r);
+ return {mode:r.kind+(r.threeD?'3d':''),route:shape?[]:r.pts,draftShape:shape?{...r,id:'draft',hidden:false}:null,
+  draftTarget:{layerId:r.layerId,folderId:r.folderId||''},draftColor:rowColor(r),draftStyle:draftStyleOf(r),
+  draftName:name,draftNote:note,draftFavorite:!!r.favorite,editTool:shape?'move':'vertices',
+  sizeStage:shape?'confirm':'',nodeIndex:-1,pinForm}
+}
+window.addEventListener('pageshow',()=>{
+ atlasReady.then(startDraftRecovery).catch(draftFailure)
+});
+document.addEventListener('input',e=>{
+ if(mode&&e.target.closest('#editorBar,#pinCoordBar'))scheduleDraft()
+});
+document.addEventListener('click',e=>{
+ if(mode==='pin'&&e.target.closest('#pinAddMeasurement,.pinMeasureRemove,#typeChoices'))scheduleDraft()
+},true);
+
 function currentDraft(){
  if(!mode)return null;
- if(draftShape)return {...draftShape,layerId:book.activeLayer,folderId:book.activeFolder,folder:folderOf(book.activeFolder)?.name||'',
+ const {layerId,folderId}=draftTarget;
+ const folder=folderOf(folderId)?.name||'';
+ if(draftShape)return {...draftShape,layerId,folderId,folder,
   name:draftName.trim()||draftShape.name||nextName(draftShape.kind,draftShape.threeD),note:draftNote,favorite:draftFavorite};
  const [kind,threeD]=SHAPE_MODES[mode]||[mode,false];
  return {id:'draft',kind,threeD,cube:mode==='square3d',pts:route,color:draftColor,opacity:100,...(kind==='polygon'?polygonDefaults:{}),...draftStyle,
   name:draftName.trim()||nextName(kind,threeD),note:draftNote,favorite:draftFavorite,
-  layerId:book.activeLayer,folderId:book.activeFolder,folder:folderOf(book.activeFolder)?.name||''}
+  layerId,folderId,folder}
 }
 function activeObject(){return currentDraft()||rows.find(r=>r.id===editId)}
 function nextName(kind,threeD=false){
@@ -32,7 +114,8 @@ function nextName(kind,threeD=false){
 function showObjects(){if(!$('mine').checked){$('mine').checked=true;applyLayers()}}
 function resetEditor(){
  preview=draftShape=editId=null;mode=sizeStage='';route=[];draftStyle={};nodeIndex=-1;editTool='vertices';
- draftName=draftNote='';draftFavorite=false;
+ draftName=draftNote='';draftFavorite=false;draftTarget=null;
+ if(draftKey)flushDraft();
  resetPinFields();
  closeEditorPopups();
 }
@@ -40,12 +123,15 @@ function choose(next){
  if(writing)return false;
  if(next&&!canTarget(book.activeLayer,book.activeFolder))return false;
  if(next&&typeof Route!=='undefined'&&Route.active())Route.close();
- if(route.length||draftShape){
+ if(mode&&hasDraftContent()){
   if(next&&!confirm('Отменить текущее построение?'))return false;
   pushUndo()
  }
  resetEditor();mode=next;selected='';
- if(mode){showObjects();draftColor=nextColor();toggleLibrary(false);layersOpen(false);map.getCanvas().focus()}
+ if(mode){
+  draftTarget={layerId:book.activeLayer,folderId:book.activeFolder||''};
+  showObjects();draftColor=nextColor();toggleLibrary(false);layersOpen(false);map.getCanvas().focus()
+ }
  Palette.close();syncEditUI();draw();return true
 }
 function startShapeEdit(r){
@@ -74,7 +160,7 @@ async function applyObject(r){
    if(draftShape){
     validateObject(r);pushUndo();draftShape=r;sizeStage='confirm'
    }else{
-    pushUndo();route=r.pts;draftStyle=Object.fromEntries(['color','opacity','fillOpacity','stroke','strokeOpacity','divisions','showPoints','baseMode','base','value','typeId'].filter(k=>r[k]!==undefined).map(k=>[k,r[k]]))
+    pushUndo();route=r.pts;draftStyle=draftStyleOf(r)
    }
    refresh();return true
   }
@@ -87,7 +173,9 @@ async function applyObject(r){
  finally{syncEditUI();draw()}
 }
 async function completeDraft(r,catalog){
- if(writing||!r||!canTarget(r.layerId,r.folderId))return false;
+ if(writing||!r)return false;
+ if(mode&&r.id==='draft')r={...r,layerId:draftTarget.layerId,folderId:draftTarget.folderId,folder:folderOf(draftTarget.folderId)?.name||''};
+ if(!canTarget(r.layerId,r.folderId))return false;
  try{
   if(!r.name||!r.name.trim())r={...r,name:nextName(r.kind,r.threeD)};
   validateObject(r);
@@ -106,7 +194,7 @@ async function completeDraft(r,catalog){
 }
 function addVertex(pos){
  if(!vertexMode(mode)&&!choose('path'))return;
- if(writing||!canTarget(book.activeLayer,book.activeFolder))return;
+ if(writing||!canTarget(draftTarget.layerId,draftTarget.folderId))return;
  if(route.length&&meters(route.at(-1),pos)<1e-6)return;
  const pts=[...route,pos];
  if(mode==='line'&&pts.length===2)return completeDraft({...currentDraft(),pts});
@@ -422,12 +510,14 @@ async function assignPlacement(kind,r,layerId,folderId){
  if(!canTarget(layerId,folderId,false)){notify('Слой или папка недоступны');return false}
  const layer=layerOf(layerId),folder=folderOf(folderId),isDraft=r.id==='draft'||!editId;
  if(isDraft){
-  if(layerId===book.activeLayer&&(folderId||'')===(book.activeFolder||'')){closePicker(true);return true}
+  if(!mode||r.id!=='draft')return false;
+  if(r.layerId===layerId&&(r.folderId||'')===(folderId||'')){closePicker(true);return true}
   closePicker(false);
   const ok=await changeBook({activeLayer:layerId,activeFolder:folderId||''});
   if(ok)pickButton(kind).focus();
   return ok
  }
+ if(!rows.includes(r)||editId!==r.id)return false;
  if(r.layerId===layerId&&(r.folderId||'')===(folderId||'')){closePicker(true);return true}
  closePicker(false);
  const updated={...r,layerId,folderId:folderId||'',folder:folder?.name||''};
@@ -631,6 +721,7 @@ function syncProfileRow(){
  if(toggle.checked)Profile.update('editor',key,{title:r.name||kindLabel(r),coords:r.pts,kind:r.kind});
 }
 function syncEditUI(){
+ if(mode&&!preview)scheduleDraft();
  $('undo').disabled=!undoStack.length;$('redo').disabled=!redoStack.length;
  const live=activeObject(),r=preview?.id===live?.id&&preview||live,bar=$('editorBar');
  bar.hidden=!r;
@@ -655,6 +746,7 @@ function syncEditUI(){
  const fields=$('editFields');
  const hints=[];
  if(mode){
+  if(!canTarget(draftTarget.layerId,draftTarget.folderId,false))hints.push('Выберите доступный слой для копии или отмените построение');
   hints.push(pin?'Укажите точку':mode==='line'?(route.length?'Выберите конец линии':'Выберите начало линии'):
    vertexMode(mode)?(mode==='polygon'?'Добавьте узлы · Enter или первая вершина — завершить':'Добавьте узлы · Enter — завершить'):!draftShape?'Укажите центр':sizeStage==='radius'?'Задайте размер':sizeStage==='height'?'Задайте высоту':'Подтвердите фигуру','Esc — отменить')
  }
@@ -727,6 +819,7 @@ $('editName').onchange=async()=>{
  if(r.id==='draft'){draftName=value;el.value=value;return}
  if(value===r.name){el.value=value;return}
  if(!await waitWritable()){el.value=r.name;return}
+ if(editId!==r.id)return;
  const current=rows.find(x=>x.id===r.id);if(!current)return;
  const ok=await patch(current,{name:value});if(!ok)el.value=current.name
 };
@@ -737,6 +830,7 @@ $('editNote').onchange=async()=>{
  if(r.id==='draft'){draftNote=el.value;return}
  if(value===(r.note||''))return;
  if(!await waitWritable()){el.value=r.note||'';return}
+ if(editId!==r.id)return;
  const current=rows.find(x=>x.id===r.id);if(!current)return;
  const ok=await patch(current,{note:value});if(!ok)el.value=current.note||''
 };

@@ -164,7 +164,7 @@ const syncAtmosphere=(()=>{
  function depthTexture(){
   return level&&cameraAltitude()<76000&&map.terrain?._fboDepthTexture?.texture
  }
- mapReady.then(()=>map.addLayer({
+ const layer={
   id:'air-volume',type:'custom',renderingMode:'2d',
   onAdd(){terrainPass=null},
   onRemove(_,gpu){if(terrainPass)gpu.deleteProgram(terrainPass.program);terrainPass=null},
@@ -190,7 +190,12 @@ const syncAtmosphere=(()=>{
    setQuality(gpu,u);
    gpu.drawArrays(gpu.TRIANGLES,0,3);
   }
- },layerBefore('air-volume')));
+ };
+ window.addAirLayer=()=>{
+  if(!map.getLayer(layer.id))map.addLayer(layer,layerBefore(layer.id))
+ };
+ mapReady.then(addAirLayer);
+ map.on('webglcontextlost',()=>{terrainPass=null;usingDepth=false;dirty=true});
  function init(){
   ctx=canvas.getContext('webgl2',{alpha:true,depth:false,antialias:false});
   if(!ctx)return;

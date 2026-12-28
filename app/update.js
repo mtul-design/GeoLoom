@@ -1,6 +1,7 @@
 'use strict';
 // Update check against GitHub Releases and installer handoff to the desktop host.
 const UPDATE_REPO='mtul-design/GeoLoom';
+const experimentalChannel=window.__geoLoomAppInfo?.channel==='desktop-vulkan';
 const UPDATE_FALLBACK_VERSION='1.0.7';
 let updateInfo=window.__geoLoomAppInfo||null;
 let updateState={status:'idle',current:updateInfo?.version||UPDATE_FALLBACK_VERSION,latest:null,release:null,error:'',message:'',install:null};
@@ -37,6 +38,14 @@ function updateRender(){
  const st=document.getElementById('updateStatus'),panel=document.getElementById('updatePanel'),installBtn=document.getElementById('updateInstall'),link=document.getElementById('updateReleaseLink'),title=document.getElementById('updateTitle'),notes=document.getElementById('updateNotes');
  if(!st)return;
  const setStatus=(text,isError)=>{st.textContent=text;st.classList.toggle('error',!!isError)};
+ if(experimentalChannel){
+  if(meta)meta.textContent+=' · экспериментальный канал · профиль '+updateInfo.profile;
+  setStatus('Desktop Vulkan обновляется отдельной сборкой. Установщик стабильной версии не применяется.');
+  if(panel)panel.hidden=true;
+  const check=document.getElementById('updateCheck');
+  if(check)check.hidden=true;
+  return
+ }
  const latest=updateState.latest;
  if(updateState.status==='checking'){
   setStatus('Проверка обновлений на GitHub…');
@@ -68,7 +77,7 @@ function updateRender(){
    link.textContent='Открыть релиз на GitHub';
   }
   if(installBtn){
-   const canAuto=!!(latest.installer&&latest.checksum);
+   const canAuto=updateInfo?.canInstall!==false&&!!(latest.installer&&latest.checksum);
    installBtn.hidden=!canAuto;
    installBtn.disabled=!canAuto||updateChecking||updateState.status!=='available';
    installBtn.textContent=latest.installer?'Скачать и установить':'Установщик не приложен'
@@ -82,7 +91,7 @@ function updateNotify(text,key){
  try{if(typeof notify==='function')notify(text,key||'update')}catch{}
 }
 async function checkForUpdates(manual=false){
- if(updateChecking)return updateState;
+ if(experimentalChannel||updateChecking)return updateState;
  updateChecking=true;updateState.status='checking';updateRender();
  if(typeof logEvent==='function')logEvent('debug','update','Проверка обновлений GitHub',{current:updateVersion(),manual});
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
@@ -129,6 +138,7 @@ async function checkForUpdates(manual=false){
  return updateState
 }
 function updateInstall(){
+ if(updateInfo?.canInstall===false)return;
  const latest=updateState.latest;
  if(!latest||updateState.status!=='available')return;
  if(!latest.installer||!latest.checksum){

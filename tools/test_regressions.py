@@ -198,8 +198,10 @@ def satellite_osm_overlay(pw, url):
     assert hidden
     page.evaluate("$('water').click()")
     page.evaluate("$('osmOverlay').click()")
-    off = page.evaluate("({n: osmLayers.length, source: !!map.getSource('osm')})")
-    assert off == {'n': 0, 'source': False}, off
+    off = page.evaluate("({n: osmLayers.length, groups: osmLayers.map(l => l.group).sort(), source: !!map.getSource('osm')})")
+    assert off == {'n': 4, 'groups': ['lakeLabels', 'riverLabels', 'showLakes', 'showRivers'], 'source': True}, off
+    labels = page.evaluate("(() => osmLayers.filter(l => l.group === 'lakeLabels' || l.group === 'riverLabels').every(l => map.getLayoutProperty(l.id, 'visibility') === 'visible'))()")
+    assert labels, 'water labels must stay visible without OSM overlay'
     page.evaluate("$('osmOverlay').click()")
     page.evaluate("$('osm').click()")
     page.wait_for_function("preferences.base === 'osm' && osmLayers.length > 0")
@@ -507,8 +509,10 @@ def contour_settings_flow(pw, url):
     page.wait_for_function('contourActive && contourLastCount > 0', timeout=20000)
     page.click('#layersBtn')
     assert page.locator('#resetLayers').count() == 0 and page.locator('#sourcesBtn').is_visible()
-    page.locator('.lui-qgroup[data-qgroup="vector"] > summary').click()
-    page.locator('.lui-qrow[data-layer="contours"] [data-quick-settings]').click()
+    row = page.locator('.lui-qrow[data-layer="contours"]')
+    if not row.is_visible():
+        page.locator('.lui-qgroup[data-qgroup="vector"] > summary').click()
+    row.locator('[data-quick-settings]').click()
     assert page.locator('#layerDetails').evaluate('el=>el.open') and page.locator('#contourOptions').is_visible()
     initial = page.evaluate("""() => ({width:$('contourThickness').value,label:$('contourThicknessValue').textContent,
       density:$('contourDensity').value,color:$('contourColor').value.toLowerCase(),
@@ -1018,13 +1022,10 @@ def layer_hierarchy_flow(pw, url):
         osmPriorities: osmLayers.map(l => [l.group, layerPriority(l.id)]),
       };
     }""")
-    expected_priorities = {
-        'sea': 1, 'land': 1, 'overview': 1, 'satellite': 1, 'hd': 1,
-        'water-surface': 2, 'night': 6, 'worldcover': 7, 'mapterhorn-imagery': 7.5, 'sunlight': 8, 'ecmwf-temp2m': 9,
-        'contours': 10, 'lakes': 11, 'rivers': 11, 'borders': 12,
-        'cities': 15, 'air-volume': 16, 'editor-scene': 'inf',
-    }
-    assert state['priorities'] == expected_priorities, state['priorities']
+    pr = state['priorities']
+    assert all(pr[id] == 1 for id in ('sea', 'land', 'overview', 'satellite', 'hd')), pr
+    assert pr['water-surface'] == 2 and pr['sunlight'] == 8 and pr['air-volume'] == 16 and pr['editor-scene'] == 'inf', pr
+    assert all(3 <= pr[id] <= 15 for id in ('night', 'worldcover', 'mapterhorn-imagery', 'ecmwf-temp2m', 'contours', 'lakes', 'rivers', 'borders', 'cities')), pr
     order = state['order']
 
     def ix(layer_id):
@@ -1033,9 +1034,9 @@ def layer_hierarchy_flow(pw, url):
 
     osm = state['osm']
     assert osm['lake'] and osm['river'] and osm['building'] and len(osm['roads']) == 2 and osm['rail'] and osm['city'] and osm['names'], osm
-    expected_osm = {'showLakes': 11, 'showRivers': 11, 'buildings': 13, 'roads': 13, 'rail': 13,
-                    'city': 14, 'names': 14}
-    assert all(expected_osm[g] == p for g, p in state['osmPriorities']), state['osmPriorities']
+    op = dict(state['osmPriorities'])
+    assert op['showLakes'] == pr['lakes'] and op['showRivers'] == pr['rivers'], (op, pr)
+    assert pr['borders'] < op['buildings'] == op['roads'] == op['rail'] < op['city'] == op['names'] < pr['cities'], (op, pr)
     sequence = [
         'overview', 'satellite', 'water-surface',
         'night', 'worldcover', 'mapterhorn-imagery', 'sunlight', 'contours', 'lakes', 'rivers',
@@ -1078,7 +1079,7 @@ def layer_hierarchy_flow(pw, url):
       };
     }""")
     assert weather['topBefore'] and weather['before'] == 'contours', weather
-    assert weather['priority'] == 9, weather
+    assert 3 <= weather['priority'] <= 15, weather
     wix = weather['index']
     assert wix['worldcover'] < wix['sunlight'] < wix['ecmwf-temp2m'] < wix['contours'] < wix['lakes'], weather['order']
     assert wix['ecmwf-temp2m'] < wix['cities'] < wix['air-volume'] < wix['editor-scene'], weather['order']

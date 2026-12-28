@@ -1,7 +1,7 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="ui.css?v=56">
-<link rel="stylesheet" href="editor.css?v=17"><link rel="stylesheet" href="palette.css?v=5"><link rel="stylesheet" href="analysis.css?v=1"><link rel="stylesheet" href="exchange.css?v=2"><link rel="stylesheet" href="scene.css?v=7"><link rel="stylesheet" href="route.css?v=5"><link rel="stylesheet" href="profile.css?v=3"><link rel="stylesheet" href="color-library.css?v=2"><link rel="stylesheet" href="map-export.css?v=2"><link rel="stylesheet" href="image-overlay.css?v=2"><link rel="stylesheet" href="layers-ui.css?v=3"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="ui.css?v=57">
+<link rel="stylesheet" href="editor.css?v=18"><link rel="stylesheet" href="palette.css?v=6"><link rel="stylesheet" href="analysis.css?v=3"><link rel="stylesheet" href="exchange.css?v=3"><link rel="stylesheet" href="scene.css?v=8"><link rel="stylesheet" href="route.css?v=6"><link rel="stylesheet" href="profile.css?v=4"><link rel="stylesheet" href="color-library.css?v=3"><link rel="stylesheet" href="map-export.css?v=2"><link rel="stylesheet" href="image-overlay.css?v=2"><link rel="stylesheet" href="layers-ui.css?v=9"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='light'?'light':'dark'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -103,19 +103,39 @@
  <div class="map-scroll" id="layersForm">
   <section data-private id="myLayers"></section>
   <div class="lui-quick-section">
-   <h3 class="lui-sec-title">Основная карта</h3>
-   <div id="layerBaseList">
-    <button id="satellite" class="lui-base-card" type="button" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Спутник</strong><small>Sentinel-2 · EOX 2016</small></span></button>
-    <button id="osm" class="lui-base-card" type="button" aria-pressed="false"><span class="layer-thumb"></span><span class="layer-copy"><strong>Улицы</strong><small>OpenStreetMap</small></span></button>
+   <div class="lui-sec-head">
+    <h3 class="lui-sec-title">Основная карта</h3>
+    <span class="lui-sec-hint" title="Основа всегда на позиции 1 — под всеми остальными слоями.">№ 1</span>
    </div>
-   <div id="layerBaseNote" hidden></div>
-   <h3 class="lui-sec-title">Дополнительные слои</h3>
+   <div id="layerBaseList">
+    <div class="lui-base-item">
+     <button id="satellite" class="lui-base-card" type="button" aria-pressed="false"><span class="layer-thumb"><img src="data/layer-previews/satellite.webp" alt="" width="42" height="40"></span><span class="layer-copy"><strong>Спутник</strong><small>Sentinel-2 · EOX 2016</small></span></button>
+     <button class="lui-base-legend" type="button" data-key-legend="satellite" title="Легенда · Спутник" aria-label="Легенда · Спутник" aria-pressed="false">▦</button>
+    </div>
+    <div class="lui-base-item">
+     <button id="osm" class="lui-base-card" type="button" aria-pressed="false"><span class="layer-thumb"><img src="data/layer-previews/osm.webp" alt="" width="42" height="40"></span><span class="layer-copy"><strong>Улицы</strong><small>OpenStreetMap</small></span></button>
+     <button class="lui-base-legend" type="button" data-key-legend="osm" title="Легенда · Улицы" aria-label="Легенда · Улицы" aria-pressed="false">▦</button>
+    </div>
+   </div>
+   <div class="lui-sec-head">
+    <h3 class="lui-sec-title">Дополнительные слои</h3>
+    <span class="lui-sec-hint" title="Число — приоритет слоя. Чем больше, тем выше над картой. 1 — основная карта.">№ — выше</span>
+   </div>
    <div id="pinnedContent"></div>
   </div>
  </div>
  <div class="lui-quick-more">
-  <span class="lui-pinned-meta" title="Закреплённые и включённые слои"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3Z"/></svg><span id="pinnedSummary">17 из 30</span><span class="lui-on-meta" title="Включено сейчас"><span class="lui-on-dot" aria-hidden="true"></span><span id="enabledSummary">вкл. 4</span></span></span>
+  <span class="lui-pinned-meta" title="Закреплённые слои"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3Z"/></svg><span id="pinnedSummary">17 из 30</span><span class="lui-on-meta" title="Включено сейчас"><span class="lui-on-dot" aria-hidden="true"></span><span id="enabledSummary">вкл. 4</span></span></span>
   <button id="moreLayersBtn" type="button" aria-haspopup="dialog" aria-controls="layerLibrary" title="Открыть библиотеку слоёв"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 7.5 12 12l9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="M12 16.5v3.7M10.2 18.3h3.6"/></svg>Ещё слои</button>
+ </div>
+ <div id="baseChoices" role="menu" aria-label="Основная карта и источник спутника" hidden>
+  <strong>Основная карта</strong>
+  <button type="button" data-base="satellite">Спутник <small></small></button>
+  <button type="button" data-base="osm">Улицы · OpenStreetMap</button>
+  <strong>Источник спутника</strong>
+  <button type="button" data-mode="sentinel">Sentinel-2</button>
+  <button type="button" data-mode="esri">Esri World Imagery</button>
+  <button type="button" data-mode="both">Авто · Sentinel-2 и Esri</button>
  </div>
  <div class="panel-foot"><button id="sourcesBtn" type="button">Источники</button></div>
  <div id="layerInputs" hidden></div>
@@ -410,10 +430,120 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=4"></script><script src="logs.js?v=10"></script><script src="settings.js?v=33"></script><script src="atlas.js?v=38"></script><script src="menus.js?v=21"></script><script src="osm.js?v=33"></script><script src="project.js?v=9"></script><script src="geometry.js?v=5"></script><script src="catalog.js?v=2"></script><script src="library.js?v=56"></script><script src="features.js?v=6"></script><script src="import-tables.js?v=1"></script><script src="exchange.js?v=2"></script><script src="navigation.js?v=31"></script><script src="ui.js?v=41"></script><script src="color-library.js?v=2"></script><script src="analysis-core.js?v=5"></script><script src="analysis.js?v=5"></script><script src="scene.js?v=6"></script><script src="drawing.js?v=8"></script><script src="palette.js?v=9"></script><script src="properties.js?v=10"></script><script src="editor.js?v=20"></script><script src="vertices.js?v=6"></script><script src="terrain.js?v=47"></script><script src="profile.js?v=4"></script><script src="contours.js?v=37"></script><script src="atmosphere.js?v=30"></script><script src="sky.js?v=28"></script><script src="water.js?v=8"></script><script src="weather-core.js?v=2"></script><script src="weather.js?v=12"></script><script src="open-layers.js?v=3"></script><script src="imagery.js?v=77"></script><script src="layers-ui.js?v=4"></script><script src="route.js?v=12"></script><script src="map-export.js?v=3"></script><script src="image-overlay.js?v=3"></script><script>
+<script src="vendor/maplibre-gl.js?v=4"></script><script src="logs.js?v=11"></script><script src="settings.js?v=35"></script><script src="atlas.js?v=40"></script><script src="menus.js?v=25"></script><script src="osm.js?v=35"></script><script src="project.js?v=12"></script><script src="geometry.js?v=6"></script><script src="catalog.js?v=5"></script><script src="library.js?v=60"></script><script src="features.js?v=7"></script><script src="import-tables.js?v=2"></script><script src="exchange.js?v=3"></script><script src="navigation.js?v=34"></script><script src="ui.js?v=42"></script><script src="color-library.js?v=3"></script><script src="analysis-core.js?v=6"></script><script src="analysis.js?v=7"></script><script src="scene.js?v=7"></script><script src="drawing.js?v=10"></script><script src="palette.js?v=10"></script><script src="properties.js?v=11"></script><script src="editor.js?v=21"></script><script src="vertices.js?v=7"></script><script src="terrain.js?v=49"></script><script src="profile.js?v=5"></script><script src="contours.js?v=38"></script><script src="atmosphere.js?v=31"></script><script src="sky.js?v=30"></script><script src="water.js?v=9"></script><script src="weather-core.js?v=3"></script><script src="weather.js?v=13"></script><script src="open-layers.js?v=5"></script><script src="imagery.js?v=81"></script><script src="layer-legends.js?v=4"></script><script src="layers-ui.js?v=12"></script><script src="route.js?v=13"></script><script src="map-export.js?v=3"></script><script src="image-overlay.js?v=4"></script><script>
 map.getCanvas().style.pointerEvents='none';
-atlasReady.then(()=>map.once('idle')).then(async()=>{
+const terrainTest=window.__geoLoomAppInfo?.terrainTest;
+const backend=window.__geoLoomAppInfo?.backend||'Vulkan';
+let terrainStage='initial idle';
+const terrainTimeout=()=>Error(backend+' terrain timeout: '+terrainStage);
+const terrainDeadline=performance.now()+135000;
+function waitForTerrainTest(promise){
+ if(!terrainTest)return promise;
+ return new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(terrainTimeout()),Math.max(0,terrainDeadline-performance.now()));
+  promise.then(resolve,reject).finally(()=>clearTimeout(timer))
+ })
+}
+waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
  try{
+ if(terrainTest){
+  const center=[42.439,43.355];
+  const quality=window.__geoLoomAppInfo.qaQuality||'high';
+  options.graphicsQuality=quality;
+  preferences.base='satellite';
+  preferences.satelliteMode='sentinel';
+  preferences.terrain=true;
+  map.jumpTo({center,zoom:12.52,pitch:54.2,bearing:44.7});
+  applyLayers();
+  applyGraphics();
+  while(performance.now()<terrainDeadline){
+   await new Promise(resolve=>setTimeout(resolve,200));
+   terrainStage='DEM';
+   if(!demReady||!map.getTerrain()||!(map.queryTerrainElevation(center)>3000))continue;
+   // The DEM manager may retain non-visible tiles after the last network response.
+   terrainStage='Sentinel-2';
+   if(!map.getSource('satellite')||!map.isSourceLoaded('satellite'))continue;
+   terrainStage='flight';
+   const canvas=map.getCanvas();
+   const restWidth=canvas.width,restHeight=canvas.height;
+   let starts=0,ends=0;
+   const onStart=()=>starts++,onEnd=()=>ends++;
+   map.on('movestart',onStart);
+   map.on('moveend',onEnd);
+   const frames=[];
+   let minWidth=restWidth,minHeight=restHeight;
+   const record=()=>{
+    minWidth=Math.min(minWidth,canvas.width);
+    minHeight=Math.min(minHeight,canvas.height);
+    frames.push(performance.now())
+   };
+   map.on('render',record);
+   const finished=map.once('moveend');
+   map.easeTo({bearing:134.7,duration:8000,easing:t=>t,essential:true});
+   await waitForTerrainTest(finished);
+   map.off('render',record);
+   const elapsed=frames.at(-1)-frames[0];
+   if(frames.length<2||elapsed<7000)throw Error('short terrain flight');
+   const gaps=frames.slice(1).map((t,i)=>t-frames[i]).sort((a,b)=>a-b);
+   const fps=(1000*gaps.length/elapsed).toFixed(1);
+   const p95=Math.round(gaps[Math.ceil(gaps.length*.95)-1]);
+   await new Promise(resolve=>setTimeout(resolve,450));
+   map.off('movestart',onStart);
+   map.off('moveend',onEnd);
+   if(starts!==1||ends!==1)throw Error('terrain camera events '+starts+'/'+ends);
+   if(canvas.width!==restWidth||canvas.height!==restHeight)throw Error('terrain resolution not restored');
+   if(restWidth*restHeight>1200000&&(minWidth>=restWidth||minHeight>=restHeight))throw Error('missing terrain preview');
+   const finalFrame=map.once('render');
+   map.triggerRepaint();
+   await waitForTerrainTest(finalFrame);
+   const gl=map.getCanvas().getContext('webgl2');
+   const debug=gl.getExtension('WEBGL_debug_renderer_info');
+   const renderer=debug&&gl.getParameter(debug.UNMASKED_RENDERER_WEBGL);
+   const expected=backend==='D3D11'?/direct3d11/i:/vulkan/i;
+   if(!expected.test(renderer)||/swiftshader|llvmpipe|software|basic render|warp/i.test(renderer)||gl.isContextLost())throw Error(backend+' unavailable');
+   logEvent('info','qa','Terrain flight',{backend,renderer,quality,minWidth,minHeight,restWidth,restHeight,
+    fps:+fps,p50:gaps[Math.ceil(gaps.length*.5)-1],p95,p99:gaps[Math.ceil(gaps.length*.99)-1],
+    max:gaps.at(-1),over100:gaps.filter(t=>t>100).length});
+   if(fail||!map.getLayer('points')||!map.getSource('draw'))throw Error('terrain layers');
+   const height=map.queryTerrainElevation(center);
+   if(!(height>3000))throw Error('terrain elevation lost');
+   const ids=['water-surface','air-volume','editor-scene'];
+   const [mesh,rtt]={low:[24,256],medium:[36,512],high:[48,512]}[quality];
+   const before=map.getLayersOrder().filter(id=>ids.includes(id)).join();
+   if(before!==ids.join())throw Error('missing initial custom layers');
+   rows=[{id:'ball',kind:'sphere',pts:[center],layerId:'home',name:'QA',threeD:true,size:120,height:200,base:0,color:'#ff0000'}];
+   preferences.mine=true;selected=editId='ball';draw();
+   await waitForTerrainTest(map.once('render'));
+   for(let cycle=0;cycle<3;cycle++){
+    terrainStage='context '+(cycle+1);
+    const loss=gl.getExtension('WEBGL_lose_context');
+    const restoredDebug=()=>gl.getExtension('WEBGL_debug_renderer_info');
+    if(!loss)throw Error('missing context loss extension');
+    scheduleRetire('hd');
+    const lost=map.once('webglcontextlost');
+    loss.loseContext();
+    await waitForTerrainTest(lost);
+    await new Promise(resolve=>setTimeout(resolve,cycle===0?3500:500));
+    if($('mapRecovery').hidden||fail)throw Error('context loss handling');
+    const restored=map.once('webglcontextrestored');
+    loss.restoreContext();
+    await waitForTerrainTest(restored);
+    while(!recovery.hidden&&recovery.dataset.state!=='failed'){
+     await waitForTerrainTest(new Promise(resolve=>setTimeout(resolve,100)))
+    }
+    const source=map.getSource('heightmap');
+    if(recovery.dataset.state!=='restored'||fail||gl.isContextLost()||!expected.test(gl.getParameter(restoredDebug().UNMASKED_RENDERER_WEBGL))||
+       map.getLayersOrder().filter(id=>ids.includes(id)).join()!==before||map.terrain?.meshSize!==mesh||
+       source?.geoLoomRttSize!==rtt||map.terrain.qualityFactor*map.terrain.tileManager.tileSize!==rtt||
+       !source.calculateTileZoom||!map.getSource('satellite')?.calculateTileZoom||
+       !(map.queryTerrainElevation(center)>3000)||!map.getFeatureState({source:'draw',id:'ball'}).selected||
+       canvas.width!==restWidth||canvas.height!==restHeight)throw Error('context restoration '+cycle+' '+recovery.dataset.state)
+   }
+   document.title='Atlas QA '+backend+' OK '+Math.round(height)+' m · '+fps+' FPS · p95 '+p95+' ms';
+   return
+  }
+  throw terrainTimeout()
+ }
  if(document.body.inert||!map.getLayer('points')||!map.getSource('draw')||!map.getLayer('water-surface'))throw Error('startup');
  if(!localStorage.geoTheme&&document.documentElement.dataset.theme!=='dark')throw Error('default theme');
  const navEl=document.querySelector('nav'),headEl=document.querySelector('header');
@@ -427,9 +557,16 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  if($('resetLayers'))throw Error('reset layers button');
  if(preferences.satelliteMode!=='sentinel'||preferences.weather?.step!=='6'||$('ecmwfStep').value!=='6')throw Error('menu defaults');
  {
+  if(document.querySelector('#layerBaseNote,#overlays,#satelliteMenu,.side-tip'))throw Error('legacy layer ui');
+  if($('layerLibrary')?.open)throw Error('library default');
   const groups=[...document.querySelectorAll('#pinnedContent>.lui-qgroup')];
-  if(groups.length!==4||groups.map(g=>g.dataset.qgroup).join()!=='vector,basemaps,weather,data'||groups.some(g=>g.open)||groups.some(g=>g.querySelector('details.lui-qsub')?.open))throw Error('layer groups default');
-  if(document.querySelector('#overlays,#satelliteMenu,.side-tip')||!document.getElementById('pinnedSummary')?.textContent.includes('17 из 30'))throw Error('compact panel default');
+  if(groups.length!==4||groups.map(g=>g.dataset.qgroup).join()!=='vector,basemaps,weather,data'||!groups[0].open||groups.slice(1).some(g=>g.open))throw Error('layer groups default');
+  const rows=[...document.querySelectorAll('#pinnedContent .lui-qrow')];
+  const ranks=Object.fromEntries(rows.map(r=>{const e=r.querySelector('.stack-rank');return [r.dataset.layer,e.matches('input')?e.value:e.textContent]}));
+  if(ranks.city!=='4'||ranks.line!=='3'||ranks.water!=='2'||ranks.contours!=='—')throw Error('active stack default');
+  const cards=[...document.querySelectorAll('#layerBaseList .lui-base-card')];
+  if(cards.length!==2||document.querySelectorAll('#layerBaseList .lui-base-card.on').length!==1||!$('satellite')?.classList.contains('on')||$('satellite').querySelector('small').textContent!=='Sentinel-2 · EOX 2016')throw Error('base default');
+  if(document.querySelectorAll('#layerBaseList .lui-base-legend').length!==2||!$('pinnedSummary').textContent.includes('17 из 33')||!$('enabledSummary').textContent.includes('вкл. 4'))throw Error('panel meta');
  }
  if(!sentinelUrl(6,38,20).endsWith('/6/20/38.jpg'))throw Error('WMTS row/column');
  await document.fonts.ready;
@@ -442,10 +579,13 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
   if(getComputedStyle(document.querySelector('header')).backgroundColor!==expected)throw Error('theme');
   if($('panel').getBoundingClientRect().height<32)throw Error('height');
   layersOpen(true);
+  if(getComputedStyle($('layers')).backgroundColor!==expected)throw Error('layers theme '+theme);
   const cards=document.querySelectorAll('#layerBaseList .lui-base-card');
-  if(cards.length!==2||document.querySelectorAll('#layerBaseList .lui-base-card.on').length!==1||
-    [...cards].some(card=>getComputedStyle(card.querySelector('.layer-thumb')).backgroundImage==='none'))throw Error('map previews '+theme);
-  if(innerWidth>=720&&cards[0].offsetTop!==cards[1].offsetTop)throw Error('map columns '+theme);
+  const previews=[...document.querySelectorAll('#layerBaseList .layer-thumb img')];
+  await Promise.all(previews.map(i=>i.complete?Promise.resolve():new Promise(r=>{i.onload=i.onerror=r})));
+  if(cards.length!==2||document.querySelectorAll('#layerBaseList .lui-base-card.on').length!==1||previews.length!==2||previews.some(i=>!i.naturalWidth))throw Error('map previews '+theme);
+  if(getComputedStyle($('layers')).backdropFilter!=='blur(4px)')throw Error('layers glass');
+  if(innerWidth<420&&$('layers').getBoundingClientRect().right>innerWidth+0.5)throw Error('narrow layers '+theme);
   layersOpen(false)
  }
  openSettings();if(!$('options').open)throw Error('settings');
@@ -461,7 +601,14 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  }
  if(!(lods[0]<lods[1]&&lods[1]<lods[2]))throw Error('graphics LOD');
  openSettings();$('graphicsQuality').value='medium';$('settingsForm').requestSubmit();
- const waitIdle=async ()=>{const start=performance.now();while(performance.now()-start<6000){if(!retireOldSource&&!map.isMoving()&&map.loaded())return;await new Promise(r=>setTimeout(r,50))}};
+ const waitIdle=async ()=>{
+  // Imagery can retain the previous source for 8 s, then polls every 120 ms.
+  const start=performance.now();
+  while(performance.now()-start<(retireOldSource?9500:6000)){
+   if(!retireOldSource&&!map.isMoving()&&map.loaded())return;
+   await new Promise(resolve=>setTimeout(resolve,50))
+  }
+ };
  // Start each run at the local world overview.
  map.jumpTo(home);
  $('satellite').click();await waitIdle();
@@ -539,7 +686,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  $('osmOverlay').click();
  openSettings();$('defaults').click();$('settingsForm').requestSubmit();
  if($('terrainCheck').disabled||options.units!=='metric')throw Error('reset');
- if(map.getSource('osm')||map.getSource('satellite')||map.getSource('hd')||map.getSource('night'))throw Error('unexpected raster');
+ if(map.getSource('satellite')||map.getSource('hd')||map.getSource('night')||!map.getSource('osm')||osmLayers.some(l=>!['showLakes','showRivers','lakeLabels','riverLabels'].includes(l.group)))throw Error('unexpected raster');
  $('worldcover').click();
  const checkCoverOrder=base=>{
   const ids=map.getStyle().layers.map(layer=>layer.id);
@@ -567,9 +714,13 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  setSatelliteMode('sentinel');$('satellite').click();
  if(map.getSource('satellite')||map.getSource('hd')||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('satellite overview');
  $('osmOverlay').click();
- const satCard=$('satellite');
- satCard.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
- if($('satelliteMenu')||preferences.satelliteMode!=='sentinel'||satCard.querySelector('small').textContent!=='Sentinel-2 · EOX 2016'||!$('sourcesBtn'))throw Error('satellite sentinel only');
+ $('layersBtn').click();
+ $('satellite').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+ if($('baseChoices').hidden||preferences.satelliteMode!=='sentinel'||$('satellite').querySelector('small').textContent!=='Sentinel-2 · EOX 2016'||!$('sourcesBtn'))throw Error('satellite sentinel only');
+ $('baseChoices').querySelector('[data-mode="both"]').click();
+ if(preferences.satelliteMode!=='both'||!$('baseChoices').hidden||$('satellite').querySelector('small').textContent!=='Авто · Sentinel-2 и Esri')throw Error('satellite mode menu');
+ setSatelliteMode('sentinel');
+ $('hideLayers').click();
  map.jumpTo({center:[37.6,55.75],zoom:8,pitch:0,bearing:0});
  await waitIdle();
  if(!map.getSource('satellite')||map.getSource('hd')||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('satellite sentinel high');
@@ -577,7 +728,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  if(map.getSource('satellite')||map.getSource('hd')||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('satellite sentinel overview');
  if(document.querySelectorAll('#layerInputs input[type=checkbox]').length!==14||!$('ecmwfModel')||!$('ecmwfStep')||!$('temp2m')||!$('wind250'))throw Error('overlay count');
  if(typeof rasterMaps!=='undefined'||['ggc250','topo1000','wikimapia','esriTopo'].some(id=>providers[id]||document.getElementById(id)))throw Error('removed layers');
- if(LayersUI.layers.length!==30||LayersUI.layers.some(l=>['ggc250','topo1000','wikimapia','esriTopo'].includes(l.id)))throw Error('library catalog');
+ if(LayersUI.layers.length!==33||LayersUI.layers.some(l=>['ggc250','topo1000','wikimapia','esriTopo'].includes(l.id)))throw Error('library catalog');
  if(LayersUI.defaultPinned.length!==17)throw Error('default pinned');
  $('osm').click();
  $('contours').click();
@@ -594,7 +745,7 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  $('satellite').click();
  if(!map.getLayer('contours'))throw Error('satellite contours');
  $('contours').click();
- if(map.getLayer('contours')||map.getSource('contours')||map.getSource('osm'))throw Error('contours cleanup');
+ if(map.getLayer('contours')||map.getSource('contours')||!osmLayers.some(l=>l.group==='lakeLabels'))throw Error('contours cleanup');
  map.jumpTo(home);
  if(!document.body.classList.contains('space')||$('sky').hidden||!$('space').checked||!skyReady)throw Error('sky');
  updateSky();
@@ -902,5 +1053,5 @@ atlasReady.then(()=>map.once('idle')).then(async()=>{
  setTimeout(()=>{goDon();map.getCanvas().style.pointerEvents='none';map.once('idle',()=>{layersOpen(false);document.title=fail?'Atlas QA error':'Atlas QA Don';
 })},700)
  }catch(e){document.title='QA '+e.message}
-})
+}).catch(e=>{document.title='QA '+e.message})
 </script></body></html>

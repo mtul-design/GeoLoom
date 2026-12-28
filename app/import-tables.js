@@ -303,13 +303,19 @@ window.ImportTables=(()=>{
  }
 
  // ---------- table role detection ----------
- const ROLE_ORDER=['kind','id','order','lon','lat','unit','type','value','name','folder','note','level','color'];
- const ROLE_LABELS={auto:'Авто',ignore:'Не импортировать',lon:'Долгота',lat:'Широта',name:'Название',folder:'Папка',note:'Заметка',unit:'Единица',type:'Тип измерения',value:'Значение',measurement:'Измерение',kind:'Геометрия',id:'ID объекта',order:'Порядок',level:'Уровень',color:'Цвет'};
+ const flags=['divisions','showPoints','favorite','hidden'];
+ const styles=['color','stroke','opacity','strokeOpacity',...flags];
+ const ROLE_ORDER=['kind','id','order','lon','lat','unit','type','value','measurements','name','folder','note','level',...styles];
+ const ROLE_LABELS={auto:'Авто',ignore:'Не импортировать',lon:'Долгота',lat:'Широта',name:'Название',folder:'Папка',note:'Заметка',unit:'Единица',type:'Тип измерения',value:'Значение',measurement:'Измерение',kind:'Геометрия',id:'ID объекта',order:'Порядок',level:'Уровень',color:'Цвет',
+  measurements:'Измерения (JSON)',stroke:'Цвет обводки',opacity:'Непрозрачность',strokeOpacity:'Непрозрачность обводки',
+  divisions:'Деления',showPoints:'Показывать точки',favorite:'Избранное',hidden:'Скрыто'};
  const UNIT_HINT=/(°|%|‰|\b(?:м|км|см|мм|мкм|кг|г|мг|мкг|т|с|мин|ч|сут|гц|кгц|мгц|па|гпа|кпа|мпа|бар|вт|квт|дж|кдж|л|мл|л\/с|м3|м³|м\/с|км\/ч|ppm|ppb|ppt|ph|балл|чел|шт|hpa|kpa|pa|m\/s|km\/h|mg\/l|mg\/m3|deg|us\/cm|мксм\/см)\b|\/)/i;
  const norm=s=>String(s??'').toLowerCase().replace(/ё/g,'е').replace(/[_]+/g,' ').replace(/\s+/g,' ').trim();
  const wordsOf=s=>norm(s).replace(/[°()\[\],;:.]/g,' ').split(/\s+/).filter(Boolean);
  function roleForTitle(title){
   const words=wordsOf(title),key=words.join(' '),has=(...xs)=>xs.some(x=>words.includes(x));
+  const exact=ROLE_ORDER.find(role=>role.toLowerCase()===key.replaceAll(' ',''));
+  if(exact)return exact;
   if(has('геометрия','geometry')||key==='kind'||key==='тип геометрии')return 'kind';
   if(key==='id'||key==='ид'||key==='objectid'||key==='object id'||key==='код'||key.startsWith('id ')||key.startsWith('ид ')||key==='номер объекта')return 'id';
   if(has('order','порядок')||key==='seq')return 'order';
@@ -393,142 +399,137 @@ window.ImportTables=(()=>{
    }
    autoRoles.push(role)
   }
-  // Only one column per singleton role; first automatic match wins.
-  const singleton=new Set(['lon','lat','name','folder','note','unit','type','value','kind','id','order','level','color']);
-  const taken=new Set();
-  const roles=header.map((_,i)=>{
-   const override=overrides[i];
-   let role=override&&override!=='auto'?override:autoRoles[i];
-   if(singleton.has(role)&&taken.has(role))role=autoRoles[i]===role?'ignore':autoRoles[i];
-   if(singleton.has(role))taken.add(role);
-   return role
-  });
-  // Ensure no two explicit roles collide in a way that breaks parsing.
-  for(const role of singleton){
-   const idx=roles.map((r,i)=>r===role?i:-1).filter(i=>i>=0);
-   if(idx.length>1)throw Error('Роль «'+ROLE_LABELS[role]+'» назначена нескольким столбцам.')
+  const errors=[];
+  const fail=msg=>{if(errors.length<8)errors.push(msg)};
+  const roles=autoRoles.map((role,i)=>overrides[i]&&overrides[i]!=='auto'?overrides[i]:role);
+  for(const role of ROLE_ORDER){
+   if(roles.indexOf(role)!==roles.lastIndexOf(role))
+    fail('Роль «'+ROLE_LABELS[role]+'» назначена нескольким столбцам. Уточните назначение или выберите «Не импортировать».')
   }
-  const unitIdx=roles.indexOf('unit');
-  const legacy=roles.includes('type')&&roles.includes('value');
   const cols=header.map((title,i)=>{
    const split=splitUnit(title);
    const unit=split.unit||unitsRow[i]||''
    return {index:i,title,role:roles[i],autoRole:autoRoles[i],base:split.name,unit,hint:ROLE_LABELS[roles[i]]||roles[i]}
   });
   const idxOf=role=>roles.indexOf(role);
-  const lonIdx=idxOf('lon'),latIdx=idxOf('lat'),nameIdx=idxOf('name'),folderIdx=idxOf('folder'),noteIdx=idxOf('note'),
-   typeIdx=idxOf('type'),valueIdx=idxOf('value'),kindIdx=idxOf('kind'),idIdx=idxOf('id'),orderIdx=idxOf('order'),
-   levelIdx=idxOf('level'),colorIdx=idxOf('color');
+  const byRole=new Map(cols.map(c=>[c.role,c]));
   const measCols=cols.filter(c=>c.role==='measurement');
-  const cell=(row,i)=>i>=0?String((row||[])[i]??'').trim():'';
-  // Detect whether this is a vertex table for lines/paths.
-  const kindValues=dataRows.map(row=>cell(row,kindIdx).toLowerCase()).filter(Boolean);
-  const hasKinds=kindIdx>=0&&kindValues.some(v=>v==='line'||v==='path'||v==='линия'||v==='путь');
-  const errors=[];
-  const fail=(msg)=>{if(errors.length<8)errors.push(msg)};
-  const features=[];
-  const paths=new Map();
-  let pointIndex=0,vertexCount=0;
-  const colorValue=raw=>/^#[0-9a-f]{6}$/i.test(raw)?raw.toLowerCase():undefined;
-  const buildMeasurements=(row,rowNo,coords)=>{
-   const list=[];
-   const pushMeas=(type,value)=>{
-    if(!type)return;
-    const name=type.slice(0,100);
-    const key=name.toLowerCase().replace(/ё/g,'е');
-    const same=list.find(m=>m.type.toLowerCase().replace(/ё/g,'е')===key);
-    if(same){if(same.value!==value)fail('Строка '+rowNo+': тип измерения «'+name+'» указан дважды с разными значениями.');return}
-    list.push({type:name,value})
+  const features=[],paths=new Map();
+  let pointIndex=0,vertexCount=0,needsValueType=false;
+  const cell=(row,i)=>i>=0?String(row[i]??'').trim():'';
+  function attributes(row,kind){
+   const get=role=>cell(row,byRole.get(role)?.index);
+   const number=(raw,title)=>{
+    const n=readNumber(raw,decimal);
+    if(n==null)throw Error('столбец «'+title+'»: не число.');
+    return n
    };
-   if(legacy){
-    const rawVal=cell(row,valueIdx);
-    if(!isMissing(rawVal)){
-     const val=readNumber(rawVal,decimal);
-     if(val==null)fail('Строка '+rowNo+', столбец «'+header[valueIdx]+'»: не число.');
-     else{
-      const rawType=cell(row,typeIdx);
-      if(!rawType)fail('Строка '+rowNo+': для значения не указан тип измерения.');
-      else{
-       const unit=cell(row,unitIdx)||unitsRow[valueIdx]||'';
-       pushMeas(typeName(rawType,unit),val)
-      }
-     }
+   const props={kind};
+   for(const key of ['name','folder','note']){
+    const v=get(key);
+    if(v.length>(key==='note'?1500:100))throw Error('слишком длинное поле «'+ROLE_LABELS[key]+'».');
+    if(v)props[key]=v
+   }
+   for(const key of styles){
+    const v=get(key);if(!v)continue;
+    if(flags.includes(key)){
+     if(!/^(true|false|1|0)$/i.test(v))throw Error('поле «'+ROLE_LABELS[key]+'» должно быть true или false.');
+     props[key]=/^(true|1)$/i.test(v)
+    }else if(key==='color'||key==='stroke'){
+     if(!/^#[0-9a-f]{6}$/i.test(v))throw Error('поле «'+ROLE_LABELS[key]+'» должно быть цветом #RRGGBB.');
+     props[key]=v
+    }else{
+     const n=number(v,ROLE_LABELS[key]);
+     if(n<0||n>100)throw Error('непрозрачность должна быть от 0 до 100.');
+     props[key]=n
+    }
+   }
+   const unit=get('unit');
+   if(!isMissing(get('level'))){
+    const declared=byRole.get('level').unit;
+    if(unit&&declared&&unit!==declared)throw Error('Единица уровня не совпадает с заголовком.');
+    props.level=number(get('level'),'Уровень');
+    props.unit=unit||byRole.get('level').unit
+   }
+   const value=get('value'),type=get('type'),packed=get('measurements');
+   if(kind!=='pin'){
+    if(type||!isMissing(value)||packed||measCols.some(c=>!isMissing(cell(row,c.index))))
+     throw Error('измерения допустимы только для точек. Для изолинии укажите роль «Уровень» или исключите столбец.');
+    if(unit)props.unit=unit;
+    return props
+   }
+   const list=[],seen=new Set();
+   function add(name,n,headerUnit=''){
+    const label=typeName(name,unit,headerUnit);
+    if(!label||label.length>100)throw Error('укажите тип измерения до 100 символов.');
+    if(unit&&headerUnit&&unit!==headerUnit||unit&&name.includes(',')&&splitUnit(name).unit!==unit)
+     throw Error('разные единицы для одного измерения.');
+    const key=label.normalize().toLocaleLowerCase('ru');
+    if(seen.has(key))throw Error('тип измерения «'+label+'» повторяется.');
+    seen.add(key);list.push({type:label,value:n})
+   }
+   if(!isMissing(value)){
+    if(!type)needsValueType=true;
+    const label=type||String(opts.valueType??'').trim();
+    if(!label)throw Error('для «'+byRole.get('value').title+'» задайте тип измерения или выберите «Не импортировать».');
+    add(label,number(value,byRole.get('value').title),byRole.get('value').unit)
+   }else if(type)throw Error('для типа измерения не указано значение.');
+   if(packed){
+    let measurements;
+    try{measurements=JSON.parse(packed)}catch{throw Error('неверный JSON измерений.')}
+    if(!Array.isArray(measurements)||!measurements.length)throw Error('ожидается непустой список измерений.');
+    for(const [i,m] of measurements.entries()){
+     if(!m||typeof m.type!=='string'||!m.type.trim()||!Number.isFinite(m.value))throw Error('проверьте список измерений.');
+     if(i===0&&list.length){
+      if(list[0].type!==m.type||list[0].value!==m.value)throw Error('первое измерение не совпадает с type и value.');
+     }else add(m.type,m.value)
     }
    }
    for(const c of measCols){
     const raw=cell(row,c.index);
-    if(isMissing(raw))continue;
-    const val=readNumber(raw,decimal);
-    if(val==null){fail('Строка '+rowNo+', столбец «'+c.title+'»: не число.');continue}
-    const rowUnit=cell(row,unitIdx)||c.unit;
-    pushMeas(typeName(c.base,rowUnit,c.unit||''),val)
+    if(!isMissing(raw))add(c.base,number(raw,c.title),c.unit)
    }
-   return list
-  };
-  for(let ri=0;ri<dataRows.length;ri++){
-   const row=dataRows[ri];
-   const lineNo=dataStart+ri+1;
+   if(list.length)props.measurements=list;
+   if(unit&&props.level==null&&!list.length)throw Error('единица указана без уровня или измерения.');
+   return props
+  }
+  if(idxOf('lon')<0||idxOf('lat')<0)fail('Не найдены столбцы долготы и широты. Укажите их в блоке «Столбцы».');
+  else for(let ri=0;ri<dataRows.length&&errors.length<8;ri++){
+   const row=dataRows[ri],lineNo=dataStart+ri+1;
    if(!row||!row.some(v=>String(v??'').trim()!==''))continue;
-   if(features.length+paths.size>=MAX_ROWS&&!paths.has(cell(row,idIdx))){fail('Строка '+lineNo+': превышен лимит '+MAX_ROWS.toLocaleString('ru-RU')+' объектов.');break}
-   if(hasKinds||kindIdx>=0&&kindValues.length&&!kindValues.every(v=>!v)){
-    const kindRaw=cell(row,kindIdx).toLowerCase();
-    const isPoint=!kindRaw||kindRaw==='pin'||kindRaw==='point'||kindRaw==='точка'||kindRaw==='метка';
-    const isPath=kindRaw==='line'||kindRaw==='path'||kindRaw==='линия'||kindRaw==='путь';
-    if(!isPoint&&!isPath){
-     fail('Строка '+lineNo+': поддерживаются точки, линии и пути (указано «'+cell(row,kindIdx)+'»).');continue
-    }
-    const rawLon=cell(row,lonIdx),rawLat=cell(row,latIdx);
-    const lon=readNumber(rawLon,decimal),lat=readNumber(rawLat,decimal);
-    if(lonIdx<0||latIdx<0||lon==null||lat==null||Math.abs(lon)>180||Math.abs(lat)>90){
-     fail('Строка '+lineNo+': проверьте координаты WGS 84 (долгота и широта).');continue
-    }
-    if(isPath){
-     const id=cell(row,idIdx),orderRaw=cell(row,orderIdx);
-     if(idIdx<0||orderIdx<0||!id||!orderRaw){fail('Строка '+lineNo+': для линий и путей нужны столбцы ID объекта и Порядок.');continue}
-     const order=readNumber(orderRaw,decimal);
+   try{
+    if(row.length>colCount&&row.slice(colCount).some(v=>String(v??'').trim()))throw Error('есть значения за пределами заголовка.');
+    const raw=cell(row,idxOf('kind')).toLowerCase();
+    const kind=['','pin','point','точка','метка'].includes(raw)?'pin':
+     ['line','линия'].includes(raw)?'line':['path','путь'].includes(raw)?'path':'';
+    if(!kind)throw Error('поддерживаются точки, линии и пути.');
+    const lon=readNumber(cell(row,idxOf('lon')),decimal),lat=readNumber(cell(row,idxOf('lat')),decimal);
+    if(lon==null||lat==null||Math.abs(lon)>180||Math.abs(lat)>90)throw Error('проверьте координаты WGS 84 (долгота и широта).');
+    const props=attributes(row,kind);
+    if(++vertexCount>MAX_VERTICES)throw Error('в таблице более миллиона вершин.');
+    if(kind==='pin'){
+     pointIndex++;props.name||='Точка '+pointIndex;
+     features.push({type:'Feature',geometry:{type:'Point',coordinates:[lon,lat]},properties:props})
+    }else{
+     const id=cell(row,idxOf('id')),order=readNumber(cell(row,idxOf('order')),decimal);
+     if(!id||order==null)throw Error('для линий и путей нужны столбцы ID объекта и Порядок.');
      let path=paths.get(id);
      if(!path){
-      const props={kind:kindRaw==='line'||kindRaw==='линия'?'line':'path'};
-      if(nameIdx>=0)props.name=cell(row,nameIdx).slice(0,100);
-      if(folderIdx>=0)props.folder=cell(row,folderIdx).slice(0,100);
-      if(noteIdx>=0)props.note=cell(row,noteIdx).slice(0,1500);
-      if(colorIdx>=0){const c=colorValue(cell(row,colorIdx));if(c)props.color=c}
       path={type:'Feature',geometry:{type:'LineString',coordinates:[]},properties:props};
-      paths.set(id,path);features.push(path);vertexCount++
+      paths.set(id,path);features.push(path)
      }
-     if(!Number.isInteger(order)||order!==path.geometry.coordinates.length+1){fail('Строка '+lineNo+': нарушен порядок вершин (ожидается '+(path.geometry.coordinates.length+1)+').');continue}
-     if(vertexCount>MAX_VERTICES){fail('В таблице более миллиона вершин.');break}
-     path.geometry.coordinates.push([lon,lat]);vertexCount++;continue
+     if(order!==path.geometry.coordinates.length+1)throw Error('нарушен порядок вершин (ожидается '+(path.geometry.coordinates.length+1)+').');
+     // Blank cells inherit the first non-empty value. Reject contradictory vertices.
+     for(const [k,v] of Object.entries(props)){
+      if(v==='')continue;
+      if(path.properties[k]!=null&&path.properties[k]!==''&&path.properties[k]!==v)
+       throw Error('поле «'+ROLE_LABELS[k]+'» не совпадает у вершин одного объекта.');
+      path.properties[k]=v
+     }
+     path.geometry.coordinates.push([lon,lat])
     }
-    pointIndex++;
-    const props={kind:'pin',name:(nameIdx>=0&&cell(row,nameIdx))?cell(row,nameIdx).slice(0,100):('Точка '+pointIndex)};
-    if(folderIdx>=0)props.folder=cell(row,folderIdx).slice(0,100);
-    if(noteIdx>=0)props.note=cell(row,noteIdx).slice(0,1500);
-    if(colorIdx>=0){const c=colorValue(cell(row,colorIdx));if(c)props.color=c}
-    const ms=buildMeasurements(row,lineNo);
-    if(ms.length)props.measurements=ms;
-    if(levelIdx>=0){const lv=readNumber(cell(row,levelIdx),decimal);if(lv!=null)props.level=lv}
-    features.push({type:'Feature',geometry:{type:'Point',coordinates:[lon,lat]},properties:props});
-    if(features.length>MAX_ROWS){fail('В таблице более '+MAX_ROWS.toLocaleString('ru-RU')+' объектов.');break}
-    continue
-   }
-   if(lonIdx<0||latIdx<0){fail('Не найдены столбцы долготы и широты. Укажите их в блоке «Столбцы».');break}
-   const rawLon=cell(row,lonIdx),rawLat=cell(row,latIdx);
-   if(isMissing(rawLon)&&isMissing(rawLat)&&isMissing(cell(row,nameIdx))&&isMissing(cell(row,noteIdx))){continue}
-   const lon=readNumber(rawLon,decimal),lat=readNumber(rawLat,decimal);
-   if(lon==null||lat==null||Math.abs(lon)>180||Math.abs(lat)>90){
-    fail('Строка '+lineNo+': проверьте координаты WGS 84 (долгота и широта).');continue
-   }
-   pointIndex++;
-   const props={kind:'pin',name:(nameIdx>=0&&cell(row,nameIdx))?cell(row,nameIdx).slice(0,100):('Точка '+pointIndex)};
-   if(folderIdx>=0)props.folder=cell(row,folderIdx).slice(0,100);
-   if(noteIdx>=0)props.note=cell(row,noteIdx).slice(0,1500);
-   if(colorIdx>=0){const c=colorValue(cell(row,colorIdx));if(c)props.color=c}
-   const ms=buildMeasurements(row,lineNo);
-   if(ms.length)props.measurements=ms;
-   if(levelIdx>=0){const lv=readNumber(cell(row,levelIdx),decimal);if(lv!=null)props.level=lv}
-   features.push({type:'Feature',geometry:{type:'Point',coordinates:[lon,lat]},properties:props});
-   if(features.length>MAX_ROWS){fail('В таблице более '+MAX_ROWS.toLocaleString('ru-RU')+' объектов.');break}
+    if(features.length>MAX_ROWS)throw Error('превышен лимит '+MAX_ROWS.toLocaleString('ru-RU')+' объектов.')
+   }catch(e){fail('Строка '+lineNo+': '+e.message)}
   }
   const counts={points:0,lines:0,paths:0,polygons:0};
   const folders=new Set(),measCount=new Map();
@@ -542,7 +543,7 @@ window.ImportTables=(()=>{
   const ignored=cols.filter(c=>c.role==='ignore').map(c=>c.title);
   // Re-map measurement counts through normalized names generated with units row.
   return {
-   ok:errors.length===0,
+   ok:errors.length===0,needsValueType,
    errors,
    header,
    dataStart,

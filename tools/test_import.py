@@ -316,6 +316,42 @@ def pure_readers(pw, url):
         layers={'space': False, 'terrain': False, 'contours': False}, library=[])
     page.evaluate('atlasReady')
     ev = page.evaluate
+    # A bare value needs an explicit type or an explicit ignore in both table readers.
+    before = ev('localStorage.getItem(libKey)')
+    for name, payload in [('value.csv', b'lon,lat,value\n37,55,12\n'),
+                          ('value.xlsx', make_xlsx([[['lon','lat','value'],[37,55,12]]]))]:
+        supply(page, name, payload)
+        submit = page.locator('#exchange [type=submit]')
+        assert submit.is_disabled() and 'тип' in page.locator('.exError').inner_text().lower()
+        assert ev('localStorage.getItem(libKey)') == before
+        page.locator('[aria-label="Роль столбца value"]').select_option('ignore')
+        assert submit.is_enabled() and 'value' in page.locator('.exSummary').inner_text()
+        page.locator('[aria-label="Роль столбца value"]').select_option('value')
+        page.locator('#exchange [name=valueType]').fill('Высота, м')
+        page.locator('#exchange [name=valueType]').press('Tab')
+        assert submit.is_enabled() and 'Высота, м' in page.locator('.exSummary').inner_text()
+        submit.click()
+        page.wait_for_function("rows.length===1 && !writing")
+        assert ev("rows[0].value===12 && typeOf(rows[0].typeId).name==='Высота, м'")
+        assert ev('undoLast()')
+        assert ev('localStorage.getItem(libKey)') == before
+    for extra in ['101,m', '100,km', 'text,m']:
+        supply(page, 'bad.csv', ('id,order,lon,lat,kind,name,level,unit\na,1,37,55,path,X,100,m\na,2,38,56,path,X,'+extra).encode())
+        assert page.locator('#exchange [type=submit]').is_disabled()
+        assert 'Строка 3' in page.locator('.exError').inner_text()
+        page.keyboard.press('Escape')
+        assert ev('localStorage.getItem(libKey)') == before
+    for headers, cells in [
+            (['value', 'unit'], ['12', 'm']),
+            (['value','type','unit'], ['12','Высота, см','м']),
+            (['level (м)','unit'], ['100','км']),
+            (['value','type'], ['', 'Давление']),
+            (['showPoints'], ['-1']),
+            (['measurements'], ['[{"type":"T","value":false}]']),
+            (['color'], ['red']),
+            (['x'], ['17'])]:
+        plan = ev("rows=>ImportTables.planTable(rows)", [['lon','lat', *headers],[37,55,*cells]])
+        assert not plan['ok'] and plan['errors'], plan
     # Windows-1251, UTF-16 and delimiter/decimal sniffing.
     assert ev("(t=>ImportTables.decodeText(new Uint8Array([...new TextEncoder().encode('')])) === '')('')")
     cp = base64.b64encode('Долгота;Широта\n37,5;55,5\n'.encode('cp1251')).decode()

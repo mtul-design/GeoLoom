@@ -49,7 +49,9 @@ with sync_playwright() as pw:
     assert page.evaluate("""() => map.getLayer('points') &&
         map.getLayoutProperty('overview','visibility')==='visible' &&
         document.querySelectorAll('#layerBaseList .lui-base-card.on').length===1 &&
-        [...document.querySelectorAll('#layerBaseList .layer-thumb')].every(el=>getComputedStyle(el).backgroundImage!=='none')
+        [...document.querySelectorAll('#layerBaseList .layer-thumb img')].length===2 &&
+        [...document.querySelectorAll('#layerBaseList .layer-thumb img')].every(img=>img.complete && img.naturalWidth>0) &&
+        document.querySelectorAll('#pinnedContent > .lui-qgroup').length===4
     """)
     assert not errors, errors
     browser.close()

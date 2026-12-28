@@ -87,7 +87,7 @@ const Analysis=(()=>{
  }
  function remove(record){
   if(!record.layers)return;
-  for(const id of record.layers.slice().reverse())if(map.getLayer(id))map.removeLayer(id);
+  for(const id of record.layers.slice().reverse()){LayerStack.custom.delete(id);if(map.getLayer(id))map.removeLayer(id)}
   for(const id of record.sources)if(map.getSource(id))map.removeSource(id);
   record.layers=null;
  }
@@ -151,10 +151,12 @@ const Analysis=(()=>{
    else if(rec.result){
     const anchor=drawingAnchor(layer);
     paint(rec,anchors.get(anchor)||anchor);
+    for(const id of rec.layers)LayerStack.custom.set(id,'user:'+layer.id);
     if(rec.layers.length)anchors.set(anchor,rec.layers[0]);
    }
   }
   if(wizard?.pending?.result)paint(wizard.pending);
+  if(layers.length)window.LayersUI?.syncOrder();
  }
  function refreshPalettes(){
   let changed=false;

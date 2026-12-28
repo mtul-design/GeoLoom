@@ -3,6 +3,7 @@
 const drawStateIds=new Set(), drawingLayers=new Map();
 let lastDrawing=null,layerOrder='';
 function syncSelectionState(){
+ if(!map.style)return;
  if(!map.getSource('draw'))return;
  const ids=new Set([...drawStateIds,selected,editId]);drawStateIds.clear();
  for(const id of ids)if(id){
@@ -23,13 +24,14 @@ function syncDrawingLayers(){
  const order=list.map(l=>l.id).join(',');
  if(layerOrder===order)return;
  layerOrder=order;
- for(const ids of drawingLayers.values())for(const id of ids)map.removeLayer(id);
+ for(const ids of drawingLayers.values())for(const id of ids){LayerStack.custom.delete(id);map.removeLayer(id)}
  drawingLayers.clear();
  const selectedExpr=['boolean',['feature-state','selected'],false];
  for(const l of list){
   const ids=[];drawingLayers.set(l.id,ids);
   function add(id,type,role,paint,layout={}){
    if(l.id!=='home')id+='-'+l.id;
+   LayerStack.custom.set(id,'user:'+l.id);
    const filter=['all',['==',['get','layerId'],l.id],['==',['get','role'],role]];
    map.addLayer({id,type,source:'draw',filter,paint,layout},'editor-scene');ids.push(id)
   }
@@ -77,6 +79,7 @@ function drawingFeatures(r,out){
  }
 }
 function draw(){
+ if(!map.style)return;
  const source=map.getSource('draw');if(!source)return;
  syncDrawingLayers();
  const show=$('mine').checked, draft=currentDraft();

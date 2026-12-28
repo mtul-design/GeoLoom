@@ -13,7 +13,25 @@ internal static class Program
     static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
-        bool qa = args.Contains("--qa");
+        bool d3d = args.Contains("--qa-d3d11");
+        bool terrainTest = args.Contains("--qa-vulkan") || d3d;
+        bool qa = terrainTest || args.Contains("--qa");
+        bool safe = !qa && args.Contains("--safe");
+        if (safe && args.Length == 3 && args[1] == "--after" && int.TryParse(args[2], out int parent)) {
+            try {
+                using var prior = Process.GetProcessById(parent);
+                if (prior.ProcessName == "GeoLoom" && !prior.WaitForExit(10000)) {
+                    MessageBox.Show("Предыдущее окно ещё открыто. Закройте его и повторите запуск с --safe.");
+                    return;
+                }
+            } catch (ArgumentException) { /* Parent has already exited. */ }
+        }
+        bool soak = terrainTest && args.Contains("--qa-soak");
+        string backend = safe ? "Auto" : d3d ? "D3D11" : "Vulkan";
+        string profile = soak ? "DesktopVulkanSoakTests" : d3d ? "DesktopVulkanD3DTests"
+            : terrainTest ? "DesktopVulkanTerrainTests" : qa ? "DesktopVulkanTests" : "DesktopVulkan";
+        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "GeoLoom", profile);
         string appFullVersion = Application.ProductVersion;
         string appVersion = appFullVersion.Split('+')[0];
         var form = new Form {
@@ -42,12 +60,48 @@ internal static class Program
             if (core == null || !pageLoaded) { lock (hostLogQueue) hostLogQueue.Add(script); return; }
             try { _ = core.ExecuteScriptAsync(script); } catch { }
         }
-        var archiveDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "GeoLoom", qa ? "DesktopTests" : "Desktop", "Logs");
+        var archiveDir = Path.Combine(folder, "Logs");
         using var archive = new SessionArchive(archiveDir, message => {
             if (form.IsHandleCreated && !form.IsDisposed)
                 form.BeginInvoke(new Action(() => HostLog("warn", "Ошибка архива журнала", new { message })));
         });
+        using var qaDeadline = new System.Windows.Forms.Timer { Interval = soak ? 3_600_000 : 150_000 };
+        bool qaFinished = false;
+        void FinishQa(bool ok, string reason) {
+            if (!qa || qaFinished) return;
+            qaFinished = true;
+            qaDeadline.Stop();
+            Environment.ExitCode = ok ? 0 : 1;
+            archive.Append(JsonSerializer.Serialize(new { qaResult = ok, backend, reason }) + "\n");
+            form.BeginInvoke(new Action(form.Close));
+        }
+        if (qa) {
+            Environment.ExitCode = 2; // Early close is never a successful QA.
+            qaDeadline.Tick += (_, _) => FinishQa(false, "timeout");
+            qaDeadline.Start();
+        }
+        var recovery = new Button { Dock = DockStyle.Top, AutoSize = true, Visible = false,
+            UseVisualStyleBackColor = true, TabIndex = 0 };
+        form.Controls.Add(recovery);
+        recovery.Click += (_, _) => {
+            if (MessageBox.Show(form, "Несохранённые изменения могут быть потеряны. Закройте другие окна Desktop Vulkan, затем подтвердите перезапуск с автоматическим выбором графики.",
+                    "Восстановление GeoLoom", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+            try {
+                Process.Start(new ProcessStartInfo(Application.ExecutablePath) {
+                    ArgumentList = { "--safe", "--after", Environment.ProcessId.ToString() }, UseShellExecute = false
+                });
+                form.Close();
+            } catch (Exception ex) {
+                MessageBox.Show(form, "Не удалось перезапустить GeoLoom. Запустите GeoLoom.exe --safe вручную. " + ex.GetType().Name);
+            }
+        };
+        void Failure(string kind, string reason, string notice) {
+            archive.Append(JsonSerializer.Serialize(new { level = "error", kind, reason }) + "\n");
+            if (qa) { FinishQa(false, kind); return; }
+            recovery.Text = notice + " · &Перезапустить с автоматическим выбором графики (Alt+П)";
+            recovery.Visible = true;
+            recovery.BringToFront();
+        }
         void FlushHostLogs() {
             List<string> pending;
             lock (hostLogQueue) { pending = new List<string>(hostLogQueue); hostLogQueue.Clear(); }
@@ -127,7 +181,7 @@ internal static class Program
         }
         Application.ThreadException += (_, e) => HostLog("error", "Необработанная ошибка интерфейса", new { message = e.Exception.Message, stack = e.Exception.StackTrace });
         AppDomain.CurrentDomain.UnhandledException += (_, e) => HostLog("error", "Необработанное исключение", new { message = (e.ExceptionObject as Exception)?.Message ?? String.Empty });
-        HostLog("info", "Запуск приложения", new { qa, version = appFullVersion, exe = Environment.ProcessPath, framework = Environment.Version.ToString() });
+        HostLog("info", "Запуск приложения", new { qa, version = appFullVersion, channel = "desktop-vulkan", framework = Environment.Version.ToString() });
         void SetLowMemory(bool want) {
             if (core == null || lowMemory == want) return;
             lowMemory = want;
@@ -144,8 +198,7 @@ internal static class Program
         form.Activated += (_,_) => { lowTimer.Stop(); if (form.WindowState != FormWindowState.Minimized) SetLowMemory(false); };
         form.Shown += async (_,_) => {
             try {
-                var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GeoLoom",qa?"DesktopTests":"Desktop");
-                HostLog("info", "Инициализация WebView2", new { profile = folder, appDir = Path.Combine(AppContext.BaseDirectory, "app") });
+                HostLog("info", "Инициализация WebView2", new { backend, profileName = profile });
                 // The browser cache covers every HTTP layer, including vector tiles and DEM.
                 // Keep one quarter of the budget for offline imagery and forecast fields.
                 var budgetFile = Path.Combine(folder, "cache-limit-mb.txt");
@@ -156,10 +209,13 @@ internal static class Program
                 } catch (Exception ex) { HostLog("warn", "Не удалось прочитать лимит кэша", new { ex.Message }); }
                 int networkBytes = budget * 786432;
                 var browserOptions = new CoreWebView2EnvironmentOptions {
-                    AdditionalBrowserArguments = $"--disk-cache-size={networkBytes}"
+                    AdditionalBrowserArguments = $"--disk-cache-size={networkBytes}" + (safe ? "" : d3d
+                        ? " --use-angle=d3d11" : " --use-angle=vulkan --enable-features=Vulkan")
                 };
                 var env = await CoreWebView2Environment.CreateAsync(null,folder,browserOptions);
-                await view.EnsureCoreWebView2Async(env);
+                var controller = env.CreateCoreWebView2ControllerOptions();
+                controller.IsInPrivateModeEnabled = qa;
+                await view.EnsureCoreWebView2Async(env, controller);
                 core = view.CoreWebView2;
                 var samples = new System.Windows.Forms.Timer { Interval = 5000 };
                 form.FormClosed += (_, _) => samples.Dispose();
@@ -180,26 +236,48 @@ internal static class Program
                                 // A WebView process may exit between enumeration and sampling.
                             }
                         }
+                        using var host = Process.GetCurrentProcess();
+                        processes.Insert(0,new { kind="Host", pid=host.Id, privateMiB=host.PrivateMemorySize64/1048576,
+                            workingSetMiB=host.WorkingSet64/1048576, cpuMs=(long)host.TotalProcessorTime.TotalMilliseconds });
                         HostLog("debug", "Процессы WebView2", new { processes, lowMemory });
                     } catch (Exception ex) {
                         samples.Stop();
                         HostLog("warn", "Статистика WebView2 недоступна", new { ex.Message });
                     }
                 };
-                samples.Start();
+                if(qa) samples.Start();
+                // The public installer targets the stable desktop installation.
+                bool canInstall = false;
                 string hostInfoScript = "window.__geoLoomAppInfo=" + JsonSerializer.Serialize(new {
                     version = appVersion, fullVersion = appFullVersion, revision = appFullVersion.Contains('+') ? appFullVersion.Split('+')[1] : "",
-                    repo = "mtul-design/GeoLoom", host = true, canInstall = true, sessionArchive = true, cacheBudgetMB = budget
+                    channel = "desktop-vulkan", profile, backend, qaQuality = args.Contains("--low") ? "low" : args.Contains("--medium") ? "medium" : "high",
+                    repo = "mtul-design/GeoLoom", host = true, terrainTest, canInstall, sessionArchive = true, cacheBudgetMB = budget
                 }) + ";";
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(hostLoggerScript + "\n" + hostInfoScript);
                 HostLog("info", "WebView2 готов", new { browser = env.BrowserVersionString, version = appFullVersion });
-                core.ProcessFailed += (_, e) => HostLog("error", "Сбой процесса WebView2", new { kind = e.ProcessFailedKind.ToString(), reason = e.Reason.ToString() });
+                core.ProcessFailed += (_, e) => {
+                    string kind = e.ProcessFailedKind.ToString(), reason = e.Reason.ToString();
+                    switch (e.ProcessFailedKind) {
+                        case CoreWebView2ProcessFailedKind.GpuProcessExited:
+                            Failure(kind, reason, "Сбой GPU. Дождитесь восстановления карты"); break;
+                        case CoreWebView2ProcessFailedKind.BrowserProcessExited:
+                            pageLoaded = false;
+                            Failure(kind, reason, "Процесс браузера завершён"); break;
+                        case CoreWebView2ProcessFailedKind.RenderProcessExited:
+                        case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
+                            pageLoaded = false;
+                            Failure(kind, reason, "Страница карты не отвечает"); break;
+                        default:
+                            HostLog("warn", "Сбой вспомогательного процесса WebView2", new { kind, reason }); break;
+                    }
+                };
                 core.SetVirtualHostNameToFolderMapping("atlas.geoloom.local",Path.Combine(AppContext.BaseDirectory,"app"),CoreWebView2HostResourceAccessKind.DenyCors);
                 core.Settings.IsStatusBarEnabled=false;
                 core.Settings.AreDefaultContextMenusEnabled=false;
                 core.Settings.IsZoomControlEnabled=false;
                 // Only user clicks on known data sources may leave WebView2.
                 var sources = new HashSet<string> {
+                    "https://maps.eox.at/", "https://www.esri.com/", "https://www.openstreetmap.org/copyright",
                     "https://www.geonames.org/", "https://creativecommons.org/licenses/by/4.0/",
                     "https://www.ecmwf.int/en/forecasts/datasets/open-data",
                     "https://www.naturalearthdata.com/", "https://www.openstreetmap.org/",
@@ -243,9 +321,19 @@ internal static class Program
                 core.NavigationCompleted += (_,e)=>{
                     if(e.IsSuccess){ pageLoaded=true; FlushHostLogs(); }
                     HostLog(e.IsSuccess ? "info" : "error", e.IsSuccess ? "Страница загружена" : "Ошибка загрузки страницы", new { uri = page, status = e.WebErrorStatus.ToString() });
-                    if(pageLoaded) FlushHostLogs();
+                    if(!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) {
+                        pageLoaded=false;
+                        Failure("navigation", e.WebErrorStatus.ToString(), "Не удалось открыть карту");
+                    }
                 };
-                if(qa) core.DocumentTitleChanged += (_,_)=>{ form.Text="GeoLoom QA · "+core.DocumentTitle; HostLog("info", "Заголовок QA", new { title = core.DocumentTitle }); };
+                if(qa) core.DocumentTitleChanged += (_,_)=>{
+                    string title = core.DocumentTitle;
+                    form.Text="GeoLoom QA · "+title;
+                    HostLog("info", "Заголовок QA", new { title });
+                    if (title.StartsWith("QA ") || title=="Atlas QA error") FinishQa(false, "script");
+                    else if (terrainTest ? title.StartsWith("Atlas QA "+backend+" OK ") : title=="Atlas QA Don")
+                        FinishQa(true, "completed");
+                };
                 var exchange=new GisDialog(form,core);
                 core.WebMessageReceived += async (_,e)=>{
                     if(e.Source!=page)return;
@@ -255,6 +343,18 @@ internal static class Program
                         using var data=JsonDocument.Parse(json);
                         if(!data.RootElement.TryGetProperty("type",out var type)||type.ValueKind!=JsonValueKind.String)return;
                         string messageType=type.GetString();
+                        if(messageType!="gis" && json.Length>1_048_576)return;
+                        if (messageType == "mapRenderer") {
+                            string renderer = data.RootElement.GetProperty("renderer").GetString() ?? "";
+                            if (renderer.Length > 512) return;
+                            bool hardware = !Regex.IsMatch(renderer, "SwiftShader|llvmpipe|software|basic render|warp", RegexOptions.IgnoreCase)
+                                && renderer.Contains("ANGLE",StringComparison.OrdinalIgnoreCase);
+                            bool confirmed = hardware && (safe || renderer.Contains(d3d ? "Direct3D11" : "Vulkan", StringComparison.OrdinalIgnoreCase));
+                            HostLog(confirmed ? "info" : "warn", "Графический движок карты", new { requested = backend, renderer, confirmed });
+                            if (!qa) form.Text = "GeoLoom · Desktop Vulkan · " + (confirmed ? backend : backend + " не подтверждён");
+                            if (!qa && !safe && !confirmed) Failure("backend", "unconfirmed", "Аппаратный Vulkan не подтверждён");
+                            return;
+                        }
                         if(messageType=="gis"){
                             await exchange.Handle(data.RootElement);
                             return;
@@ -292,7 +392,7 @@ internal static class Program
                             Process.Start(new ProcessStartInfo(archive.Folder){UseShellExecute=true});
                             return;
                         }
-                        if(messageType=="updateInstall"){
+                        if(canInstall && messageType=="updateInstall"){
                             string version=data.RootElement.TryGetProperty("version",out var v)&&v.ValueKind==JsonValueKind.String?v.GetString():"";
                             string installerUrl=data.RootElement.TryGetProperty("installerUrl",out var iu)&&iu.ValueKind==JsonValueKind.String?iu.GetString():"";
                             string checksumUrl=data.RootElement.TryGetProperty("checksumUrl",out var cu)&&cu.ValueKind==JsonValueKind.String?cu.GetString():"";
@@ -306,6 +406,8 @@ internal static class Program
                 core.Navigate(page);
             } catch(Exception ex) {
                 if(!form.IsDisposed) {
+                    if(qa){ FinishQa(false, ex.GetType().Name); return; }
+                    Failure("initialization", ex.GetType().Name, "Не удалось запустить карту");
                     if(ex is WebView2RuntimeNotFoundException)
                         MessageBox.Show(form,"Для работы GeoLoom нужен Microsoft Edge WebView2 Runtime.\n\nУстановите его и запустите GeoLoom снова:\nhttps://go.microsoft.com/fwlink/p/?LinkId=2124703","GeoLoom — не найден WebView2 Runtime",MessageBoxButtons.OK,MessageBoxIcon.Warning);
                     else MessageBox.Show(form,ex.Message,"Ошибка запуска GeoLoom");

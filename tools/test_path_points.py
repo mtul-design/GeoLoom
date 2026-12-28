@@ -38,6 +38,11 @@ def run(pw, port):
         page.set_default_timeout(10000)
         page.evaluate("startShapeEdit(rows.find(r=>r.id==='path1'))")
         page.locator('#editorBar').wait_for(state='visible')
+        visibility = page.evaluate("""() => [true,false,undefined].map(showPoints=>{
+            const f=JSON.parse(JSON.stringify(feature({...rows[0],showPoints})));
+            return [f.properties.showPoints,parseImport(f)[0].showPoints!==false]
+        })""")
+        assert visibility == [[True, True], [False, False], [None, True]], visibility
         before = draw_counts(page)
         assert before == {'vertices': 6, 'path': 1, 'nodes': 6}, before
 

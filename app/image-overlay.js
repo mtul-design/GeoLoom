@@ -290,7 +290,10 @@
     const m=getMap();
     return m&&m.getLayer('editor-scene')?'editor-scene':undefined
   }
+  // IndexedDB operations can complete between context loss and style.load.
+  const pendingMapChanges=new Set();
   function removeMapRecord(id){
+    if(!state.mapUsable){pendingMapChanges.add(id);return}
     const m=getMap();
     if(!m)return;
     try{
@@ -300,7 +303,7 @@
   }
   function addMapRecord(rec){
     const m=getMap();
-    if(!m||!state.mapUsable)return;
+    if(!m||!state.mapUsable){pendingMapChanges.add(rec.id);return}
     const coords=cornersFor(rec);
     if(!coords)return false;
     try{
@@ -323,7 +326,7 @@
   }
   function applyGeometryToMap(rec){
     const m=getMap();
-    if(!m||!state.mapUsable)return;
+    if(!m||!state.mapUsable){pendingMapChanges.add(rec.id);return}
     const coords=cornersFor(rec);
     if(!coords)return;
     const src=m.getSource(srcId(rec.id));
@@ -335,7 +338,7 @@
   }
   function applyAppearanceToMap(rec){
     const m=getMap();
-    if(!m||!state.mapUsable)return;
+    if(!m||!state.mapUsable){pendingMapChanges.add(rec.id);return}
     const lid=layerId(rec.id);
     if(!m.getLayer(lid)||!m.getSource(srcId(rec.id))){addMapRecord(rec);return}
     try{
@@ -967,6 +970,19 @@
     const m=getMap();
     if(!m||state.mapBound)return;
     state.mapBound=true;
+    m.on('webglcontextlost',()=>{
+      state.mapUsable=false;
+      cancelDrag()
+    });
+    m.on('style.load',()=>{
+      if(state.mapUsable)return;
+      state.mapUsable=true;
+      for(const id of pendingMapChanges)if(!byId(id))removeMapRecord(id);
+      for(const rec of state.records){
+        if(pendingMapChanges.has(rec.id)||!m.getLayer(layerId(rec.id)))addMapRecord(rec)
+      }
+      pendingMapChanges.clear()
+    });
     const container=m.getContainer();
     container.addEventListener('pointerdown',onPointerDownCapture,true);
     container.addEventListener('mousedown',onPointerDownCapture,true);

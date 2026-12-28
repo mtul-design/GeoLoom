@@ -18,13 +18,13 @@ def run(pw, url):
     assert p.locator('#extraMaps, #overlays').count() == 0
     assert ev("typeof extraBaseMaps==='undefined' && typeof rasterMaps==='undefined'") is True
     assert ev("!['cartoLight','cartoDark','esriTopo','ggc250','topo1000','wikimapia'].some(id=>providers[id]||document.getElementById(id))") is True
-    assert ev("LayersUI.layers.length===30 && LayersUI.layers.some(l=>l.id==='opentopo')") is True
+    assert ev("LayersUI.layers.length===33 && LayersUI.layers.some(l=>l.id==='opentopo')") is True
     p.click('#layersBtn')
     assert p.locator('.lui-qrow[data-layer="esriTopo"], .lui-qrow[data-layer="ggc250"]').count() == 0
     p.click('#moreLayersBtn')
     p.locator('#layerLibrary[open]').wait_for(state='visible')
-    p.locator('#luiCats [data-cat="basemaps"]').click()
-    assert p.locator('#luiCards .lui-card').count() == 1
+    p.locator('#luiCats [data-cat="maps"]').click()
+    assert p.locator('#luiCards .lui-card').count() == 10
     card = p.locator('#luiCards .lui-card[data-id="opentopo"]')
     assert 'OpenTopoMap' in card.inner_text()
     card.locator('[data-action="toggle"]').click()

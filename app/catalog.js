@@ -1,5 +1,14 @@
 'use strict';
-function changeBook(fields){return commit(rows,false,true,{...book,...fields})}
+async function changeBook(fields){
+ if(!mode||!Object.hasOwn(fields,'activeLayer'))return commit(rows,false,true,{...book,...fields});
+ const {activeLayer:layerId,activeFolder:folderId=''}=fields;
+ if(!canTarget(layerId,folderId,false)&&!fields.layers&&!fields.folders)return false;
+ if(layerId===book.activeLayer&&folderId===book.activeFolder&&Object.keys(fields).every(k=>k==='activeLayer'||k==='activeFolder')){
+  if(layerId===draftTarget.layerId&&folderId===draftTarget.folderId)return true;
+  pushUndo()
+ }else if(!await commit(rows,false,false,{...book,...fields}))return false;
+ draftTarget={layerId,folderId};refresh();return true
+}
 function replaceRecord(list,id,fields){return list.map(x=>x.id===id?{...x,...fields}:x)}
 const liveLayerName=(name,except)=>{const n=String(name??'').trim().toLowerCase();return !n||book.layers.some(l=>l!==except&&!l.deleted&&l.name.trim().toLowerCase()===n)}
 const liveFolderName=(layerId,name,except)=>{const n=String(name??'').trim().toLowerCase();return !n||book.folders.some(f=>f!==except&&!f.deleted&&f.layerId===layerId&&f.name.trim().toLowerCase()===n)}
@@ -186,9 +195,12 @@ function renderUserLayers(){
  if(bin)for(const g of [...book.layers,...book.folders].filter(g=>g.deleted)){
   trash.append(control('↶ '+g.name,()=>restoreGroup(g.id),'Восстановить '+g.name))
  }
- const create=actionList([['Пустой слой',()=>newLayer(prompt('Название слоя'))],['Импорт файла…',()=>Exchange.open()],['Таблица координат…',()=>Exchange.open(true)]]);
- create.options[0].textContent='+ Слой';create.id='addLayer';
- const title=document.createElement('div');title.className='catalogTitle';title.append('Мои слои',create);box.append(title);
+ const create=actionList([['Пустой слой',()=>newLayer(prompt('Название слоя'))],['Таблица координат…',()=>Exchange.open(true)]]);
+ create.options[0].textContent='+ Создать';create.id='addLayer';
+ create.setAttribute('aria-label','Создать слой или таблицу координат');
+ const importFile=control('Импорт',()=>Exchange.open(),'Импорт данных');
+ importFile.className='layer-import';
+ const title=document.createElement('div');title.className='catalogTitle';title.append('Мои слои',importFile,create);box.append(title);
  const count=new Map();
  for(const r of rows)if(!r.deleted){
   for(const key of [r.layerId,r.folderId||r.layerId+'-none'])count.set(key,(count.get(key)||0)+1)

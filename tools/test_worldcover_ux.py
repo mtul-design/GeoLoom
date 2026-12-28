@@ -58,6 +58,8 @@ def run(pw, url):
     db2 = p.locator('#layerDetails').bounding_box()
     assert db2['x'] < db['x'] - 100, (db, db2)
     # Map pan and wheel zoom work while the non-modal window is open.
+    if p.locator('#layers').is_visible():
+        p.click('#hideLayers')
     def free_point():
         r = p.locator('#layerDetails').bounding_box()
         x = r['x'] + r['width'] + 120

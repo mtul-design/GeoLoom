@@ -836,13 +836,8 @@ window.addEventListener('keydown',e=>{
 const toggles={city:['cities'],line:['borders']};
 let preferences={};
 try{Object.assign(preferences,JSON.parse(localStorage[layerKey]))}catch{}
-// GeoLoom 1.0.8 removes the Esri source modes from the satellite base.
-// Existing profiles are migrated once to the Sentinel-2-only default.
-if(!preferences.modeVersion){
- if(preferences.satelliteMode==='both'||preferences.satelliteMode==='esri')preferences.satelliteMode='sentinel';
- preferences.modeVersion=2
-}
-if(!preferences.satelliteMode)preferences.satelliteMode='sentinel';
+if(!['sentinel','esri','both'].includes(preferences.satelliteMode))preferences.satelliteMode='sentinel';
+preferences.modeVersion=2;
 // Older versions stored city label size in application settings.
 if(!preferences.fontSize)try{preferences.fontSize=JSON.parse(localStorage.geoOptions).fontSize}catch{}
 $('fontSize').value=preferences.fontSize||'12';
@@ -875,7 +870,7 @@ function applyLayers(){
  preferences.fontSize=$('fontSize').value;
 
  for(const id of [...Object.keys(toggles),'water','mine'])preferences[id]=$(id).checked;
- if(map.getLayer('land')){
+ if(map.style?._loaded&&map.getLayer('land')){
   const size=Number(preferences.fontSize);
   if(map.getLayoutProperty('cities','text-size')!==size)map.setLayoutProperty('cities','text-size',size);
   syncSpace();
@@ -885,6 +880,9 @@ function applyLayers(){
   applyImagery();draw();
   if(typeof syncWeather==='function')syncWeather()
  }
+ saveLayerPreferences();
+}
+function saveLayerPreferences(){
  if(typeof syncLayersUI==='function')syncLayersUI();
  try{localStorage.setItem(layerKey,JSON.stringify(preferences))}catch(error){
   if(typeof logIssue==='function')logIssue('storage','Настройки слоёв не сохранены: '+error.message,error,{stage:'save',key:layerKey});
@@ -897,10 +895,11 @@ function layersOpen(open){
  $('layersBtn').setAttribute('aria-expanded',String(open));
  $('layersBtn').classList.toggle('on',open);
  $('dock').classList.toggle('layers-open',open);
+ if(!open)window.closeLayerLibrary?.(false);
  if(open&&typeof syncLayersUI==='function')syncLayersUI()
 }
 $('layersBtn').onclick=()=>layersOpen($('layers').hidden);$('hideLayers').onclick=()=>layersOpen(false);
 document.addEventListener('pointerdown',e=>{
- if(!$('dock').contains(e.target)&&!e.target.closest?.('#layerLibrary'))layersOpen(false);
+ if(!$('dock').contains(e.target)&&!e.target.closest?.('#layerDetails,.floatingLegend,#layerLibrary'))layersOpen(false);
  if(!$('search').parentElement.contains(e.target))$('hits').replaceChildren()
 });

@@ -3,7 +3,7 @@
 ## Project overview
 
 - GeoLoom — настольный атлас Windows: глобус и подложки EOX Sentinel-2 2016, Esri World Imagery и OpenStreetMap, 3D-рельеф Mapzen/Mapterhorn с плоским морем и видимостью глубин, звёздное небо и атмосферные слои, библиотека меток/путей GeoJSON.
-- Каноническая рабочая копия по умолчанию: `W:\ВАЖНОЕ\AI проекты\GeoLoom-optimization`, ветка `main`; опубликованное приложение — `GeoLoom\GeoLoom.exe`, на него указывают ярлыки. Старые копии `..\GeoLoom` и `..\GeoLoom-gis-resume` не использовать без явной просьбы.
+- Основная линия разработки — Desktop Vulkan. Рабочая копия `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\artifacts\worktrees\desktop-vulkan`, ветка `feature/desktop-vulkan-layer-tools`. Обычная 1.0.7 остаётся резервной. Текущие пути и ревизии в [бэклоге](docs/BACKLOG.md).
 
 ## Stack
 

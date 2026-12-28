@@ -12,6 +12,9 @@ internal sealed class SessionArchive : IDisposable
     private readonly string path;
     private readonly Action<string> report;
     private int warned;
+    private const int Limit = 16 * 1024 * 1024;
+    private long dropped;
+    public long DroppedBatches => Interlocked.Read(ref dropped);
     public string Folder { get; }
 
     public SessionArchive(string folder, Action<string> reportError)
@@ -25,7 +28,10 @@ internal sealed class SessionArchive : IDisposable
 
     public void Append(string lines)
     {
-        if (!queue.Writer.TryWrite(lines)) Warn("Очередь заполнена, часть записей пропущена");
+        if (lines.Length > Limit || !queue.Writer.TryWrite(lines)) {
+            Interlocked.Increment(ref dropped);
+            Warn("Очередь заполнена или пакет слишком велик, часть записей пропущена");
+        }
     }
 
     private void Warn(string message)
@@ -36,11 +42,21 @@ internal sealed class SessionArchive : IDisposable
     private async Task WriteBatches()
     {
         bool rotate = true;
+        int remaining = Limit;
         await foreach (var lines in queue.Reader.ReadAllAsync())
         {
             try {
                 Directory.CreateDirectory(Folder);
-                if (lines.Length != 0) await File.AppendAllTextAsync(path, lines, new UTF8Encoding(false));
+                int bytes = Encoding.UTF8.GetByteCount(lines);
+                if (bytes > remaining) {
+                    Interlocked.Increment(ref dropped);
+                    Warn("Достигнут лимит журнала 16 МиБ, часть записей пропущена");
+                    continue;
+                }
+                if (bytes != 0) {
+                    remaining -= bytes;
+                    await File.AppendAllTextAsync(path, lines, new UTF8Encoding(false));
+                }
                 if (!rotate && lines.Length != 0) continue;
                 var files = new DirectoryInfo(Folder).EnumerateFiles("GeoLoom-*.jsonl")
                     .Where(f => OwnFile.IsMatch(f.Name))
@@ -48,8 +64,10 @@ internal sealed class SessionArchive : IDisposable
                 // An empty batch is an explicit user request to clear the archive.
                 foreach (var file in files.Skip(lines.Length == 0 ? 0 : 5)) file.Delete();
                 rotate = lines.Length == 0;
+                if (rotate) remaining = Limit;
             } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-                Warn(ex.Message);
+                Interlocked.Increment(ref dropped);
+                Warn("Журнал недоступен (" + ex.GetType().Name + ")");
             }
         }
     }

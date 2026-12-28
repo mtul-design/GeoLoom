@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Capture real Italy screenshots for all 30 layer-library cards.
+"""Capture real screenshots for all 33 layer-library cards.
 
 Run from repo root: python tools/capture_layer_previews.py [layer ...]
 Requires Playwright + Edge, Pillow and live network for open/weather layers.
@@ -32,6 +32,9 @@ SPECIAL_VIEWS = {
     "city": ([12.5, 41.9], 5.0),
     "contours": ([12.9, 42.35], 6.3),
     "usgs-quakes": ([15.5, 40.8], 4.0),
+    "hydrolakes": ([9.5, 46.3], 6.1),
+    "globathy": ([10.8, 45.7], 6.3),
+    "3dlakes": ([10.8, 45.7], 6.3),
 }
 
 WEATHER = {"temp2m", "temp850", "temp500", "temp250", "wind10m", "wind850", "wind250"}
@@ -41,7 +44,7 @@ LAYER_IDS = [
     "temp2m", "temp850", "temp500", "temp250", "wind10m", "wind850", "wind250",
     "opentopo", "mapterhorn-imagery", "nasa-gibs", "gebco", "emodnet", "jrc-gsw",
     "soilgrids", "macrostrat", "etopo", "dwd-icon", "koppen", "worldpop",
-    "ourairports", "usgs-quakes",
+    "ourairports", "usgs-quakes", "hydrolakes", "globathy", "3dlakes",
 ]
 
 INIT_SCRIPT = r"""
@@ -77,6 +80,8 @@ def layer_object(layer):
 
 
 def source_id(layer):
+    if layer in ("globathy", "3dlakes"):
+        return "open-" + layer
     if layer in ("ourairports", "usgs-quakes"):
         return "open-" + layer
     if layer in WEATHER:

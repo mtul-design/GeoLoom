@@ -14,11 +14,8 @@ for(const [id,cfg] of Object.entries(OPEN_RASTERS)){
  providers[id]={minzoom:cfg.minzoom??0,maxzoom:cfg.maxzoom??18,url:cfg.urlTemplate,tileSize:cfg.tileSize??256,attribution:cfg.attribution,exportAllowed:false,paper:true,opacity:cfg.opacity??80}
 }
 const paperLayers=Object.keys(OPEN_RASTERS);
-// Esri World Imagery is no longer selectable from the satellite menu; old
-// profiles are migrated to Sentinel-2 in library.js. The internal engine stays
-// available for legacy diagnostics.
 const satelliteModes=['both','sentinel','esri'];
-const satelliteModeLabels={both:'Sentinel-2 · Esri',sentinel:'Только Sentinel-2',esri:'Только Esri'};
+const satelliteModeLabels={both:'Авто · Sentinel-2 и Esri',sentinel:'Только Sentinel-2',esri:'Только Esri'};
 function satelliteMode(){return satelliteModes.includes(preferences.satelliteMode)?preferences.satelliteMode:'sentinel'}
 function setSatelliteMode(mode){
  stopForecast();stopWarmup();
@@ -334,8 +331,8 @@ function detailLod(zoom,distance,height,centerDistance){
  const grazing=Math.max(0,1-tilt/.65),preset=graphicsPreset();
  return zoom+Math.min(1,-Math.log2(scale))-grazing*Math.min(2.5,scale*2.7)*preset.lodDrop+preset.lodBias
 }
-// Only the paper overlay changes tile size during zoom.
 function imageryResolution(size){
+ if(!map.style?._loaded)return;
  for(const id of ['overview','satellite','hd']){
   const source=map.getSource(id);
   if(source)source.tileSize=graphicsPreset().restTileSize
@@ -497,7 +494,7 @@ function stopWarmup(){
  demForecastAbort?.abort();demForecastAbort=null
 }
 function scheduleWarmup(delay=150){
- if(warmTimer||warmController||!desiredSatellite()||!warmAllowed())return;
+ if(!map.style?._loaded||warmTimer||warmController||!desiredSatellite()||!warmAllowed())return;
  warmTimer=setTimeout(()=>{
   warmTimer=0;
   if(document.hidden||map.isMoving()||!warmAllowed())return;
@@ -553,7 +550,7 @@ map.on('zoomanim',()=>{resetCameraMotion();stopWarmup()});
 map.on('idle',()=>{scheduleWarmup(150);maybePrewarmEsri()});
 async function warmNearby(target=null,allowMoving=false){
  const id=desiredSatellite();
- const manager=id?map.style.tileManagers[id]:null;
+ const manager=id?map.style?.tileManagers[id]:null;
  const mode=target?'forecast':'warm';
  if(!manager||(map.isMoving()&&!allowMoving)||(mode==='forecast'?!isSpeculationAllowed():!warmAllowed()))return;
  const has=key=>id==='satellite'?reserve.has(key)||sentinelPending.has(key)||isRecentVisible(key):hdReserve.has(key)||hdPending.has(key);
@@ -764,12 +761,13 @@ function drainTiles(){
   }).finally(()=>{activeTiles--;drainTiles()})
  }
 }
-function queueTile(url,key,signal,priority){
+function queueTile(url,key,signal,priority,owner){
  const p=priority==='high'||priority==='low'?priority:'auto';
  const distance=tileDistance(...key.split('/').map(Number));
- const rank=p==='low'?1000:p==='high'?-1:distance;
+ const rank=p==='low'?Infinity:p==='high'?-1:distance;
  return new Promise((resolve,reject)=>{
   const job={url,key,signal,priority:p,rank,resolve,reject,started:false,abortCounted:false};
+  if(owner)owner.request=job;
   job.countAbort=()=>{if(!job.abortCounted){job.abortCounted=true;perfInc('queue','aborted')}};
   job.cancel=()=>{
    const i=tileQueue.indexOf(job);
@@ -802,6 +800,14 @@ async function readTile(key,signal,priority,eox,origin,meta){
  if(!eox){if(ready)consumePrefetch('hd',key);perfInc('cache',ready?'hdReserveHits':'hdReserveMisses')}
  if(ready)return ready.slice(0);
  let job=pending.get(key);
+ const queued=job?.request;
+ if(queued&&!queued.started&&queued.priority==='low'&&priority!=='low'){
+  perfInc('queue','low',-1);
+  queued.priority=priority==='high'?'high':'auto';
+  queued.rank=queued.priority==='high'?-1:tileDistance(...key.split('/').map(Number));
+  perfInc('queue',queued.priority);
+  drainTiles()
+ }
  if(!job){
   if(meta)meta.newJob=true;
   const [z,x,y]=key.split('/');
@@ -809,7 +815,7 @@ async function readTile(key,signal,priority,eox,origin,meta){
   const controller=new AbortController(),epoch=cacheEpoch;
   job={controller,users:0};
   pending.set(key,job);
-  job.promise=queueTile(url,key,controller.signal,priority).then(buf=>{
+  job.promise=queueTile(url,key,controller.signal,priority,job).then(buf=>{
    if(!eox&&epoch===cacheEpoch&&!controller.signal.aborted&&buf.byteLength&&buf.byteLength<=256*1024)reservePut('hd',key,buf,origin&&!job.shared?origin:undefined);
    return buf
   }).finally(()=>{if(pending.get(key)===job)pending.delete(key)})
@@ -896,6 +902,7 @@ async function predictSentinel(key,signal){
 // When zooming through 130–100 km in "both" mode, warm Esri tiles for the
 // visible view so the automatic switch at 100 km has them ready.
 function maybePrewarmEsri(){
+ if(!map.style?._loaded)return;
  if(esriWarmBusy){esriWarmAgain=true;return}
  if(!isSpeculationAllowed()||preferences.base!=='satellite'||satelliteMode()!=='both'||map.getSource('hd'))return;
  const alt=cameraAltitude();
@@ -1027,12 +1034,13 @@ function finishRetire(){
  cancelRetire(true);maybePrewarmEsri()
 }
 function scheduleRetire(id){
+ cancelRetire(false);
  // Keep the fallback underneath, including after a quick reversal.
  const activeId=desiredSatellite();
  if(activeId&&map.getLayer(activeId)&&map.style._order?.indexOf(id)>map.style._order?.indexOf(activeId))map.moveLayer(id,activeId);
  const started=performance.now();
  const check=()=>{
-  if(!retireOldSource||retireOldSource.id!==id)return;
+  if(!retireOldSource||retireOldSource.id!==id||!map.style?._loaded)return;
   const active=desiredSatellite();
   if(active===id){cancelRetire(false);return}
   if(!active||!map.getSource(active)||map.isSourceLoaded(active)||performance.now()-started>8000)finishRetire()
@@ -1040,6 +1048,11 @@ function scheduleRetire(id){
  retireOldSource={id,onIdle:check,timer:setInterval(check,120)};
  map.once('idle',check)
 }
+map.on('webglcontextlost',()=>{
+ cancelRetire(false);
+ clearTimeout(retryTimer);retryTimer=0;
+ stopWarmup();stopForecast();esriWarmAbort?.abort()
+});
 function satelliteDetail(){
  const want=desiredSatellite();
  if(want!=='satellite'||(warmController&&warmController.provider!==want))stopWarmup();
@@ -1062,11 +1075,11 @@ function satelliteDetail(){
 }
 // Pitch and latitude change displayed altitude even at a constant zoom.
 map.on('move',()=>{
- if(preferences.base!=='satellite'||!map.getLayer('land'))return;
+ if(!map.style?._loaded||preferences.base!=='satellite'||!map.getLayer('land'))return;
  const want=desiredSatellite();
  if(want&&(!map.getSource(want)||retireOldSource?.id===want))satelliteDetail()
 });
-map.on('moveend',()=>{if(map.getLayer('land'))satelliteDetail()});
+map.on('moveend',()=>{if(map.style?._loaded&&map.getLayer('land'))satelliteDetail()});
 function refreshSatellite(){
  clearTimeout(retryTimer);retryTimer=0;
  for(const id of ['satellite','worldcover',...paperLayers]){
@@ -1118,8 +1131,24 @@ function handleTileError(e){
   return true
  }
  if(id!=='hdBase'&&!Object.hasOwn(providers,id))return false;
- if(e.error?.name!=='AbortError')setTimeout(()=>tileFailure(id,e.error),0);
+ const style=map.style;
+ if(style?._loaded&&e.error?.name!=='AbortError')setTimeout(()=>{
+  if(map.style===style)tileFailure(id,e.error)
+ },0);
  return true
+}
+function restoreImagery(){
+ for(const id of ['satellite','hd'])if(map.getSource(id))configureRasterLod(id)
+}
+function configureRasterLod(id){
+ const source=map.getSource(id);
+ if(id==='satellite')source.calculateTileZoom=(zoom,d,h,c,fov)=>{
+  const level=viewLod(zoom,d,h,c,fov);
+  if(!ringZoom)return level;
+  const fast=Math.abs(zoomSpeed)>2;
+  return (fast||frameMs>35)&&d>c*(fast?.32:1)?level-1:level
+ };
+ if(id==='hd')source.calculateTileZoom=esriLod
 }
 function raster(id,active){
  const config=providers[id];
@@ -1133,14 +1162,8 @@ function raster(id,active){
   const preset=graphicsPreset();
   const coarse=map.isMoving()&&!sat;
   const tileSize=sat?(coarse?preset.zoomTileSize:preset.restTileSize):(config.tileSize||256);
-  map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':id==='hd'?'hd://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:id==='satellite'?providers.satellite.attribution:config.attribution});
-  if(id==='satellite')map.getSource(id).calculateTileZoom=(zoom,d,h,c,fov)=>{
-   const level=viewLod(zoom,d,h,c,fov);
-   if(!ringZoom)return level;
-   const fast=Math.abs(zoomSpeed)>2;
-   return (fast||frameMs>35)&&d>c*(fast?.32:1)?level-1:level
-  };
-  if(id==='hd')map.getSource(id).calculateTileZoom=esriLod;
+  map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':id==='hd'?'hd://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:config.attribution});
+  configureRasterLod(id);
   // Zoom changes recreate the base tiles while overlays stay mounted.
   map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':sat?0:120}},layerBefore(id))
  }
@@ -1159,7 +1182,7 @@ function syncRasterOverlays(){
 function applyImagery(){
  const id=preferences.base,night=!!preferences.night,wc=!!preferences.worldcover,sat=id==='satellite',paper=paperLayers.some(key=>preferences[key]);
  const vectorsOn=typeof OPEN_VECTORS!=='undefined'&&Object.keys(OPEN_VECTORS).some(key=>preferences[key]);
- document.body.classList.toggle('onlineMap',sat||paper||usesOSM()||night||wc||vectorsOn||!!preferences.terrain);
+ document.body.classList.toggle('onlineMap',sat||paper||usesOSM()||!!preferences.water||night||wc||vectorsOn||!!preferences.terrain);
  $('night').checked=night;
  $('worldcover').checked=wc;
  $('worldcoverOpacity').value=preferences.worldcoverOpacity??60;$('wcPercent').textContent=$('worldcoverOpacity').value+'%';
@@ -1181,16 +1204,17 @@ function applyImagery(){
   stopForecast();
   if(map.getSource('hdBase'))raster('hdBase',false)
  }
- // Both water overlays fade to zero at z10 on satellite imagery.
- for(const layer of ['rivers','lakes'])map.setLayerZoomRange(layer,2,sat?10:24);
+ // Natural Earth water is only the low-zoom fallback; detailed OSM Shortbread
+ // water polygons/rivers and their labels take over from z4/z9.
+ map.setLayerZoomRange('rivers',2,sat?9:24);
+ map.setLayerZoomRange('lakes',2,sat?6:24);
  loadVisibleWater();
  show(['land'],!sat);
  if(!sat)loadNaturalEarth('land').catch(()=>{});
  map.setPaintProperty('sea','background-color',sat?'#020617':'#28556f');
  satelliteDetail();syncRasterOverlays();raster('night',night);raster('worldcover',wc);
- const fade=['interpolate',['linear'],['zoom'],7,1,10,0];
- map.setPaintProperty('rivers','line-opacity',sat?fade:1);
- map.setPaintProperty('lakes','fill-opacity',sat?['interpolate',['linear'],['zoom'],7,.18,10,0]:(night ? .18 : 1));
+ map.setPaintProperty('rivers','line-opacity',sat?['interpolate',['linear'],['zoom'],7,1,9,0]:1);
+ map.setPaintProperty('lakes','fill-opacity',sat?['interpolate',['linear'],['zoom'],4,1,6,0]:(night ? .18 : 1));
  map.setPaintProperty('cities','text-color',['match',['get','kind'],'water',sat||night?'#b9e2ff':'#1f5f8f','relief',sat||night?'#ffe2b5':'#6f5a45','land',sat||night?'#cdeec6':'#3f6b4a',sat||night?'#ffffff':'#152b36']);
  map.setPaintProperty('cities','text-halo-color',sat||night?'#102136':'#f1f3e7');
  map.setPaintProperty('borders','line-color',sat||night?'#f7f5de':'#493b45');
@@ -1223,6 +1247,7 @@ const atlasReady=Promise.all([mapReady,loadLibrary()]).then(()=>{
  syncTheme();
  applySettings();
  applyLayers();
+ atlasInitialized=true;
  document.body.inert=false;
  const kickNaturalEarth=()=>requestAnimationFrame(()=>setTimeout(startNaturalEarth,0));
  if(map.loaded())kickNaturalEarth();

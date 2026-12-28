@@ -6,6 +6,7 @@ Needs Playwright + Edge and live HTTPS access for the open-layer smoke part.
 """
 from __future__ import annotations
 
+import base64
 import functools
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -44,6 +45,9 @@ class QuietHandler(SimpleHTTPRequestHandler):
 
 
 class QuietServer(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 128
+
     def handle_error(self, request, client_address):
         pass
 
@@ -77,30 +81,33 @@ def check_ui(pw, url):
     fresh(page, url)
 
     # Lightweight catalog sanity even before opening the dialog.
-    assert page.evaluate("LayersUI.layers.length") == 30
+    assert page.evaluate("LayersUI.layers.length") == 33
     assert page.evaluate("LayersUI.defaultPinned.length") == 17
     assert page.evaluate("LayersUI.layers.filter(l=>%r.includes(l.id)).length" % REMOVED) == 0
 
     page.click("#layersBtn")
     page.wait_for_timeout(250)
     panel = page.locator("#layers").bounding_box()
-    assert panel["width"] <= 372.5 and panel["height"] <= 640.5, panel
+    assert panel["width"] <= 400.5 and panel["height"] <= 640.5, panel
     assert panel["x"] >= 0 and panel["y"] >= 0 and panel["x"] + panel["width"] <= 1280.5 and panel["y"] + panel["height"] <= 800.5, panel
-    assert page.locator("#pinnedSummary").inner_text() == "17 из 30"
+    assert page.locator("#pinnedSummary").inner_text() == "17 из 33"
     assert page.locator("#enabledSummary").inner_text() == "вкл. 4"
+    assert page.locator(".stack-tabs").count() == 0
     groups = page.evaluate("[...document.querySelectorAll('#pinnedContent>.lui-qgroup')].map(g=>({id:g.dataset.qgroup,open:g.open,n:g.querySelector('.lui-qg-count').textContent}))")
-    assert groups == [{"id": "vector", "open": False, "n": "3/5"}, {"id": "basemaps", "open": False, "n": "0/1"}, {"id": "weather", "open": False, "n": "0/7"}, {"id": "data", "open": False, "n": "0/2"}], groups
+    assert groups == [{"id": "vector", "open": True, "n": "3/5"}, {"id": "basemaps", "open": False, "n": "0/1"}, {"id": "weather", "open": False, "n": "0/7"}, {"id": "data", "open": False, "n": "0/2"}], groups
     assert page.locator("#layerBaseList .lui-base-card").count() == 2
     assert page.locator("#layerBaseList .lui-base-card.on").count() == 1
+    assert page.locator("#layerBaseList .lui-base-legend").count() == 2
+    assert page.locator("#layerBaseList .lui-base-card img").evaluate_all("els=>els.length===2&&els.every(i=>i.getAttribute('src').includes('layer-previews'))")
+    assert page.locator(".lui-sec-hint").count() == 2
     # Quiet, design-system "More layers" action at the bottom under the data group.
     quiet = page.evaluate("""() => {
       const el = document.getElementById('moreLayersBtn'), s = getComputedStyle(el), r = el.getBoundingClientRect();
-      const more = el.closest('.lui-quick-more').getBoundingClientRect(), data = document.querySelector('.lui-qgroup[data-qgroup="data"]').getBoundingClientRect();
       const c=document.getElementById('pinnedContent');
-      return {bg:s.backgroundColor,border:s.borderTopWidth+' '+s.borderLeftWidth,weight:s.fontWeight,h:r.height,below:data.bottom<=more.top+1,after:!!(c.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING)&&!document.getElementById('layersForm').contains(el)};
+      return {bg:s.backgroundColor,border:s.borderTopWidth+' '+s.borderLeftWidth,weight:s.fontWeight,h:r.height,after:!!(c.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING)&&!document.getElementById('layersForm').contains(el)};
     }""")
     assert quiet["bg"] == "rgba(0, 0, 0, 0)" and quiet["border"] == "0px 0px" and quiet["weight"] == "500" and quiet["h"] <= 30, quiet
-    assert quiet["below"] and quiet["after"], quiet
+    assert quiet["after"], quiet
     # Weather controls live in the pinned weather group (moved node, same handlers).
     page.locator('.lui-qgroup[data-qgroup="weather"]>summary').click()
     page.wait_for_timeout(150)
@@ -111,17 +118,15 @@ def check_ui(pw, url):
     page.locator("#ecmwfModel").select_option("ifs025")
     page.wait_for_timeout(150)
 
-    # Toggle vector layer in the quick panel.
-    page.locator('.lui-qgroup[data-qgroup="vector"]>summary').click()
-    page.wait_for_timeout(120)
-    chk = page.locator('.lui-qrow[data-layer="city"] input')
+    # Toggle vector layer in the quick panel (active group is already expanded).
+    chk = page.locator('.lui-qrow[data-layer="city"] input.lui-q-check')
     assert chk.is_checked()
     chk.click()
     page.wait_for_timeout(250)
     assert page.evaluate("preferences.city === false && map.getLayoutProperty('cities','visibility') === 'none'")
     assert page.inner_text("#enabledSummary") == "вкл. 3"
     assert page.locator('.lui-qgroup[data-qgroup="vector"] .lui-qg-count').inner_text() == "2/5"
-    chk.click()
+    page.locator('.lui-qrow[data-layer="city"] input.lui-q-check').click()
     page.wait_for_timeout(200)
     assert page.evaluate("preferences.city === true && map.getLayoutProperty('cities','visibility') === 'visible'")
     assert page.inner_text("#enabledSummary") == "вкл. 4"
@@ -132,16 +137,21 @@ def check_ui(pw, url):
     page.wait_for_timeout(350)
     assert page.locator("#layerLibrary").evaluate("d=>d.open")
     assert page.locator("#layerLibrary #libResetBtn, #layerLibrary [data-action=reset]").count() == 0
-    assert page.locator("#luiLibSubtitle").inner_text() == "30 слоёв · включено 4 · закреплено 17"
+    assert page.locator("#luiLibSubtitle").inner_text() == "33 слоёв · включено 4 · закреплено 17"
     cats = page.evaluate("[...document.querySelectorAll('#luiCats .lui-cat')].map(b=>b.dataset.cat+':'+b.querySelector('.lui-cat-count').textContent)")
-    assert cats == ["all:30", "active:4", "pinned:17", "base:2", "vector:5", "basemaps:1", "satellite:2", "relief:3", "earth:3", "climate:2", "weather:7", "data:2", "society:1", "places:1", "events:1"], cats
-    assert page.locator("#luiCards .lui-card").count() == 30
+    assert cats == ["all:33", "active:4", "pinned:17", "maps:10", "nature:9", "climate-weather:9", "objects:5"], cats
+    page.click('#luiCats [data-cat="nature"]')
+    page.wait_for_timeout(200)
+    assert page.locator("#luiCards .lui-card").count() == 9
+    page.click('#luiCats [data-cat="all"]')
+    page.wait_for_timeout(120)
+    assert page.locator("#luiCards .lui-card").count() == 33
     assert page.locator("#luiCards .lui-card.is-on").count() == 4
-    assert page.locator("#luiCards .lui-card .lui-pin-toggle svg").count() == 30
+    assert page.locator("#luiCards .lui-card .lui-pin-toggle svg").count() == 33
     assert page.evaluate("[...document.querySelectorAll('#luiCards .lui-pin-toggle')].every(b=>b.innerText.trim()==='')")
     page.wait_for_function("[...document.querySelectorAll('#luiCards .lui-preview img')].every(i=>i.complete && i.naturalWidth===480 && i.naturalHeight===365)")
     previews = page.evaluate("[...document.querySelectorAll('#luiCards .lui-preview img')].map(i=>i.getAttribute('src'))")
-    assert len(previews) == 30 and len(set(previews)) == 30 and all(src.endswith('.webp') and '/layer-previews/' in src for src in previews), previews
+    assert len(previews) == 33 and len(set(previews)) == 33 and all(src.endswith('.webp') and '/layer-previews/' in src for src in previews), previews
     assert page.locator('[class*="lui-pv-"]').count() == 0
     # Clear "active layers" category shows only enabled cards.
     page.click('#luiCats [data-cat="active"]')
@@ -161,7 +171,7 @@ def check_ui(pw, url):
     assert page.locator("#luiCards .lui-card").count() == 4
     page.click("#luiClearSearch")
     page.wait_for_timeout(200)
-    assert page.input_value("#luiLibSearch") == "" and page.locator("#luiCards .lui-card").count() == 30
+    assert page.input_value("#luiLibSearch") == "" and page.locator("#luiCards .lui-card").count() == 33
     page.check("#luiOnlyActive")
     page.wait_for_timeout(200)
     active_ids = page.evaluate("[...document.querySelectorAll('#luiCards .lui-card')].map(c=>c.dataset.id)")
@@ -173,7 +183,7 @@ def check_ui(pw, url):
     assert page.locator("#luiEmpty").is_visible() and page.locator("#luiCards .lui-card").count() == 0
     page.click("#luiEmptyReset")
     page.wait_for_timeout(200)
-    assert page.input_value("#luiLibSearch") == "" and page.locator("#luiCards .lui-card").count() == 30
+    assert page.input_value("#luiLibSearch") == "" and page.locator("#luiCards .lui-card").count() == 33
     # Escape closes dialog.
     page.keyboard.press("Escape")
     page.wait_for_timeout(250)
@@ -187,17 +197,17 @@ def check_ui(pw, url):
     card = page.locator('#luiCards .lui-card[data-id="macrostrat"]')
     card.locator('[data-action="pin"]').click()
     page.wait_for_timeout(300)
-    assert page.inner_text("#luiLibSubtitle") == "30 слоёв · включено 4 · закреплено 18"
+    assert page.inner_text("#luiLibSubtitle") == "33 слоёв · включено 4 · закреплено 18"
     assert page.get_attribute('#luiCards .lui-card[data-id="macrostrat"] [data-action="pin"]', "aria-pressed") == "true"
     page.click("#luiClearSearch")
     page.wait_for_timeout(150)
     page.click("#luiDone")
     page.wait_for_timeout(300)
-    assert page.inner_text("#pinnedSummary") == "18 из 30"
+    assert page.inner_text("#pinnedSummary") == "18 из 33"
     assert "earth" in page.evaluate("[...document.querySelectorAll('#pinnedContent .lui-qgroup')].map(g=>g.dataset.qgroup)")
     page.reload(wait_until="load")
     wait_ready(page)
-    assert page.inner_text("#pinnedSummary") == "18 из 30"
+    assert page.inner_text("#pinnedSummary") == "18 из 33"
     assert page.evaluate("preferences.pinned.includes('macrostrat')")
 
     # Unpin through the pinned category.
@@ -210,12 +220,12 @@ def check_ui(pw, url):
     assert page.locator("#luiCards .lui-card").count() == 18
     page.locator('#luiCards .lui-card[data-id="macrostrat"] [data-action="pin"]').click()
     page.wait_for_timeout(300)
-    assert page.inner_text("#luiLibSubtitle") == "30 слоёв · включено 4 · закреплено 17"
+    assert page.inner_text("#luiLibSubtitle") == "33 слоёв · включено 4 · закреплено 17"
     assert page.locator("#luiCards .lui-card").count() == 17
     page.click('#luiCats [data-cat="all"]')
     page.wait_for_timeout(150)
 
-    # Active base unpinned -> note + quick pin.
+    # Base cards stay visible even when one is unpinned; pin state is independent.
     page.fill("#luiLibSearch", "Спутник")
     page.wait_for_timeout(200)
     page.locator('#luiCards .lui-card[data-id="satellite"] [data-action="pin"]').click()
@@ -224,13 +234,21 @@ def check_ui(pw, url):
     page.wait_for_timeout(150)
     page.click("#luiDone")
     page.wait_for_timeout(300)
-    note = page.locator("#layerBaseNote")
-    assert note.is_visible() and "Активная основа «Спутник» не закреплена" in note.inner_text()
-    assert page.locator("#satellite").is_hidden()
-    note.locator("[data-quick-pin]").click()
-    page.wait_for_timeout(350)
-    assert page.inner_text("#pinnedSummary") == "17 из 30"
-    assert page.locator("#satellite").is_visible() and page.locator("#layerBaseNote").is_hidden()
+    assert page.inner_text("#pinnedSummary") == "16 из 33"
+    assert page.locator("#satellite").is_visible() and page.locator("#osm").is_visible()
+    assert page.locator("#layerBaseNote").count() == 0
+    page.click("#moreLayersBtn")
+    page.wait_for_timeout(300)
+    page.fill("#luiLibSearch", "Спутник")
+    page.wait_for_timeout(200)
+    page.locator('#luiCards .lui-card[data-id="satellite"] [data-action="pin"]').click()
+    page.wait_for_timeout(300)
+    page.click("#luiClearSearch")
+    page.wait_for_timeout(150)
+    page.click("#luiDone")
+    page.wait_for_timeout(300)
+    assert page.inner_text("#pinnedSummary") == "17 из 33"
+    assert page.locator("#satellite").is_visible() and page.locator("#layerBaseNote").count() == 0
 
     # Toggle Macrostrat via UI, opacity, settings dialog, then turn off.
     page.click("#moreLayersBtn")
@@ -243,7 +261,7 @@ def check_ui(pw, url):
     badges = page.evaluate("[...document.querySelectorAll('#luiCards .lui-card[data-id=macrostrat] .lui-badge')].map(x=>x.textContent)")
     assert badges[1] == "Включён", badges
     assert "is-on" in page.get_attribute('#luiCards .lui-card[data-id="macrostrat"]', "class")
-    assert page.inner_text("#luiLibSubtitle") == "30 слоёв · включено 5 · закреплено 17"
+    assert page.inner_text("#luiLibSubtitle") == "33 слоёв · включено 5 · закреплено 17"
     assert page.locator("#luiCards .lui-card.is-off").count() == 0
     page.locator('#luiCards .lui-card[data-id="macrostrat"] [data-action="details"]').click()
     page.wait_for_timeout(250)
@@ -271,9 +289,143 @@ def check_ui(pw, url):
     page.wait_for_timeout(350)
     assert page.evaluate("preferences.macrostrat === false && !map.getSource('macrostrat') && !map.getLayer('macrostrat')")
     assert "is-off" in page.get_attribute('#luiCards .lui-card[data-id="macrostrat"]', "class")
-    assert page.inner_text("#luiLibSubtitle") == "30 слоёв · включено 4 · закреплено 17"
+    assert page.inner_text("#luiLibSubtitle") == "33 слоёв · включено 4 · закреплено 17"
     page.click("#luiClearSearch")
     page.wait_for_timeout(150)
+
+    # Base menu: right-click opens base and satellite source choices.
+    page.click("#luiDone")
+    page.wait_for_timeout(200)
+    assert page.locator("#layers").is_visible()
+    page.click("#satellite", button="right")
+    page.wait_for_timeout(150)
+    assert page.locator("#baseChoices").is_visible()
+    assert page.locator('#baseChoices [data-mode="sentinel"]').get_attribute("aria-pressed") == "true"
+    page.click('#baseChoices [data-base="osm"]')
+    assert page.evaluate("preferences.base === 'osm'")
+    assert "on" in (page.get_attribute("#osm", "class") or "")
+    assert page.locator("#baseChoices").is_hidden()
+    page.click("#osm", button="right")
+    page.click('#baseChoices [data-base="satellite"]')
+    assert page.evaluate("preferences.base === 'satellite'")
+    page.click("#satellite", button="right")
+    page.click('#baseChoices [data-mode="both"]')
+    assert page.evaluate("preferences.satelliteMode === 'both'")
+    assert "Авто" in page.inner_text("#satellite small, #satellite .layer-copy small")
+    page.click("#satellite", button="right")
+    page.click('#baseChoices [data-mode="sentinel"]')
+    assert page.evaluate("preferences.satelliteMode === 'sentinel'")
+
+    # Active unpinned layers appear in their groups and expand the group automatically.
+    page.click("#moreLayersBtn")
+    page.wait_for_timeout(250)
+    page.fill("#luiLibSearch", "EMODnet")
+    page.wait_for_timeout(150)
+    page.click('#luiCards .lui-card[data-id="emodnet"] [data-action="toggle"]')
+    page.wait_for_timeout(300)
+    page.click("#luiClearSearch")
+    page.fill("#luiLibSearch", "Macrostrat")
+    page.wait_for_timeout(150)
+    page.click('#luiCards .lui-card[data-id="macrostrat"] [data-action="toggle"]')
+    page.wait_for_timeout(300)
+    page.click("#luiClearSearch")
+    page.click("#luiDone")
+    page.wait_for_timeout(300)
+    assert page.inner_text("#enabledSummary") == "вкл. 6"
+    assert page.evaluate("(()=>{const g=document.querySelector('.lui-qgroup[data-qgroup=\"relief\"]');return !!g&&g.open&&g.querySelector('.lui-qrow[data-layer=\"emodnet\"]')})()")
+    assert page.evaluate("(()=>{const g=document.querySelector('.lui-qgroup[data-qgroup=\"earth\"]');return !!g&&g.open&&g.querySelector('.lui-qrow[data-layer=\"macrostrat\"]')})()")
+    ranks = lambda: page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#pinnedContent .lui-qrow')].map(r=>{
+      const el=r.querySelector('.stack-rank'); return [r.dataset.layer, el.matches('input')?el.value:el.textContent];}))""")
+    assert ranks()["emodnet"] == "2" and ranks()["macrostrat"] == "3" and ranks()["city"] == "6" and ranks()["contours"] == "—", ranks()
+    rank = page.locator('.lui-qrow[data-layer="emodnet"] .stack-rank')
+    rank.fill("6")
+    rank.press("Enter")
+    page.wait_for_timeout(200)
+    assert page.locator('.lui-qrow[data-layer="emodnet"] .stack-rank').input_value() == "6"
+    assert page.locator('.lui-qrow[data-layer="emodnet"] .stack-rank').evaluate("el=>el===document.activeElement")
+    assert ranks()["city"] == "5" and ranks()["water"] == "3" and ranks()["macrostrat"] == "2", ranks()
+    rank_style = page.locator('.lui-qrow[data-layer="emodnet"] .stack-rank').evaluate("el=>{const s=getComputedStyle(el);return [el.getBoundingClientRect().width, el.getBoundingClientRect().height, parseFloat(s.fontSize), s.fontWeight]}")
+    assert rank_style[0] <= 34 and float(rank_style[2]) <= 12 and rank_style[3] == "500", rank_style
+    rank = page.locator('.lui-qrow[data-layer="emodnet"] .stack-rank')
+    rank.press("ArrowLeft")
+    page.wait_for_timeout(150)
+    assert ranks()["emodnet"] == "5" and ranks()["city"] == "6", ranks()
+    assert page.locator('.lui-qrow[data-layer="emodnet"] .stack-rank').evaluate("el=>el===document.activeElement")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    page.wait_for_timeout(150)
+    assert ranks()["emodnet"] == "6" and ranks()["city"] == "5", ranks()
+    page.keyboard.press("ArrowRight")
+    assert ranks()["emodnet"] == "6"
+    order = page.evaluate("()=>{const o=map.getLayersOrder();return ['macrostrat','lakes','rivers','borders','cities','emodnet'].map(id=>o.indexOf(id))}")
+    assert all(i >= 0 for i in order) and order == sorted(order), order
+    page.keyboard.press("ArrowLeft")
+    page.wait_for_timeout(150)
+    assert ranks()["emodnet"] == "5" and ranks()["city"] == "6", ranks()
+    rank.fill("6")
+    rank.press("Enter")
+    page.wait_for_timeout(200)
+    layer_order = page.evaluate("()=>{const o=map.getLayersOrder();return ['macrostrat','lakes','rivers','borders','cities','emodnet'].map(id=>o.indexOf(id))}")
+    assert all(i >= 0 for i in layer_order) and layer_order == sorted(layer_order), layer_order
+    rank = page.locator('.lui-qrow[data-layer="emodnet"] .stack-rank')
+    rank.fill("2")
+    rank.press("Enter")
+    page.wait_for_timeout(200)
+    assert ranks()["emodnet"] == "2" and ranks()["city"] == "6" and ranks()["macrostrat"] == "3", ranks()
+    layer_order = page.evaluate("()=>{const o=map.getLayersOrder();return ['emodnet','macrostrat','lakes','rivers','borders','cities'].map(id=>o.indexOf(id))}")
+    assert all(i >= 0 for i in layer_order) and layer_order == sorted(layer_order), layer_order
+    bad = page.locator('.lui-qrow[data-layer="macrostrat"] .stack-rank')
+    bad.fill("1")
+    bad.press("Enter")
+    assert bad.input_value() == "3"
+    page.reload(wait_until="load")
+    wait_ready(page)
+    page.click("#layersBtn")
+    page.wait_for_timeout(250)
+    assert ranks()["emodnet"] == "2" and ranks()["city"] == "6" and ranks()["macrostrat"] == "3", ranks()
+
+    # Floating legends: separate windows, no overlap, collapse, drag, remembered positions.
+    page.click('.lui-qrow[data-layer="emodnet"] [data-key-legend]')
+    page.click('.lui-qrow[data-layer="macrostrat"] [data-key-legend]')
+    leg1 = page.locator('.floatingLegend[aria-label="Легенда · EMODnet Bathymetry"]')
+    leg2 = page.locator('.floatingLegend[aria-label="Легенда · Macrostrat · геологическая карта"]')
+    assert leg1.is_visible() and leg2.is_visible()
+    b1, b2 = leg1.bounding_box(), leg2.bounding_box()
+    assert b1["x"] + b1["width"] <= b2["x"] or b2["x"] + b2["width"] <= b1["x"] or b1["y"] + b1["height"] <= b2["y"] or b2["y"] + b2["height"] <= b1["y"], (b1, b2)
+    leg1.locator('button[aria-label="Свернуть"]').click()
+    assert leg1.locator(".legendBody").is_hidden()
+    leg1.locator('button[aria-label="Развернуть"]').click()
+    old_pos = leg1.bounding_box(); head = leg1.locator(".floatingLegendHead").bounding_box()
+    page.mouse.move(head["x"] + head["width"] / 2, head["y"] + head["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(head["x"] + head["width"] / 2 + 90, head["y"] + head["height"] / 2 - 40, steps=5)
+    page.mouse.up()
+    new_pos = leg1.bounding_box()
+    assert abs(new_pos["x"] - old_pos["x"]) > 20 and abs(new_pos["y"] - old_pos["y"]) > 20, (old_pos, new_pos)
+    saved_pos = page.evaluate("JSON.parse(localStorage.getItem('geo.legendPos.emodnet'))")
+    assert abs(saved_pos[0] - new_pos["x"]) <= 2 and abs(saved_pos[1] - new_pos["y"]) <= 2, (saved_pos, new_pos)
+    leg1.locator('button[aria-label="Закрыть"]').click()
+    assert leg1.count() == 0
+    page.click('.lui-qrow[data-layer="emodnet"] [data-key-legend]')
+    leg1 = page.locator('.floatingLegend[aria-label="Легенда · EMODnet Bathymetry"]')
+    reopened = leg1.bounding_box()
+    assert abs(reopened["x"] - new_pos["x"]) <= 2 and abs(reopened["y"] - new_pos["y"]) <= 2, (reopened, new_pos)
+    leg1.locator('button[aria-label="Закрыть"]').click()
+    leg2.locator('button[aria-label="Закрыть"]').click()
+    page.click('.lui-base-legend[data-key-legend="satellite"]')
+    base_leg = page.locator('.floatingLegend[aria-label="Легенда · Спутник"]')
+    assert base_leg.is_visible() and "числовой шкалы нет" in base_leg.inner_text()
+    base_leg.locator('button[aria-label="Закрыть"]').click()
+    # Turning an unpinned active layer off removes its row and empty group.
+    page.locator('.lui-qrow[data-layer="emodnet"] input.lui-q-check').click()
+    page.wait_for_timeout(200)
+    assert page.locator('.lui-qrow[data-layer="emodnet"]').count() == 0
+    assert page.locator('.lui-qgroup[data-qgroup="relief"]').count() == 0
+    page.locator('.lui-qrow[data-layer="macrostrat"] input.lui-q-check').click()
+    page.wait_for_timeout(200)
+    assert page.inner_text("#enabledSummary") == "вкл. 4"
+    page.click("#moreLayersBtn")
+    page.wait_for_timeout(250)
 
     # Light theme contrast sanity (wait for the app's theme transition).
     page.evaluate("document.documentElement.dataset.theme='light'")
@@ -308,15 +460,98 @@ def check_ui(pw, url):
     shell = m.locator(".lui-shell").bounding_box()
     assert shell["x"] >= 0 and shell["x"] + shell["width"] <= 390.5 and shell["y"] >= 0 and shell["y"] + shell["height"] <= 844.5, shell
     assert m.evaluate("document.querySelector('.lui-shell').scrollWidth <= document.querySelector('.lui-shell').clientWidth + 1")
-    m.locator('#luiCats [data-cat="relief"]').scroll_into_view_if_needed()
-    m.locator('#luiCats [data-cat="relief"]').click()
+    m.locator('#luiCats [data-cat="nature"]').scroll_into_view_if_needed()
+    m.locator('#luiCats [data-cat="nature"]').click()
     m.wait_for_timeout(200)
-    assert m.locator("#luiCards .lui-card").count() == 3
+    assert m.locator("#luiCards .lui-card").count() == 9
     assert m.locator("#luiCards .lui-card").evaluate_all("els=>els.every(e=>e.getBoundingClientRect().right <= 390.5)")
     assert not merrs, merrs
     ctx.close()
     browser.close()
     print("layers panel + library UI OK", flush=True)
+
+
+def check_new_layers(pw, url):
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==")
+    browser = pw.chromium.launch(channel="msedge", headless=True)
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = ctx.new_page()
+    errors = []
+    failed_requests = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("requestfailed", lambda r: failed_requests.append(r.url))
+    page.route("https://data-gis.unep-wcmc.org/**", lambda route: route.fulfill(
+        status=200, content_type="image/png", body=png, headers={"Access-Control-Allow-Origin": "*"}))
+    fresh(page, url)
+
+    # Detailed OSM water + labels are built for the water layer even without OSM overlay/street base.
+    water = page.evaluate("""() => {
+      const ids = map.getLayersOrder().filter(id => id.startsWith('osm-'));
+      const styles = map.getStyle().layers.filter(l => ids.includes(l.id));
+      return {
+        ids, sourceLayers: styles.map(l => l['source-layer']), visible: ids.every(id => map.getLayoutProperty(id, 'visibility') === 'visible'),
+        base: preferences.base, osmEnabled: !!preferences.osmEnabled,
+        neRiversMax: map.getLayer('rivers').maxzoom, neLakesMax: map.getLayer('lakes').maxzoom,
+        riverFade: JSON.stringify(map.getPaintProperty('rivers', 'line-opacity'))
+      };
+    }""")
+    assert "water_polygons_labels" in water["sourceLayers"] and "water_lines_labels" in water["sourceLayers"], water
+    assert water["visible"] and water["neRiversMax"] == 9 and water["neLakesMax"] == 6, water
+    assert water["riverFade"] != "1", water
+    page.evaluate("$('water').click()")
+    page.wait_for_timeout(250)
+    assert page.evaluate("!map.getSource('osm') && !map.getLayersOrder().some(id=>id.startsWith('osm-'))")
+    page.evaluate("$('water').click()")
+    page.wait_for_timeout(250)
+    assert page.evaluate("map.getLayersOrder().filter(id=>id.startsWith('osm-')).length===4 && !!map.getSource('osm')")
+
+    page.evaluate("preferences.globathy=true;preferences['3dlakes']=true;preferences.hydrolakes=true;applyLayers()")
+    page.wait_for_timeout(500)
+    layers = page.evaluate("""() => {
+      const source = id => map.getSource('open-' + id);
+      const style = map.getStyle();
+      return {
+        has: ['globathy', '3dlakes'].every(id => !!map.getLayer(id) && !!source(id)) && !!map.getLayer('hydrolakes') && !!map.getSource('hydrolakes'),
+        types: [style.sources['open-globathy'].type, style.sources['open-3dlakes'].type, style.sources.hydrolakes.type],
+        tiles: style.sources['open-globathy'].tiles[0] + '|' + style.sources['open-3dlakes'].tiles[0],
+        hydroTiles: style.sources.hydrolakes.tiles[0],
+        earth: Object.fromEntries(LayersUI.layers.filter(l => l.group === 'earth').map(l => [l.id, l.group])),
+        order: map.getLayersOrder().filter(id => ['globathy', '3dlakes', 'hydrolakes'].includes(id))
+      };
+    }""")
+    assert layers["has"] and layers["types"] == ["vector", "vector", "raster"], layers
+    assert layers["tiles"] == "globathy://{z}/{x}/{y}|3dlakes://{z}/{x}/{y}", layers
+    assert "data-gis.unep-wcmc.org" in layers["hydroTiles"] and "bbox={bbox-epsg-3857}" in layers["hydroTiles"], layers
+    assert set(layers["earth"]) == {"jrc-gsw", "soilgrids", "macrostrat", "hydrolakes", "globathy", "3dlakes"}, layers
+    page.evaluate("map.jumpTo({center:[10.8,45.7],zoom:6.4,pitch:0,bearing:0})")
+    page.wait_for_function("map.queryRenderedFeatures({layers:['globathy']}).length>0 && map.queryRenderedFeatures({layers:['3dlakes']}).length>0", timeout=20000)
+    sample = page.evaluate("""() => ({
+      g: map.queryRenderedFeatures({layers:['globathy']}).slice(0,3).map(f=>f.properties.d),
+      d: map.queryRenderedFeatures({layers:['3dlakes']}).slice(0,3).map(f=>f.properties.d),
+      h: map.queryRenderedFeatures({layers:['globathy']}).every(f=>typeof f.properties.d === 'number')
+    })""")
+    assert sample["g"] and sample["d"] and sample["h"] and len(sample["g"]) == 3, sample
+    page.evaluate("map.jumpTo({center:[0,-28],zoom:5.2,pitch:0,bearing:0})")
+    page.wait_for_timeout(700)
+
+    page.click("#layersBtn")
+    page.wait_for_timeout(250)
+    for layer in ("globathy", "3dlakes", "hydrolakes"):
+        page.click(f'.lui-qrow[data-layer="{layer}"] [data-key-legend]')
+    legends = page.evaluate("""() => [...document.querySelectorAll('.floatingLegend')].filter(e=>!e.hidden).map(e=>e.innerText)""")
+    assert any("GLOBathy" in t and "оценка" in t.lower() for t in legends), legends
+    assert any("3D-LAKES" in t for t in legends), legends
+    assert any("HydroLAKES" in t for t in legends), legends
+    page.evaluate("document.querySelectorAll('.floatingLegend:not([hidden]) button[aria-label=\"Закрыть\"]').forEach(b=>b.click())")
+    page.wait_for_timeout(150)
+    page.reload(wait_until="load")
+    wait_ready(page)
+    page.wait_for_function("!!map.getLayer('globathy') && !!map.getLayer('3dlakes') && !!map.getLayer('hydrolakes')", timeout=20000)
+    assert not errors, (errors, failed_requests[:5])
+    ctx.close()
+    browser.close()
+    print("detailed water and bathymetry layers OK", flush=True)
 
 
 def check_live_layers(pw, url):
@@ -328,6 +563,12 @@ def check_live_layers(pw, url):
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("response", lambda r: responses.append((r.status, r.url)))
     fresh(page, url)
+    page.evaluate("map.jumpTo({center:[10.8,45.7],zoom:7.2,pitch:0,bearing:0})")
+    page.wait_for_function("""() => {
+      const l = map.getLayersOrder().find(id => id.includes('lakeLabels'));
+      return !!l && map.getLayoutProperty(l, 'visibility') === 'visible' &&
+        map.querySourceFeatures('osm', {sourceLayer: 'water_polygons_labels'}).length > 0;
+    }""", timeout=30000)
     page.evaluate("map.jumpTo({center:[20,50],zoom:4.2,pitch:0,bearing:0})")
     page.wait_for_timeout(1500)
     for layer_id, needle in NEW_LAYERS.items():
@@ -365,6 +606,7 @@ def main():
     try:
         with sync_playwright() as pw:
             check_ui(pw, url)
+            check_new_layers(pw, url)
             check_live_layers(pw, url)
     finally:
         srv.shutdown()

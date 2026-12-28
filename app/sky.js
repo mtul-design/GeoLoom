@@ -103,7 +103,7 @@ function loadSkyTexture(){
  img.src=options.graphicsQuality==='high'&&gl.getParameter(gl.MAX_TEXTURE_SIZE)>=8192?'data/sky/stars8k.jpg':'data/sky/stars.jpg'
 }
 function releaseSkyTexture(){
- if(skyImg){skyImg.onload=null;skyImg.src='';skyImg=null}
+ if(skyImg){skyImg.onload=null;skyImg.onerror=null;skyImg.src='';skyImg=null}
  if(gl&&skyTex)gl.deleteTexture(skyTex);
  skyTex=null;skyReady=false
 }

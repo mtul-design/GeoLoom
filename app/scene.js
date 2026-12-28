@@ -9,6 +9,23 @@ const GeoScene=(()=>{
  const meshCache=new WeakMap();
  let items=[],active=null,tool='',hits=[],svg,drag,renderer;
 
+ // previewLook and stepPanSettle can change the camera without a move event.
+ // Compare all 16 doubles, never the projected vertices or the mutable matrix reference.
+ const matrix=new Float64Array(16);
+ let revision=0,width,height,tileZoom,exaggeration;
+ function projectionRevision(){
+  const tr=map.transform,m=tr.modelViewProjectionMatrix;
+  let changed=width!==tr.width||height!==tr.height||
+   tileZoom!==tr.tileZoom||exaggeration!==map.terrain?.exaggeration;
+  for(let i=0;!changed&&i<16;i++)changed=matrix[i]!==m[i];
+  if(changed){
+   width=tr.width;height=tr.height;
+   tileZoom=tr.tileZoom;exaggeration=map.terrain?.exaggeration;
+   matrix.set(m);revision++
+  }
+  return revision
+ }
+
  // queryTerrainElevation reports 0 both at sea level and for missing data.
  // Use the exact tile, interpolator and zoom used by MapLibre's project().
  function elevation(p){
@@ -60,10 +77,13 @@ const GeoScene=(()=>{
    return {clip:[u,v,w-16,w],screen:[(1+u/w)*tr.width/2,(1-v/w)*tr.height/2],depth:1-16/w}
   }
  }
+ function lighting(normal){
+  return .75+.28*dot(normal,[-.5,.4,.75])/(norm(normal)||1)
+ }
  function mesh(r){
   if(meshCache.has(r))return meshCache.get(r);
   if(r.threeD&&r.kind==='sphere'){
-   const {pts,faces}=Geo.sphere(r),result={pts,faces,edges:[]};
+   const {pts,faces}=Geo.sphere(r),result={pts,faces,edges:[],vertexLight:pts.map(lighting)};
    meshCache.set(r,result);
    return result
   }
@@ -80,7 +100,8 @@ const GeoScene=(()=>{
    }
   }
   if(!r.threeD)faces.push(...Geo.triangles(pts));
-  const result={pts,faces,edges};
+  const faceLight=r.threeD?faces.map(([a,b,c])=>lighting(Geo.cross(sub(pts[b],pts[a]),sub(pts[c],pts[a])))):null;
+  const result={pts,faces,edges,faceLight};
   meshCache.set(r,result);
   return result
  }
@@ -91,7 +112,7 @@ const GeoScene=(()=>{
   if(base===null&&r.threeD)return null;
   const toClip=frame(center,(base??0)+Geo.pivot(r)),o=toClip();
   if(o.clip[3]<=0)return null;
-  const {pts,faces,edges}=mesh(r);
+  const geometry=mesh(r),{pts}=geometry;
   let vertices;
   if(r.threeD)vertices=pts.map(toClip);
   else{
@@ -102,38 +123,36 @@ const GeoScene=(()=>{
     vertices.push(frame(p,z+(r.base??0))())
    }
   }
-  return {r,pts,vertices,faces,edges,w:o.clip[3]}
+  return {r,geometry,vertices,w:o.clip[3]}
  }
  function color(hex,opacity){
   const c=parseInt(hex.slice(1),16),a=opacity/100;
   return [(c>>16)/255,(c>>8&255)/255,(c&255)/255,a]
  }
- function emit(body,data){
-  const {r,vertices:v,pts,faces,edges}=body;
+ function emit(body,data,pick){
+  const {r,vertices:v,geometry:{faces,edges,vertexLight,faceLight}}=body;
   const fill=color(r.color??'#a8390b',rowFillAlpha(r)*100);
   const stroke=color(r.stroke??r.color??'#a8390b',r.strokeOpacity??r.opacity??100);
-  const visible=new Set();
-  for(const [a,b,c] of faces){
-   const p=v[a],q=v[b],s=v[c];
-   if(r.threeD&&det(sub(q.screen,p.screen),sub(s.screen,p.screen))>=0)continue;
-   visible.add(a);visible.add(b);visible.add(c);
-   if(fill[3]===0)continue;
-   if(r.kind==='sphere'){
-    for(const [point,index] of [[p,a],[q,b],[s,c]]){
-     const normal=pts[index],light=.75+.28*dot(normal,[-.5,.4,.75])/(norm(normal)||1);
-     data.push(...point.clip,light*fill[0],light*fill[1],light*fill[2],fill[3])
-    }
-   }else{
-    let light=1;
-    if(r.threeD){
-     const normal=Geo.cross(sub(pts[b],pts[a]),sub(pts[c],pts[a]));
-     light=.75+.28*dot(normal,[-.5,.4,.75])/(norm(normal)||1)
-    }
-    for(const point of [p,q,s])data.push(...point.clip,light*fill[0],light*fill[1],light*fill[2],fill[3]);
-   }
-   if(!r.locked)hits.push({p,q,s,id:r.id})
+  const visible=edges.length&&stroke[3]?new Set():null;
+  function vertex(point,light){
+   const xyzw=point.clip;
+   data.push(xyzw[0],xyzw[1],xyzw[2],xyzw[3],light*fill[0],light*fill[1],light*fill[2],fill[3])
   }
-  if(stroke[3])for(const [a,b] of edges){
+  for(let i=0;i<faces.length;i++){
+   const [a,b,c]=faces[i],p=v[a],q=v[b],s=v[c];
+   if(r.threeD){
+    const u=p.screen,w=q.screen,t=s.screen;
+    if((w[0]-u[0])*(t[1]-u[1])-(w[1]-u[1])*(t[0]-u[0])>=0)continue
+   }
+   if(visible){visible.add(a);visible.add(b);visible.add(c)}
+   if(fill[3]===0)continue;
+   const light=faceLight?.[i]??1;
+   vertex(p,vertexLight?.[a]??light);
+   vertex(q,vertexLight?.[b]??light);
+   vertex(s,vertexLight?.[c]??light);
+   if(!r.locked)pick.push({p,q,s,id:r.id})
+  }
+  if(visible)for(const [a,b] of edges){
    if(!visible.has(a)||!visible.has(b))continue;
    const p=v[a],q=v[b],d=sub(q.screen,p.screen),len=norm(d);
    if(len<.1)continue;
@@ -142,7 +161,7 @@ const GeoScene=(()=>{
     const [x,y,z,w]=pt.clip;
     data.push(x+sign*nx*w,y+sign*ny*w,z-.000004*w,w,...stroke)
    }
-   if(!r.locked)hits.push({p,q,id:r.id})
+   if(!r.locked)pick.push({p,q,id:r.id})
   }
  }
  function hit(point){
@@ -198,45 +217,78 @@ const GeoScene=(()=>{
   }
   gl.bindVertexArray(null);
   return {
-   draw(data){
-    gl.useProgram(program);gl.bindVertexArray(vao);
+   upload(data){
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW)
+   },
+   draw(count){
+    gl.useProgram(program);gl.bindVertexArray(vao);
     gl.disable(gl.CULL_FACE);
-    gl.drawArrays(gl.TRIANGLES,0,data.length/8);
+    gl.drawArrays(gl.TRIANGLES,0,count);
     gl.bindVertexArray(null)
    },
    dispose(){gl.deleteBuffer(buffer);gl.deleteVertexArray(vao);gl.deleteProgram(program)}
   }
  }
- function render(gl){
-  hits=[];
-  if(items.length){
-   const data=[];
-   const bodies=items.map(project).filter(Boolean).sort((a,b)=>b.w-a.w);
-   for(const body of bodies)emit(body,data);
-   if(data.length){
-    renderer??=createRenderer(gl);
-    renderer.draw(data)
-   }
+ let uploaded=-1,vertexCount=0,grounded=false,sampleRevision,provider;
+ let handleView=-1,handleAxis;
+ function prepare(gl){
+  const bodies=items.map(project).filter(Boolean).sort((a,b)=>b.w-a.w);
+  const data=[],pick=[];
+  for(const body of bodies)emit(body,data,pick);
+  if(data.length){
+   renderer??=createRenderer(gl);
+   renderer.upload(data)
   }
-  paintHandles()
+  // The pick list must describe exactly the geometry in the last draw.
+  hits=pick;vertexCount=data.length/8
+ }
+ function render(gl){
+  const view=items.length||(active&&tool!=='vertices')?projectionRevision():0;
+  // With terrain disabled, raised objects can still use the local sample cache.
+  if(grounded&&!map.terrain&&typeof demSampleRevision!=='undefined'&&
+     (sampleRevision!==demSampleRevision||provider!==demIndex)){
+   sampleRevision=demSampleRevision;provider=demIndex;
+   uploaded=handleView=-1
+  }
+  if(items.length&&uploaded!==view){
+   prepare(gl);uploaded=view
+  }else if(!items.length&&vertexCount){
+   hits=[];vertexCount=0
+  }
+  // MapLibre clears the shared framebuffer even on an unchanged view.
+  if(vertexCount)renderer.draw(vertexCount);
+  if(handleView!==view||handleAxis!==drag?.axis){
+   paintHandles();handleView=view;handleAxis=drag?.axis
+  }
  }
  function update(rows,r,t){
   if(!svg)return;
+  if(active!==r||tool!==t)handleView=-1;
   active=r;tool=t;
-  items=rows.filter(v=>v.id!==r?.id);
-  if(r)items.push(r);
-  items=items.filter(v=>raised(v)&&!v.hidden&&!v.deleted&&rowVisiblePaint(v));
+  const next=rows.filter(v=>v.id!==r?.id&&drawable(v));
+  if(r&&drawable(r))next.push(r);
+  // Editor snapshots are immutable. Compare identity and order only on edits.
+  if(next.length!==items.length||next.some((v,i)=>v!==items[i])){
+   items=next;uploaded=-1;grounded=items.some(v=>v.baseMode!=='sea')
+  }
   map.triggerRepaint()
+ }
+ function drawable(v){
+  return raised(v)&&!v.hidden&&!v.deleted&&rowVisiblePaint(v)
+ }
+ function resetRenderer(){
+  renderer=null;hits=[];vertexCount=0;uploaded=handleView=-1;revision++
  }
  function setup(){
   if(!svg){
    setupHandles();
-   map.on('webglcontextrestored',()=>{renderer=null})
+   map.on('terrain',()=>revision++);
+   map.on('sourcedata',e=>{if(e.sourceId==='heightmap'&&e.tile)revision++});
+   map.on('webglcontextlost',resetRenderer)
   }
   if(!map.getLayer('editor-scene'))map.addLayer({id:'editor-scene',type:'custom',renderingMode:'3d',render,
-   onRemove(){renderer?.dispose();renderer=null}})
+   onRemove(){renderer?.dispose();resetRenderer()}})
  }
  // The SVG lives over the map, but only its handles receive pointer events.
  let layoutKey='',handles=[],tooltip;
@@ -436,5 +488,5 @@ const GeoScene=(()=>{
    e.preventDefault();e.stopImmediatePropagation();finish(false)
   },true)
  }
- return {setup,update,hit,elevation,ready,dragging:()=>!!drag};
+ return {setup,update,hit,elevation,ready,projectionRevision,dragging:()=>!!drag};
 })();

@@ -10,7 +10,7 @@ function activeDem(){return demProviders[demIndex]}
 // clamps negative heights to sea level. Share downloads and image decoding.
 const demSamples=new Map(),demPending=new Map(),demQueue=[];
 const DEM_MAX_ACTIVE=4,DEM_PRIORITY_RANK={high:0,auto:1,low:2};
-let sampleBytes=0,cursorRequest,activeDemTiles=0,demJobSeq=0;
+let demSampleRevision=0,sampleBytes=0,cursorRequest,activeDemTiles=0,demJobSeq=0;
 function demKey(z,x,y){return [demIndex,z,x,y].join('/')}
 function demPriority(p){return p==='high'||p==='low'?p:'auto'}
 function demRank(p){return DEM_PRIORITY_RANK[demPriority(p)]}
@@ -118,7 +118,7 @@ async function fetchDemTile(z,x,y,signal,priority='auto'){
    await correctIcyBay(img,z,x,y);
    perfStats.dem.decodeMs+=performance.now()-decodeStart;perfInc('dem','decodeCount');
    job.controller.signal.throwIfAborted();
-   demSamples.set(key,img);sampleBytes+=img.data.byteLength;
+   demSamples.set(key,img);demSampleRevision++;sampleBytes+=img.data.byteLength;
    while(sampleBytes>16*1024*1024){
     const first=demSamples.keys().next().value;
     sampleBytes-=demSamples.get(first).data.byteLength;demSamples.delete(first)
@@ -205,39 +205,44 @@ function sampleCursorHeight(p,serial){
  },180);
  return false
 }
-async function demCanvas(m,signal){
- const raw=await fetchDemTile(m[1],m[2],m[3],signal);
- signal.throwIfAborted();
- const cv=new OffscreenCanvas(raw.width,raw.height),ctx=cv.getContext('2d');
- const img=new ImageData(raw.data.slice(),raw.width,raw.height);
- return {cv,ctx,img,d:img.data}
+// putImageData reads the cache without transferring it. Only a tile with
+// bathymetry needs a private copy for the sea-level mesh.
+function terrainPixels(raw){
+ const bytes=raw.data;
+ let i=0;
+ while(i<bytes.length&&bytes[i]>=128)i+=4;
+ if(i===bytes.length)return raw;
+ const d=bytes.slice();
+ for(;i<d.length;i+=4){
+  if(d[i]<128){d[i]=128;d[i+1]=0;d[i+2]=0}
+ }
+ return new ImageData(d,raw.width,raw.height)
 }
 maplibregl.addProtocol('dem',async({url},controller)=>{
  const m=url.match(/^dem:\/\/(\d+)\/(\d+)\/(\d+)$/);
  if(!m)throw Error('Некорректный DEM-тайл');
- const {cv,ctx,img,d}=await demCanvas(m,controller.signal);
- for(let i=0;i<d.length;i+=4){
-  if(d[i]<128){d[i]=128;d[i+1]=0;d[i+2]=0}
- }
- ctx.putImageData(img,0,0);
+ const raw=await fetchDemTile(m[1],m[2],m[3],controller.signal);
+ controller.signal.throwIfAborted();
+ const cv=new OffscreenCanvas(raw.width,raw.height);
+ cv.getContext('2d').putImageData(terrainPixels(raw),0,0);
  return {data:cv.transferToImageBitmap()}
 });
 function removeSunlight(){
  if(map.getLayer('sunlight'))map.removeLayer('sunlight');
  lightActive=false
 }
-let terrainRetryTimer=0,terrainRetryStep=0;
+let terrainErrorTimer=0,terrainRetryTimer=0,terrainRetryStep=0;
 function handleTerrainError(e){
  if(e.sourceId!=='heightmap')return false;
- if(e.error?.name==='AbortError'||!terrainActive||demFailed)return true;
+ if(!map.style?._loaded||e.error?.name==='AbortError'||!terrainActive||demFailed)return true;
  demFailed=true;
  if(demIndex+1<demProviders.length){
   if(typeof logIssue==='function')logIssue('terrain','DEM '+activeDem().name+': '+(e.error?.message||'ошибка загрузки тайлов'),e.error||null,{sourceId:'heightmap',provider:activeDem().name,demIndex,next:demProviders[demIndex+1].name});
-  setTimeout(()=>switchDem(),0);
+  terrainErrorTimer=setTimeout(()=>switchDem(),0);
   return true
  }
- setTimeout(()=>{
-  if(!terrainActive)return;
+ terrainErrorTimer=setTimeout(()=>{
+  if(!terrainActive||!map.style?._loaded)return;
   clearTimeout(terrainRetryTimer);
   removeSunlight();
   map.setTerrain(null);map.transform.setElevation(0);
@@ -260,6 +265,17 @@ function handleTerrainError(e){
 function addTerrainSource(){
  const d=activeDem();
  map.addSource('heightmap',{type:'raster-dem',encoding:'terrarium',tileSize:d.tileSize,maxzoom:d.maxzoom,tiles:['dem://{z}/{x}/{y}'],attribution:d.attribution});
+ configureTerrain()
+}
+function restoreTerrain(){
+ if(terrainActive){
+  demReady=false;demFailed=false;
+  configureTerrain()
+ }
+ lightActive=!!map.getLayer('sunlight');
+ setTerrainLightVisible(!map.isMoving())
+}
+function configureTerrain(){
  // The pinned MapLibre patch reads this before constructing the RTT pool.
  map.getSource('heightmap').geoLoomRttSize=terrainTextureSize();
  map.getSource('heightmap').calculateTileZoom=(zoom,distance,height,centerDistance)=>{
@@ -279,7 +295,7 @@ function addTerrainSource(){
  map.terrain.meshSize=graphicsPreset().terrainMesh
 }
 function switchDem(){
- if(demIndex+1>=demProviders.length||!terrainActive)return;
+ if(!map.style?._loaded||demIndex+1>=demProviders.length||!terrainActive)return;
  cancelAllDemPending();
  const from=activeDem().name;
  demIndex++;demReady=false;demFailed=false;
@@ -292,7 +308,7 @@ function switchDem(){
  setSceneStatus('terrain','Загрузка высот · '+activeDem().name+'…')
 }
 function setTerrainLightVisible(on){
- if(!map.getLayer('sunlight'))return;
+ if(!map.style||!map.getLayer('sunlight'))return;
  const v=on?'visible':'none';
  if(map.getLayoutProperty('sunlight','visibility')!==v)map.setLayoutProperty('sunlight','visibility',v)
 }
@@ -316,6 +332,11 @@ function syncTerrainLight(){
 // Consecutive jumpTo calls each emit moveend. Avoid invalidating all
 // terrain textures twice per frame during orbit and look gestures.
 let restoreLighting;
+map.on('webglcontextlost',()=>{
+ clearTimeout(restoreLighting);clearTimeout(terrainErrorTimer);
+ clearTimeout(terrainRetryTimer);terrainRetryTimer=0;
+ cancelPanMotion();cursorRequest?.abort()
+});
 map.on('movestart',()=>{
  clearTimeout(restoreLighting);
  if(lightActive)setTerrainLightVisible(false)
@@ -327,6 +348,7 @@ map.on('moveend',()=>{
  },180)
 });
 function updateTerrain(){
+ if(!map.style?._loaded)return;
  const active=!!preferences.terrain&&map.getZoom()>=minTerrainZoom;
  if(active!==terrainActive){
   terrainActive=active;demReady=false;demFailed=false;
@@ -359,7 +381,7 @@ function toggleTerrain(enabled){
   map.easeTo({pitch:Math.max(58,map.getPitch()),zoom:z<minTerrainZoom?8.5:z,duration:700})
  }else map.easeTo({pitch:0,duration:450})
 }
-map.on('zoomend',()=>{if(map.getLayer('land'))updateTerrain()});
+map.on('zoomend',()=>{if(map.style?._loaded&&map.getLayer('land'))updateTerrain()});
 map.on('sourcedata',e=>{
  if(e.sourceId==='heightmap'&&e.tile&&terrainActive){
   demFailed=false;terrainRetryStep=0;

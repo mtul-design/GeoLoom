@@ -67,7 +67,7 @@ const defaultBook=()=>({layers:[{id:'home',name:'Мои объекты'}],folder
 let book=defaultBook(), rows=[], snapshot=null, locked=false, writing=false, seq=0, colorSeq=0;
 let sizeStage='',nodeIndex=-1; let mode='', route=[], selected='', filter='all', bin=false, alpha=false;
 let draftColor=PALETTE[0],draftStyle={},draftShape=null,editId=null,editTool='vertices',preview=null,vertexDrag=null;
-let draftName='',draftNote='',draftFavorite=false;
+let draftName='',draftNote='',draftFavorite=false,draftTarget=null;
 const undoStack=[],redoStack=[],checkedRows=new Set();
 function nextColor(){return PALETTE[colorSeq++%PALETTE.length]}
 function rowColor(r){return validColor(r.color)?r.color:PALETTE[0]}
@@ -189,7 +189,68 @@ function editTarget(r){
  const l=layerOf(r.layerId),f=r.folderId?folderOf(r.folderId):null;
  return !!l&&!l.deleted&&!l.hidden&&!l.locked&&(!r.folderId||!!f&&!f.deleted&&!f.hidden)
 }
-function state(){return {rows,book,route,mode,selected,editId,editTool,draftColor,draftStyle,draftShape,sizeStage,nodeIndex,draftName,draftNote,draftFavorite}}
+function draftState(){
+ return {route,mode,editTool,draftColor,draftStyle,draftShape,sizeStage,nodeIndex,draftName,draftNote,draftFavorite,draftTarget,
+  pinForm:mode==='pin'?capturePinDraft():null}
+}
+function state(){return {rows,book,selected,editId,...draftState()}}
+function restoreDraft(s){
+ ({route,mode,editTool,draftColor,draftStyle,draftShape,sizeStage,nodeIndex,draftName,draftNote,draftFavorite,draftTarget}=s);
+ if(typeof resetPinFields==='function')resetPinFields();
+ refresh();
+ if(mode==='pin'&&s.pinForm)restorePinDraft(s.pinForm)
+}
+
+// Each window holds only its own backup lock. Project writes still use libKey.
+const draftPrefix='geo.draft.v1.';
+let draftKey='',draftTimer=0,draftFailed=false;
+function draftFailure(){
+ if(!draftFailed)notify('Не удалось сохранить копию черновика. Не закрывайте окно до сохранения объекта.');
+ draftFailed=true
+}
+function flushDraft(){
+ clearTimeout(draftTimer);draftTimer=0;
+ if(!draftKey||locked)return;
+ try{
+  if(mode&&hasDraftContent())localStorage.setItem(draftKey,JSON.stringify(draftState()));
+  else localStorage.removeItem(draftKey);
+  draftFailed=false
+ }catch{draftFailure()}
+}
+function scheduleDraft(){
+ if(!draftKey||draftTimer||!mode||locked)return;
+ draftTimer=setTimeout(flushDraft,750)
+}
+async function startDraftRecovery(){
+ if(locked||draftKey)return;
+ const key=draftPrefix+uid();
+ await navigator.locks.request(key,async()=>{
+  draftKey=key;
+  for(const old of Object.keys(localStorage).filter(k=>k.startsWith(draftPrefix)&&k!==key)){
+   if(mode||editId||writing)break;
+   await navigator.locks.request(old,{ifAvailable:true},lock=>{
+    if(!lock||mode||editId||writing)return;
+    const raw=localStorage.getItem(old);
+    if(!raw)return;
+    let s;
+    try{s=parseDraftBackup(raw)}
+    catch{notify('Не удалось прочитать черновик. Исходная копия сохранена.');return}
+    if(!confirm('Восстановить незавершённый черновик? Библиотека при этом не изменится.')){
+     if(confirm('Удалить эту резервную копию черновика? Отмена сохранит её до следующего запуска.'))localStorage.removeItem(old);
+     return
+    }
+    selected='';showObjects();restoreDraft(s);
+    flushDraft();
+    if(!draftFailed)localStorage.removeItem(old)
+   })
+  }
+  if(mode&&!draftFailed)scheduleDraft();
+  // Closing or losing the document releases the lock, including after a crash.
+  await new Promise(resolve=>window.addEventListener('pagehide',()=>{
+   flushDraft();draftKey='';resolve()
+  },{once:true}))
+ })
+}
 function remember(stack,s){
  // Immutable row/vertex arrays are shared. Cap the conservative retained-size estimate as well as depth.
  s.cost=JSON.stringify([s.rows,s.book,s.route]).length*2;
@@ -204,7 +265,7 @@ function pushUndo(){remember(undoStack,state());redoStack.length=0}
 function refresh(){
  if(editId&&!editTarget(rows.find(r=>r.id===editId)))editId=null;
  for(const id of checkedRows)if(!rows.some(r=>r.id===id&&!r.deleted))checkedRows.delete(id);
- renderLibrary();renderUserLayers();syncEditUI();draw()
+ renderLibrary();renderUserLayers();syncEditUI();draw();window.syncLayersUI?.()
 }
 async function commit(next,keepUndo=false,paint=true,catalog=book){
  if(locked||writing){notify(locked?'Хранилище доступно только для чтения':'Дождитесь сохранения');return false}
@@ -237,9 +298,9 @@ async function replay(from,to){
  const current=state();
  if((s.rows!==rows||s.book!==book)&&!await commit(s.rows,true,false,s.book))return true;
  from.pop();remember(to,current);
- ({route,mode,selected,editId,editTool,draftColor,draftStyle,draftShape,sizeStage,nodeIndex,draftName,draftNote,draftFavorite}=s);
- if(typeof resetPinFields==='function')resetPinFields();
- refresh();
+ ({selected,editId}=s);
+ restoreDraft(s);
+ if(!mode&&draftKey)flushDraft();
  const msg=from===undoStack?'Действие отменено':'Действие повторено';
  logEvent('info','library',msg);notify(msg);return true
 }
@@ -250,10 +311,24 @@ window.addEventListener('storage',e=>{
  try{
   const raw=localStorage.getItem(libKey);
   if(raw===snapshot)return;
+  const copy=editId?pendingEditCopy():null;
   loadProject(raw);
-  undoStack.length=redoStack.length=0;editId=preview=vertexDrag=draftShape=null;route=[];mode='';draftName=draftNote='';draftFavorite=false;
-  if(typeof resetPinFields==='function')resetPinFields();
-  refresh();notify('Изменения из другого окна загружены. История сброшена.')
+  undoStack.length=redoStack.length=0;
+  // Never reuse an edit session bound to the old rows. A new draft is independent.
+  editId=null;
+  if(!mode){
+   preview=vertexDrag=null;
+   if(copy){
+    selected='';restoreDraft(copy);
+    notify('Объект изменён в другом окне. Сохраните локальные правки как копию или отмените построение.');
+    return
+   }
+   if(typeof resetPinFields==='function')resetPinFields()
+  }
+  refresh();
+  notify(mode&&!canTarget(draftTarget.layerId,draftTarget.folderId,false)
+   ?'Черновик сохранён в редакторе. Выберите доступный слой для копии или отмените построение.'
+   :'Изменения из другого окна загружены. История сброшена.')
  }catch{locked=true;notify('Не удалось прочитать изменения. Запись отключена.')}
 });
 async function patch(r,fields){
