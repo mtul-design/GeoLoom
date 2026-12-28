@@ -46,10 +46,18 @@ with sync_playwright() as pw:
     assert p.locator('#knifeBtn').count() == 0
     assert p.locator('#objOpacity').count() == 0 and p.locator('#objRotate').count() == 0
     g = geom(); assert g['state']['projection']['id'] == 'mercator' and g['state']['tiles']['lod'] == 8 and g['state']['tiles']['maxTiles'] == 120
+    assert not p.locator('#objAppearanceFold').evaluate("e => e.open") and not p.locator('#objContentFold').evaluate("e => e.open")
     print('stage1 base UI OK')
 
     # --- 2. Real LOD / tile loading (EOX public tiles) ---
     p.click('#tabMap'); p.wait_for_timeout(100)
+    assert p.locator('#mapSubTabs button').count() == 3
+    assert p.locator('.map-subpanel:not([hidden])').count() == 1
+    assert p.locator('.icon-chip').count() == 7 and p.locator('.icon-chip svg').count() == 7
+    assert p.locator('#objectPick button svg').count() == 5
+    assert p.evaluate("() => { const e=document.querySelector('#panelStyle'); return e.scrollHeight <= e.clientHeight + 1; }")
+    p.click('#mapSubTabs [data-map-sub="tiles"]'); p.wait_for_timeout(100)
+    assert p.locator('.map-subpanel:not([hidden])').count() == 1
     assert p.locator('#tilesEnabled').is_checked()
     p.wait_for_function("() => __exportProto.getMapDebug().tilePlanKey.startsWith('satellite|8|')", timeout=5000)
     p.wait_for_function("() => __exportProto.getMapDebug().tiles.loaded > 0", timeout=15000)
@@ -78,6 +86,7 @@ with sync_playwright() as pw:
     print('real LOD tiles + local fallback OK')
 
     # --- 3. Projections ---
+    p.click('#mapSubTabs [data-map-sub="projection"]'); p.wait_for_timeout(80)
     for pid in ['equirect', 'lcc', 'albers', 'stereo', 'utm']:
         p.select_option('#projSel', pid); p.wait_for_timeout(320)
         g = geom(); assert g['state']['projection']['id'] == pid, (pid, g['state']['projection'])
@@ -98,6 +107,7 @@ with sync_playwright() as pw:
     assert geom()['state']['projection']['params']['zone'] == 3
     # convergence shown in north inspector should become non-zero for UTM center east of CM (or GK)
     p.click('#tabObject'); p.click('#objectPick [data-select="north"]'); p.wait_for_timeout(100)
+    p.evaluate("() => { const a=document.querySelector('#objAppearanceFold'), c=document.querySelector('#objContentFold'); if (a) a.open=true; if (c) c.open=true; }"); p.wait_for_timeout(60)
     assert p.inner_text('#convValue').endswith('°') and p.inner_text('#magValue').endswith(('В', 'З'))
     # projection parameter change for LCC
     p.click('#tabMap'); p.select_option('#projSel', 'lcc'); p.wait_for_timeout(150)
@@ -123,6 +133,7 @@ with sync_playwright() as pw:
 
     # --- 5. Grids, styles, formats, rotation ---
     p.click('#tabMap'); p.wait_for_timeout(80)
+    p.click('#mapSubTabs [data-map-sub="grid"]'); p.wait_for_timeout(80)
     p.select_option('#gridMode', 'geo'); p.select_option('#gridFormat', 'dms'); p.select_option('#gridStyle', 'dashed')
     p.select_option('#gridLabelPos', 'all')
     set_num('#gridStepLon', 2); set_num('#gridStepLat', 2); set_range('#gridRotation', 20)
@@ -143,6 +154,11 @@ with sync_playwright() as pw:
 
     # --- 6. Scale & orientation objects (detailed assertions; screenshots) ---
     p.click('#tabObject'); p.click('#objectPick [data-select="scale"]'); p.wait_for_timeout(100)
+    p.evaluate("() => { document.querySelector('#objAppearanceFold').open = false; document.querySelector('#objContentFold').open = false; }"); p.wait_for_timeout(60)
+    assert not p.locator('#objAppearanceFold').evaluate("e => e.open")
+    assert not p.locator('#objContentFold').evaluate("e => e.open")
+    assert p.evaluate("() => { const e=document.querySelector('#panelObject'); return e.scrollHeight <= e.clientHeight + 1; }")
+    p.click('#objContentFold summary'); p.wait_for_timeout(80)
     g0 = geom(); h0 = g0['layout']['scale']['h']
     p.locator('#scaleNamed').check(); p.locator('#scaleTransverse').check()
     p.locator('#scaleUnitM').check(); p.locator('#scaleUnitMi').check(); p.locator('#scaleUnitFt').check(); p.locator('#scaleUnitNmi').check(); p.wait_for_timeout(150)

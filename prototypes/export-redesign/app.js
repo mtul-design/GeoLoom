@@ -301,7 +301,7 @@
     };
   }
   let state = defaultState();
-  let selected = null, hoverKey = null, guides = null, dragging = null, layout = null, view = null, renderDeclination = 0, renderConvergence = 0;
+  let selected = null, hoverKey = null, guides = null, dragging = null, layout = null, view = null, renderDeclination = 0, renderConvergence = 0, mapSubView = 'projection';
   let captureToken = 0, captureTimer = 0, toastTimer = 0, thumbsTimer = 0, renderRaf = 0, downloadBusy = false;
   const images = {};
   let logoImg = null;
@@ -346,6 +346,7 @@
   const objSpecifics = $$('.obj-specific');
   const objAlignBtns = $$('.obj-align-grid button[data-align]');
   const headMeta = $('#headMeta'), resetLayoutBtn = $('#resetLayoutBtn'), resetCropBtn = $('#resetCropBtn'), underHint = $('#underHint');
+  const demoSel = $('#demoSel'), mapSubTabs = $('#mapSubTabs');
   const loadingOverlay = $('#loadingOverlay'), loadingText = $('#loadingText'), downloadBtn = $('#downloadBtn'), toast = $('#toast'), themeBtn = $('#themeBtn');
   const zoomInBtn = $('#zoomInBtn'), zoomOutBtn = $('#zoomOutBtn'), mapBadge = $('#mapBadge');
   const projSel = $('#projSel'), projUtmRow = $('#projUtmRow'), projSystem = $('#projSystem'), projZone = $('#projZone'), projAutoZone = $('#projAutoZone');
@@ -1009,27 +1010,47 @@
     const lonPad = fs * 4.6, latPad = fs * 3.0;
     const lonLabels = [], latLabels = [];
     const allSides = (stateRef.frame && stateRef.frame.labels === 'all') || gcfg.labels === 'all';
+    const rotation = clamp(Number(gcfg.rotation) || 0, -90, 90);
+    // При повороте больше 45° вращаем только боковые (широтные) подписи, верхние и нижние оставляем горизонтальными.
+    const lonAngle = Math.abs(rotation) > 45 ? 0 : rotation;
+    // Позиция подписи считается по повёрнутому bounding box, поэтому боковые подписи на рамке не залезают на карту.
+    const labelPlace = (txt, edgeX, edgeY, axis, side, angle) => {
+      const tw = c.measureText(txt).width, th = fs * 1.08, r = angle * Math.PI / 180, cos = Math.cos(r), sin = Math.sin(r);
+      const align = axis === 'lon' ? 'center' : (place === 'frame' ? (side === 'left' ? 'right' : 'left') : (side === 'left' ? 'left' : 'right'));
+      const lx0 = align === 'center' ? -tw / 2 : align === 'right' ? -tw : 0;
+      const lx1 = align === 'center' ? tw / 2 : align === 'right' ? 0 : tw;
+      const ly0 = -th / 2, ly1 = th / 2;
+      const corners = [[lx0, ly0], [lx1, ly0], [lx1, ly1], [lx0, ly1]].map(([x, y]) => ({ x: x * cos - y * sin, y: x * sin + y * cos }));
+      const minX = Math.min(...corners.map(p => p.x)), maxX = Math.max(...corners.map(p => p.x));
+      const minY = Math.min(...corners.map(p => p.y)), maxY = Math.max(...corners.map(p => p.y));
+      const gap = 1.8;
+      let ax, ay;
+      if (axis === 'lon') {
+        ax = edgeX - (minX + maxX) / 2;
+        if (place === 'frame') ay = side === 'top' ? F.y - gap - maxY : F.y + F.h + gap - minY;
+        else ay = side === 'top' ? F.y + gap - minY : F.y + F.h - gap - maxY;
+      } else {
+        ay = edgeY - (minY + maxY) / 2;
+        if (place === 'frame') ax = side === 'left' ? F.x - gap - maxX : F.x + F.w + gap - minX;
+        else ax = side === 'left' ? F.x + gap - minX : F.x + F.w - gap - maxX;
+      }
+      ax += offX; ay += offY;
+      const loX = 1.5 - minX, hiX = page.w - 1.5 - maxX, loY = 1.5 - minY, hiY = page.h - 1.5 - maxY;
+      ax = hiX >= loX ? clamp(ax, loX, hiX) : (loX + hiX) / 2;
+      ay = hiY >= loY ? clamp(ay, loY, hiY) : (loY + hiY) / 2;
+      return { x: ax, y: ay, align };
+    };
     const addLonLabel = (line, pt, isTop) => {
       if (!pt || pt.x < F.x + lonPad || pt.x > F.x + F.w - lonPad) return;
-      const txt = labelFor(line, 'lon'), tw = c.measureText(txt).width;
-      const ly = place === 'frame'
-        ? (isTop ? F.y - fs * .55 - 1.25 : F.y + F.h + fs * .55 + 1.25)
-        : (isTop ? F.y + fs * .95 + 1.1 : F.y + F.h - fs * .95 - 1.1);
-      const x = clamp(pt.x + offX, 1.5 + tw / 2, page.w - 1.5 - tw / 2);
-      const y = clamp(ly + offY, fs * .7 + 1, page.h - fs * .7 - 1);
-      lonLabels.push([txt, x, y, 'center']);
+      const txt = labelFor(line, 'lon');
+      const pos = labelPlace(txt, pt.x, pt.y, 'lon', isTop ? 'top' : 'bottom', lonAngle);
+      lonLabels.push([txt, pos.x, pos.y, pos.align, lonAngle]);
     };
     const addLatLabel = (line, edge, isLeft) => {
       if (!edge || edge.y < F.y + latPad || edge.y > F.y + F.h - latPad) return;
-      const txt = labelFor(line, 'lat'), tw = c.measureText(txt).width;
-      const lx = place === 'frame'
-        ? (isLeft ? F.x - 1.6 : F.x + F.w + 1.6)
-        : (isLeft ? F.x + 1.55 : F.x + F.w - 1.55);
-      const align = place === 'frame' ? (isLeft ? 'right' : 'left') : (isLeft ? 'left' : 'right');
-      let px = lx + offX;
-      px = align === 'right' ? clamp(px, tw + 1.5, page.w - 1.5) : clamp(px, 1.5, page.w - 1.5 - tw);
-      const y = clamp(edge.y + offY, fs * .7 + 1, page.h - fs * .7 - 1);
-      latLabels.push([txt, px, y, align]);
+      const txt = labelFor(line, 'lat');
+      const pos = labelPlace(txt, edge.x, edge.y, 'lat', isLeft ? 'left' : 'right', rotation);
+      latLabels.push([txt, pos.x, pos.y, pos.align, rotation]);
     };
     for (const m of grid.meridians) {
       if (m.edges.top[0]) addLonLabel(m, m.edges.top[0], true);
@@ -1041,11 +1062,8 @@
       else if (!allSides && p.edges.right[0]) addLatLabel(p, p.edges.right[0], false);
       if (allSides && p.edges.right[0]) addLatLabel(p, p.edges.right[0], false);
     }
-    const rotation = clamp(Number(gcfg.rotation) || 0, -90, 90);
-    // При повороте больше 45° вращаем только боковые (широтные) подписи, верхние и нижние оставляем горизонтальными.
-    const lonAngle = Math.abs(rotation) > 45 ? 0 : rotation;
-    for (const [txt, x, y, align] of lonLabels) put(txt, x, y, align, lonAngle);
-    for (const [txt, x, y, align] of latLabels) put(txt, x, y, align, rotation);
+    for (const [txt, x, y, align, angle] of lonLabels) put(txt, x, y, align, angle);
+    for (const [txt, x, y, align, angle] of latLabels) put(txt, x, y, align, angle);
     c.restore();
   }
   function chainIsogonSegments(segments) {
@@ -2833,9 +2851,12 @@
   }
   function syncUnderHint() {
     if (!underHint) return;
-    underHint.textContent = state.tool === 'knife'
-      ? 'Нож: тяните края внутрь — фрагмент заполнит рамку без пустот'
-      : 'Колесо — масштаб листа · Space+тянуть — сдвиг · Alt — без привязки';
+    underHint.textContent = 'Колесо — масштаб · Space — сдвиг · Alt — без привязки';
+  }
+  function syncMapSubUI() {
+    if (!mapSubTabs) return;
+    $$('#mapSubTabs button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.mapSub === mapSubView)));
+    $$('.map-subpanel').forEach(panel => { panel.hidden = panel.dataset.mapSubpanel !== mapSubView; });
   }
   function syncChips() {
     $$('.mx-chips [data-toggle]').forEach(btn => btn.setAttribute('aria-pressed', String(!!state.show[btn.dataset.toggle])));
@@ -2846,7 +2867,7 @@
   function syncSegs() {
     $$('#cameraSeg button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.camera === state.camera)));
     $$('#fileSeg button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.file === state.file)));
-    $$('#demoSeg button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.demo === state.demoLayer)));
+    demoSel.value = state.demoLayer;
     downloadBtn.textContent = `Скачать ${state.file}`;
   }
   function applyObjectScale(key, desired, boxOverride) {
@@ -3001,7 +3022,7 @@
     objX.value = String(Math.round(b.x * 10) / 10); objY.value = String(Math.round(b.y * 10) / 10);
   }
   function syncControls() {
-    syncTabs(); syncStyleUI(); syncSheetUI(); syncFrameUI(); syncProjectionUI(); syncGridUI(); syncTextUI(); syncChips(); syncSegs();
+    syncTabs(); syncStyleUI(); syncSheetUI(); syncFrameUI(); syncProjectionUI(); syncGridUI(); syncMapSubUI(); syncTextUI(); syncChips(); syncSegs();
     updateMeta();
     resetLayoutBtn.hidden = Object.keys(state.positions).length === 0;
     resetCropBtn.hidden = !hasCrop(state.crop);
@@ -3378,11 +3399,15 @@
     $('#refreshBtn').addEventListener('click', () => flashCapture('Захват вида…', () => showToast('Вид обновлён')));
 
     // Пример карты
-    $('#demoSeg').addEventListener('click', e => {
-      const btn = e.target.closest('button[data-demo]'); if (!btn || state.demoLayer === btn.dataset.demo) return;
-      state.demoLayer = btn.dataset.demo; state.legendOrder = []; state.legendHidden = [];
+    demoSel.addEventListener('change', () => {
+      if (state.demoLayer === demoSel.value) return;
+      state.demoLayer = demoSel.value; state.legendOrder = []; state.legendHidden = [];
       invalidateTilePlan();
       syncSegs(); syncProjectionUI(); renderThumbs(); render(); syncObjectUI(); queueTilesForView();
+    });
+    mapSubTabs.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-map-sub]'); if (!btn) return;
+      mapSubView = btn.dataset.mapSub; syncMapSubUI();
     });
 
     // Формат файла и скачивание

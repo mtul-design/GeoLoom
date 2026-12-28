@@ -276,6 +276,7 @@ with sync_playwright() as pw:
     p.click('#resetAllBtn'); p.wait_for_timeout(250)
     p.click('#tabObject'); p.wait_for_timeout(80)
     p.click('#objectPick [data-select="legend"]'); p.wait_for_timeout(120)
+    p.evaluate("() => { const f=document.querySelector('#objContentFold'); if (f) f.open = true; }"); p.wait_for_timeout(60)
     assert p.locator('#legendItemsWrap').is_visible()
     assert p.locator('#legendItemsList .legend-order-row').count() == 3
     first_label = p.locator('#legendItemsList .legend-order-label').first.inner_text()
@@ -303,6 +304,7 @@ with sync_playwright() as pw:
 
     # --- Coordinate labels + font size + font family + placement + magnetic ---
     p.click('#tabText'); p.wait_for_timeout(80)
+    p.evaluate("() => { const f=document.querySelector('#coordTextFold'); if (f) f.open = true; }"); p.wait_for_timeout(60)
     set_range('#coordFontRange', 3.2)
     assert abs(geom()['state']['coordFont'] - 3.2) < 1e-6 and p.inner_text('#coordFontOut') == '3,2 мм'
     p.select_option('#coordFontFamily', 'serif'); p.select_option('#coordWeight', '700')
@@ -320,6 +322,7 @@ with sync_playwright() as pw:
     p.click('.chip[data-toggle="mag"]'); p.wait_for_timeout(120)
     assert geom()['state']['show']['mag'] is True
     p.click('#tabObject'); p.click('#objectPick [data-select="north"]'); p.wait_for_timeout(100)
+    p.evaluate("() => { const a=document.querySelector('#objAppearanceFold'), c=document.querySelector('#objContentFold'); if (a) a.open=true; if (c) c.open=true; }"); p.wait_for_timeout(60)
     assert p.locator('#declinationRange').count() == 0 and p.locator('#objMagnetWrap').count() == 0
     assert p.locator('#objNorthMag').is_checked() and p.locator('#objNorthMag').is_visible()
     center_dec = p.evaluate("() => __exportProto.magCenter()")
@@ -338,6 +341,7 @@ with sync_playwright() as pw:
     # --- Расширенные настройки объектов: шрифт, цвета, поворот, слой, блокировка, масштаб ---
     p.click('#resetAllBtn'); p.wait_for_timeout(240)
     p.click('#tabObject'); p.click('#objectPick [data-select="title"]'); p.wait_for_timeout(100)
+    p.evaluate("() => { const a=document.querySelector('#objAppearanceFold'), c=document.querySelector('#objContentFold'); if (a) a.open=true; if (c) c.open=true; }"); p.wait_for_timeout(60)
     base_title = geom()['layout']['title']
     assert p.locator('.obj-specific[data-obj-only="title"]').is_visible()
     assert not p.locator('.obj-specific[data-obj-only="legend"]').is_visible()
