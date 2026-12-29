@@ -383,6 +383,15 @@ def run(pw, port):
     p.select_option('#mapExportGridStyle', 'cross'); h_cross = stats(p)['hash']; assert h_cross != hgrid
     p.select_option('#mapExportGridStyle', 'dashed'); assert stats(p)['hash'] != h_cross
     p.select_option('#mapExportGridStyle', 'solid')
+    original = stats(p)['hash']
+    p.fill('#mx-lineColor', '#ff0055')
+    lines = stats(p)['hash']
+    assert lines != original
+    p.fill('#mx-textColor', '#00ff88')
+    assert stats(p)['hash'] != lines
+    assert p.evaluate("JSON.parse(localStorage['geo.mapExport']).grid.customText")
+    p.click('#mx-resetPaint')
+    assert stats(p)['hash'] == original
     p.select_option('#mapExportGridLabelPos', 'all')
     p.select_option('#mapExportGridFormat', 'dms'); h_dms = stats(p)['hash']
     assert any('″' in s for s in p.evaluate('MapExport.labels()'))

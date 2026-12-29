@@ -123,6 +123,10 @@
     return round ? Math.round(c * 10) / 10 : c;
   }
   function num2(v, def, a, b) { const n = Number(v); return Number.isFinite(n) ? round2(clamp(n, a, b)) : def; }
+  const gridPaint = {
+    lineColor: '#ffffff', lineWidth: .34, opacity: 86, outline: true,
+    textColor: '#ffffff', haloColor: '#081218', haloWidth: 0, customText: false
+  };
   function normHex(v) {
     const s = String(v == null ? '' : v).trim();
     if (!s.startsWith('#')) return null;
@@ -220,7 +224,7 @@
       overflow: false, overflowOffset: 10, map: { x: 0, y: 0, scale: 1 },
       show: { frame: true, title: true, legend: true, scale: true, north: true, grid: false, mag: false, meridians: false, coordGrid: true },
       frame: { lines: 1, minute: false, subdivisions: true, corners: false, labels: 'top-left', neighbors: false, nomenclature: '', width: .5, color: '', inset: 0, gap: 1.5 },
-      grid: { mode: 'geo', stepLon: 0, stepLat: 0, stepMeters: 50, style: 'solid', format: 'dd', rotation: 0, labels: 'top-left' },
+      grid: { ...gridPaint, mode: 'geo', stepLon: 0, stepLat: 0, stepMeters: 50, style: 'solid', format: 'dd', rotation: 0, labels: 'top-left' },
       coordFont: 3.2, coordFontFamily: 'auto', coordWeight: 600, coordPlace: 'inside', coordOffsetX: 0, coordOffsetY: 0,
       scaleCfg: { numeric: true, named: false, linear: true, transverse: false, units: ['km'], manualDenom: 0 },
       northCfg: { trueN: true, magnetic: true, gridN: false, diagram: false },
@@ -313,6 +317,12 @@
     };
     const gr = isObj(get('grid')) ? get('grid') : {};
     out.grid = {
+      lineColor: normHex(gr.lineColor) || gridPaint.lineColor,
+      lineWidth: num(gr.lineWidth, .34, .05, 2, false), opacity: num(gr.opacity, 86, 0, 100),
+      outline: bool(gr.outline, true), customText: bool(gr.customText, false),
+      textColor: normHex(gr.textColor) || gridPaint.textColor,
+      haloColor: normHex(gr.haloColor) || gridPaint.haloColor,
+      haloWidth: num(gr.haloWidth, 0, 0, 2, false),
       mode: pick(gr.mode, ['geo', 'rect', 'utm', 'gk'], 'geo'), stepLon: num(gr.stepLon, 0, 0, 30), stepLat: num(gr.stepLat, 0, 0, 30),
       stepMeters: clamp(Math.round(num(gr.stepMeters, 50, 1, 500, false)), 1, 500),
       style: pick(gr.style, ['solid', 'dashed', 'cross'], 'solid'), format: pick(gr.format, ['dd', 'dms', 'ddm'], 'dd'),
@@ -1184,10 +1194,12 @@
     const gridLines = [], labels = [];
     c.save(); c.font = fontStr(weight, fs, family); c.textBaseline = 'middle'; c.lineJoin = 'round';
     if (state.show.coordGrid) {
-      const gcol = 'rgba(255,255,255,.86)';
+      const alpha = gcfg.opacity / 100, gcol = hexToRgba(gcfg.lineColor, alpha);
       const strokeGrid = () => {
-        c.strokeStyle = 'rgba(6,20,30,.68)'; c.lineWidth = .74; c.stroke();
-        c.strokeStyle = gcol; c.lineWidth = .34; c.stroke();
+        if (gcfg.outline) {
+          c.strokeStyle = hexToRgba('#06141e', alpha * .79); c.lineWidth = gcfg.lineWidth + .4; c.stroke();
+        }
+        c.strokeStyle = gcol; c.lineWidth = gcfg.lineWidth; c.stroke();
       };
       c.save(); roundRectPath(c, F.x, F.y, F.w, F.h, st.mapRadius); c.clip();
       if (gcfg.style !== 'cross') {
@@ -1211,7 +1223,13 @@
       c.save(); if (angle) { c.translate(x, y); c.rotate(angle * Math.PI / 180); } else c.translate(x, y);
       c.textAlign = align; c.lineWidth = Math.max(.55, fs * .34); c.lineJoin = 'round';
       c.strokeStyle = outside ? hexToRgba(effectivePaper(), .9) : 'rgba(8,18,24,.72)';
-      c.strokeText(text, 0, 0); c.fillStyle = outside ? st.ink : '#ffffff'; c.fillText(text, 0, 0); c.restore();
+      if (gcfg.customText) {
+        c.strokeStyle = gcfg.haloColor;
+        if (gcfg.haloWidth > 0) { c.lineWidth = gcfg.haloWidth * 2; c.strokeText(text, 0, 0); }
+        c.fillStyle = gcfg.textColor;
+      } else {
+        c.strokeText(text, 0, 0); c.fillStyle = outside ? st.ink : '#ffffff';
+      } c.fillText(text, 0, 0); c.restore();
       labels.push(text);
     };
     const lonPad = fs * 4.6, latPad = fs * 3.0, lonLabels = [], latLabels = [];
@@ -2240,6 +2258,25 @@
         <div class="mx-field" id="mapExportGridMeterStepWrap" hidden><label for="mapExportGridStepMeters">Шаг сетки, км</label><input type="number" id="mapExportGridStepMeters" min="1" max="500" step="1" value="50"></div>
         <div class="mx-field"><label class="field-head" for="mapExportGridRotation"><span>Поворот подписей</span><output id="mapExportGridRotationOut">0°</output></label><input type="range" id="mapExportGridRotation" min="-90" max="90" step="5" value="0"></div>
         <p class="hint">До 45° — все подписи, больше — только боковые. Шаг 0 — авто.</p>
+        <fieldset class="mx-grid-paint"><legend>Стиль линий</legend>
+          <div class="grid-2">
+            <label>Цвет линии<input type="color" id="mx-lineColor"></label>
+            <label>Толщина, мм<input type="number" id="mx-lineWidth" min="0.05" max="2" step="0.01"></label>
+          </div>
+          <label class="field-head" for="mx-opacity">Непрозрачность<output id="mx-opacityOut"></output></label>
+          <input type="range" id="mx-opacity" min="0" max="100">
+          <label class="mx-check"><input type="checkbox" id="mx-outline">Тёмная обводка</label>
+        </fieldset>
+        <fieldset class="mx-grid-paint"><legend>Стиль подписей</legend>
+          <label class="mx-check"><input type="checkbox" id="mx-customText">Свои цвета вместо автоматических</label>
+          <div class="grid-2">
+            <label>Текст<input type="color" id="mx-textColor"></label>
+            <label>Ореол<input type="color" id="mx-haloColor"></label>
+          </div>
+          <label class="field-head" for="mx-haloWidth">Ширина ореола<output id="mx-haloWidthOut"></output></label>
+          <input type="range" id="mx-haloWidth" min="0" max="2" step="0.05">
+        </fieldset>
+        <button type="button" id="mx-resetPaint">Сбросить оформление сетки</button>
         </div>
       </div>
 
@@ -2616,7 +2653,17 @@
     $('#mapExportSystemWrap').hidden = state.projection !== 'utm';
     $('#mapExportProjection').disabled = $('#mapExportSystem').disabled = state.camera !== 'top';
   }
+  function syncGridPaint() {
+    for (const key of Object.keys(gridPaint)) {
+      const input = $('#mx-' + key);
+      if (input.type === 'checkbox') input.checked = state.grid[key];
+      else input.value = state.grid[key];
+    }
+    $('#mx-opacityOut').textContent = state.grid.opacity + '%';
+    $('#mx-haloWidthOut').textContent = state.grid.haloWidth.toLocaleString('ru-RU') + ' мм';
+  }
   function syncGridUI() {
+    syncGridPaint();
     const g = state.grid; if (!$('#mapExportGridMode')) return;
     $('#mapExportGridMode').value = g.mode; $('#mapExportGridStyle').value = g.style; $('#mapExportGridFormat').value = g.format; $('#mapExportGridLabelPos').value = g.labels;
     $('#mapExportGridStepLon').value = String(g.stepLon); $('#mapExportGridStepLat').value = String(g.stepLat); $('#mapExportGridStepMeters').value = String(g.stepMeters);
@@ -3038,6 +3085,19 @@
       });
     }
     on('#mapExportGridMode', 'change', () => { state.grid.mode = pick($('#mapExportGridMode').value, ['geo', 'rect', 'utm', 'gk'], 'geo'); saveState(); syncGridUI(); render(); });
+    for (const key of Object.keys(gridPaint)) {
+      const id = '#mx-' + key, input = $(id);
+      on(id, input.type === 'number' ? 'change' : 'input', () => {
+        if (input.type === 'checkbox') state.grid[key] = input.checked;
+        else if (input.type === 'color') state.grid[key] = input.value;
+        else state.grid[key] = num(input.value, gridPaint[key], +input.min, +input.max, false);
+        if (['textColor', 'haloColor', 'haloWidth'].includes(key)) state.grid.customText = true;
+        syncGridPaint(); saveState(); render();
+      });
+    }
+    on('#mx-resetPaint', 'click', () => {
+      Object.assign(state.grid, gridPaint); syncGridPaint(); saveState(); render();
+    });
     on('#mapExportGridStyle', 'change', () => { state.grid.style = pick($('#mapExportGridStyle').value, ['solid', 'dashed', 'cross'], 'solid'); saveState(); render(); });
     on('#mapExportGridFormat', 'change', () => { state.grid.format = pick($('#mapExportGridFormat').value, ['dd', 'dms', 'ddm'], 'dd'); saveState(); render(); });
     on('#mapExportGridLabelPos', 'change', () => { state.grid.labels = $('#mapExportGridLabelPos').value === 'all' ? 'all' : 'top-left'; saveState(); render(); });
