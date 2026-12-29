@@ -14,11 +14,12 @@ function paintNodes(){
  const key=[mode,route,draftStyle,draftShape,editId,preview,rows,book,nodeIndex,innerWidth,innerHeight,GeoScene.projectionRevision()];
  if(nodeKey&&key.every((v,i)=>v===nodeKey[i]))return;
  const r=preview||activeObject();
- if(!r||(editId&&!isVisible(r))||!vertexMode(r.kind)||r.showPoints===false)return clearNodes();
+ if(!r||r.threeD||(editId&&!isVisible(r))||!vertexMode(r.kind)||r.showPoints===false)return clearNodes();
  nodeKey=key;
+ const flat=GeoScene.vertexPlane(r);
  let count=0;
  function mark(p,index,insert){
-  const pt=map.project(p);
+  const pt=flat?flat.screen(p):map.project(p);
   if(pt.x<0||pt.y<0||pt.x>innerWidth||pt.y>innerHeight||map.transform.isLocationOccluded(maplibregl.LngLat.convert(p)))return;
   let b=nodes.children[count++];
   if(!b){b=document.createElement('button');nodes.append(b)}
@@ -61,7 +62,7 @@ nodes.onpointerdown=e=>{
  if(e.button||vertexDrag||writing)return;
  e.preventDefault();
  const i=+e.target.dataset.index,r=activeObject(),insert=e.target.matches('.insert');
- vertexDrag={id:e.pointerId,r,i,insert,start:xy(e)};
+ vertexDrag={flat:GeoScene.vertexPlane(r),id:e.pointerId,r,i,insert,start:xy(e)};
  nodeIndex=i;syncEditUI();
  if(e.isTrusted)nodes.setPointerCapture(e.pointerId);
  if(insert)nodes.onpointermove(e);
@@ -69,9 +70,8 @@ nodes.onpointerdown=e=>{
 };
 nodes.onpointermove=e=>{
  const h=vertexDrag;if(!h||h.id!==e.pointerId)return;
- const pt=xy(e),ll=surface(pt);
- if(!ll||(!h.insert&&pt.dist(h.start)<1)){previewObject(null);return}
- const pos=ll.wrap().toArray();
+ const pt=xy(e),pos=h.flat?h.flat.position(pt):surface(pt)?.wrap().toArray();
+ if(!pos||(!h.insert&&pt.dist(h.start)<1)){previewObject(null);return}
  const pts=h.r.pts.slice();pts.splice(h.i,h.insert?0:1,pos);
  previewObject({...h.r,pts})
 };

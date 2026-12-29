@@ -225,12 +225,14 @@ def main_flow(p, ev):
     confirm_delete.click()
     wait(p, 'rows[0].deleted===true && document.querySelector("#editorBar").hidden')
 
-    # Rectangle: size and height fields stay; move/rotate live on the tool icons only.
+    # Rectangle: size, surface and height fields stay; move/rotate live on the tool icons only.
     ev('startShapeEdit(rows[1])')
     p.locator('#editorBar').wait_for(state='visible')
     assert p.locator('#editName').input_value() == 'Участок А'
     assert p.locator('#editFavorite').get_attribute('aria-pressed') == 'true'
-    assert p.locator('#editFields .editRow').count() == 2
+    assert p.locator('#editFields .editRow').count() == 3
+    assert p.locator('#followTerrain').is_visible()
+    assert not p.is_checked('#followTerrain')
     assert p.locator('#editFields').get_by_text('Перемещение', exact=True).count() == 0
     assert p.locator('#editFields').get_by_text('Поворот', exact=True).count() == 0
     assert p.locator('#editFields').get_by_text('Отсчёт', exact=True).count() == 0

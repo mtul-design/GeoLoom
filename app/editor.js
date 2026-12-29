@@ -46,8 +46,9 @@ function parseDraftBackup(raw){
  if(s.mode==='pin'&&s.route.length>1||s.mode==='line'&&s.route.length>2||shape&&s.route.length)throw Error();
  for(const style of [s.draftStyle,s.draftShape].filter(Boolean)){
   for(const key of ['color','stroke'])if(style[key]!=null&&!validColor(style[key]))throw Error();
-  for(const key of ['divisions','showPoints'])if(style[key]!=null&&typeof style[key]!=='boolean')throw Error();
+  for(const key of ['divisions','showPoints','followTerrain'])if(style[key]!=null&&typeof style[key]!=='boolean')throw Error();
   for(const key of ['opacity','fillOpacity','strokeOpacity'])if(style[key]!=null&&(!Number.isFinite(style[key])||style[key]<0||style[key]>100))throw Error();
+  if(style.angle!=null&&!Number.isFinite(style.angle))throw Error();
   if(style.level!=null&&!Number.isFinite(style.level)||style.unit!=null&&typeof style.unit!=='string')throw Error()
  }
  if(s.mode==='pin'&&(!form||!strings([form.lat,form.lon])||!Array.isArray(form.values)||!form.values.length||
@@ -60,7 +61,7 @@ function parseDraftBackup(raw){
  }
  return s
 }
-const DRAFT_STYLE_FIELDS=['color','opacity','fillOpacity','stroke','strokeOpacity','divisions','showPoints','baseMode','base','level','unit'];
+const DRAFT_STYLE_FIELDS=['color','opacity','fillOpacity','stroke','strokeOpacity','divisions','showPoints','followTerrain','angle','baseMode','base','level','unit'];
 function draftStyleOf(r){
  return Object.fromEntries(DRAFT_STYLE_FIELDS.filter(k=>r[k]!==undefined).map(k=>[k,r[k]]))
 }
@@ -80,7 +81,7 @@ function pendingEditCopy(){
  }
  if(!dirty)return null;
  const shape=isShape(r);
- return {mode:r.kind+(r.threeD?'3d':''),route:shape?[]:r.pts,draftShape:shape?{...r,id:'draft',hidden:false}:null,
+ return {mode:r.kind+(shape&&r.threeD?'3d':''),route:shape?[]:r.pts,draftShape:shape?{...r,id:'draft',hidden:false}:null,
   draftTarget:{layerId:r.layerId,folderId:r.folderId||''},draftColor:rowColor(r),draftStyle:draftStyleOf(r),
   draftName:name,draftNote:note,draftFavorite:!!r.favorite,editTool:shape?'move':'vertices',
   sizeStage:shape?'confirm':'',nodeIndex:-1,pinForm}
@@ -138,7 +139,7 @@ function startShapeEdit(r){
  if(!r){notify('Выберите объект на карте или в списке');return false}
  if(!editable(r)){notify('Сначала покажите объект и разблокируйте слой');return false}
  if(!choose(''))return false;
- showObjects();editId=selected=r.id;editTool=vertexMode(r.kind)?'vertices':r.kind==='pin'?'':'move';
+ showObjects();editId=selected=r.id;editTool=vertexMode(r.kind)&&!r.threeD?'vertices':r.kind==='pin'?'':'move';
  layersOpen(false);refresh();return true
 }
 function stopShapeEdit(){resetEditor();refresh()}
@@ -329,11 +330,13 @@ function editDimensions(r,box){
   return
  }
  if(r.kind==='polygon'){
-  const [w,d]=Geo.bounds(r);
+  const [w,d]=Geo.bounds(r,true);
   box.append(
    compactField('X',w,n=>applyObject(Geo.scale(r,n,d)),{id:'dimX',unit:'м',positive:true,title:'Ширина X, м'}),
    compactField('Y',d,n=>applyObject(Geo.scale(r,w,n)),{id:'dimY',unit:'м',positive:true,title:'Глубина Y, м'})
-  );return
+  );
+  if(r.threeD)box.append(compactField('Z',r.height,height=>applyObject({...r,height}),{id:'dimZ',unit:'м',positive:true,title:'Высота призмы, м'}));
+  return
  }
  if(r.kind==='pin')return;
  function dim(tag,k,value=r[k],factor=1,title=tag){
@@ -361,14 +364,44 @@ function editDimensions(r,box){
  }
  if(r.threeD&&!r.cube&&r.kind!=='sphere')dim('Высота','height',r.height,1,'Высота тела, м')
 }
+function surfaceOptions(r,box){
+ const options=document.createElement('div');
+ function toggle(id,text,checked,change){
+  const label=document.createElement('label'),input=document.createElement('input');
+  label.className='surfaceOption';
+  input.type='checkbox';input.id=id;input.checked=checked;
+  input.onchange=()=>change(input.checked);
+  label.append(input,' '+text);options.append(label)
+ }
+ if(!r.threeD)toggle('followTerrain','Повторять рельеф',r.followTerrain!==false&&r.baseMode!=='sea',followTerrain=>{
+  const next={...r,followTerrain};
+  if(followTerrain&&r.baseMode==='sea'){
+   const ground=map.terrain?GeoScene.elevation(Geo.center(r)):0;
+   if(ground===null){notify('Нет данных высоты для смены отсчёта');syncEditUI();return}
+   next.baseMode='terrain';next.base=(r.base??0)-ground
+  }
+  applyObject(next)
+ });
+ if(r.kind==='polygon'&&editId)toggle('polygonVolume','Объёмный объект',!!r.threeD,async threeD=>{
+  const next={...r,threeD};
+  if(threeD){
+   next.q=Geo.orientation(r);
+   next.height=r.height||20
+  }else next.q=undefined;
+  if(await applyObject(next)){
+   nodeIndex=-1;editTool=threeD?'move':'vertices';syncEditUI();draw()
+  }
+ });
+ if(options.childElementCount)box.append(editRow('Форма',options))
+}
 function editHeight(r,box){
  const wrap=document.createElement('label');wrap.className='editMini editMiniSelect';
  const select=document.createElement('select');select.setAttribute('aria-label','Отсчёт высоты');select.title='Отсчёт высоты';
  select.add(new Option('Рельеф','terrain'));select.add(new Option('Море','sea'));select.value=r.baseMode||'terrain';
  select.onchange=()=>{
-  const ground=GeoScene.elevation(Geo.center(r));
+  const ground=!map.terrain&&(r.followTerrain===false||r.kind==='polygon'&&r.threeD)?0:GeoScene.elevation(Geo.center(r));
   if(ground===null){select.value=r.baseMode||'terrain';notify('Нет данных высоты для смены отсчёта');return}
-  applyObject({...r,baseMode:select.value,base:(r.base||0)+(select.value==='sea'?ground:-ground)})
+  applyObject({...r,...(!r.threeD&&select.value==='sea'?{followTerrain:false}:{}),baseMode:select.value,base:(r.base||0)+(select.value==='sea'?ground:-ground)})
  };
  wrap.append(select);
  box.append(wrap,compactField(r.baseMode==='sea'?'Отметка':'Смещение',r.base||0,base=>applyObject({...r,base}),{id:'barBase',unit:'м',title:r.baseMode==='sea'?'Отметка, м':'Смещение, м'}))
@@ -606,7 +639,7 @@ function renderTools(r,canEdit){
  const box=$('editModes');box.replaceChildren();
  if(editId&&r.hidden){box.hidden=true;return}
  const tools=[];
- if(vertexMode(r.kind))tools.push(['vertices','Вершины']);
+ if(vertexMode(r.kind)&&!r.threeD)tools.push(['vertices','Вершины']);
  if(canEdit)tools.push(['move','Переместить']);
  if(canEdit&&r.kind!=='pin')tools.push(['rotate','Повернуть']);
  if(canEdit&&areaRow(r))tools.push(['size','Размер']);
@@ -706,11 +739,12 @@ function renderFields(r,canEdit,vertexOnly=false){
    box.append(editRow('Непрозрачность',group));
    ImageOverlay.editCorners(r,box)
   }else if(areaRow(r)){
+   surfaceOptions(r,box);
    const hBox=document.createElement('div');editHeight(r,hBox);
    if(hBox.childElementCount)box.append(editRow('Высота',hBox))
   }
  }
- if(vertexMode(r.kind)&&editTool==='vertices')renderVertexCoords(r,box)
+ if(!r.threeD&&vertexMode(r.kind)&&editTool==='vertices')renderVertexCoords(r,box)
 }
 function syncProfileRow(){
  if(typeof Profile==='undefined')return;

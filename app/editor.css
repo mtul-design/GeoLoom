@@ -135,6 +135,8 @@ nav button:disabled:hover{background:transparent;color:var(--text)}
  color:color-mix(in srgb,var(--muted) 86%,var(--text))
 }
 .editRowFields{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.surfaceOption{display:flex;align-items:center;gap:7px;min-height:26px;font-size:12px;cursor:pointer}
+.surfaceOption input{width:15px;height:15px;margin:0;accent-color:var(--water);cursor:pointer}
 .editMini{
  flex:1 1 100px;min-width:0;height:33px;display:flex;align-items:center;
  border:1px solid var(--rule);border-radius:9px;background:var(--bg);

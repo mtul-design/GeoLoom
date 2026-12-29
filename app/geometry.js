@@ -19,7 +19,17 @@ const Geo=(()=>{
   const pts=r.pts,[x,y]=pts[0];
   if(!free(r))return [x,y];
   const [l,b,u,t]=extent(pts.map(([lon,lat])=>[wrap(lon-x),lat]));
-  return [wrap(x+(l+u)/2),(b+t)/2]
+  let c=[wrap(x+(l+u)/2),(b+t)/2];
+  // Recover the box in object coordinates so asymmetric outlines do not
+  // orbit a different pivot after each turn. Longitude scale depends on latitude.
+  if(r.angle)for(let i=0;i<4;i++){
+   const {xy,ll}=plane(c);
+   const [left,bottom,right,top]=extent(pts.map(p=>spin(xy(p),-r.angle)));
+   const delta=spin([(left+right)/2,(bottom+top)/2],r.angle);
+   if(Math.hypot(...delta)<1e-7)break;
+   c=ll(delta)
+  }
+  return c
  }
  function plane(c){
   const [lon,lat]=c,mx=m*Math.cos(lat*rad);
@@ -40,15 +50,31 @@ const Geo=(()=>{
   const d=Math.atan2(Math.sin(a)*Math.sin(arc)*Math.cos(p),Math.cos(arc)-Math.sin(p)*h);
   return [wrap(lon+d/rad),Math.asin(Math.min(1,Math.max(-1,h)))/rad]
  }
- function bounds(r){
-  const c=center(r),pts=free(r)?r.pts.map(plane(c).xy):footprint(r);
+ function spin([x,y],degrees){
+  const a=degrees*rad,s=Math.sin(a),c=Math.cos(a);
+  return [x*c-y*s,x*s+y*c]
+ }
+ function localContour(r){
+  const {xy}=plane(center(r));
+  return r.pts.map(p=>spin(xy(p),-(r.angle??0)))
+ }
+ function bounds(r,local=false){
+  const pts=free(r)?(local?localContour(r):r.pts.map(plane(center(r)).xy)):footprint(r);
   const [l,b,u,t]=extent(pts);
   return [u-l,t-b]
  }
  function scale(r,width,depth){
-  const [w,d]=bounds(r),sx=positive(width)/positive(w),sy=positive(depth)/positive(d);
-  const {xy,ll}=plane(center(r));
-  return {...r,pts:r.pts.map(xy).map(([x,y])=>ll([x*sx,y*sy]))}
+  const [w,d]=bounds(r,true),sx=positive(width)/positive(w),sy=positive(depth)/positive(d);
+  const {ll}=plane(center(r));
+  return {...r,pts:localContour(r).map(([x,y])=>ll(spin([x*sx,y*sy],r.angle??0)))}
+ }
+ function moveLocal(r,axis,meters){
+  const i=['X','Y','Z'].indexOf(axis);
+  if(i<0||(!r.threeD&&i===2)||!Number.isFinite(meters))throw Error('Недопустимое смещение');
+  const delta=orient(r,[0,1,2].map(j=>i===j?meters:0));
+  const next=moveTo(r,plane(center(r)).ll(delta));
+  if(r.threeD)next.base=(r.base??0)+delta[2];
+  return next
  }
  function move(r,axis,meters){
   if(!Number.isFinite(meters))throw Error('Нужно конечное смещение в метрах');
@@ -97,7 +123,8 @@ const Geo=(()=>{
   return v.map((n,i)=>n+2*(q[3]*a[i]+b[i]))
  }
  function orient(r,v){return transform(orientation(r),v)}
- function rotate(r,axis,degrees){
+ function rotateLocal(r,axis,degrees){return rotate(r,axis,degrees,true)}
+ function rotate(r,axis,degrees,local=false){
   if(!Number.isFinite(degrees))throw Error('Нужен конечный угол в градусах');
   const i=['X','Y','Z'].indexOf(axis);
   if(i<0||(!r.threeD&&i!==2)||r.kind==='pin')throw Error('Ось недоступна');
@@ -110,10 +137,10 @@ const Geo=(()=>{
    }
    return next
   }
-  // Left multiplication rotates about the map axis, even after earlier tilts.
+  // Right multiplication composes the turn in the object's own frame.
   const q=orientation(r),half=degrees*rad/2,v=[0,0,0],w=Math.cos(half);
   v[i]=Math.sin(half);
-  const product=cross(v,q).map((n,j)=>n+v[j]*q[3]+q[j]*w);
+  const product=(local?cross(q,v):cross(v,q)).map((n,j)=>n+v[j]*q[3]+q[j]*w);
   product.push(w*q[3]-v[i]*q[i]);
   return reorient(r,unit(product))
  }
@@ -139,6 +166,10 @@ const Geo=(()=>{
   })
  }
  function profile(r){
+  if(r.kind==='polygon'){
+   const contour=localContour(r);
+   return signedArea(contour)<0?contour.reverse():contour
+  }
   if(r.imageId&&r.imageQuad?.length===4)return r.imageQuad.map(([x,y])=>[x*r.width,y*r.depth]);
   if(r.kind==='rectangle'||r.kind==='square'){
    const x=r.kind==='square'?positive(r.size)/Math.SQRT2:positive(r.width)/2;
@@ -280,8 +311,8 @@ const Geo=(()=>{
   if(!Math.abs(signedArea(shape)))throw Error('Нулевая площадь полигона')
  }
  // Ear clipping for simple contours. Indices preserve each vertex's own DEM height.
- function triangles(pts){
-  const p=polygonPlane(pts);
+ function triangles(pts,local=false){
+  const p=local?pts:polygonPlane(pts);
   const ids=p.map((_,i)=>i),out=[];
   if(signedArea(p)<0)ids.reverse();
   let budget=5000000;
@@ -303,6 +334,6 @@ const Geo=(()=>{
   }
   return out
  }
- return {imageProfile,ring,rotate,move,moveTo,reset,scale,center,bounds,validatePolygon,area,orient,pivot,solid,sphere,cross,triangles};
+ return {plane,orientation,profile,moveLocal,rotateLocal,imageProfile,ring,rotate,move,moveTo,reset,scale,center,bounds,validatePolygon,area,orient,pivot,solid,sphere,cross,triangles};
 })();
 if(typeof module!=='undefined')module.exports=Geo;

@@ -63,7 +63,7 @@ function drawingFeatures(r,out){
   return
  }
  if(areaRow(r)&&!(kind==='polygon'&&pts.length<3)){
-  if(r.threeD||r.baseMode==='sea'||r.base)return;
+  if(r.threeD||r.followTerrain===false||r.baseMode==='sea'||r.base)return;
   const edge=(r.strokeOpacity??r.opacity??100)/100,fill=rowFillAlpha(r);
   if(fill||edge)put('area','Polygon',[Geo.ring(r)],{stroke:r.stroke||props.color,edge,alpha:r.imageId?0:fill});
   return
@@ -95,7 +95,7 @@ function draw(){
   for(const r of visible)drawingFeatures(r,features);
   source.setData({type:'FeatureCollection',features});
   const order=new Map(book.layers.map((l,i)=>[l.id,i]));
-  const raised=visible.filter(r=>areaRow(r)&&(r.threeD||r.baseMode==='sea'||r.base)).sort((a,b)=>order.get(b.layerId)-order.get(a.layerId));
+  const raised=visible.filter(r=>areaRow(r)&&(r.threeD||r.followTerrain===false||r.baseMode==='sea'||r.base)).sort((a,b)=>order.get(b.layerId)-order.get(a.layerId));
   lastDrawing={key,raised:raised.map(r=>layerOf(r.layerId)?.locked?{...r,locked:true}:r)};
   Analysis.update()
  }

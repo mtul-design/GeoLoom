@@ -51,14 +51,17 @@ const GeoScene=(()=>{
   return null
  }
  function raised(r){
-  return r.threeD||(!['pin','line','path'].includes(r.kind)&&(r.baseMode==='sea'||r.base))
+  return r.threeD||r.followTerrain===false||(!['pin','line','path'].includes(r.kind)&&(r.baseMode==='sea'||r.base))
+ }
+ function levelPlane(r){
+  return r.followTerrain===false||r.kind==='polygon'&&r.threeD
  }
  function ready(r){
-  if(r.baseMode==='sea'||!raised(r))return true;
-  return r.threeD?elevation(Geo.center(r))!==null:Geo.ring(r).every(p=>elevation(p)!==null)
+  if(r.baseMode==='sea'||!raised(r)||(!map.terrain&&levelPlane(r)))return true;
+  return r.threeD||r.followTerrain===false?elevation(Geo.center(r))!==null:Geo.ring(r).every(p=>elevation(p)!==null)
  }
  function ground(r,p){
-  if(r.baseMode==='sea'||!raised(r)&&!map.terrain)return 0;
+  if(r.baseMode==='sea'||(!raised(r)||levelPlane(r))&&!map.terrain)return 0;
   return elevation(p)
  }
  // MapLibre's vertical-perspective globe maps the unit sphere to clip space.
@@ -77,6 +80,27 @@ const GeoScene=(()=>{
    return {clip:[u,v,w-16,w],screen:[(1+u/w)*tr.width/2,(1-v/w)*tr.height/2],depth:1-16/w}
   }
  }
+ // Use the same tangent plane for the outline, vertex markers and picking.
+ function vertexPlane(r){
+  if(r.kind!=='polygon'||r.followTerrain!==false||r.threeD||!r.pts.length)return null;
+  const c=Geo.center(r),coord=Geo.plane(c),project=frame(c,(ground(r,c)??0)+(r.base??0));
+  const o=project().clip,dx=sub(project(units[0]).clip,o),dy=sub(project(units[1]).clip,o);
+  return {
+   screen(p){
+    const [x,y]=project([...coord.xy(p),0]).screen;
+    return {x,y}
+   },
+   position(p){
+    const tr=map.transform,u=2*p.x/tr.width-1,v=1-2*p.y/tr.height;
+    const eq=a=>[a[0]-u*a[3],a[1]-v*a[3]],a=eq(dx),b=eq(dy),d=times(eq(o),-1);
+    const den=det(a,b);
+    if(Math.abs(den)<1e-10)return null;
+    const x=det(d,b)/den,y=det(a,d)/den;
+    if(o[3]+x*dx[3]+y*dy[3]<=0)return null;
+    try{return coord.ll([x,y])}catch{return null}
+   }
+  }
+ }
  function lighting(normal){
   return .75+.28*dot(normal,[-.5,.4,.75])/(norm(normal)||1)
  }
@@ -87,7 +111,7 @@ const GeoScene=(()=>{
    meshCache.set(r,result);
    return result
   }
-  const faces=[],edges=[],pts=r.threeD?Geo.solid(r):Geo.ring(r).slice(0,-1);
+  const faces=[],edges=[],pts=r.threeD?Geo.solid(r):r.followTerrain===false?Geo.profile(r).map(([x,y])=>Geo.orient(r,[x,y,0])):Geo.ring(r).slice(0,-1);
   const n=r.threeD?pts.length/2:pts.length;
   for(let i=0;i<n;i++){
    const j=(i+1)%n;
@@ -96,10 +120,13 @@ const GeoScene=(()=>{
     edges.push([i+n,j+n]);
     if(r.kind!=='circle')edges.push([i,i+n]);
     faces.push([i,j,j+n],[i,j+n,i+n]);
-    if(i>0&&j!==0)faces.push([0,j,i],[n,i+n,j+n])
+    if(r.kind!=='polygon'&&i>0&&j!==0)faces.push([0,j,i],[n,i+n,j+n])
    }
   }
-  if(!r.threeD)faces.push(...Geo.triangles(pts));
+  if(r.threeD&&r.kind==='polygon'){
+   for(const [a,b,c] of Geo.triangles(Geo.profile(r),true))faces.push([c,b,a],[a+n,b+n,c+n])
+  }
+  if(!r.threeD)faces.push(...Geo.triangles(pts,r.followTerrain===false));
   const faceLight=r.threeD?faces.map(([a,b,c])=>lighting(Geo.cross(sub(pts[b],pts[a]),sub(pts[c],pts[a])))):null;
   const result={pts,faces,edges,faceLight};
   meshCache.set(r,result);
@@ -109,12 +136,12 @@ const GeoScene=(()=>{
   const center=Geo.center(r),ll=maplibregl.LngLat.convert(center);
   if(map.transform.isLocationOccluded(ll))return null;
   const base=ground(r,center);
-  if(base===null&&r.threeD)return null;
+  if(base===null&&(r.threeD||r.followTerrain===false))return null;
   const toClip=frame(center,(base??0)+Geo.pivot(r)),o=toClip();
   if(o.clip[3]<=0)return null;
   const geometry=mesh(r),{pts}=geometry;
   let vertices;
-  if(r.threeD)vertices=pts.map(toClip);
+  if(r.threeD||r.followTerrain===false)vertices=pts.map(toClip);
   else{
    vertices=[];
    for(const p of pts){
@@ -233,7 +260,13 @@ const GeoScene=(()=>{
  let uploaded=-1,vertexCount=0,grounded=false,sampleRevision,provider;
  let handleView=-1,handleAxis;
  function prepare(gl){
-  const bodies=items.map(project).filter(Boolean).sort((a,b)=>b.w-a.w);
+  const bodies=items.map(r=>{
+   // Dragging a node can transiently cross an edge before validation on release.
+   if(r.kind==='polygon'&&r===active&&r===preview){
+    try{Geo.validatePolygon(r.pts)}catch{return null}
+   }
+   return project(r)
+  }).filter(Boolean).sort((a,b)=>b.w-a.w);
   const data=[],pick=[];
   for(const body of bodies)emit(body,data,pick);
   if(data.length){
@@ -267,7 +300,7 @@ const GeoScene=(()=>{
   if(active!==r||tool!==t)handleView=-1;
   active=r;tool=t;
   const next=rows.filter(v=>v.id!==r?.id&&drawable(v));
-  if(r&&drawable(r))next.push(r);
+  if(r&&drawable(r)&&(r.kind!=='polygon'||r.pts.length>=3))next.push(r);
   // Editor snapshots are immutable. Compare identity and order only on edits.
   if(next.length!==items.length||next.some((v,i)=>v!==items[i])){
    items=next;uploaded=-1;grounded=items.some(v=>v.baseMode!=='sea')
@@ -307,7 +340,7 @@ const GeoScene=(()=>{
  }
  function dimension(r,i){
   if(i===2)return r.height/2;
-  if(r.kind==='polygon')return Geo.bounds(r)[i]/2;
+  if(r.kind==='polygon')return Geo.bounds(r,true)[i]/2;
   if(r.kind==='square')return r.size/Math.SQRT2;
   if(['rectangle','ellipse'].includes(r.kind))return (i?r.depth:r.width)/2;
   return r.size
@@ -323,8 +356,7 @@ const GeoScene=(()=>{
   if(o.clip[3]<=0){svg.style.display='none';return}
   svg.style.display='';
   const size=tool==='size',turn=tool==='rotate';
-  const local=size&&r.kind!=='polygon';
-  const directions=units.map(v=>sub(project(local?Geo.orient(r,v):v).screen,o.screen));
+  const directions=units.map(v=>sub(project(Geo.orient(r,v)).screen,o.screen));
   const scale=Math.max(...directions.map(norm));
   if(!scale)return;
   const dimensions=size?[dimension(r,0),dimension(r,1),r.threeD?dimension(r,2):0]:[];
@@ -384,7 +416,7 @@ const GeoScene=(()=>{
   let next={...r};
   if(i===2)next.height=2*value;
   else if(r.kind==='polygon'){
-   const dims=Geo.bounds(r);
+   const dims=Geo.bounds(r,true);
    dims[i]=value*2;
    next=Geo.scale(r,...dims)
   }else if(['rectangle','ellipse'].includes(r.kind)){
@@ -446,8 +478,8 @@ const GeoScene=(()=>{
   try{
    h.error=null;
    if(norm(delta)<1||Math.abs(turn?value%360:value)<1e-8)h.next=null;
-   else if(turn)h.next=Geo.rotate(h.r,h.axis,value);
-   else if(h.tool==='move')h.next=Geo.move(h.r,h.axis,value);
+   else if(turn)h.next=Geo.rotateLocal(h.r,h.axis,value);
+   else if(h.tool==='move')h.next=Geo.moveLocal(h.r,h.axis,value);
    else h.next=resize(h.r,h.i,value);
    if(h.next&&typeof validateObject==='function')validateObject(h.next);
    tooltip.textContent=h.axis+' '+(value>=0?'+':'')+value.toLocaleString('ru-RU',{maximumFractionDigits:2})+(turn?'°':' м')
@@ -488,5 +520,5 @@ const GeoScene=(()=>{
    e.preventDefault();e.stopImmediatePropagation();finish(false)
   },true)
  }
- return {setup,update,hit,elevation,ready,projectionRevision,dragging:()=>!!drag};
+ return {vertexPlane,setup,update,hit,elevation,ready,projectionRevision,dragging:()=>!!drag};
 })();

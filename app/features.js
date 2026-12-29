@@ -20,7 +20,16 @@ function resolveType(types,name,index){
 }
 function validateObject(r){
  if(!r.pts.every(valid))throw Error('Координаты вне диапазона WGS 84');
- if(r.kind==='polygon')Geo.validatePolygon(r.pts);
+ if(r.followTerrain!=null&&typeof r.followTerrain!=='boolean')throw Error('Неверный режим рельефа');
+ if(r.kind==='polygon'){
+  Geo.validatePolygon(r.pts);
+  if(!Number.isFinite(r.angle??0))throw Error('Неверный угол');
+  if(r.threeD){
+   if(!Number.isFinite(r.height)||r.height<=0||r.height>500000)throw Error('Высота от 0 до 500 000 м, исключая 0');
+   if(!Array.isArray(r.q)||r.q.length!==4||!r.q.every(Number.isFinite)||Math.abs(Math.hypot(...r.q)-1)>1e-6)throw Error('Неверная ориентация призмы');
+  }
+  if(r.threeD||r.followTerrain===false)Geo.triangles(Geo.profile(r),true)
+ }
  if(r.kind==='line'||r.kind==='path'){
   if(r.pts.length<2||r.kind==='line'&&r.pts.length!==2)throw Error('Проверьте число точек');
   if(r.pts.some((p,i)=>i&&meters(p,r.pts[i-1])<1e-6))throw Error('Соседние точки должны отличаться')
@@ -50,6 +59,8 @@ function feature(r){
  let geometry;
  if(r.kind==='pin')geometry={type:'Point',coordinates:r.pts[0]};
  else if(areaRow(r)){
+  if(r.followTerrain!=null)properties.followTerrain=r.followTerrain;
+  if(kind==='polygon'&&r.threeD)Object.assign(properties,{threeD:true,height:r.height,q:r.q});
   if(isShape(r)){
    Object.assign(properties,{version:3,center:r.pts[0],shape:kind,threeD:!!r.threeD,q:r.q,cube:r.cube,lockRatio:r.lockRatio});
    for(const key of shapeFields)properties[key]=r[key]
@@ -154,6 +165,11 @@ function parseImport(data){
    if(p.level!=null)r.level=decimal(p.level);
    if(p.unit!=null)r.unit=String(p.unit);
    if(areaRow(r)){
+    if(p.followTerrain!=null)r.followTerrain=p.followTerrain;
+    if(r.kind==='polygon'){
+     if(p.angle!=null)r.angle=decimal(p.angle);
+     if(p.threeD===true)Object.assign(r,{threeD:true,height:decimal(p.height),q:p.q})
+    }
     r.baseMode=p.baseMode==='sea'?'sea':'terrain';r.base=decimal(p.base??0)
    }
    for(const key of ['color','stroke'])if(p[key]!=null&&p[key]!==''){
