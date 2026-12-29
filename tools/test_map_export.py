@@ -161,7 +161,7 @@ def run(pw, port):
     for sel in ('#mapExportClose', '#mapExportCancel', '#mapExportDownload', '#mapExportRefresh'):
         assert p.get_attribute(sel, 'type') == 'button', sel
     # icon toggles + tabs + no old inspector opacity/rotation controls
-    assert p.eval_on_selector_all('.mx-chips [data-mx-toggle]', 'els => els.length') == 6
+    assert p.eval_on_selector_all('.mx-chips [data-mx-toggle]', 'els => els.length') == 7
     assert p.locator('#mapExportDialog [id*="Opacity"], #mapExportDialog [id*="Rotate"]').count() == 0
     assert p.locator('#mapExportDialog [data-mx-select="title"][aria-label]').count() == 1
     # every control has an accessible name
@@ -265,9 +265,9 @@ def run(pw, port):
     info = p.evaluate('MapExport.snapshotInfo()')
     assert info['camera'] == 'top' and info['bearing'] == 0 and info['reliefActive'] is True, info
     legend = p.evaluate('MapExport.legendModel()')
-    assert legend['topoActive'] is False and legend['elevation'] is None and legend['labels'] == [], legend
-    assert 'Координатная сетка' not in [row['label'] for row in legend['entries']]
-    assert not p.evaluate('MapExport.labels()')
+    assert not legend['topoActive'] and legend['elevation'] is None, legend
+    assert legend['grid'] and legend['labels'] and p.evaluate('MapExport.labels()'), legend
+    assert 'Координатная сетка' in [row['label'] for row in legend['entries']]
     p.evaluate('preferences.terrain = false')
     p.evaluate("""() => { const c = map.getCenter(); map.jumpTo({center: [c.lng, c.lat], zoom: 5, pitch: 0, bearing: 0}); }""")
     p.evaluate('MapExport.open()'); wait_preview(p)
@@ -329,6 +329,32 @@ def run(pw, port):
     # --- Map tab: grid modes/styles/format/steps/rotation + all-side labels ---
     tab(p, 'map')
     hgrid = stats(p)['hash']
+    p.uncheck('#mapExportMapGrid')
+    assert not p.evaluate('MapExport.labels()') and not p.evaluate('MapExport.legendModel().grid')
+    p.check('#mapExportMapGrid')
+    p.click('.mx-chips [data-mx-toggle="mag"]')
+    assert p.is_checked('#mapExportMag') and stats(p)['hash'] != hgrid
+    magnetic = p.evaluate(EXPORT_HASH_JS)
+    p.uncheck('#mapExportMag')
+    assert p.evaluate(EXPORT_HASH_JS)['hash'] != magnetic['hash']
+    assert not p.evaluate('MapExport.state().show.mag')
+    assert not p.evaluate("MapExport.legendModel().entries.some(e=>e.label.includes('WMM2025'))")
+    hgrid = stats(p)['hash']
+    p.check('#mapExportMagMeridians')
+    assert p.evaluate('MapExport.state().show.meridians') and stats(p)['hash'] != hgrid
+    p.uncheck('#mapExportMagMeridians')
+    hgrid = stats(p)['hash']
+    before = p.locator('#mapExportPreview').bounding_box()
+    p.click('#mapExportZoomIn')
+    assert p.locator('#mapExportPreview').bounding_box()['width'] > before['width'] * 1.2
+    assert stats(p)['hash'] == hgrid
+    p.click('#mapExportZoomOut')
+    p.click('#mapExportZoomIn')
+    p.mouse.move(before['x'] + before['width'] / 2, before['y'] + before['height'] / 2)
+    p.mouse.wheel(0, -120)
+    p.wait_for_function("document.getElementById('mapExportZoomFit').textContent === '150%'")
+    p.click('#mapExportZoomFit')
+    assert p.is_disabled('#mapExportZoomOut')
     p.select_option('#mapExportGridMode', 'rect'); assert stats(p)['hash'] != hgrid
     p.select_option('#mapExportGridMode', 'utm'); h_utm = stats(p)['hash']; assert h_utm != hgrid
     p.select_option('#mapExportGridMode', 'gk'); assert stats(p)['hash'] != h_utm
@@ -617,6 +643,18 @@ def run(pw, port):
     p.keyboard.press('Escape')
     p.wait_for_function("!document.getElementById('mapExportDialog').open")
     p.wait_for_function("document.getElementById('mapExportPreview').width === 0")
+
+    # A saved 10° step misses the entire Adriatic viewport. Keep it for wider views.
+    p.evaluate("() => { map.jumpTo({center:[14.5,45.3], zoom:8, pitch:0, bearing:0}); }")
+    p.evaluate('MapExport.open()'); wait_preview(p)
+    tab(p, 'map')
+    for axis in ('Lon', 'Lat'):
+        sel = '#mapExportGridStep' + axis
+        p.fill(sel, '10'); dispatch(p, sel)
+    assert 'Автошаг' in p.inner_text('#mapExportGridHint')
+    assert len(p.evaluate('MapExport.labels()')) >= 3
+    assert p.evaluate('MapExport.state().grid.stepLon === 10 && MapExport.state().grid.stepLat === 10')
+    p.evaluate('MapExport.close()')
 
     # persistence across reload
     p.evaluate('MapExport.open()'); wait_preview(p)

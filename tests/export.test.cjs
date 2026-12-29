@@ -12,13 +12,13 @@ function harness() {
     getLayer: () => ({}), getStyle: () => style, getSource: () => null, getTerrain: () => ({ source: 'dem' }),
     unproject: () => ({ distanceTo: () => 160 }), loaded: () => true, triggerRepaint() {},
     once: (e, fn) => events[e] = fn, off: e => delete events[e] };
-  const dom = { dialog: { open: true }, download: {}, refresh: {}, preview: canvas(), loading: {}, loadingText: {},
+  const dom = { dialog: { open: true, querySelectorAll: () => [] }, gridHint: {}, download: {}, refresh: {}, preview: canvas(), loading: {}, loadingText: {},
     status: { classList: { toggle() {} }, textContent: '' }, stage: { classList: { toggle() {} } }, meta: {}, resetLayout: {} };
   const env = { domStub: dom, map, document: { createElement: canvas }, setTimeout, clearTimeout,
     layerCatalog: { opentopo: ['OpenTopoMap'] }, localStorage: { getItem: () => '{"attribution":false}' } };
   const api = vm.runInNewContext(src.slice(0, src.lastIndexOf('  buildDom();')) + `
   dom=domStub;
-  return {refreshView,exportBlob,activeSources,baseLegendModel,attributionText,layoutAttribution,centerScale,fileName};
+  return {zoneFor,formatGeoCoord,normLon,refreshView,exportBlob,activeSources,baseLegendModel,attributionText,layoutAttribution,centerScale,fileName};
   })()`, env);
   return { api, env, ctx, dom, style, map, events, text };
 }
@@ -53,4 +53,12 @@ test('new frame blocks previous export, missing canvas rejects download, credits
   assert.ok(!/mapExportAttribution|data-setting="attribution"/.test(src));
   assert.ok(!/data-mx-toggle="attribution"/.test(src));
   assert.ok(!/attribution\s*:\s*false/.test(src.slice(src.indexOf('const DEFAULT'), src.indexOf('const DEFAULT') + 1200)));
+});
+
+test('western GK zones and precise labels at high zoom', () => {
+  const { api } = harness();
+  assert.equal(api.zoneFor(-3, 'gk'), 60);
+  assert.equal(api.zoneFor(33, 'gk'), 6);
+  assert.equal(api.normLon(181), -179);
+  assert.notEqual(api.formatGeoCoord(35.001, 'dd', 'lon'), api.formatGeoCoord(35.002, 'dd', 'lon'));
 });
