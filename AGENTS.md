@@ -2,8 +2,8 @@
 
 ## Рабочая версия GeoLoom
 
-- **Основная локальная сборка GeoLoom 1.0.8** · Версия `06cc229`, ветка `main`, каталог `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization`.
-- Ярлыки на рабочем столе и в меню «Пуск» открывают `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\artifacts\GeoLoom-1.0.8\GeoLoom.exe`. Резервные копии — 1.0.7 в `GeoLoom-backup-before-RC1` и 1.0.8 RC1 в `artifacts\RC1-60b4026`.
+- **Основная локальная сборка GeoLoom a841656** · Версия `a841656`, ветка `main`, каталог `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization`.
+- Ярлыки на рабочем столе и в меню «Пуск» открывают `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\artifacts\GeoLoom-a841656\GeoLoom.exe`. Для отката сохранена 1.0.8 в artifacts\GeoLoom-1.0.8. Более ранние копии — 1.0.7 в `GeoLoom-backup-before-RC1` и 1.0.8 RC1 в `artifacts\RC1-60b4026`.
 - Перед работой сверь ветку, состояние Git и [бэклог версий](docs/BACKLOG.md). Там указаны текущая сборка, ярлык, профили и резервный запуск.
 
 **Использование скилла ADE (Autonomous Development Engineer) обязательно для всех задач в этом проекте.** Правило действует во всех подкаталогах.

@@ -1,12 +1,14 @@
 # GeoLoom · версии и бэклог
 
-**GeoLoom 1.0.8** · Ветка `main`, тег `v1.0.8`, коммит выпуска `06cc229`.
+**Основная локальная сборка a841656** · Стандартный профиль, без Start-Test.cmd. Для отката закройте GeoLoom и запустите W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\artifacts\GeoLoom-1.0.8\GeoLoom.exe. Не запускайте обе версии одновременно.
 
-Ярлыки на рабочем столе и в меню «Пуск» открывают `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\artifacts\GeoLoom-1.0.8\GeoLoom.exe`. Резервные копии — 1.0.7 в `GeoLoom-backup-before-RC1` и 1.0.8 RC1 в `artifacts\RC1-60b4026`.
+**Публичный выпуск GeoLoom 1.0.8** · Ветка `main`, тег `v1.0.8`, коммит выпуска `06cc229`.
+
+Ярлыки на рабочем столе и в меню «Пуск» открывают `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\artifacts\GeoLoom-a841656\GeoLoom.exe`. Резервные копии — 1.0.7 в `GeoLoom-backup-before-RC1` и 1.0.8 RC1 в `artifacts\RC1-60b4026`.
 
 ## Возврат к предыдущим версиям
 
-Сначала сохраните работу и закройте GeoLoom. В корне рабочего проекта доступны две резервные сборки.
+Сначала сохраните работу и закройте GeoLoom. В корне рабочего проекта доступны ещё две резервные сборки.
 
 - 1.0.7 — `GeoLoom-backup-before-RC1\GeoLoom.exe`, профиль Desktop.
 - 1.0.8 RC1 — `artifacts\RC1-60b4026\GeoLoom.exe`, профиль UnifiedRC1. Не запускайте одновременно с 1.0.8.
