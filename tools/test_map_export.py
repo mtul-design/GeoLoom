@@ -429,6 +429,14 @@ def run(pw, port):
     assert (g['stepLon'], g['stepLat']) == (30, 30)
     assert (g['rotation'], g['opacity'], g['outline'], g['customText'], g['textColor'], g['haloWidth']) == (-90, 28, False, True, '#000000', 0)
     p.click('#mx-haloColor')
+    p.wait_for_function('''() => {
+        const d = document.querySelector('#mapExportDialog').getBoundingClientRect();
+        const pop = document.querySelector('#mapExportColorPop');
+        const r = pop.getBoundingClientRect();
+        return r.height > 0 && r.left >= d.left && r.right <= d.right &&
+            r.top >= d.top && r.bottom <= d.bottom && pop.scrollWidth <= pop.clientWidth;
+    }''', timeout=3000)
+    p.locator('#mapExportColorApply').click(trial=True)
     p.fill('#mapExportColorHex', '#445566')
     p.click('#mapExportColorCancel')
     assert p.evaluate('MapExport.state().grid.haloColor') == '#081218'

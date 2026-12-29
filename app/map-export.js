@@ -2974,9 +2974,16 @@
   function applyPickerPreview() { const norm = normHex(pickerDraft.hex); if (!norm) return; setPickerTargetValue(pickerTarget, pickerOwner, norm); render(); if (pickerOwner) syncObjectUI(); }
   function positionColorPop() {
     if (!colorPop || colorPop.hidden) return; const anchor = pickerAnchor || $('#mapExportPaperPick'); if (!anchor) return;
-    const r = anchor.getBoundingClientRect(), w = colorPop.offsetWidth || 322, h = colorPop.offsetHeight || 360, gap = 10;
-    let left = r.left - w - gap; if (left < 8) left = r.right + gap; left = clamp(left, 8, Math.max(8, window.innerWidth - w - 8));
-    let top = r.top; if (top + h > window.innerHeight - 8) top = window.innerHeight - h - 8; top = Math.max(8, top);
+    const host = colorPop.offsetParent;
+    if (!host) return;
+    const bounds = host.getBoundingClientRect();
+    const r = anchor.getBoundingClientRect(), gap = 10, inset = 8;
+    const x = bounds.left + host.clientLeft, y = bounds.top + host.clientTop;
+    const maxLeft = host.clientWidth - colorPop.offsetWidth - inset;
+    const maxTop = host.clientHeight - colorPop.offsetHeight - inset;
+    const beside = r.left - x - colorPop.offsetWidth - gap;
+    const left = clamp(beside >= inset ? beside : r.right - x + gap, inset, Math.max(inset, maxLeft));
+    const top = clamp(r.top - y, inset, Math.max(inset, maxTop));
     colorPop.style.left = `${Math.round(left)}px`; colorPop.style.top = `${Math.round(top)}px`;
   }
   function openColorPicker(target = 'paper', anchor = null) {

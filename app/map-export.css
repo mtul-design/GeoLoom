@@ -212,7 +212,7 @@
 #mapExportDialog .legend-order-btn:disabled{opacity:.25;cursor:default}
 
 #mapExportDialog .color-pop{
-  position:fixed;z-index:40;width:322px;max-height:calc(100vh - 16px);overflow:auto;display:grid;gap:10px;padding:12px;
+  position:absolute;z-index:40;width:322px;max-width:calc(100% - 16px);max-height:calc(100% - 16px);overflow:auto;display:grid;gap:10px;padding:12px;
   border:1px solid var(--rule-strong);border-radius:14px;background:var(--surface-3);
   box-shadow:0 22px 55px #000b,0 2px 8px #0007,inset 0 1px 0 #ffffff0a;
 }
