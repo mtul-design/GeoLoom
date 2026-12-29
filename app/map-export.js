@@ -9,6 +9,8 @@
   const PAPER = { A3: [297, 420], A4: [210, 297], A5: [148, 210], Letter: [215.9, 279.4] };
   const STORE_KEY = 'geo.mapExport';
   const MAX_TEXT = 120;
+  const FRAME_INSET_LIMIT = 8;
+  const frameInset = value => num(value, 0, -FRAME_INSET_LIMIT, FRAME_INSET_LIMIT);
   const ORIENT_LABEL = { portrait: 'Книжная', landscape: 'Альбомная' };
   const SANS = "'IBM Plex Sans','Segoe UI',sans-serif";
   const MONO = "'IBM Plex Mono',Consolas,monospace";
@@ -320,7 +322,7 @@
       subdivisions: bool(fr.subdivisions, true), corners: bool(fr.corners, false),
       labels: fr.labels === 'all' ? 'all' : 'top-left', neighbors: bool(fr.neighbors, false),
       nomenclature: cleanText(fr.nomenclature || '').slice(0, 24),
-      width: num(fr.width, .5, .2, 2), color: normHex(fr.color) || '', inset: num(fr.inset, 0, 0, 8), gap: num(fr.gap, 1.5, .8, 5)
+      width: num(fr.width, .5, .2, 2), color: normHex(fr.color) || '', inset: frameInset(fr.inset), gap: num(fr.gap, 1.5, .8, 5)
     };
     const gr = isObj(get('grid')) ? get('grid') : {};
     out.grid = {
@@ -1403,7 +1405,8 @@
       const corners = [[lx0, ly0], [lx1, ly0], [lx1, ly1], [lx0, ly1]].map(([x, y]) => ({ x: x * cos - y * sin, y: x * sin + y * cos }));
       const minX = Math.min(...corners.map(p => p.x)), maxX = Math.max(...corners.map(p => p.x));
       const minY = Math.min(...corners.map(p => p.y)), maxY = Math.max(...corners.map(p => p.y));
-      const gap = 1.8; let ax, ay;
+      const outward = state.show.frame && place === 'frame' ? Math.max(0, -frameInset(state.frame.inset)) : 0;
+      const gap = 1.8 + outward; let ax, ay;
       if (axis === 'lon') {
         ax = edgeX - (minX + maxX) / 2;
         if (place === 'frame') ay = side === 'top' ? F.y - gap - maxY : F.y + F.h + gap - minY; else ay = side === 'top' ? F.y + gap - minY : F.y + F.h - gap - maxY;
@@ -1803,7 +1806,7 @@
   }
   function drawCoordinateFrame(c, st, F, W, H) {
     const cfg = state.frame, paper = effectivePaper();
-    const lines = clamp(Math.round(Number(cfg.lines) || 1), 1, 3), inset = clamp(Number(cfg.inset) || 0, 0, 30);
+    const lines = clamp(Math.round(Number(cfg.lines) || 1), 1, 3), inset = frameInset(cfg.inset);
     const gap = clamp(Number(cfg.gap) || 1.5, .8, 8), lw = clamp(Number(cfg.width) || .5, .2, 4);
     const color = cfg.color || st.ink, inner = { x: F.x + inset, y: F.y + inset, w: F.w - inset * 2, h: F.h - inset * 2 };
     if (inner.w < 4 || inner.h < 4) return;
@@ -2366,7 +2369,7 @@
             <div class="mx-field"><label for="mapExportFrameNomenclature">Номенклатура листа</label><input type="text" id="mapExportFrameNomenclature" maxlength="24" autocomplete="off" placeholder="N-37-144"></div>
             <div class="grid-2">
               <div class="mx-field"><label class="field-head" for="mapExportFrameWidth"><span>Толщина линии</span><output id="mapExportFrameWidthOut">0,5 мм</output></label><input type="range" id="mapExportFrameWidth" min="0.2" max="2" step="0.1" value="0.5"></div>
-              <div class="mx-field"><label class="field-head" for="mapExportFrameInset"><span>Отступ внутрь</span><output id="mapExportFrameInsetOut">0 мм</output></label><input type="range" id="mapExportFrameInset" min="0" max="8" step="0.5" value="0"></div>
+              <div class="mx-field"><label class="field-head" for="mapExportFrameInset" title="Минус — на поля листа, плюс — внутрь карты"><span>Отступ рамки</span><output id="mapExportFrameInsetOut">0 мм</output></label><input type="range" id="mapExportFrameInset" title="Минус — наружу, плюс — внутрь" min="-${FRAME_INSET_LIMIT}" max="${FRAME_INSET_LIMIT}" step="0.5" value="0"></div>
             </div>
             <div class="mx-field"><label class="field-head" for="mapExportFrameGap"><span>Зазор между линиями</span><output id="mapExportFrameGapOut">1,5 мм</output></label><input type="range" id="mapExportFrameGap" min="0.8" max="5" step="0.1" value="1.5"></div>
           </div>
@@ -3328,7 +3331,7 @@
     on('#mapExportFrameNeighbors', 'change', () => { state.frame.neighbors = $('#mapExportFrameNeighbors').checked; saveState(); render(); });
     on('#mapExportFrameNomenclature', 'input', () => { state.frame.nomenclature = $('#mapExportFrameNomenclature').value.slice(0, 24); saveState(); render(); });
     on('#mapExportFrameWidth', 'input', () => { state.frame.width = clamp(Number($('#mapExportFrameWidth').value) || .5, .2, 2); $('#mapExportFrameWidthOut').textContent = `${fmtOne(state.frame.width)} мм`; render(); saveState(); });
-    on('#mapExportFrameInset', 'input', () => { state.frame.inset = clamp(Number($('#mapExportFrameInset').value) || 0, 0, 8); $('#mapExportFrameInsetOut').textContent = `${fmtOne(state.frame.inset)} мм`; render(); saveState(); });
+    on('#mapExportFrameInset', 'input', () => { state.frame.inset = frameInset($('#mapExportFrameInset').value); $('#mapExportFrameInsetOut').textContent = `${fmtOne(state.frame.inset)} мм`; render(); saveState(); });
     on('#mapExportFrameGap', 'input', () => { state.frame.gap = clamp(Number($('#mapExportFrameGap').value) || 1.5, .8, 5); $('#mapExportFrameGapOut').textContent = `${fmtOne(state.frame.gap)} мм`; render(); saveState(); });
 
     // сетка

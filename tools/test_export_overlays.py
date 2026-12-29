@@ -32,6 +32,13 @@ def run():
             p.wait_for_function('MapExport.snapshotInfo().ready',timeout=90000)
             assert p.evaluate('MapExport.snapshotInfo().tiles'),p.evaluate('MapExport.snapshotInfo()')
             assert p.evaluate("rows.length===1 && rows[0].kind==='path'")
+            p.evaluate('''() => {
+                mapExportFrameLines.value='3';
+                mapExportFrameLines.dispatchEvent(new Event('change'));
+                mapExportFrameInset.value='-5.5';
+                mapExportFrameInset.dispatchEvent(new Event('input'));
+            }''')
+            assert p.evaluate("MapExport.state().frame.inset===-5.5 && JSON.parse(localStorage['geo.mapExport']).frame.inset===-5.5")
             p.locator('#mapExportPreview').screenshot(path='artifacts/export-tiles.png')
             stats=p.evaluate("""async () => {
                 function pixels(canvas){
@@ -45,6 +52,12 @@ def run():
                     return [red,green];
                 }
                 const original=CanvasRenderingContext2D.prototype.drawImage;
+                const stroke=CanvasRenderingContext2D.prototype.strokeRect;
+                const frames=[];
+                CanvasRenderingContext2D.prototype.strokeRect=function(x,y,w,h){
+                    if(w>180 && h>265)frames.push([x,y,w,h]);
+                    return stroke.call(this,x,y,w,h);
+                };
                 let mark;
                 CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
                     if(image.src?.endsWith('/brand/geoloom.png')){
@@ -55,7 +68,7 @@ def run():
                 };
                 let png;
                 try{png=await createImageBitmap(await MapExport.exportBlob())}
-                finally{CanvasRenderingContext2D.prototype.drawImage=original}
+                finally{CanvasRenderingContext2D.prototype.drawImage=original;CanvasRenderingContext2D.prototype.strokeRect=stroke}
 
                 const c=document.createElement('canvas');c.width=png.width;c.height=png.height;
                 c.getContext('2d').drawImage(png,0,0);png.close();
@@ -65,9 +78,11 @@ def run():
                     if(d[i+2]>d[i]+50)blue++;
                     if(d[i]>200&&d[i+1]>80&&d[i+2]<100)orange++;
                 }
-                return {order:orders.at(-1),preview:pixels(mapExportPreview),png:pixels(c),logo:[blue,orange]};
+                return {frames,order:orders.at(-1),preview:pixels(mapExportPreview),png:pixels(c),logo:[blue,orange]};
             }""")
             print(stats,flush=True)
+            for offset in (6.5, 8, 9.5):
+                assert [offset,offset,210-2*offset,297-2*offset] in stats['frames'],stats
             assert min(stats['logo'])>5,stats
             base,raster,contours,path=stats['order']
             assert 0<=base<raster<min(contours,path),stats
