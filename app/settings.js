@@ -1,4 +1,4 @@
-const defaultOptions={cacheLimit:'500',airQuality:'2',visibilityKm:'50',graphicsQuality:'medium',detailFactor:'1',precision:'4',updateFrequency:'daily',startup:'last',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true};
+const defaultOptions={tileRam:'512',tileDisk:window.__geoLoomAppInfo?.host?'10':'0',cacheLimit:'500',airQuality:'2',visibilityKm:'50',graphicsQuality:'medium',detailFactor:'1',precision:'4',updateFrequency:'daily',startup:'last',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true};
 // Graphics presets control LOD detail, terrain mesh subdivisions, sky resolution and raster tile LOD.
 const graphicsPresets={
  low:{lodBias:-.45,lodDrop:1.45,ringNearRho:.14,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:24,skyDpr:1,zoomTileSize:512,restTileSize:512,reserveBytes:8*1024*1024,hdReserveBytes:12*1024*1024,detailFactor:0},
@@ -157,7 +157,7 @@ function openSettings(focusId){
  layersOpen(false);
  fillSettings(options,document.documentElement.dataset.theme||'dark');
  $('cacheHelp').textContent=desktopBudget?
-  'Все карты, рельеф и погода. Общий лимит до 2 ГБ вступает в силу после перезапуска. При уменьшении удаляются старые данные.':
+  'Все карты, рельеф и погода. Базовый лимит до 2 ГБ вступает в силу после перезапуска. При уменьшении удаляются старые данные.':
   'В браузере лимит действует на локальные снимки и погоду. Общий сетевой кэш доступен в приложении Windows.';
  if(typeof updateCacheStatus==='function')updateCacheStatus();
  $('options').showModal();

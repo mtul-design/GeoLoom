@@ -53,6 +53,8 @@ function queueDemFetch(job,url){
    const started=performance.now();
    fetch(url,{signal}).then(res=>{
     if(!res.ok)throw Error('DEM HTTP '+res.status);
+    job.until=tileExpiry(res,90);
+    job.reusable=!!job.until||!res.headers.get('cache-control');
     return res.blob()
    }).then(blob=>{
     if(typeof recordNetworkSample==='function')recordNetworkSample('dem',performance.now()-started);
@@ -95,10 +97,18 @@ async function correctIcyBay(img,z,x,y){
   }
  }
 }
+function trimDemSamples(){
+ while(sampleBytes>nearbyTiles.demBytes()&&demSamples.size){
+  const first=demSamples.keys().next().value;
+  sampleBytes-=demSamples.get(first).data.byteLength;demSamples.delete(first)
+ }
+}
 async function fetchDemTile(z,x,y,signal,priority='auto'){
  const key=demKey(z,x,y);
  const cached=demSamples.get(key);
- if(cached){demSamples.delete(key);demSamples.set(key,cached);perfInc('dem','hits');perfInc('cache','demHits');return cached}
+ if(cached&&bufferExpiry.get(cached)<=Date.now()){
+  demSamples.delete(key);sampleBytes-=cached.data.byteLength
+ }else if(cached){demSamples.delete(key);demSamples.set(key,cached);perfInc('dem','hits');perfInc('cache','demHits');return cached}
  if(signal.aborted)throw signal.reason||new DOMException('Aborted','AbortError');
  perfInc('dem','misses');perfInc('cache','demMisses');
  const p=demPriority(priority);
@@ -107,10 +117,19 @@ async function fetchDemTile(z,x,y,signal,priority='auto'){
   const url=activeDem().url.replace('{z}',z).replace('{x}',x).replace('{y}',y);
   job={controller:new AbortController(),users:0,priority:p,seq:++demJobSeq,queued:false,started:false};
   job.data=(async()=>{
-   const blob=await queueDemFetch(job,url);
+   const diskKey='dem:'+key,epoch=cacheEpoch;
+   const stored=await cacheGet(diskKey);
+   job.controller.signal.throwIfAborted();
+   let blob=stored?new Blob([stored]):await queueDemFetch(job,url);
    job.controller.signal.throwIfAborted();
    const decodeStart=performance.now();
-   const bmp=await createImageBitmap(blob);
+   let bmp;
+   try{bmp=await createImageBitmap(blob)}catch(error){
+    if(!stored)throw error;
+    expireTile(diskKey);
+    blob=await queueDemFetch(job,url);
+    bmp=await createImageBitmap(blob)
+   }
    if(job.controller.signal.aborted){bmp.close();job.controller.signal.throwIfAborted()}
    const cv=new OffscreenCanvas(bmp.width,bmp.height),ctx=cv.getContext('2d',{willReadFrequently:true});
    ctx.drawImage(bmp,0,0);bmp.close();
@@ -118,11 +137,14 @@ async function fetchDemTile(z,x,y,signal,priority='auto'){
    await correctIcyBay(img,z,x,y);
    perfStats.dem.decodeMs+=performance.now()-decodeStart;perfInc('dem','decodeCount');
    job.controller.signal.throwIfAborted();
+   if(epoch!==cacheEpoch||job.reusable===false)return img;
+   const until=job.until||cacheIndex.get(diskKey)?.until;
+   if(until)bufferExpiry.set(img,until);
+   if(job.until)blob.arrayBuffer().then(buf=>{
+    if(epoch===cacheEpoch)cachePut(diskKey,buf,job.until)
+   }).catch(()=>{});
    demSamples.set(key,img);demSampleRevision++;sampleBytes+=img.data.byteLength;
-   while(sampleBytes>16*1024*1024){
-    const first=demSamples.keys().next().value;
-    sampleBytes-=demSamples.get(first).data.byteLength;demSamples.delete(first)
-   }
+   trimDemSamples();
    return img
   })().finally(()=>{
    if(job.queued)cancelDemJob(job);

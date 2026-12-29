@@ -43,7 +43,8 @@ maplibregl.addProtocol('worldcover',async({url},controller)=>{
  return {data:await res.arrayBuffer()}
 });
 // Desktop WebView2 reserves 3/4 of this single budget for the HTTP cache.
-const localBudget=mb=>validCacheLimit(mb)*(desktopBudget?262144:1048576);
+const localBudget=mb=>validCacheLimit(mb)*(desktopBudget?262144:1048576)
+ +([1,5,10].includes(+options.tileDisk)?+options.tileDisk*1073741824:0);
 let TILE_LIMIT=localBudget(options.cacheLimit);
 if(desktopBudget)window.chrome.webview.addEventListener('message',({data})=>{
  if(data?.type==='clearNetworkCache')notify(data.ok?'Кэш карт и погоды очищен':'Не удалось очистить сетевой кэш');
@@ -53,12 +54,12 @@ if(desktopBudget)window.chrome.webview.addEventListener('message',({data})=>{
  }
 });
 function applyCacheLimit(){
+ TILE_LIMIT=localBudget(desktopBudget??options.cacheLimit);
+ nearbyTiles.trim(true);trimDemSamples();
+ cacheQueue=cacheQueue.then(trimCache).catch(()=>{});
  if(desktopBudget){
   window.chrome.webview.postMessage({type:'setCacheBudget',mb:validCacheLimit(options.cacheLimit)});
-  return
  }
- TILE_LIMIT=localBudget(options.cacheLimit);
- cacheQueue=cacheQueue.then(trimCache).catch(()=>{})
 }
 let retryTimer=0,retryStep=0,tileDBPromise=null,cacheBytes=0;
 const cacheIndex=new Map(),dirtyIndex=new Map();
@@ -81,25 +82,19 @@ function tileDB(){
 }
 function idbReq(r){return new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 function updateCacheStatus(){
- const el=document.getElementById('cacheStatus');
+ const el=document.getElementById('cacheStatus'),info=document.getElementById('tileStats');
+ if(info){
+  const c=perfStats.cache;
+  info.textContent='Память тайлов: '+Math.round((nearbyTiles.used()+sampleBytes)/1048576)+' МБ. Попадания за сеанс: память '+((c.nearbyHits||0)+c.demHits+c.reserveHits+c.hdReserveHits)+', диск '+c.idbHits+'.'
+ }
  if(el)el.textContent=(cacheBytes/1048576).toFixed(1).replace('.',',')+' МБ'
 }
 function scheduleCacheStatus(){clearTimeout(cacheStatusTimer);cacheStatusTimer=setTimeout(updateCacheStatus,250)}
-function loadCacheIndex(db){
- return new Promise((resolve,reject)=>{
-  const out=[];
-  try{
-   const req=db.transaction('index').objectStore('index').openCursor();
-   req.onerror=()=>reject(req.error);
-   req.onsuccess=()=>{
-    const c=req.result;
-    if(!c)return resolve(out);
-    const v=c.value||{};
-    out.push({key:String(c.key),size:+v.size||0,at:+v.at||0});
-    c.continue()
-   }
-  }catch(e){reject(e)}
- })
+async function loadCacheIndex(db){
+ // A cursor callback per cached tile stalls startup on multi-GB profiles.
+ const ix=db.transaction('index').objectStore('index');
+ const [keys,values]=await Promise.all([idbReq(ix.getAllKeys()),idbReq(ix.getAll())]);
+ return values.map((v,i)=>({key:String(keys[i]),size:+v.size||0,at:+v.at||0,until:v.until}))
 }
 async function legacyEvict(need){
  let freed=0;
@@ -131,12 +126,12 @@ async function legacyEvict(need){
 }
 async function trimCache(){
  const expired=Date.now()-WEATHER_CACHE_TTL;
- if(cacheBytes<=TILE_LIMIT&&![...cacheIndex].some(([k,v])=>k.startsWith('weather:')&&v.at<=expired))return;
+ const now=Date.now();
  const db=await tileDB();if(!db)return;
  try{
   const evict=[];let projected=cacheBytes;
   for(const [k,v] of cacheIndex){
-   if(projected<=TILE_LIMIT&&!(k.startsWith('weather:')&&v.at<=expired))continue;
+   if(projected<=TILE_LIMIT&&!(v.until<=now)&&!(k.startsWith('weather:')&&v.at<=expired))continue;
    evict.push([k,v.size]);projected-=v.size
   }
   if(evict.length){
@@ -158,8 +153,8 @@ async function cacheInit(){
   const entries=await loadCacheIndex(db);
   entries.sort((a,b)=>a.at-b.at);
   cacheIndex.clear();
-  for(const e of entries)cacheIndex.set(e.key,{size:e.size,at:e.at});
-  if(cacheBytes>TILE_LIMIT||entries.some(e=>e.key.startsWith('weather:')))cacheQueue=cacheQueue.then(trimCache).catch(()=>{})
+  for(const e of entries)cacheIndex.set(e.key,{size:e.size,at:e.at,until:e.until});
+  if(cacheBytes>TILE_LIMIT||entries.some(e=>e.until<=Date.now()||e.key.startsWith('weather:')))cacheQueue=cacheQueue.then(trimCache).catch(()=>{})
  }catch{}
  scheduleCacheStatus()
 }
@@ -167,7 +162,7 @@ function touchCacheIndex(key,size){
  const now=Date.now(),old=cacheIndex.get(key);
  if(old){old.at=now;old.size=size||old.size;cacheIndex.delete(key);cacheIndex.set(key,old)}
  else cacheIndex.set(key,{size,at:now});
- dirtyIndex.set(key,{size:size||old?.size||0,at:now});
+ dirtyIndex.set(key,{size:size||old?.size||0,at:now,until:old?.until});
  if(!indexFlushTimer)indexFlushTimer=setTimeout(flushCacheIndex,1500)
 }
 async function flushCacheIndex(){
@@ -187,19 +182,51 @@ async function flushCacheIndex(){
 }
 async function cacheGet(key){
  key=String(key);
+ const epoch=cacheEpoch,hot=nearbyTiles.get(key);
+ if(hot){
+  const row=cacheIndex.get(key);
+  if(row){
+   touchCacheIndex(key,hot.byteLength);
+   if(row.until)bufferExpiry.set(hot,row.until)
+  }
+  return hot
+ }
+ await cacheLoaded;
+ const row=cacheIndex.get(key);
+ if(!row&&(key.startsWith('hd:')||key.startsWith('dem:'))){perfInc('cache','idbMisses');return null}
+ if(row?.until<=Date.now()){expireTile(key);return null}
  const db=await tileDB();if(!db){perfInc('cache','idbMisses');return null}
  try{
   const buf=await idbReq(db.transaction('tiles').objectStore('tiles').get(key))||null;
+  if(epoch!==cacheEpoch)return null;
+  if(buf instanceof ArrayBuffer){
+   if(row?.until)bufferExpiry.set(buf,row.until);
+   nearbyTiles.keep(key,buf,row?.until??Infinity)
+  }
   if(buf){touchCacheIndex(key,buf.byteLength);perfInc('cache','idbHits')}else perfInc('cache','idbMisses');
   return buf
  }catch{perfInc('cache','idbMisses');return null}
 }
 let cacheQueue=Promise.resolve();
-function cachePut(key,buf){
- cacheQueue=cacheQueue.then(()=>doCachePut(key,buf)).catch(()=>{});
+function expireTile(key){
+ nearbyTiles.drop(key);
+ cacheQueue=cacheQueue.then(async()=>{
+  const db=await tileDB(),row=cacheIndex.get(key);
+  if(!db||!row)return;
+  const tx=db.transaction(['tiles','index','meta'],'readwrite');
+  tx.objectStore('tiles').delete(key);tx.objectStore('index').delete(key);
+  const total=Math.max(0,cacheBytes-row.size);
+  tx.objectStore('meta').put(total,'sentinelTotal');
+  await new Promise((ok,fail)=>{tx.oncomplete=ok;tx.onabort=fail});
+  cacheBytes=total;cacheIndex.delete(key);dirtyIndex.delete(key)
+ }).catch(()=>{})
+}
+function cachePut(key,buf,until){
+ if(buf instanceof ArrayBuffer)nearbyTiles.keep(key,buf,until??Infinity);
+ cacheQueue=cacheQueue.then(()=>cacheLoaded).then(()=>doCachePut(key,buf,until)).catch(()=>{});
  return cacheQueue
 }
-async function doCachePut(key,buf){
+async function doCachePut(key,buf,until){
  if(!buf||buf.byteLength>32*1024*1024)return;
  key=String(key);
  const db=await tileDB();if(!db)return;
@@ -229,20 +256,20 @@ async function doCachePut(key,buf){
   }
   const now=Date.now();
   const tx=db.transaction(['tiles','index','meta'],'readwrite'),ts=tx.objectStore('tiles'),ix=tx.objectStore('index'),ms=tx.objectStore('meta');
-  ts.put(buf,key);ix.put({size,at:now},key);ms.put(cacheBytes+size,'sentinelTotal');
+  ts.put(buf,key);ix.put({size,at:now,until},key);ms.put(cacheBytes+size,'sentinelTotal');
   await new Promise((res,rej)=>{tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
   cacheBytes+=size;
-  cacheIndex.set(key,{size,at:now});
+  cacheIndex.set(key,{size,at:now,until});
   scheduleCacheStatus()
  }catch{}
 }
 let cacheEpoch=0,esriWarmAbort=null;
 function clearTileCache(){
- cacheEpoch++;stopForecast();stopWarmup();esriWarmAbort?.abort();esriWarmAbort=null;reserveClear('satellite');reserveClear('hd');
+ cacheEpoch++;nearbyTiles.clear();demSamples.clear();sampleBytes=0;demSampleRevision++;stopForecast();stopWarmup();esriWarmAbort?.abort();esriWarmAbort=null;reserveClear('satellite');reserveClear('hd');
  recentVisible.clear();resetPrefetchState();
  if(indexFlushTimer){clearTimeout(indexFlushTimer);indexFlushTimer=0}
  dirtyIndex.clear();
- cacheQueue=cacheQueue.then(clearStoredTiles);
+ cacheQueue=cacheQueue.then(()=>cacheLoaded).then(clearStoredTiles);
  return cacheQueue
 }
 async function clearStoredTiles(){
@@ -383,9 +410,11 @@ function reserveLimits(kind){
 function reserveUsedBytes(kind){return kind==='hd'?hdReserveBytes:reserveBytes}
 function setReserveUsedBytes(kind,value){if(kind==='hd')hdReserveBytes=value;else reserveBytes=value}
 function reserveMapFor(kind){return kind==='hd'?hdReserve:reserve}
+const bufferExpiry=new WeakMap();
 function reserveGet(kind,key){
  const map=reserveMapFor(kind),buf=map.get(key);
  if(!buf)return null;
+ if(bufferExpiry.get(buf)<=Date.now()){reserveEvict(kind,key);return null}
  map.delete(key);map.set(key,buf);
  return buf
 }
@@ -398,7 +427,7 @@ function reserveEvict(kind,key,count=true){
  return buf.byteLength
 }
 function reservePut(kind,key,buf,origin){
- if(!buf||!buf.byteLength)return false;
+ if(!buf||!buf.byteLength||bufferExpiry.get(buf)<=Date.now())return false;
  const limits=reserveLimits(kind),map=reserveMapFor(kind);
  if(buf.byteLength>limits.bytes)return false;
  const had=map.has(key),slot=kind+':'+key;
@@ -763,6 +792,8 @@ function drainTiles(){
   perfStats.queue.waitTotalMs+=started-job.enqueuedAt;perfInc('queue','waitSamples');
   fetch(job.url,{signal:job.signal,priority:job.priority,cache:job.transient?'no-store':'default'}).then(res=>{
    if(!res.ok)throw Error('Imagery HTTP '+res.status);
+   job.until=tileExpiry(res,30);
+   job.reusable=!!job.until||!res.headers.get('cache-control');
    return res.arrayBuffer()
   }).then(buf=>{
    const elapsed=performance.now()-started;
@@ -814,6 +845,7 @@ async function readTile(key,signal,priority,eox,origin,meta){
  if(!eox){if(ready)consumePrefetch('hd',key);perfInc('cache',ready?'hdReserveHits':'hdReserveMisses')}
  if(ready)return ready.slice(0);
  let job=pending.get(key);
+ if(job&&priority!=='low')job.priority=priority;
  const queued=job?.request;
  if(queued&&!queued.started&&queued.priority==='low'&&priority!=='low'){
   perfInc('queue','low',-1);
@@ -827,12 +859,32 @@ async function readTile(key,signal,priority,eox,origin,meta){
   const [z,x,y]=key.split('/');
   const url=eox?sentinelUrl(z,x,y):providers.hd.url.replace('{z}',z).replace('{y}',y).replace('{x}',x);
   const controller=new AbortController(),epoch=cacheEpoch;
-  job={controller,users:0,transient:origin==='export'};
+  job={controller,priority,users:0,transient:origin==='export'};
   pending.set(key,job);
-  job.promise=queueTile(url,key,controller.signal,priority,job).then(buf=>{
-   if(!job.transient&&!eox&&epoch===cacheEpoch&&!controller.signal.aborted&&buf.byteLength&&buf.byteLength<=256*1024)reservePut('hd',key,buf,origin&&!job.shared?origin:undefined);
+  job.promise=(async()=>{
+   const diskKey='hd:'+key;
+   if(!eox&&!job.transient){
+    const cached=await cacheGet(diskKey);
+    controller.signal.throwIfAborted();
+    if(cached){
+     const until=cacheIndex.get(diskKey)?.until;
+     if(until){
+      bufferExpiry.set(cached,until);
+      reservePut('hd',key,cached,origin)
+     }
+     return cached
+    }
+   }
+   const buf=await queueTile(url,key,controller.signal,job.priority,job);
+   if(!eox&&!job.transient&&job.request.until&&epoch===cacheEpoch&&!controller.signal.aborted&&
+      buf.byteLength>=500&&buf.byteLength<=262144&&new Uint8Array(buf)[0]===255)
+    cachePut(diskKey,buf,job.request.until);
+   if(!job.transient&&!eox&&job.request.reusable&&epoch===cacheEpoch&&!controller.signal.aborted&&buf.byteLength&&buf.byteLength<=256*1024){
+    reservePut('hd',key,buf,origin&&!job.shared?origin:undefined);
+    if(job.request.until)bufferExpiry.set(buf,job.request.until)
+   }
    return buf
-  }).finally(()=>{if(pending.get(key)===job)pending.delete(key)})
+  })().finally(()=>{if(pending.get(key)===job)pending.delete(key)})
  }
  job.users++;
  if(job.users>1)job.shared=true;
@@ -850,7 +902,9 @@ async function readTile(key,signal,priority,eox,origin,meta){
  try{
   const buf=await job.promise;
   signal.throwIfAborted();
-  return buf.slice(0)
+  const copy=buf.slice(0);
+  if(eox)bufferExpiry.set(copy,job.request.reusable?(job.request.until||Date.now()+30*86400000):0);
+  return copy
  }finally{signal.removeEventListener('abort',release);release()}
 }
 maplibregl.addProtocol('hd',async({url},controller)=>{
@@ -1006,7 +1060,7 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
  perfInc('cache',ready?'reserveHits':'reserveMisses');
  if(ready){
   consumePrefetch('satellite',key);
-  cachePut(key,ready.slice(0));return {data:ready.slice(0)}
+  cachePut(key,ready.slice(0),bufferExpiry.get(ready));return {data:ready.slice(0)}
  }
  const cached=await cacheGet(key);
  controller.signal.throwIfAborted();
@@ -1016,12 +1070,13 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
   const origin={};
   const buf=await sentinelTileBuffer(+m[1],+m[2],+m[3],controller.signal,origin);
   controller.signal.throwIfAborted();
-  if(!origin.esri&&epoch===cacheEpoch&&buf.byteLength>=SENTINEL_BLANK)cachePut(key,buf.slice(0));
+  if(!origin.esri&&epoch===cacheEpoch&&buf.byteLength>=SENTINEL_BLANK&&bufferExpiry.get(buf)>Date.now())
+   cachePut(key,buf.slice(0),bufferExpiry.get(buf));
   noteRecentVisible(key);
   return {data:buf}
  }finally{sentinelPending.delete(key)}
 });
-cacheInit();
+const cacheLoaded=cacheInit();
 const ESRI_ALTITUDE=100000,ESRI_PREWARM_ALTITUDE=130000;
 const OVERVIEW_MAX_ZOOM=6,ONLINE_MIN_ZOOM=OVERVIEW_MAX_ZOOM+1;
 // Raster layers below a fully opaque, full-coverage raster (opacity >= 99.5%)

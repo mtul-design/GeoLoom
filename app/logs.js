@@ -52,6 +52,10 @@ function perfSnapshot(){
  const preset=typeof graphicsPreset==='function'?graphicsPreset():null;
  perfStats.cache.reserveLimitBytes=preset?.reserveBytes||0;
  perfStats.cache.hdReserveLimitBytes=preset?.hdReserveBytes||0;
+ if(typeof nearbyTiles!=='undefined'){
+  perfStats.cache.demSampleLimitBytes=nearbyTiles.demBytes();
+  perfStats.cache.nearbyBytes=nearbyTiles.used()
+ }
  perfStats.cache.demSampleBytes=typeof sampleBytes==='number'?sampleBytes:0;
  perfStats.prefetch.active=typeof warmController!=='undefined'&&warmController?1:0;
  perfStats.dem.active=typeof activeDemTiles==='number'?activeDemTiles:0;
