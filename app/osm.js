@@ -60,7 +60,9 @@ function syncOSM(){
   if(group==='city')show([id],preferences.city);
   else if(['showRivers','showLakes','riverLabels','lakeLabels'].includes(group)){
    const showBox=group==='showRivers'||group==='riverLabels'?$('showRivers'):$('showLakes');
-   show([id],preferences.water&&showBox.checked);
+   const enabled=group==='riverLabels'?preferences.riverMode!=='geometry':
+    group!=='showRivers'||preferences.riverMode!=='labels';
+   show([id],preferences.water&&showBox.checked&&enabled);
   }
   else show([id],group==='base'||osmEnabled()&&enabledOSM(group))
  }
@@ -97,10 +99,14 @@ function buildOSM(street,dark,contrast,waterOnly=false){
   add('base','land','fill',5,{'fill-color':dark?'#263f39':'#d5e7c7'},
    {filter:['in','kind','forest','wood','park','grass','meadow','nature_reserve']});
  }
- add('showLakes','water_polygons','fill',4,{'fill-color':water});
+ // Paint channels first so opaque banks cover their axes, leaving narrow streams visible.
+ const river=['in','kind','river','riverbank'];
+ const lake=['!in','kind','river','riverbank'];
  add('showRivers','water_lines','line',9,{'line-color':street&&dark?'#386383':'#84bdd7','line-width':['interpolate',['linear'],['zoom'],9,.7,12,1.2,15,1.8]});
+ add('showRivers','water_polygons','fill',4,{'fill-color':water},{filter:river});
+ add('showLakes','water_polygons','fill',4,{'fill-color':water},{filter:lake});
  const waterText={ 'text-color':contrast?'#d8ecff':'#155a8a','text-halo-color':contrast?'#0c1b29':'#f4fbff','text-halo-width':1.5 };
- add('lakeLabels','water_polygons_labels','symbol',4,waterText,{
+ add('lakeLabels','water_polygons_labels','symbol',4,waterText,{filter:lake,
   layout:{'text-field':['coalesce',['get','name'],['get','name_en'],['get','name_de']],
    'text-font':['Arial Regular'],'text-size':['interpolate',['linear'],['zoom'],4,10,8,12,14,14],
    'text-max-width':9,'text-padding':4}

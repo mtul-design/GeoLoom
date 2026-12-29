@@ -186,12 +186,12 @@ def satellite_osm_overlay(pw, url):
     }""")
     assert state['style'].startswith('satellite'), state
     assert not state['satellite'], state
-    assert len(state['lakes']) == 1 and len(state['rivers']) == 1 and len(state['city']) == 1, state
+    assert len(state['lakes']) == 1 and len(state['rivers']) == 2 and len(state['city']) == 1, state
     assert state['visible'], state
     assert state['lakeFill'] == '#aad4e5' and state['riverColor'] == '#84bdd7', state
     assert state['cityText'] == '#fff' and state['cityHalo'] == '#17232f', state
     ix = state['indexes']
-    assert -1 < ix['overlay'] < ix['neLakes'] < ix['neRivers'] < ix['lake'] < ix['river'] < ix['borders'], state
+    assert -1 < ix['overlay'] < ix['neLakes'] < ix['neRivers'] < ix['river'] < ix['lake'] < ix['borders'], state
     assert ix['borders'] < ix['city'] < ix['cities'], state
     # A translucent overlay no longer covers the base, so Sentinel returns below it.
     page.evaluate("preferences.paperOpacity={...(preferences.paperOpacity||{}),'mapterhorn-imagery':50}; applyLayers()")
@@ -207,7 +207,7 @@ def satellite_osm_overlay(pw, url):
     page.evaluate("$('water').click()")
     page.evaluate("$('osmOverlay').click()")
     off = page.evaluate("({n: osmLayers.length, groups: osmLayers.map(l => l.group).sort(), source: !!map.getSource('osm')})")
-    assert off == {'n': 4, 'groups': ['lakeLabels', 'riverLabels', 'showLakes', 'showRivers'], 'source': True}, off
+    assert off == {'n': 5, 'groups': ['lakeLabels', 'riverLabels', 'showLakes', 'showRivers', 'showRivers'], 'source': True}, off
     labels = page.evaluate("(() => osmLayers.filter(l => l.group === 'lakeLabels' || l.group === 'riverLabels').every(l => map.getLayoutProperty(l.id, 'visibility') === 'visible'))()")
     assert labels, 'water labels must stay visible without OSM overlay'
     page.evaluate("$('osmOverlay').click()")
@@ -227,7 +227,7 @@ def satellite_osm_overlay(pw, url):
         citiesMax: map.getLayer('cities').maxzoom
       };
     }""")
-    assert street['baseLayers'] == 2 and street['lakes'] == 1 and street['rivers'] == 1 and street['city'] == 1, street
+    assert street['baseLayers'] == 2 and street['lakes'] == 1 and street['rivers'] == 2 and street['city'] == 1, street
     assert street['visible'], street
     assert street['lakeFill'] == '#aad4e5' and street['riverColor'] == '#84bdd7', street
     assert street['cityText'] == '#293440', street
@@ -1033,7 +1033,7 @@ def layer_hierarchy_flow(pw, url):
       return {
         order, priorities,
         osm: {
-          lake: ids('showLakes')[0], river: ids('showRivers')[0], building: ids('buildings')[0],
+          lake: ids('showLakes')[0], river: ids('showRivers')[0], riverFill: ids('showRivers')[1], building: ids('buildings')[0],
           roads: ids('roads'), rail: ids('rail')[0], city: ids('city')[0], names: ids('names')[0]
         },
         osmPriorities: osmLayers.map(l => [l.group, layerPriority(l.id)]),
@@ -1056,7 +1056,7 @@ def layer_hierarchy_flow(pw, url):
     assert pr['borders'] < op['buildings'] == op['roads'] == op['rail'] < op['city'] == op['names'] < pr['cities'], (op, pr)
     ground_sequence = [
         'overview', 'satellite', 'night', 'worldcover', 'mapterhorn-imagery', 'sunlight',
-        'contours', 'lakes', 'rivers', osm['lake'], osm['river'], 'borders',
+        'contours', 'lakes', 'rivers', osm['river'], osm['riverFill'], osm['lake'], 'borders',
         osm['building'], osm['roads'][0], osm['roads'][1], osm['rail'],
     ]
     live_sequence = ['water-surface', osm['city'], osm['names'], 'cities', 'air-volume', 'editor-scene']

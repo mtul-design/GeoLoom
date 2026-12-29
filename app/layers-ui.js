@@ -69,7 +69,7 @@
   water: {
    title: 'Реки и озёра', group: 'vector', preview: 'water',
    desc: 'Подробные реки и озёра OpenStreetMap с подписями; на мелком масштабе — обзор Natural Earth.',
-   details: 'Подробные контуры озёр и линии рек OpenStreetMap (Shortbread v1) с названиями; на мелком обзоре остаётся Natural Earth. Реки и озёра можно включать раздельно в настройках слоя.',
+   details: 'Для рек выберите названия, полигоны или оба варианта. Узкие реки без полигонов показаны линиями. Подписи рек появляются при приближении. Озёра включаются отдельно.',
    source: 'OpenStreetMap · Shortbread v1 · Natural Earth', url: 'https://www.openstreetmap.org/copyright'
   },
   contours: {

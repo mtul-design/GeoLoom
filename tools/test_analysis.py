@@ -15,6 +15,7 @@ const map=new maplibregl.Map({container:'map',style:{version:8,sources:{},layers
 map.on('error',e=>errors.push(String(e.error)));
 function notify(s){window.warning=s}
 function logEvent(){}
+const LayerStack={custom:new Map()};
 function drawingAnchor(){}
 function renderLibrary(){}
 function syncEditUI(){}
@@ -157,7 +158,9 @@ def integrated(pw, port):
     assert ev("""() => {
       const ids=map.getLayersOrder();
       const i=ids.findIndex(id=>id.startsWith('idw-'));
-      return ids.indexOf('points-'+book.layers[1].id)<i && i<ids.indexOf('editor-scene');
+      // Draped paths and rasters precede live point symbols on the globe.
+      const path=ids.indexOf('path-'+book.layers[1].id), points=ids.indexOf('points-'+book.layers[1].id);
+      return path>=0 && path<i && i<points && points<ids.indexOf('editor-scene');
     }"""), ev("map.getLayersOrder().slice(-28)")
     assert not failures, failures
     ctx.close()

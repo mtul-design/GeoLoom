@@ -47,12 +47,15 @@ with sync_playwright() as pw:
     page.wait_for_function("!document.body.inert")
     page.click("#layersBtn")
     assert page.evaluate("""() => map.getLayer('points') &&
-        map.getLayoutProperty('overview','visibility')==='visible' &&
+        satelliteMode()==='esri' && map.getLayer('hdBase') &&
+        map.getLayoutProperty('overview','visibility')==='none' &&
         document.querySelectorAll('#layerBaseList .lui-base-card.on').length===1 &&
         [...document.querySelectorAll('#layerBaseList .layer-thumb img')].length===2 &&
         [...document.querySelectorAll('#layerBaseList .layer-thumb img')].every(img=>img.complete && img.naturalWidth>0) &&
         document.querySelectorAll('#pinnedContent > .lui-qgroup').length===4
     """)
+    page.evaluate("setSatelliteMode('sentinel')")
+    page.wait_for_function("map.getLayoutProperty('overview','visibility')==='visible' && !map.getLayer('hdBase')")
     assert not errors, errors
     browser.close()
     print("Delayed imagery startup OK")

@@ -878,10 +878,16 @@ for(const id of ['showRivers','showLakes']){
   applyLayers()
  }
 }
+$('riverMode').onchange=()=>{
+ preferences.riverMode=$('riverMode').value;
+ applyLayers()
+};
 function applyLayers(){
+ $('riverMode').value=['labels','geometry'].includes(preferences.riverMode)?preferences.riverMode:'both';
  if($('water').checked&&preferences.showRivers===false&&preferences.showLakes===false)
   preferences.showRivers=preferences.showLakes=true;
  for(const id of ['showRivers','showLakes'])$(id).checked=preferences[id]!==false;
+ $('riverMode').disabled=!$('showRivers').checked;
  for(const el of document.querySelectorAll('[data-scene="ocean"]'))el.checked=preferences.oceanSurface!==false;
  preferences.fontSize=$('fontSize').value;
 
@@ -891,7 +897,7 @@ function applyLayers(){
   if(map.getLayoutProperty('cities','text-size')!==size)map.setLayoutProperty('cities','text-size',size);
   syncSpace();
   for(const [id,names] of Object.entries(toggles))show(names,preferences[id]);
-  show(['rivers'],preferences.water&&$('showRivers').checked);
+  show(['rivers'],preferences.water&&$('showRivers').checked&&preferences.riverMode!=='labels');
   show(['lakes'],preferences.water&&$('showLakes').checked);
   applyImagery();draw();
   if(typeof syncWeather==='function')syncWeather()

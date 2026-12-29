@@ -259,3 +259,60 @@ renderLayer(e,i){
  path.write_bytes(data)
 patch_globe(out/'maplibre-gl.js')
 patch_terrain_perf(out/'maplibre-gl.js')
+
+def patch_terrain_precision(path):
+    # Rebase the three terrain passes in double precision before uploading float32
+    # uniforms. At z16 adding offsets to world coordinates loses several pixels.
+    data = path.read_bytes()
+    marker = b'getProjectionData(e){const t=this._mercatorTransform.getProjectionData(e)'
+    assert data.count(marker) == 1
+    method = b"""
+    getProjectionData(options){
+      const p=this.geoProjectionData(options);
+      if(!options.geoTerrain||p.projectionTransition!==1||options.overscaledTileID.canonical.z<12)return p;
+      const [x,y,step]=p.tileMercatorCoords;
+      const lon=2*Math.PI*(x+4096*step-.5);
+      const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+4096*step))));
+      const a=Math.sin(lon),b=Math.cos(lon),s=Math.sin(lat),c=Math.cos(lat);
+      const m=this._verticalPerspectiveTransform.modelViewProjectionMatrix;
+      const local=new Float32Array(16),radius=6371008.8;
+      for(let i=0;i<4;i++){
+        const X=m[i],Y=m[i+4],Z=m[i+8],horizontal=a*X+b*Z;
+        const up=c*horizontal+s*Y;
+        local[i]=(b*X-a*Z)/radius;
+        local[i+4]=(c*Y-s*horizontal)/radius;
+        local[i+8]=up/radius;
+        local[i+12]=up+m[i+12];
+      }
+      p.mainMatrix=local;
+      p.clippingPlane=[c,s,step*2*Math.PI,10];
+      return p;
+    }
+    """
+    data = data.replace(marker, b''.join(line.strip() for line in method.splitlines()) + marker.replace(b'getProjectionData',b'geoProjectionData',1))
+    for tile, count in [(b'a',1),(b'e',2)]:
+        call = b'.getProjectionData({overscaledTileID:'+tile+b'.tileID,applyTerrainMatrix:!1,applyGlobeMatrix:!0})'
+        assert data.count(call) == count
+        data = data.replace(call, call.replace(b'{overscaled',b'{geoTerrain:true,overscaled'))
+    # The clipping plane is unused in the close terrain passes. Its w sentinel
+    # selects the local east/north/up expansion about the tile centre. Retain
+    # second order terms for curvature and the change in Mercator scale.
+    marker = b'vec4 projectTileFor3D(vec2 posInTile,float elevation) {vec3 spherePos='
+    assert data.count(marker) == 1
+    shader = b"""
+      if(u_projection_clipping_plane.w==10.0){
+        vec2 d=(posInTile-4096.0)*vec2(1.0,-1.0)*u_projection_clipping_plane.z;
+        float c=u_projection_clipping_plane.x,s=u_projection_clipping_plane.y;
+        float r=GLOBE_RADIUS+elevation;
+        float east=r*c*d.x*(1.0-s*d.y);
+        float north=r*c*(d.y+0.5*s*(d.x*d.x-d.y*d.y));
+        float up=elevation-0.5*r*c*c*dot(d,d);
+        vec4 clip=u_projection_matrix*vec4(east,north,up,1.0);
+        clip.z=clip.w-16.0;
+        return clip;
+      }
+    """
+    data = data.replace(marker,marker.replace(b'vec3 spherePos=',b''.join(line.strip() for line in shader.splitlines())+b'vec3 spherePos='))
+    path.write_bytes(data)
+
+patch_terrain_precision(out/'maplibre-gl.js')

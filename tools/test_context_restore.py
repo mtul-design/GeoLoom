@@ -112,7 +112,7 @@ def exercise(browser, url):
     page.set_input_files('#imageOverlayFile', payload('control.png', 'image/png', make_png()))
     page.wait_for_function('ImageOverlay.list().length===1')
     page.evaluate('ImageOverlay.flush()')
-    rid = page.evaluate('ImageOverlay.list()[0].id')
+    rid = page.evaluate('ImageOverlay.selected().id')
     image = page.evaluate("id=>map.getSource('user-image-'+id).serialize().coordinates", rid)
     # A vector response can arrive while MapLibre has no style. Apply it to
     # the reconstructed source, even if the data object is already cached.
@@ -129,7 +129,7 @@ def exercise(browser, url):
       openVectorState.data.set(id,data);
       openVectorState.loading.delete(id);
       complete(data);
-      await ImageOverlay.update(ImageOverlay.list()[0].id,{opacity:37});
+      await patch(activeObject(),{opacity:37});
       await new Promise(resolve=>setTimeout(resolve,300));
       const restored=map.once('webglcontextrestored');ext.restoreContext();await restored;
     }""")
