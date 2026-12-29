@@ -1,1767 +1,2809 @@
 'use strict';
-// Paper map export: captures the live MapLibre canvas, composes a print layout in mm, renders preview and PNG.
+// Paper map export: live MapLibre capture + compact composition studio + real PNG export.
 (() => {
-  const PAPER={A3:[297,420],A4:[210,297],A5:[148,210],Letter:[215.9,279.4]};
-  const STORE_KEY='geo.mapExport';
-  const MAX_TEXT=120;
-  const DEFAULTS={style:'modern',camera:'top',format:'A4',orientation:'portrait',dpi:300,title:'',subtitle:'',author:'',paper:'#f5f0e3',margin:12,border:true,legend:true,scale:true,north:true,overflow:false,overflowOffset:10,mapShiftX:0,mapShiftY:0,mapScale:1};
-  const SANS="'IBM Plex Sans','Segoe UI',sans-serif";
-  const MONO="'IBM Plex Mono',Consolas,monospace";
-  const SERIF="Georgia,'Times New Roman',serif";
-  const CONDENSED="'Arial Narrow','Roboto Condensed',Impact,sans-serif";
-  const SCRIPT="'Segoe Script','Comic Sans MS',cursive";
-  const STYLES={
-    modern:{
-      label:'Современный минимал',paper:'#f5f0e3',ink:'#16261f',accent:'#a8390b',mapBg:'#122a38',decor:'modern',
-      frame:{kind:'double',outer:2.4,width:.85,inner:.24,inset:1.55,radius:0},
-      card:{alpha:.93,radius:2.6,shadow:true,border:true,borderWidth:.26},
-      title:{layout:'card',family:SANS,weight:700,size:7.4,upper:false,italic:false,accentBar:true},
-      subtitle:{family:SANS,weight:500,italic:false},
-      legend:{radius:2.6,titleFamily:SANS,titleWeight:700,titleUpper:false,bodyFamily:SANS,swatchRadius:.55,upper:false},
-      grid:{color:'#16261f',alpha:.36,width:.22,dash:[],density:6}
+  const PAPER = { A3: [297, 420], A4: [210, 297], A5: [148, 210], Letter: [215.9, 279.4] };
+  const STORE_KEY = 'geo.mapExport';
+  const MAX_TEXT = 120;
+  const ORIENT_LABEL = { portrait: 'Книжная', landscape: 'Альбомная' };
+  const SANS = "'IBM Plex Sans','Segoe UI',sans-serif";
+  const MONO = "'IBM Plex Mono',Consolas,monospace";
+  const SERIF = "Georgia,'Times New Roman',serif";
+  const COND = "'Arial Narrow','Roboto Condensed',Impact,sans-serif";
+  const OBJ_KEYS = ['title', 'legend', 'scale', 'north', 'watermark'];
+  const OBJ_LABELS = { title: 'Название', legend: 'Легенда', scale: 'Масштаб', north: 'Север', watermark: 'Логотип GeoLoom' };
+  const LEGACY_STYLES = { modern: 'clean', vintage: 'engraving', relief: 'swiss', classic: 'atlas', block3d: 'dark', decorative: 'poster', soviet: 'military' };
+
+  // 10 стилей композиции; тени у карточек не рисуются.
+  const STYLES = {
+    clean: {
+      label: 'Чистый', desc: 'Белый лист, графит и один синий акцент.',
+      paper: '#ffffff', ink: '#17212b', muted: '#66727d', accent: '#2f6fb0', accent2: '#2f6fb0', dark: false,
+      mapRadius: 1.6, frameKind: 'hair', frameColor: 'rgba(23,33,43,.42)',
+      title: { layout: 'left', font: SANS, weight: 700, size: 7.2, upper: false, subFont: SANS, subWeight: 500, subSize: 2.95, subItalic: false, subUpper: false, authorSize: 2.1, bg: 'rgba(255,255,255,.94)', border: 'rgba(23,33,43,.16)', bw: .22, radius: 1.8, padX: 4.2, padY: 3.1, minW: 88, maxW: 150, accent: 'bar', accentW: 1.1, accentColor: '#2f6fb0' },
+      legend: { bg: 'rgba(255,255,255,.94)', border: 'rgba(23,33,43,.16)', bw: .22, radius: 1.8, titleFont: SANS, titleW: 700, titleS: 3.7, titleUpper: false, bodyFont: SANS, bodyW: 500, bodyS: 2.35, tickFont: MONO, tickS: 2.0, accent: 'top', accentW: .55, accentColor: '#2f6fb0' },
+      scale: { bg: 'rgba(255,255,255,.88)', border: 'rgba(23,33,43,.18)', bw: .2, radius: 1.2, font: MONO, weight: 500, text: '#17212b', on: '#17212b', off: '#ffffff' },
+      pos: { title: 'tl', legend: 'br', north: 'tr', scale: 'bl' }
     },
-    vintage:{
-      label:'Винтажный атлас',paper:'#f1e7d0',ink:'#4a3321',accent:'#8b3a1e',mapBg:'#2a2319',decor:'vintage',
-      frame:{kind:'vintage',outer:1.1,width:.6,inner:.24,inset:1.6,radius:0},
-      card:{alpha:.92,radius:.9,shadow:false,border:true,borderWidth:.24},
-      title:{layout:'card',family:SERIF,weight:700,size:7.1,upper:false,italic:false,accentBar:true},
-      subtitle:{family:SERIF,weight:400,italic:true},
-      legend:{radius:.9,titleFamily:SERIF,titleWeight:700,titleUpper:false,bodyFamily:SERIF,swatchRadius:0,upper:false},
-      grid:{color:'#5a3f28',alpha:.46,width:.2,dash:[2.2,1.2],density:7}
+    atlas: {
+      label: 'Атлас', desc: 'Слоновая кость, тёмно-синие чернила и двойная рамка.',
+      paper: '#f7f2e7', ink: '#1d2d44', muted: '#5f6a76', accent: '#9e3d2f', accent2: '#9e3d2f', dark: false,
+      mapRadius: 0, frameKind: 'atlas',
+      title: { layout: 'center', font: SERIF, weight: 700, size: 6.9, upper: false, subFont: SERIF, subWeight: 400, subSize: 3.0, subItalic: true, subUpper: false, authorSize: 2.0, bg: 'rgba(247,242,231,.95)', border: 'rgba(29,45,68,.58)', bw: .3, radius: .3, padX: 5.2, padY: 3.4, minW: 100, maxW: 162, accent: 'double', accentW: .28, accentColor: '#1d2d44' },
+      legend: { bg: 'rgba(247,242,231,.95)', border: 'rgba(29,45,68,.58)', bw: .28, radius: .3, titleFont: SERIF, titleW: 700, titleS: 3.8, titleUpper: false, bodyFont: SERIF, bodyW: 500, bodyS: 2.35, tickFont: MONO, tickS: 1.95, accent: 'double', accentW: .22, accentColor: '#1d2d44' },
+      scale: { bg: 'rgba(247,242,231,.92)', border: 'rgba(29,45,68,.5)', bw: .22, radius: .3, font: MONO, weight: 500, text: '#1d2d44', on: '#1d2d44', off: '#f7f2e7' },
+      pos: { title: 'tc', legend: 'bl', north: 'tr', scale: 'bc' }
     },
-    relief:{
-      label:'Рельефная карта',paper:'#f3f7f4',ink:'#1f3b45',accent:'#1f7a8c',mapBg:'#dce9ee',decor:'relief',
-      frame:{kind:'contour',outer:1.7,width:.46,inner:.22,inset:1.5,radius:0},
-      card:{alpha:.93,radius:2.4,shadow:true,border:true,borderWidth:.22},
-      title:{layout:'card',family:SANS,weight:600,size:7.2,upper:false,italic:false,accentBar:true},
-      subtitle:{family:SANS,weight:500,italic:false},
-      legend:{radius:2.4,titleFamily:SANS,titleWeight:600,titleUpper:false,bodyFamily:SANS,swatchRadius:.8,upper:false},
-      grid:{color:'#2c6b7a',alpha:.42,width:.18,dash:[1.1,1.3],density:6}
+    military: {
+      label: 'Генштаб', desc: 'Песочная бумага, плотная рамка и сжатый гротеск.',
+      paper: '#f3eed8', ink: '#292720', muted: '#5f5a4c', accent: '#b8792e', accent2: '#b8792e', dark: false,
+      mapRadius: 0, frameKind: 'military',
+      title: { layout: 'left', font: COND, weight: 700, size: 7.8, upper: true, subFont: COND, subWeight: 700, subSize: 2.95, subItalic: false, subUpper: true, authorSize: 2.05, bg: 'rgba(246,241,223,.95)', border: 'rgba(41,39,32,.7)', bw: .35, radius: 0, padX: 4.4, padY: 3.0, minW: 98, maxW: 156, accent: 'banner', accentW: .65, accentColor: '#292720' },
+      legend: { bg: 'rgba(246,241,223,.95)', border: 'rgba(41,39,32,.65)', bw: .3, radius: 0, titleFont: COND, titleW: 700, titleS: 3.9, titleUpper: true, bodyFont: COND, bodyW: 700, bodyS: 2.35, tickFont: MONO, tickS: 1.95, accent: 'top', accentW: .65, accentColor: '#292720' },
+      scale: { bg: 'rgba(246,241,223,.9)', border: 'rgba(41,39,32,.65)', bw: .24, radius: 0, font: MONO, weight: 500, text: '#292720', on: '#292720', off: '#f3eed8' },
+      pos: { title: 'tl', legend: 'br', north: 'tr', scale: 'bl' }
     },
-    classic:{
-      label:'Классический атлас',paper:'#fbf8ef',ink:'#14233f',accent:'#8a1f1b',mapBg:'#1b2c44',decor:'classic',
-      frame:{kind:'classic',outer:1.8,width:.85,inner:.32,inset:1.9,radius:0},
-      card:{alpha:.95,radius:.35,shadow:false,border:true,borderWidth:.24},
-      title:{layout:'classic',family:SERIF,weight:700,size:7.2,upper:false,italic:false,align:'center'},
-      subtitle:{family:SERIF,weight:400,italic:true},
-      legend:{radius:.35,titleFamily:SERIF,titleWeight:700,titleUpper:false,bodyFamily:SERIF,swatchRadius:0,upper:false},
-      grid:{color:'#14233f',alpha:.36,width:.2,dash:[],density:8}
+    swiss: {
+      label: 'Швейцарская', desc: 'Светлый лист и коричневые горизонтали для гор и походов.',
+      paper: '#fafaf6', ink: '#26332c', muted: '#67726b', accent: '#9f7856', accent2: '#526a80', dark: false,
+      mapRadius: 1.2, frameKind: 'swiss',
+      title: { layout: 'left', font: SANS, weight: 600, size: 6.8, upper: false, subFont: SANS, subWeight: 500, subSize: 2.95, subItalic: false, subUpper: false, authorSize: 2.05, bg: 'rgba(250,250,246,.95)', border: 'rgba(38,51,44,.16)', bw: .22, radius: 1.0, padX: 4.2, padY: 3.0, minW: 88, maxW: 150, accent: 'top', accentW: .55, accentColor: '#9f7856' },
+      legend: { bg: 'rgba(251,251,247,.96)', border: 'rgba(38,51,44,.22)', bw: .22, radius: 1.4, titleFont: SANS, titleW: 600, titleS: 3.6, titleUpper: false, bodyFont: SANS, bodyW: 500, bodyS: 2.3, tickFont: MONO, tickS: 1.95, accent: 'top', accentW: .5, accentColor: '#9f7856' },
+      scale: { bg: 'rgba(250,250,246,.86)', border: 'rgba(38,51,44,.22)', bw: .2, radius: 1.0, font: SANS, weight: 500, text: '#26332c', on: '#9f7856', off: '#fafaf6' },
+      pos: { title: 'tl', legend: 'bl', north: 'tr', scale: 'br' }
     },
-    block3d:{
-      label:'3D-блок',paper:'#202428',ink:'#eef1f4',accent:'#ff8a3d',mapBg:'#0d1013',decor:'block3d',
-      frame:{kind:'slab',outer:.8,width:2.2,inner:.28,inset:2.2,radius:0},
-      card:{alpha:.96,radius:1.1,shadow:true,border:true,borderWidth:.22},
-      title:{layout:'card',family:SANS,weight:800,size:7.4,upper:true,italic:false,accentBar:true,accentBarWide:true},
-      subtitle:{family:SANS,weight:500,italic:false},
-      legend:{radius:1.1,titleFamily:SANS,titleWeight:800,titleUpper:true,bodyFamily:SANS,swatchRadius:.25,upper:true},
-      grid:{color:'#eef1f4',alpha:.3,width:.2,dash:[],density:6}
+    marine: {
+      label: 'Морской атлас', desc: 'Холодные синие тона, двойная рамка и роза ветров.',
+      paper: '#f2f7f8', ink: '#12354a', muted: '#4f6c7e', accent: '#2864a5', accent2: '#61badb', dark: false,
+      mapRadius: 0, frameKind: 'marine',
+      title: { layout: 'center', font: SERIF, weight: 700, size: 7.2, upper: false, subFont: SERIF, subWeight: 400, subSize: 3.0, subItalic: true, subUpper: false, authorSize: 2.05, bg: 'rgba(244,250,251,.95)', border: 'rgba(40,100,165,.58)', bw: .32, radius: .6, padX: 5.0, padY: 3.4, minW: 100, maxW: 162, accent: 'double', accentW: .28, accentColor: '#2864a5' },
+      legend: { bg: 'rgba(244,250,251,.95)', border: 'rgba(40,100,165,.58)', bw: .28, radius: .8, titleFont: SERIF, titleW: 700, titleS: 3.9, titleUpper: false, bodyFont: SANS, bodyW: 500, bodyS: 2.35, tickFont: MONO, tickS: 1.95, accent: 'top', accentW: .6, accentColor: '#2864a5' },
+      scale: { bg: 'rgba(244,250,251,.9)', border: 'rgba(40,100,165,.5)', bw: .22, radius: .5, font: MONO, weight: 500, text: '#12354a', on: '#2864a5', off: '#e8f4f7' },
+      pos: { title: 'tc', legend: 'br', north: 'tr', scale: 'bl' }
     },
-    decorative:{
-      label:'Декоративная карта',paper:'#f6eee0',ink:'#1f4e52',accent:'#e07a5f',mapBg:'#cfe4e0',decor:'decorative',
-      frame:{kind:'soft',outer:2.0,width:.7,inner:.26,inset:1.7,radius:6.5},
-      card:{alpha:.94,radius:5.2,shadow:true,border:true,borderWidth:.22},
-      title:{layout:'plaque',family:SANS,weight:700,size:7.0,upper:false,italic:false,align:'center'},
-      subtitle:{family:SCRIPT,weight:400,italic:false},
-      legend:{radius:5.0,titleFamily:SANS,titleWeight:700,titleUpper:false,bodyFamily:SANS,swatchRadius:1.2,upper:false},
-      grid:{color:'#2a7f83',alpha:.34,width:.19,dash:[.5,1.35],density:5}
+    engineering: {
+      label: 'Инженерный', desc: 'Чёрно-белый чертёж, сетка и основная надпись.',
+      paper: '#ffffff', ink: '#151515', muted: '#606060', accent: '#b33a27', accent2: '#b33a27', dark: false,
+      mapRadius: 0, frameKind: 'engineering',
+      title: { layout: 'table', font: SANS, weight: 700, size: 6.0, upper: true, subFont: SANS, subWeight: 500, subSize: 2.7, subItalic: false, subUpper: false, authorSize: 2.05, bg: '#ffffff', border: '#151515', bw: .45, radius: 0, padX: 4.2, padY: 2.8, minW: 98, maxW: 150, accent: 'table', accentW: .5, accentColor: '#151515' },
+      legend: { bg: '#ffffff', border: '#151515', bw: .35, radius: 0, titleFont: SANS, titleW: 700, titleS: 3.7, titleUpper: true, bodyFont: SANS, bodyW: 500, bodyS: 2.3, tickFont: MONO, tickS: 2.0, accent: 'top', accentW: .65, accentColor: '#151515' },
+      scale: { bg: '#ffffff', border: '#151515', bw: .28, radius: 0, font: MONO, weight: 500, text: '#151515', on: '#151515', off: '#ffffff' },
+      pos: { title: 'br', legend: 'bl', north: 'tr', scale: 'bc' }
     },
-    soviet:{
-      label:'Топокарта',paper:'#efe4c8',ink:'#4a2a1d',accent:'#9e2b25',mapBg:'#d9ccb0',decor:'soviet',
-      frame:{kind:'topo',outer:1.2,width:.75,inner:.28,inset:1.5,radius:0},
-      card:{alpha:.95,radius:0,shadow:false,border:true,borderWidth:.26},
-      title:{layout:'banner',family:CONDENSED,weight:800,size:7.6,upper:true,italic:false,align:'center'},
-      subtitle:{family:CONDENSED,weight:600,italic:false,upper:true},
-      legend:{radius:0,titleFamily:CONDENSED,titleWeight:800,titleUpper:true,bodyFamily:CONDENSED,swatchRadius:0,upper:true},
-      grid:{color:'#4a2a1d',alpha:.58,width:.24,dash:[],density:10}
+    science: {
+      label: 'Научная', desc: 'Светлое поле, бирюзовый акцент и тёплая шкала измерений.',
+      paper: '#f7f8f5', ink: '#192b37', muted: '#5f6d70', accent: '#167e87', accent2: '#dd713a', dark: false,
+      mapRadius: 1.0, frameKind: 'science',
+      title: { layout: 'left', font: SANS, weight: 600, size: 6.8, upper: false, subFont: SANS, subWeight: 500, subSize: 2.95, subItalic: false, subUpper: false, authorSize: 2.05, bg: 'rgba(250,251,248,.95)', border: 'rgba(25,43,55,.14)', bw: .22, radius: 1.4, padX: 4.2, padY: 3.0, minW: 88, maxW: 150, accent: 'top', accentW: .6, accentColor: '#167e87' },
+      legend: { bg: 'rgba(255,255,255,.95)', border: 'rgba(25,43,55,.18)', bw: .22, radius: 1.6, titleFont: SANS, titleW: 600, titleS: 3.6, titleUpper: false, bodyFont: SANS, bodyW: 500, bodyS: 2.3, tickFont: MONO, tickS: 1.95, accent: 'bar', accentW: 1.1, accentColor: '#167e87' },
+      scale: { bg: 'rgba(255,255,255,.9)', border: 'rgba(25,43,55,.18)', bw: .2, radius: 1.2, font: MONO, weight: 500, text: '#192b37', on: '#167e87', off: '#ffffff' },
+      pos: { title: 'tl', legend: 'bl', north: 'tr', scale: 'br' }
+    },
+    engraving: {
+      label: 'Гравюра', desc: 'Пергамент, сепия и тонкие орнаменты.',
+      paper: '#ead9b4', ink: '#483322', muted: '#6e553b', accent: '#923f2c', accent2: '#87623d', dark: false,
+      mapRadius: 0, frameKind: 'engraving',
+      title: { layout: 'center', font: SERIF, weight: 700, size: 6.7, upper: false, subFont: SERIF, subWeight: 400, subSize: 3.0, subItalic: true, subUpper: false, authorSize: 2.0, bg: 'rgba(239,224,193,.95)', border: 'rgba(72,51,34,.75)', bw: .35, radius: .4, padX: 5.2, padY: 3.5, minW: 100, maxW: 162, accent: 'double', accentW: .25, accentColor: '#483322' },
+      legend: { bg: 'rgba(239,224,193,.95)', border: 'rgba(72,51,34,.75)', bw: .3, radius: .4, titleFont: SERIF, titleW: 700, titleS: 3.9, titleUpper: false, bodyFont: SERIF, bodyW: 500, bodyS: 2.35, tickFont: MONO, tickS: 1.95, accent: 'double', accentW: .2, accentColor: '#483322' },
+      scale: { bg: 'rgba(239,224,193,.92)', border: 'rgba(72,51,34,.7)', bw: .22, radius: .3, font: MONO, weight: 500, text: '#483322', on: '#483322', off: '#ead9b4' },
+      pos: { title: 'tc', legend: 'br', north: 'tr', scale: 'bl' }
+    },
+    dark: {
+      label: 'Тёмный атлас', desc: 'Графит, холодный свет и янтарный акцент для спутников.',
+      paper: '#171b1f', ink: '#eef1f2', muted: '#9ba8af', accent: '#f0a24a', accent2: '#f0a24a', dark: true,
+      mapRadius: 1.2, frameKind: 'dark',
+      title: { layout: 'left', font: SANS, weight: 800, size: 7.2, upper: true, subFont: SANS, subWeight: 500, subSize: 2.95, subItalic: false, subUpper: false, authorSize: 2.05, bg: 'rgba(31,38,43,.95)', border: 'rgba(238,241,242,.25)', bw: .24, radius: 1.4, padX: 4.4, padY: 3.2, minW: 92, maxW: 150, accent: 'bar', accentW: 1.2, accentColor: '#f0a24a' },
+      legend: { bg: 'rgba(31,38,43,.95)', border: 'rgba(238,241,242,.26)', bw: .24, radius: 1.4, titleFont: SANS, titleW: 700, titleS: 3.6, titleUpper: true, bodyFont: SANS, bodyW: 500, bodyS: 2.3, tickFont: MONO, tickS: 1.95, accent: 'top', accentW: .55, accentColor: '#f0a24a' },
+      scale: { bg: 'rgba(31,38,43,.92)', border: 'rgba(238,241,242,.28)', bw: .2, radius: 1.0, font: MONO, weight: 500, text: '#eef1f2', on: '#f0a24a', off: '#283238' },
+      pos: { title: 'tl', legend: 'br', north: 'tr', scale: 'bl' }
+    },
+    poster: {
+      label: 'Плакат', desc: 'Крупная типографика, коралловые акценты и геометрия.',
+      paper: '#f7efe1', ink: '#163f46', muted: '#5d6a6c', accent: '#ee6c4d', accent2: '#1f7a83', dark: false,
+      mapRadius: 0, frameKind: 'poster',
+      title: { layout: 'left', font: SANS, weight: 800, size: 7.5, upper: true, subFont: SANS, subWeight: 600, subSize: 3.1, subItalic: false, subUpper: false, authorSize: 2.2, bg: 'rgba(249,242,230,.97)', border: '#163f46', bw: .55, radius: 0, padX: 4.4, padY: 3.4, minW: 98, maxW: 156, accent: 'bar', accentW: 2.2, accentColor: '#ee6c4d' },
+      legend: { bg: 'rgba(249,242,230,.97)', border: '#163f46', bw: .5, radius: 0, titleFont: SANS, titleW: 800, titleS: 3.9, titleUpper: true, bodyFont: SANS, bodyW: 600, bodyS: 2.35, tickFont: MONO, tickS: 2.0, accent: 'bar', accentW: 1.6, accentColor: '#ee6c4d' },
+      scale: { bg: 'rgba(249,242,230,.96)', border: '#163f46', bw: .4, radius: 0, font: MONO, weight: 600, text: '#163f46', on: '#163f46', off: '#f7efe1' },
+      pos: { title: 'tl', legend: 'bl', north: 'tr', scale: 'br' }
     }
   };
-  const FALLBACK_COVER=[
-    ['#006400','Деревья'],['#ffbb22','Кустарники'],['#ffff4c','Травы'],['#f096ff','Посевы'],
-    ['#fa0000','Застройка'],['#b4b4b4','Открытый грунт'],['#f0f0f0','Снег и лёд'],['#0064c8','Вода'],
-    ['#0096a0','Болота'],['#00cf75','Мангры'],['#fae6a0','Мхи и лишайники']
-  ];
-  const TEMPLATE=`
-<dialog id="mapExportDialog" aria-labelledby="mapExportHeading">
-  <div class="mx-head">
-    <div class="mx-head-text">
-      <h2 id="mapExportHeading">Экспорт карты</h2>
-      <p id="mapExportNotice">Сохраняется композиция текущего вида для личного использования. Атрибуция обязательна. Исходные тайлы не выгружаются.</p>
-    </div>
-    <button type="button" class="mx-close" id="mapExportClose" aria-label="Закрыть" title="Закрыть">×</button>
-  </div>
-  <div class="mx-body">
-    <div class="mx-settings" id="mapExportSettings">
-      <section class="mx-section">
-        <h3>Стиль карты</h3>
-        <label class="mx-field" for="mapExportStyle"><span>Стиль оформления</span>
-          <select id="mapExportStyle" data-setting="style">
-            <option value="modern">Современный минимал</option>
-            <option value="vintage">Винтажный атлас</option>
-            <option value="relief">Рельефная карта</option>
-            <option value="classic">Классический атлас</option>
-            <option value="block3d">3D-блок</option>
-            <option value="decorative">Декоративная карта</option>
-            <option value="soviet">Топокарта</option>
-          </select>
-        </label>
-        <p class="mx-hint">Пресет задаёт бумагу, шрифты, рамку, сетку и легенду; цвет бумаги можно переопределить ниже.</p>
-      </section>
-      <section class="mx-section">
-        <h3>Формат и печать</h3>
-        <div class="mx-grid mx-grid-3">
-          <label class="mx-field" for="mapExportFormat"><span>Формат</span>
-            <select id="mapExportFormat" data-setting="format">
-              <option value="A3">A3 · 297×420</option>
-              <option value="A4">A4 · 210×297</option>
-              <option value="A5">A5 · 148×210</option>
-              <option value="Letter">Letter · 216×279</option>
-            </select>
-          </label>
-          <label class="mx-field" for="mapExportOrientation"><span>Ориентация</span>
-            <select id="mapExportOrientation" data-setting="orientation">
-              <option value="portrait">Книжная</option>
-              <option value="landscape">Альбомная</option>
-            </select>
-          </label>
-          <label class="mx-field" for="mapExportDpi"><span>Разрешение</span>
-            <select id="mapExportDpi" data-setting="dpi">
-              <option value="150">150 dpi</option>
-              <option value="300">300 dpi</option>
-            </select>
-          </label>
-        </div>
-      </section>
-      <section class="mx-section">
-        <h3>Вид и композиция</h3>
-        <label class="mx-field" for="mapExportCamera"><span>Вид камеры</span>
-          <select id="mapExportCamera" data-setting="camera">
-            <option value="top">Строго сверху вниз</option>
-            <option value="tilt">Обычный вид камеры</option>
-          </select>
-        </label>
-        <p class="mx-hint" id="mapExportCameraHint">Север сверху — обязательное правило экспорта. В режиме «Строго сверху вниз» без рельефа добавляются координатная сетка и шкала высот.</p>
-        <div class="mx-field">
-          <label class="mx-field-label" for="mapExportShiftX">Сдвиг карты по горизонтали</label>
-          <div class="mx-range-row">
-            <input type="range" id="mapExportShiftX" data-setting="mapShiftX" min="-100" max="100" step="1" value="0">
-            <output class="mx-out" id="mapExportShiftXOut" for="mapExportShiftX">0%</output>
-          </div>
-        </div>
-        <div class="mx-field">
-          <label class="mx-field-label" for="mapExportShiftY">Сдвиг карты по вертикали</label>
-          <div class="mx-range-row">
-            <input type="range" id="mapExportShiftY" data-setting="mapShiftY" min="-100" max="100" step="1" value="0">
-            <output class="mx-out" id="mapExportShiftYOut" for="mapExportShiftY">0%</output>
-          </div>
-        </div>
-        <div class="mx-field">
-          <label class="mx-field-label" for="mapExportMapScale">Масштаб карты в рамке</label>
-          <div class="mx-range-row">
-            <input type="range" id="mapExportMapScale" data-setting="mapScale" min="1" max="3" step="0.05" value="1">
-            <output class="mx-out" id="mapExportMapScaleOut" for="mapExportMapScale">100%</output>
-          </div>
-        </div>
-        <p class="mx-hint">Сдвиг двигает карту в пределах запаса кадра; увеличение масштаба открывает ход по обеим осям.</p>
-      </section>
-      <section class="mx-section">
-        <h3>Оформление</h3>
-        <div class="mx-grid">
-          <label class="mx-field" for="mapExportPaper"><span>Цвет бумаги</span>
-            <input type="color" id="mapExportPaper" data-setting="paper" value="#f5f0e3">
-          </label>
-          <div class="mx-field">
-            <label class="mx-field-label" for="mapExportMargin">Поля, мм</label>
-            <div class="mx-range-row">
-              <input type="range" id="mapExportMargin" data-setting="margin" min="5" max="30" step="1" value="12">
-              <output class="mx-out" id="mapExportMarginOut" for="mapExportMargin">12 мм</output>
-            </div>
-          </div>
-        </div>
-        <div class="mx-checks">
-          <label class="mx-check"><input type="checkbox" id="mapExportBorder" data-setting="border" checked><span>Рамка карты</span></label>
-          <label class="mx-check"><input type="checkbox" id="mapExportLegend" data-setting="legend" checked><span>Легенда</span></label>
-          <label class="mx-check"><input type="checkbox" id="mapExportScale" data-setting="scale" checked><span>Масштаб в центре карты (приблизительно)</span></label>
-          <label class="mx-check"><input type="checkbox" id="mapExportNorth" data-setting="north" checked><span>Стрелка севера (всегда на север)</span></label>
-          <label class="mx-check"><input type="checkbox" id="mapExportOverflow" data-setting="overflow"><span>Декоративный выход за рамку</span></label>
-        </div>
-        <div class="mx-field mx-offset" id="mapExportOffsetRow">
-          <label class="mx-field-label" for="mapExportOverflowOffset">Выход за рамку, мм</label>
-          <div class="mx-range-row">
-            <input type="range" id="mapExportOverflowOffset" data-setting="overflowOffset" min="0" max="25" step="1" value="10">
-            <output class="mx-out" id="mapExportOverflowOffsetOut" for="mapExportOverflowOffset">10 мм</output>
-          </div>
-          <p class="mx-hint">Заголовок, легенда и стрелка севера выходят за границу карты.</p>
-        </div>
-      </section>
-      <section class="mx-section">
-        <h3>Подписи</h3>
-        <label class="mx-field" for="mapExportTitle"><span>Заголовок</span>
-          <input type="text" id="mapExportTitle" data-setting="title" maxlength="120" autocomplete="off" placeholder="Например: Окрестности озера">
-        </label>
-        <label class="mx-field" for="mapExportSubtitle"><span>Подзаголовок</span>
-          <input type="text" id="mapExportSubtitle" data-setting="subtitle" maxlength="120" autocomplete="off" placeholder="Краткое описание или район">
-        </label>
-        <label class="mx-field" for="mapExportAuthor"><span>Автор и дата</span>
-          <input type="text" id="mapExportAuthor" data-setting="author" maxlength="120" autocomplete="off" placeholder="Имя · дата">
-        </label>
-      </section>
-    </div>
-    <div class="mx-preview">
-      <div class="mx-preview-head">
-        <span class="mx-preview-label">Предпросмотр <span class="mx-north-note" id="mapExportNorthNote">Север сверху · обязательное правило</span></span>
-        <span id="mapExportStatus" role="status">Готово</span>
-      </div>
-      <div class="mx-stage" id="mapExportStage">
-        <canvas id="mapExportPreview" width="0" height="0" role="img" aria-label="Предпросмотр бумажной карты"></canvas>
-        <div class="mx-loading" id="mapExportLoading" hidden>
-          <span class="mx-loading-pill"><span class="mx-spinner" aria-hidden="true"></span><span id="mapExportLoadingText">Захват вида…</span></span>
-        </div>
-      </div>
-      <div class="mx-preview-actions">
-        <button type="button" id="mapExportRefresh">Обновить вид</button>
-        <span class="mx-meta" id="mapExportMeta"></span>
-      </div>
-    </div>
-  </div>
-  <div class="mx-foot">
-    <button type="button" class="mx-btn" id="mapExportCancel">Отмена</button>
-    <button type="button" class="mx-btn mx-btn-primary" id="mapExportDownload">Скачать PNG</button>
-  </div>
-</dialog>`;
+  for (const [id, st] of Object.entries(STYLES)) st.id = id;
 
-  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-  const roundNum=v=>Math.round(v*10)/10;
-  const pick=(v,list,def)=>list.includes(v)?v:def;
-  const bool=(v,def)=>typeof v==='boolean'?v:def;
-  const num=(v,def,a,b,round=true)=>typeof v==='number'&&Number.isFinite(v)?(round?roundNum(clamp(v,a,b)):clamp(v,a,b)):def;
-  const num2=(v,def,a,b)=>typeof v==='number'&&Number.isFinite(v)?Math.round(clamp(v,a,b)*100)/100:def;
-  function cleanText(v){
-    if(typeof v!=='string')return '';
-    return v.replace(/[\u0000-\u001f\u007f-\u009f]/g,' ').replace(/\s+/g,' ').trim().slice(0,MAX_TEXT);
+  // ---------- helpers ----------
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const pick = (v, list, def) => list.includes(v) ? v : def;
+  const bool = (v, def) => typeof v === 'boolean' ? v : def;
+  const round1 = v => Math.round(v * 10) / 10;
+  const round2 = v => Math.round(v * 100) / 100;
+  function num(v, def, a, b, round = true) {
+    const n = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+    if (!Number.isFinite(n)) return def;
+    const c = clamp(n, a, b);
+    return round ? Math.round(c * 10) / 10 : c;
   }
-  function sanitize(raw){
-    const src=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
-    const get=k=>Object.prototype.hasOwnProperty.call(src,k)?src[k]:undefined;
-    const paperRaw=get('paper');
-    const style=pick(get('style'),Object.keys(STYLES),DEFAULTS.style);
-    return {
-      style,
-      camera:pick(get('camera'),['top','tilt'],DEFAULTS.camera),
-      format:pick(get('format'),Object.keys(PAPER),DEFAULTS.format),
-      orientation:pick(get('orientation'),['portrait','landscape'],DEFAULTS.orientation),
-      dpi:pick(get('dpi'),[150,300],DEFAULTS.dpi),
-      title:cleanText(get('title')),
-      subtitle:cleanText(get('subtitle')),
-      author:cleanText(get('author')),
-      paper:typeof paperRaw==='string'&&/^#[0-9a-f]{6}$/i.test(paperRaw)?paperRaw.toLowerCase():STYLES[style].paper, // preset fallback when paper omitted
-      margin:num(get('margin'),DEFAULTS.margin,5,30),
-      border:bool(get('border'),DEFAULTS.border),
-      legend:bool(get('legend'),DEFAULTS.legend),
-      scale:bool(get('scale'),DEFAULTS.scale),
-      north:bool(get('north'),DEFAULTS.north),
-      overflow:bool(get('overflow'),DEFAULTS.overflow),
-      overflowOffset:num(get('overflowOffset'),DEFAULTS.overflowOffset,0,25),
-      mapShiftX:num(get('mapShiftX'),DEFAULTS.mapShiftX,-100,100),
-      mapShiftY:num(get('mapShiftY'),DEFAULTS.mapShiftY,-100,100),
-      mapScale:num2(get('mapScale'),DEFAULTS.mapScale,1,3)
-    };
+  function num2(v, def, a, b) { const n = Number(v); return Number.isFinite(n) ? round2(clamp(n, a, b)) : def; }
+  function normHex(v) {
+    const s = String(v == null ? '' : v).trim();
+    if (!s.startsWith('#')) return null;
+    if (/^#[0-9a-f]{3}$/i.test(s)) return '#' + s.slice(1).split('').map(c => c + c).join('').toLowerCase();
+    return /^#[0-9a-f]{6}$/i.test(s) ? s.toLowerCase() : null;
   }
-  function loadSettings(){
-    try{
-      const raw=localStorage.getItem(STORE_KEY);
-      if(!raw)return {...DEFAULTS};
-      return sanitize(JSON.parse(raw));
-    }catch{return {...DEFAULTS}}
+  function hexToRgba(hex, a) {
+    const h = normHex(hex);
+    if (!h) return `rgba(136,136,136,${a})`;
+    const n = parseInt(h.slice(1), 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
   }
-  let settings=loadSettings();
-  function saveSettings(){
-    try{localStorage.setItem(STORE_KEY,JSON.stringify(settings))}catch{}
+  function cleanText(v) {
+    if (typeof v !== 'string') return '';
+    let s = v.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim();
+    while (s.length > MAX_TEXT && s.endsWith('…')) s = s.slice(0, -1);
+    return s.slice(0, MAX_TEXT);
   }
-
-  let snapshot=null;
-  let lastComposition={labels:[],topo:null,legend:null,grid:false,gridLabel:'Координатная сетка',elevation:null};
-  let dom=null;
-  let viewSeq=0;
-  let captureTail=Promise.resolve();
-  let cancelCapture=null;
-  let exportBusy=false;
-
-  // ---------- DOM ----------
-  function buildDom(){
-    if(dom)return dom;
-    const holder=document.createElement('div');
-    holder.innerHTML=TEMPLATE;
-    const dialog=holder.firstElementChild;
-    document.body.append(dialog);
-    const q=id=>dialog.querySelector('#'+id);
-    dom={
-      dialog,
-      settings:q('mapExportSettings'),
-      preview:q('mapExportPreview'),
-      stage:q('mapExportStage'),
-      loading:q('mapExportLoading'),
-      loadingText:q('mapExportLoadingText'),
-      status:q('mapExportStatus'),
-      meta:q('mapExportMeta'),
-      refresh:q('mapExportRefresh'),
-      download:q('mapExportDownload'),
-      cancel:q('mapExportCancel'),
-      close:q('mapExportClose'),
-      marginOut:q('mapExportMarginOut'),
-      offsetRow:q('mapExportOffsetRow'),
-      offsetOut:q('mapExportOverflowOffsetOut'),
-      paper:q('mapExportPaper'),
-      shiftXOut:q('mapExportShiftXOut'),
-      shiftYOut:q('mapExportShiftYOut'),
-      scaleOut:q('mapExportMapScaleOut')
-    };
-    dialog.querySelectorAll('[data-setting]').forEach(el=>{
-      const key=el.dataset.setting;
-      const update=()=>{
-        const prev=settings[key];
-        let value;
-        if(el.type==='checkbox')value=el.checked;
-        else if(key==='margin')value=num(Number(el.value),DEFAULTS.margin,5,30);
-        else if(key==='overflowOffset')value=num(Number(el.value),DEFAULTS.overflowOffset,0,25);
-        else if(key==='mapShiftX')value=num(Number(el.value),DEFAULTS.mapShiftX,-100,100);
-        else if(key==='mapShiftY')value=num(Number(el.value),DEFAULTS.mapShiftY,-100,100);
-        else if(key==='mapScale')value=num2(Number(el.value),DEFAULTS.mapScale,1,3);
-        else if(key==='dpi')value=pick(Number(el.value),[150,300],DEFAULTS.dpi);
-        else if(key==='format')value=pick(el.value,Object.keys(PAPER),DEFAULTS.format);
-        else if(key==='orientation')value=pick(el.value,['portrait','landscape'],DEFAULTS.orientation);
-        else if(key==='style')value=pick(el.value,Object.keys(STYLES),DEFAULTS.style);
-        else if(key==='camera')value=pick(el.value,['top','tilt'],DEFAULTS.camera);
-        else if(key==='paper')value=/^#[0-9a-f]{6}$/i.test(el.value)?el.value.toLowerCase():DEFAULTS.paper;
-        else if(key==='title'||key==='subtitle'||key==='author')value=cleanText(el.value);
-        else value=settings[key];
-        if(key==='style'&&value!==prev){
-          settings={...settings,style:value,paper:STYLES[value].paper};
-          if(dom)dom.paper.value=settings.paper;
-        }else{
-          settings={...settings,[key]:value};
-        }
-        syncOutputs();
-        saveSettings();
-        updateMeta();
-        if(key==='camera'){
-          if(value!==prev)refreshView(true);
-          return;
-        }
-        renderPreview();
-      };
-      el.addEventListener('input',update);
-      el.addEventListener('change',update);
-    });
-    dom.close.addEventListener('click',()=>close());
-    dom.cancel.addEventListener('click',()=>close());
-    dom.refresh.addEventListener('click',()=>refreshView(true));
-    dom.download.addEventListener('click',()=>downloadPng());
-    dialog.addEventListener('close',onDialogClose);
-    dialog.addEventListener('click',e=>{
-      if(e.target!==dialog)return;
-      const r=dialog.getBoundingClientRect();
-      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();
-    });
-    return dom;
+  function fontStr(weight, size, family, italic = false) { return `${italic ? 'italic ' : ''}${weight} ${size}px ${family}`; }
+  function fontChoice(name, fallback) { return name === 'sans' ? SANS : name === 'serif' ? SERIF : name === 'mono' ? MONO : name === 'cond' ? COND : fallback; }
+  function roundRectPath(c, x, y, w, h, r = 0) {
+    const rr = Math.max(0, Math.min(Number(r) || 0, Math.abs(w) / 2, Math.abs(h) / 2));
+    c.beginPath();
+    if (typeof c.roundRect === 'function') { c.roundRect(x, y, w, h, rr); return; }
+    c.moveTo(x + rr, y); c.lineTo(x + w - rr, y); c.quadraticCurveTo(x + w, y, x + w, y + rr);
+    c.lineTo(x + w, y + h - rr); c.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+    c.lineTo(x + rr, y + h); c.quadraticCurveTo(x, y + h, x, y + h - rr);
+    c.lineTo(x, y + rr); c.quadraticCurveTo(x, y, x + rr, y); c.closePath();
   }
-  function syncOutputs(){
-    if(!dom)return;
-    const m=Math.round(settings.margin);
-    dom.marginOut.textContent=m+' мм';
-    dom.offsetOut.textContent=Math.round(settings.overflowOffset)+' мм';
-    dom.offsetRow.classList.toggle('is-off',!settings.overflow);
-    dom.shiftXOut.textContent=Math.round(settings.mapShiftX)+'%';
-    dom.shiftYOut.textContent=Math.round(settings.mapShiftY)+'%';
-    dom.scaleOut.textContent=Math.round(settings.mapScale*100)+'%';
+  function fitText(c, text, maxW) {
+    let s = String(text == null ? '' : text);
+    if (c.measureText(s).width <= maxW) return s;
+    while (s.length > 1 && c.measureText(s + '…').width > maxW) s = s.slice(0, -1);
+    return s.replace(/[\s,;·]+$/, '') + '…';
   }
-  function syncControls(){
-    if(!dom)return;
-    dom.dialog.querySelectorAll('[data-setting]').forEach(el=>{
-      const key=el.dataset.setting;
-      if(el.type==='checkbox')el.checked=!!settings[key];
-      else el.value=String(settings[key]);
-    });
-    syncOutputs();
-    updateMeta();
-  }
-  function setStatus(text,busy){
-    if(!dom)return;
-    dom.status.textContent=text;
-    dom.status.classList.toggle('is-busy',!!busy);
-  }
-  function setLoading(on,text){
-    if(!dom)return;
-    dom.loading.hidden=!on;
-    dom.stage.classList.toggle('is-loading',!!on);
-    if(text&&dom.loadingText)dom.loadingText.textContent=text;
-  }
-  function pageDims(cfg){
-    const [a,b]=PAPER[cfg.format]||PAPER.A4;
-    return cfg.orientation==='landscape'?{w:b,h:a}:{w:a,h:b};
-  }
-  function exportDims(cfg){
-    const {w,h}=pageDims(cfg);
-    return {w,h,pxW:Math.max(1,Math.round(w/25.4*cfg.dpi)),pxH:Math.max(1,Math.round(h/25.4*cfg.dpi))};
-  }
-  function updateMeta(){
-    if(!dom)return;
-    const {pxW,pxH}=exportDims(settings);
-    dom.meta.textContent=pxW+' × '+pxH+' px · '+settings.dpi+' dpi';
-  }
-
-  // ---------- Map capture ----------
-  function waitMapIdle(ms){
-    try{
-      if(typeof map==='undefined'||!map||typeof map.loaded!=='function'||map.loaded())return Promise.resolve();
-    }catch{return Promise.resolve()}
-    return new Promise(resolve=>{
-      let done=false;
-      const finish=()=>{
-        if(done)return;
-        done=true;
-        clearTimeout(timer);
-        try{map.off('idle',finish)}catch{}
-        resolve();
-      };
-      const timer=setTimeout(finish,ms);
-      try{map.once('idle',finish)}catch{finish()}
-    });
-  }
-  function blankRatio(canvas){
-    const t=document.createElement('canvas');
-    t.width=32;t.height=32;
-    const g=t.getContext('2d',{willReadFrequently:true});
-    g.drawImage(canvas,0,0,32,32);
-    const d=g.getImageData(0,0,32,32).data;
-    let blank=0;
-    for(let i=3;i<d.length;i+=4)if(d[i]<8)blank++;
-    return blank/1024
-  }
-  function mapCamera(){
-    const center=map.getCenter();
-    return {
-      center:[center.lng,center.lat],zoom:map.getZoom(),
-      pitch:typeof map.getPitch==='function'&&Number.isFinite(map.getPitch())?map.getPitch():0,
-      bearing:typeof map.getBearing==='function'&&Number.isFinite(map.getBearing())?map.getBearing():0
-    };
-  }
-  function terrainIsActive(){
-    try{
-      if(typeof map!=='undefined'&&map&&map.terrain)return true;
-      if(typeof preferences!=='undefined'&&preferences&&preferences.terrain)return true;
-    }catch{}
-    return false;
-  }
-  function captureMap(meta={}){
-    return new Promise(resolve=>{
-      if(cancelCapture)cancelCapture();
-      let mc=null;
-      try{
-        if(typeof map==='undefined'||!map||typeof map.getCanvas!=='function')return resolve(null);
-        mc=map.getCanvas();
-      }catch{return resolve(null)}
-      if(!mc||!mc.width||!mc.height)return resolve(null);
-      let done=false;
-      let timer=0;
-      const finish=()=>{
-        if(done)return;
-        done=true;
-        clearTimeout(timer);
-        if(cancelCapture===cancel)cancelCapture=null;
-        try{map.off('render',finish)}catch{}
-        try{
-          const c=document.createElement('canvas');
-          c.width=mc.width;
-          c.height=mc.height;
-          c.getContext('2d').drawImage(mc,0,0);
-          const empty=blankRatio(c);
-          if(empty===1)return resolve(null);
-          const center=map.getCenter(),cssW=mc.clientWidth||mc.width,cssH=mc.clientHeight||mc.height;
-          const active=activeSources();
-          const credits=attributionText(active);
-          const legend=baseLegendModel(active);
-          const metersPerPixel=centerScale(cssW,cssH);
-          const rawPitch=typeof map.getPitch==='function'?map.getPitch():0;
-          const camera=meta.camera==='tilt'?'tilt':'top';
-          resolve({
-            canvas:c,empty,width:mc.width,height:mc.height,credits,legend,metersPerPixel,
-            cssW:mc.clientWidth||mc.width,cssH:mc.clientHeight||mc.height,
-            dpr:mc.width/(mc.clientWidth||mc.width),
-            center:[center.lng,center.lat],zoom:map.getZoom(),
-            pitch:camera==='top'?0:(Number.isFinite(rawPitch)?rawPitch:0),
-            bearing:0,camera,reliefActive:!!meta.reliefActive,northUp:true
-          });
-        }catch{resolve(null)}
-      };
-      const cancel=()=>{
-        if(done)return;
-        done=true;
-        clearTimeout(timer);
-        try{map.off('render',finish)}catch{}
-        if(cancelCapture===cancel)cancelCapture=null;
-        resolve(null);
-      };
-      cancelCapture=cancel;
-      try{
-        map.once('render',finish);
-        timer=setTimeout(cancel,800);
-        map.triggerRepaint();
-      }catch{cancel()}
-    });
-  }
-  async function refreshView(waitShort){
-    buildDom();
-    const token=++viewSeq;
-    snapshot=null;
-    dom.download.disabled=true;
-    renderPreview();
-    if(cancelCapture)cancelCapture();
-    setLoading(true,'Захват вида…');
-    setStatus('Захват вида…',true);
-    dom.refresh.disabled=true;
-    const camera=settings.camera==='tilt'?'tilt':'top';
-    const reliefActive=terrainIsActive();
-    const prevCapture=captureTail;
-    let releaseCapture=()=>{};
-    captureTail=new Promise(resolve=>{releaseCapture=resolve});
-    let original=null;
-    let moved=false;
-    try{
-      await prevCapture;
-      if(token!==viewSeq)return;
-      if(typeof map!=='undefined'&&map&&typeof map.jumpTo==='function'){
-        try{
-          original=mapCamera();
-          const targetPitch=camera==='top'?0:original.pitch;
-          if(Math.abs(original.bearing)>1e-6||Math.abs(original.pitch-targetPitch)>1e-6){
-            map.jumpTo({center:original.center,zoom:original.zoom,pitch:targetPitch,bearing:0});
-            moved=true;
+  function wrapLines(c, text, maxW, maxLines = 0) {
+    const lines = [], limit = Math.max(6, maxW);
+    for (const para of String(text == null ? '' : text).replace(/\r/g, '').split('\n')) {
+      const words = para.trim().split(/\s+/).filter(Boolean);
+      if (!words.length) { if (lines.length && lines[lines.length - 1] !== '') lines.push(''); continue; }
+      let line = '';
+      for (const word of words) {
+        const chunks = [];
+        if (c.measureText(word).width > limit) {
+          let chunk = '';
+          for (const ch of word) {
+            if (chunk && c.measureText(chunk + ch).width > limit) { chunks.push(chunk); chunk = ch; } else chunk += ch;
           }
-        }catch{original=null;moved=false}
-      }
-      if(moved)await waitMapIdle(900);
-      if(token!==viewSeq)return;
-      if(waitShort)await waitMapIdle(500);
-      if(token!==viewSeq)return;
-      const snap=await captureMap({camera,reliefActive});
-      if(token!==viewSeq)return;
-      if(snap)snapshot={...snap,token};
-    }finally{
-      if(moved&&original&&typeof map!=='undefined'&&map){
-        try{map.jumpTo({center:original.center,zoom:original.zoom,pitch:original.pitch,bearing:original.bearing})}catch{}
-      }
-      releaseCapture();
-      if(token===viewSeq){
-        setLoading(false);
-        setStatus(snapshot?'Готово':'Снимок недоступен',false);
-        if(dom){dom.refresh.disabled=false;dom.download.disabled=exportBusy||!snapshot;renderPreview();updateMeta()}
-      }
-    }
-  }
-  function onDialogClose(){
-    if(dom?.dialog.open)return;
-    viewSeq++;snapshot=null;
-    lastComposition={labels:[],topo:null,legend:null,grid:false,gridLabel:'Координатная сетка',elevation:null};
-    if(cancelCapture){cancelCapture();cancelCapture=null}
-    if(!dom)return;
-    setLoading(false);
-    dom.refresh.disabled=false;
-    dom.download.disabled=true;
-    dom.preview.width=0;
-    dom.preview.height=0;
-    if(!exportBusy){
-      setStatus('Готово',false);
-    }
-  }
-
-  // ---------- Drawing helpers (mm coordinate system) ----------
-  function font(weight,size,family=SANS){return weight+' '+size+'px '+family}
-  function fontStyle(weight,size,family=SANS,italic=false){return (italic?'italic ':'')+weight+' '+size+'px '+family}
-  function styleOf(cfg){return STYLES[cfg&&cfg.style]||STYLES.modern}
-  function styleCols(cfg){
-    const st=styleOf(cfg);
-    const lPaper=hexLum(cfg.paper);
-    const dark=lPaper<0.42;
-    let ink=st.ink;
-    const lInk=hexLum(ink);
-    const hi=Math.max(lPaper,lInk),lo=Math.min(lPaper,lInk);
-    if((hi+0.05)/(lo+0.05)<3.2)ink=dark?'#f2efe6':'#18221d';
-    return {
-      st,dark,paper:cfg.paper,ink,
-      inkSoft:rgba(ink,dark?0.74:0.68),
-      accent:st.accent,mapBg:st.mapBg,
-      card:rgba(cfg.paper,st.card.alpha),
-      line:rgba(ink,st.card.borderAlpha??(dark?0.28:0.18)),
-      hair:rgba(ink,dark?0.3:0.28)
-    };
-  }
-  function hexRgb(hex){
-    const m=/^#?([0-9a-f]{6})$/i.exec(String(hex||''));
-    const n=m?parseInt(m[1],16):0;
-    return [(n>>16)&255,(n>>8)&255,n&255];
-  }
-  function rgba(hex,a){const [r,g,b]=hexRgb(hex);return 'rgba('+r+','+g+','+b+','+a+')'}
-  function hexLum(hex){
-    const [r,g,b]=hexRgb(hex).map(v=>{v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)});
-    return 0.2126*r+0.7152*g+0.0722*b;
-  }
-  function normHex(v){
-    const s=String(v||'').trim();
-    const m=/^#?([0-9a-f]{6})$/i.exec(s);
-    return m?'#'+m[1].toLowerCase():'#888888';
-  }
-  function rrect(ctx,x,y,w,h,r){
-    const rr=Math.max(0,Math.min(r,w/2,h/2));
-    ctx.beginPath();
-    if(typeof ctx.roundRect==='function'){ctx.roundRect(x,y,w,h,rr);return}
-    ctx.moveTo(x+rr,y);
-    ctx.lineTo(x+w-rr,y);
-    ctx.quadraticCurveTo(x+w,y,x+w,y+rr);
-    ctx.lineTo(x+w,y+h-rr);
-    ctx.quadraticCurveTo(x+w,y+h,x+w-rr,y+h);
-    ctx.lineTo(x+rr,y+h);
-    ctx.quadraticCurveTo(x,y+h,x,y+h-rr);
-    ctx.lineTo(x,y+rr);
-    ctx.quadraticCurveTo(x,y,x+rr,y);
-    ctx.closePath();
-  }
-  function wrapLines(ctx,text,maxW,maxLines=0){
-    const lines=[];
-    const paras=String(text==null?'':text).replace(/\r/g,'').split('\n');
-    const limit=Math.max(6,maxW);
-    for(const para of paras){
-      const words=para.trim().split(/\s+/).filter(Boolean);
-      if(!words.length){if(lines.length&&lines[lines.length-1]!=='')lines.push('');continue}
-      let line='';
-      for(const word of words){
-        const chunks=[];
-        if(ctx.measureText(word).width>limit){
-          let chunk='';
-          for(const ch of word){
-            if(chunk&&ctx.measureText(chunk+ch).width>limit){chunks.push(chunk);chunk=ch}
-            else chunk+=ch;
-          }
-          if(chunk)chunks.push(chunk);
-        }else chunks.push(word);
-        for(const part of chunks){
-          const test=line?line+' '+part:part;
-          if(!line||ctx.measureText(test).width<=limit)line=test;
-          else{lines.push(line);line=part}
+          if (chunk) chunks.push(chunk);
+        } else chunks.push(word);
+        for (const part of chunks) {
+          const test = line ? line + ' ' + part : part;
+          if (!line || c.measureText(test).width <= limit) line = test; else { lines.push(line); line = part; }
         }
       }
-      if(line)lines.push(line);
+      if (line) lines.push(line);
     }
-    if(maxLines&&lines.length>maxLines){
-      const kept=lines.slice(0,maxLines);
-      let last=kept[maxLines-1];
-      while(last.length>1&&ctx.measureText(last+'…').width>limit)last=last.slice(0,-1);
-      kept[maxLines-1]=last.replace(/[\s,;·]+$/,'')+'…';
+    if (maxLines && lines.length > maxLines) {
+      const kept = lines.slice(0, maxLines);
+      let last = kept[maxLines - 1];
+      while (last.length > 1 && c.measureText(last + '…').width > limit) last = last.slice(0, -1);
+      kept[maxLines - 1] = last.replace(/[\s,;·]+$/, '') + '…';
       return kept;
     }
     return lines;
   }
-  function fitText(ctx,text,maxW){
-    let s=String(text);
-    if(ctx.measureText(s).width<=maxW)return s;
-    while(s.length>1&&ctx.measureText(s+'…').width>maxW)s=s.slice(0,-1);
-    return s.replace(/[\s,;·]+$/,'')+'…';
+  function drawPanel(c, x, y, w, h, opt) {
+    roundRectPath(c, x, y, w, h, opt.radius || 0);
+    if (opt.fill) { c.fillStyle = opt.fill; c.fill(); }
+    if (opt.border && opt.bw > 0) { c.strokeStyle = opt.border; c.lineWidth = opt.bw; roundRectPath(c, x, y, w, h, opt.radius || 0); c.stroke(); }
   }
-  function framePath(ctx,x,y,w,h,r){
-    if(r>0)rrect(ctx,x,y,w,h,r);
-    else{ctx.beginPath();ctx.rect(x,y,w,h)}
-  }
-  function drawCard(ctx,x,y,w,h,col,radius=2.5){
-    const st=col.st||STYLES.modern;
-    ctx.save();
-    if(st.card.shadow!==false){
-      ctx.fillStyle=col.dark?'rgba(0,0,0,0.36)':'rgba(0,0,0,0.16)';
-      rrect(ctx,x+0.7,y+0.9,w,h,radius);
-      ctx.fill();
-    }
-    ctx.fillStyle=col.card;
-    rrect(ctx,x,y,w,h,radius);
-    ctx.fill();
-    if(st.card.border!==false){
-      ctx.strokeStyle=col.line;
-      ctx.lineWidth=st.card.borderWidth||0.26;
-      rrect(ctx,x,y,w,h,radius);
-      ctx.stroke();
-    }
-    ctx.restore();
+  function gradientBar(c, x, y, w, h, stops, radius = 0) {
+    const g = c.createLinearGradient(x, y, x + w, y);
+    for (const [pos, color] of stops || []) g.addColorStop(clamp(Number(pos) || 0, 0, 1), color);
+    c.save(); roundRectPath(c, x, y, w, h, radius); c.fillStyle = g; c.fill(); c.restore();
   }
 
-  // ---------- Legend / attribution models ----------
-  // Freeze map metadata in the same render callback as the pixels.
-  function activeSources(){
-    const style=map.getStyle(),zoom=map.getZoom(),sources=new Map();
-    const add=id=>{
-      if(!id||sources.has(id))return;
-      const src=style.sources[id];
-      if(src)sources.set(id,src.attribution||map.getSource(id)?.attribution||'')
+  // ---------- state ----------
+  function defaultObjStyles() {
+    return {
+      title: { locked: false, fill: true, border: true, accent: true, font: 'auto', weight: 'auto', italic: false, upper: null, align: 'auto', fontScale: 100, ink: '', accentColor: '', showSub: true, showAuthor: true },
+      legend: { locked: false, fill: true, border: true, accent: true, font: 'auto', fontScale: 100, titleScale: 100, density: 'normal', ink: '', accentColor: '' },
+      scale: { locked: false, fill: true, border: true, font: 'auto', fontScale: 100, segments: 3, barStyle: 'segmented', labels: true, ticks: true, ink: '', accentColor: '' },
+      north: { locked: false, variant: 'auto', ring: true, letter: true, ink: '' },
+      watermark: { locked: false, fill: true, border: true, logoScale: 100, ink: '' }
     };
-    for(const layer of style.layers){
-      if(!layer.source||layer.layout?.visibility==='none'||zoom<(layer.minzoom??0)||zoom>=(layer.maxzoom??Infinity))continue;
-      const props=layer.type==='symbol'?['text-opacity','icon-opacity']:[layer.type+'-opacity'];
-      const live=map.getLayer(layer.id);
-      if(props.every(key=>{
-        const opacity=layer.paint?.[key];
-        if(typeof opacity==='number')return opacity===0;
-        return Array.isArray(opacity)&&live?.paint?.get?.(key)===0
-      }))continue;
-      add(layer.source)
+  }
+  const DEFAULT_Z = ['legend', 'scale', 'north', 'title', 'watermark'];
+  function defaultState() {
+    const st = STYLES.clean;
+    return {
+      style: 'clean', camera: 'top', format: 'A4', orientation: 'portrait', dpi: 300,
+      title: '', subtitle: '', author: '', paper: null, mapTint: 0,
+      margins: { t: 12, r: 12, b: 12, l: 12 },
+      overflow: false, overflowOffset: 10, map: { x: 0, y: 0, scale: 1 },
+      show: { frame: true, title: true, legend: true, scale: true, north: true, grid: false, coordGrid: true },
+      frame: { lines: 1, minute: false, subdivisions: true, corners: false, labels: 'top-left', neighbors: false, nomenclature: '', width: .5, color: '', inset: 0, gap: 1.5 },
+      grid: { mode: 'geo', stepLon: 0, stepLat: 0, stepMeters: 50, style: 'solid', format: 'dd', rotation: 0, labels: 'top-left' },
+      coordFont: 2.1, coordFontFamily: 'auto', coordWeight: 600, coordPlace: 'inside', coordOffsetX: 0, coordOffsetY: 0,
+      scaleCfg: { numeric: true, named: false, linear: true, transverse: false, units: ['km'], manualDenom: 0 },
+      northCfg: { trueN: true, magnetic: true, gridN: false, diagram: false },
+      radii: { legend: st.legend.radius, title: st.title.radius, scale: st.scale.radius, watermark: 1.6 },
+      scales: { title: 1, legend: 1, north: 1, scale: 1, watermark: 1 },
+      objStyles: defaultObjStyles(), zOrder: DEFAULT_Z.slice(),
+      legendOrder: [], legendHidden: [], legendTitle: true,
+      positions: {}, view: 'style'
+    };
+  }
+  function defaultRadius(key, styleId) {
+    const st = STYLES[styleId] || STYLES.clean;
+    return key === 'legend' ? st.legend.radius : key === 'title' ? st.title.radius : key === 'scale' ? st.scale.radius : 1.6;
+  }
+  function sanitizeObjStyle(key, raw) {
+    const d = defaultObjStyles()[key], s = isObj(raw) ? raw : {};
+    const out = { ...d };
+    out.locked = bool(s.locked, d.locked);
+    if (key === 'title') {
+      out.fill = bool(s.fill, d.fill); out.border = bool(s.border, d.border); out.accent = bool(s.accent, d.accent);
+      out.font = pick(s.font, ['auto', 'sans', 'serif', 'mono', 'cond'], d.font);
+      out.weight = pick(s.weight, ['auto', 'regular', 'bold'], d.weight);
+      out.align = pick(s.align, ['auto', 'left', 'center', 'right'], d.align);
+      out.italic = bool(s.italic, d.italic); out.upper = typeof s.upper === 'boolean' ? s.upper : null;
+      out.fontScale = num(s.fontScale, d.fontScale, 70, 160); out.ink = normHex(s.ink) || '';
+      out.accentColor = normHex(s.accentColor) || ''; out.showSub = bool(s.showSub, d.showSub); out.showAuthor = bool(s.showAuthor, d.showAuthor);
+    } else if (key === 'legend') {
+      out.fill = bool(s.fill, d.fill); out.border = bool(s.border, d.border); out.accent = bool(s.accent, d.accent);
+      out.font = pick(s.font, ['auto', 'sans', 'serif', 'mono', 'cond'], d.font);
+      out.fontScale = num(s.fontScale, d.fontScale, 65, 160); out.titleScale = num(s.titleScale, d.titleScale, 65, 150);
+      out.density = pick(s.density, ['compact', 'normal', 'spacious'], d.density);
+      out.ink = normHex(s.ink) || ''; out.accentColor = normHex(s.accentColor) || '';
+    } else if (key === 'scale') {
+      out.fill = bool(s.fill, d.fill); out.border = bool(s.border, d.border);
+      out.font = pick(s.font, ['auto', 'sans', 'serif', 'mono', 'cond'], d.font);
+      out.fontScale = num(s.fontScale, d.fontScale, 70, 160);
+      out.segments = clamp(Math.round(num(s.segments, d.segments, 2, 8, false)), 2, 8);
+      out.barStyle = pick(s.barStyle, ['segmented', 'solid', 'gradient'], d.barStyle);
+      out.labels = bool(s.labels, d.labels); out.ticks = bool(s.ticks, d.ticks);
+      out.ink = normHex(s.ink) || ''; out.accentColor = normHex(s.accentColor) || '';
+    } else if (key === 'north') {
+      out.variant = pick(s.variant, ['auto', 'arrow', 'rose', 'minimal', 'triad'], d.variant);
+      out.ring = bool(s.ring, d.ring); out.letter = bool(s.letter, d.letter); out.ink = normHex(s.ink) || '';
+    } else if (key === 'watermark') {
+      out.fill = bool(s.fill, d.fill); out.border = bool(s.border, d.border);
+      out.logoScale = num(s.logoScale, d.logoScale, 70, 140); out.ink = normHex(s.ink) || '';
+    }
+    return out;
+  }
+  function sanitize(raw) {
+    const def = defaultState(), src = isObj(raw) ? raw : {};
+    const get = k => hasOwn(src, k) ? src[k] : undefined;
+    const styleRaw = get('style');
+    const style = STYLES[styleRaw] ? styleRaw : (LEGACY_STYLES[styleRaw] || def.style);
+    const st = STYLES[style];
+    const paper = normHex(get('paper'));
+    const out = {
+      style, camera: pick(get('camera'), ['top', 'tilt'], def.camera),
+      format: pick(get('format'), Object.keys(PAPER), def.format),
+      orientation: pick(get('orientation'), ['portrait', 'landscape'], def.orientation),
+      dpi: pick(Number(get('dpi')), [150, 300], def.dpi),
+      title: cleanText(get('title')), subtitle: cleanText(get('subtitle')), author: cleanText(get('author')),
+      paper, mapTint: num(get('mapTint'), 0, 0, 100),
+      overflow: bool(get('overflow'), false), overflowOffset: num(get('overflowOffset'), 10, 0, 25)
+    };
+    const ms = isObj(get('margins')) ? get('margins') : null;
+    out.margins = ms ? {
+      t: num(ms.t, 12, 0, 100, false), r: num(ms.r, 12, 0, 100, false), b: num(ms.b, 12, 0, 100, false), l: num(ms.l, 12, 0, 100, false)
+    } : (Number.isFinite(Number(get('margin'))) && get('margin') != null ? (() => { const v = num(get('margin'), 12, 0, 100, false); return { t: v, r: v, b: v, l: v }; })() : { ...def.margins });
+    const mp = isObj(get('map')) ? get('map') : null;
+    out.map = mp ? { x: num(mp.x, 0, -100, 100, false), y: num(mp.y, 0, -100, 100, false), scale: num2(mp.scale, 1, 1, 3) }
+      : { x: num(get('mapShiftX'), 0, -100, 100, false), y: num(get('mapShiftY'), 0, -100, 100, false), scale: num2(get('mapScale'), 1, 1, 3) };
+    const sh = isObj(get('show')) ? get('show') : null;
+    out.show = sh ? {
+      frame: bool(sh.frame, true), title: bool(sh.title, true), legend: bool(sh.legend, true), scale: bool(sh.scale, true),
+      north: bool(sh.north, true), grid: bool(sh.grid, false), coordGrid: bool(sh.coordGrid, true)
+    } : {
+      frame: bool(get('border'), true), title: true, legend: bool(get('legend'), true), scale: bool(get('scale'), true), north: bool(get('north'), true), grid: false, coordGrid: true
+    };
+    const fr = isObj(get('frame')) ? get('frame') : {};
+    out.frame = {
+      lines: clamp(Math.round(num(fr.lines, 1, 1, 3, false)), 1, 3), minute: bool(fr.minute, false),
+      subdivisions: bool(fr.subdivisions, true), corners: bool(fr.corners, false),
+      labels: fr.labels === 'all' ? 'all' : 'top-left', neighbors: bool(fr.neighbors, false),
+      nomenclature: cleanText(fr.nomenclature || '').slice(0, 24),
+      width: num(fr.width, .5, .2, 2), color: normHex(fr.color) || '', inset: num(fr.inset, 0, 0, 8), gap: num(fr.gap, 1.5, .8, 5)
+    };
+    const gr = isObj(get('grid')) ? get('grid') : {};
+    out.grid = {
+      mode: pick(gr.mode, ['geo', 'rect', 'utm', 'gk'], 'geo'), stepLon: num(gr.stepLon, 0, 0, 30), stepLat: num(gr.stepLat, 0, 0, 30),
+      stepMeters: clamp(Math.round(num(gr.stepMeters, 50, 1, 500, false)), 1, 500),
+      style: pick(gr.style, ['solid', 'dashed', 'cross'], 'solid'), format: pick(gr.format, ['dd', 'dms', 'ddm'], 'dd'),
+      rotation: clamp(Math.round(num(gr.rotation, 0, -90, 90, false) / 5) * 5, -90, 90), labels: gr.labels === 'all' ? 'all' : 'top-left'
+    };
+    out.coordFont = num(get('coordFont'), 2.1, 1.2, 3.6);
+    out.coordFontFamily = pick(get('coordFontFamily'), ['auto', 'sans', 'serif', 'mono', 'cond'], 'auto');
+    out.coordWeight = pick(Number(get('coordWeight')), [400, 600, 700], 600);
+    out.coordPlace = get('coordPlace') === 'frame' ? 'frame' : 'inside';
+    out.coordOffsetX = num(get('coordOffsetX'), 0, -40, 40); out.coordOffsetY = num(get('coordOffsetY'), 0, -40, 40);
+    const sc = isObj(get('scaleCfg')) ? get('scaleCfg') : {};
+    const units = Array.isArray(sc.units) ? ['m', 'km', 'ft', 'mi', 'nmi'].filter(u => sc.units.includes(u)) : ['km'];
+    const linear = bool(sc.linear, true);
+    out.scaleCfg = {
+      numeric: bool(sc.numeric, true), named: bool(sc.named, false), linear, transverse: bool(sc.transverse, false),
+      units: linear && !units.length ? ['km'] : units,
+      manualDenom: clamp(Math.round(num(sc.manualDenom, 0, 0, 80000000, false)), 0, 80000000)
+    };
+    const nc = isObj(get('northCfg')) ? get('northCfg') : {};
+    out.northCfg = { trueN: bool(nc.trueN, true), magnetic: bool(nc.magnetic, true), gridN: bool(nc.gridN, false), diagram: bool(nc.diagram, false) };
+    out.radii = {}; out.scales = {};
+    const rr = isObj(get('radii')) ? get('radii') : {}, ss = isObj(get('scales')) ? get('scales') : {};
+    for (const k of ['legend', 'title', 'scale', 'watermark']) out.radii[k] = num(rr[k], defaultRadius(k, style), 0, 8);
+    for (const k of OBJ_KEYS) out.scales[k] = num2(ss[k], 1, .55, 2.4);
+    const os = isObj(get('objStyles')) ? get('objStyles') : {};
+    out.objStyles = {};
+    for (const k of OBJ_KEYS) out.objStyles[k] = sanitizeObjStyle(k, os[k]);
+    const zr = Array.isArray(get('zOrder')) ? get('zOrder').filter(k => OBJ_KEYS.includes(k)) : [];
+    out.zOrder = [...new Set([...zr, ...DEFAULT_Z])];
+    const cleanIds = arr => Array.isArray(arr) ? [...new Set(arr.filter(v => typeof v === 'string' && v.length <= 96 && /^[A-Za-z0-9_.:-]+$/.test(v)))].slice(0, 300) : [];
+    out.legendOrder = cleanIds(get('legendOrder')); out.legendHidden = cleanIds(get('legendHidden'));
+    out.legendTitle = bool(get('legendTitle'), true);
+    const pos = isObj(get('positions')) ? get('positions') : {};
+    out.positions = {};
+    for (const k of OBJ_KEYS) {
+      const p = pos[k];
+      if (isObj(p) && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))) out.positions[k] = { x: clamp(Number(p.x), 0, 1), y: clamp(Number(p.y), 0, 1) };
+    }
+    out.view = pick(get('view'), ['style', 'sheet', 'map', 'text', 'object'], 'style');
+    return out;
+  }
+  function loadState() {
+    try { const raw = localStorage.getItem(STORE_KEY); return raw ? sanitize(JSON.parse(raw)) : defaultState(); } catch { return defaultState(); }
+  }
+  let state = loadState();
+  function saveState() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch {} }
+  function objCfg(key) {
+    if (!isObj(state.objStyles[key])) state.objStyles[key] = defaultObjStyles()[key];
+    return state.objStyles[key];
+  }
+  function effectivePaper(st = state, styleId = st.style) { return st.paper || STYLES[styleId].paper; }
+  function publicState() {
+    const paper = effectivePaper();
+    return JSON.parse(JSON.stringify({
+      ...state, paper,
+      margin: state.margins.t, border: state.show.frame, legend: state.show.legend, scale: state.show.scale, north: state.show.north,
+      mapShiftX: state.map.x, mapShiftY: state.map.y, mapScale: state.map.scale
+    }));
+  }
+
+  let snapshot = null, dom = null, viewSeq = 0, captureTail = Promise.resolve(), cancelCapture = null, exportBusy = false;
+  let lastComposition = { labels: [], topo: null, legend: null, grid: false, gridLabel: 'Координатная сетка', elevation: null };
+  let lastLegendModel = null, lastLegendAll = [], layout = null, viewDims = null, selected = null, hoverKey = null, dragging = null, guides = null;
+  let renderCtx = null, renderDeclination = 0, renderConvergence = 0, colorPop = null, pickerTarget = 'paper', pickerOwner = null, pickerAnchor = null, pickerOriginal = null, pickerDraft = { h: 0, s: 0, v: 1, hex: '#ffffff' }, pickerExpanded = false, svDragging = false;
+  const $ = sel => dom && dom.dialog.querySelector(sel);
+  const $$ = sel => dom ? Array.from(dom.dialog.querySelectorAll(sel)) : [];
+
+  // ---------- capture metadata ----------
+  function attributionText(active) {
+    const parts = [], seen = new Set();
+    const add = html => {
+      let s = String(html == null ? '' : html).replace(/<[^>]*>/g, ' ');
+      s = s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp|copy|reg|middot|mdash|ndash);/gi, (m, e) => {
+        const k = e.toLowerCase();
+        if (k === 'amp') return '&'; if (k === 'lt') return '<'; if (k === 'gt') return '>'; if (k === 'quot') return '"'; if (k === 'apos') return "'";
+        if (k === 'nbsp') return ' '; if (k === 'copy') return '©'; if (k === 'reg') return '®'; if (k === 'middot') return '·'; if (k === 'mdash') return '—'; if (k === 'ndash') return '–';
+        const code = k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
+        try { return String.fromCodePoint(code); } catch { return ''; }
+      });
+      s = s.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!s) return; const key = s.toLowerCase(); if (seen.has(key)) return; seen.add(key); parts.push(s);
+    };
+    for (const [id, credit] of active) {
+      add(credit);
+      if (id === 'contours' && typeof activeDem === 'function') add(activeDem().attribution);
+      if (id === 'route' && typeof Route !== 'undefined') add(Route.attribution && Route.attribution());
+    }
+    return parts.join(' · ');
+  }
+  function activeSources() {
+    const style = map.getStyle(), zoom = map.getZoom(), sources = new Map();
+    const add = id => {
+      if (!id || sources.has(id)) return;
+      const src = style.sources[id];
+      if (src) sources.set(id, src.attribution || map.getSource(id)?.attribution || '');
+    };
+    for (const layer of style.layers || []) {
+      if (!layer.source || layer.layout?.visibility === 'none' || zoom < (layer.minzoom ?? 0) || zoom >= (layer.maxzoom ?? Infinity)) continue;
+      const props = layer.type === 'symbol' ? ['text-opacity', 'icon-opacity'] : [layer.type + '-opacity'];
+      const live = map.getLayer(layer.id);
+      if (props.every(key => {
+        const opacity = layer.paint?.[key];
+        if (typeof opacity === 'number') return opacity === 0;
+        return Array.isArray(opacity) && live?.paint?.get?.(key) === 0;
+      })) continue;
+      add(layer.source);
     }
     add(map.getTerrain?.()?.source);
-    return sources
+    return sources;
   }
-  function centerScale(w,h){
-    try{
-      const dx=Math.min(8,w/10);
-      const left=map.unproject([w/2-dx,h/2]),right=map.unproject([w/2+dx,h/2]);
-      const value=left.distanceTo(right)/(2*dx);
-      return Number.isFinite(value)&&value>0?value:null
-    }catch{return null}
-  }
-  function visibleUserLayers(){
-    if(typeof book==='undefined'||typeof rows==='undefined'||!$('mine').checked)return [];
-    const colors=new Map();
-    for(const r of rows){
-      if(!isVisible(r)||!rowVisiblePaint(r))continue;
-      const color=areaRow(r)&&rowFillAlpha(r)===0&&r.stroke?r.stroke:rowColor(r);
-      if(!colors.has(r.layerId))colors.set(r.layerId,new Set());
-      colors.get(r.layerId).add(normHex(color))
-    }
-    const result=[];
-    for(const layer of book.layers){
-      if(layer.analysis||layer.deleted||layer.hidden)continue;
-      for(const color of colors.get(layer.id)||[]){
-        result.push({color,label:cleanText(layer.name)||'Слой'});
-        if(result.length===6)return result
-      }
-    }
-    return result
-  }
-  function basemapTitle(active){
-    for(const id of ['opentopo','esriTopo']){
-      if(active.has(id))return layerCatalog[id][0]
-    }
-    if(active.has('hd')||active.has('hdBase'))return 'Esri World Imagery';
-    if(active.has('satellite')||active.has('overview'))return 'Спутник · Sentinel-2';
-    if(active.has('osm'))return 'OpenStreetMap';
-    return 'Карта GeoLoom'
-  }
-  function baseLegendModel(active){
-    if(active.has('worldcover')){
-      const classes=typeof coverClasses!=='undefined'?coverClasses:FALLBACK_COVER;
-      return {title:'ESA WorldCover 2021',subtitle:'Классы покрытия',
-        rows:classes.map(([color,label])=>({color:normHex(color),label:cleanText(label)}))}
-    }
-    const userLayers=visibleUserLayers();
-    if(userLayers.length)return {title:'Легенда',subtitle:'Слои объектов',rows:userLayers};
-    return {title:'Легенда',subtitle:'',rows:[{color:'#1857c4',label:basemapTitle(active)}]}
-  }
-  function attributionText(active){
-    const parts=[];
-    const seen=new Set();
-    const add=html=>{
-      let s=String(html==null?'':html);
-      s=s.replace(/<[^>]*>/g,' ');
-      s=s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp|copy|reg|middot|mdash|ndash);/gi,(m,e)=>{
-        const k=e.toLowerCase();
-        if(k==='amp')return '&';
-        if(k==='lt')return '<';
-        if(k==='gt')return '>';
-        if(k==='quot')return '"';
-        if(k==='apos')return "'";
-        if(k==='nbsp')return ' ';
-        if(k==='copy')return '©';
-        if(k==='reg')return '®';
-        if(k==='middot')return '·';
-        if(k==='mdash')return '—';
-        if(k==='ndash')return '–';
-        const code=k[1]==='x'?parseInt(k.slice(2),16):parseInt(k.slice(1),10);
-        try{return String.fromCodePoint(code)}catch{return ''}
-      });
-      s=s.replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim();
-      if(!s)return;
-      const key=s.toLowerCase();
-      if(seen.has(key))return;
-      seen.add(key);
-      parts.push(s);
-    };
-    for(const [id,credit] of active){
-      add(credit);
-      if(id==='contours'&&typeof activeDem==='function')add(activeDem().attribution);
-      if(id==='route'&&typeof Route!=='undefined')add(Route.attribution?.())
-    }
-    return parts.join(' · ')
-  }
-
-  // ---------- Map frame and decorations ----------
-  function drawPageDecor(ctx,W,H,cfg,col){
-    const st=col.st,kind=st.decor||'modern',ink=col.ink;
-    ctx.save();
-    if(kind==='vintage'){
-      const g=ctx.createRadialGradient(W*.5,H*.44,Math.min(W,H)*.16,W*.5,H*.5,Math.max(W,H)*.72);
-      g.addColorStop(0,'rgba(255,250,236,0.12)');g.addColorStop(.72,'rgba(110,78,38,0.04)');g.addColorStop(1,'rgba(66,42,18,0.2)');
-      ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-      ctx.strokeStyle=rgba(ink,0.045);ctx.lineWidth=.18;
-      for(let i=0;i<24;i++){
-        const y=(i+.5)/24*H+Math.sin(i*7.31)*1.6;
-        ctx.beginPath();ctx.moveTo(4+((i*13)%9),y);ctx.lineTo(W-4-((i*7)%11),y);ctx.stroke();
-      }
-      ctx.strokeStyle=rgba(ink,0.34);ctx.lineWidth=.22;
-      for(const [cx,cy,sx,sy] of [[3.6,3.6,1,1],[W-3.6,3.6,-1,1],[3.6,H-3.6,1,-1],[W-3.6,H-3.6,-1,-1]]){
-        for(let j=0;j<5;j++){
-          const o=2.2+j*1.35;
-          ctx.beginPath();ctx.moveTo(cx+sx*o,cy+sy*1.0);ctx.lineTo(cx+sx*o,cy+sy*(o+1.0));ctx.stroke();
-          ctx.beginPath();ctx.moveTo(cx+sx*1.0,cy+sy*o);ctx.lineTo(cx+sx*(o+1.0),cy+sy*o);ctx.stroke();
-        }
-      }
-    }else if(kind==='relief'){
-      const g=ctx.createLinearGradient(0,0,W,H);
-      g.addColorStop(0,'rgba(31,122,140,0.10)');g.addColorStop(.55,'rgba(255,255,255,0.18)');g.addColorStop(1,'rgba(98,150,96,0.12)');
-      ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-      ctx.strokeStyle=rgba(col.accent,0.16);ctx.lineWidth=.2;
-      for(let i=0;i<4;i++){
-        const d=3.2+i*1.7;
-        ctx.beginPath();
-        ctx.moveTo(d,H-d-3);
-        for(let x=d;x<W-d;x+=8)ctx.quadraticCurveTo(x+4,Math.sin(x*0.035+i*1.7)*2.1+(H-d),x+8,H-d);
-        ctx.stroke();
-      }
-      ctx.strokeStyle=rgba('#4c8a5b',0.16);
-      for(let i=0;i<3;i++){
-        const d=3.4+i*1.7;
-        ctx.beginPath();ctx.moveTo(d,d+3);
-        for(let x=d;x<W-d;x+=8)ctx.quadraticCurveTo(x+4,Math.sin(x*0.04+i*2.1)*1.8+d,x+8,d);
-        ctx.stroke();
-      }
-    }else if(kind==='classic'){
-      const g=ctx.createRadialGradient(W*.5,H*.45,Math.min(W,H)*.2,W*.5,H*.5,Math.max(W,H)*.72);
-      g.addColorStop(0,'rgba(255,255,255,0.14)');g.addColorStop(1,'rgba(72,58,28,0.08)');
-      ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-      ctx.strokeStyle=rgba(ink,0.055);ctx.lineWidth=.15;
-      for(let x=4;x<W;x+=5){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
-      for(let y=4;y<H;y+=5){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
-      ctx.strokeStyle=rgba(ink,0.5);ctx.lineWidth=.32;ctx.strokeRect(4.4,4.4,W-8.8,H-8.8);
-      ctx.lineWidth=.16;ctx.strokeRect(5.3,5.3,W-10.6,H-10.6);
-    }else if(kind==='block3d'){
-      const g=ctx.createRadialGradient(W*.5,H*.4,Math.min(W,H)*.12,W*.5,H*.5,Math.max(W,H)*.72);
-      g.addColorStop(0,'rgba(255,255,255,0.07)');g.addColorStop(.68,'rgba(0,0,0,0.06)');g.addColorStop(1,'rgba(0,0,0,0.38)');
-      ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-      ctx.strokeStyle='rgba(255,255,255,0.035)';ctx.lineWidth=.18;
-      for(let x=-H;x<W+H;x+=7){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+H*1.2,H);ctx.stroke();}
-    }else if(kind==='decorative'){
-      ctx.fillStyle='rgba(42,127,131,0.10)';
-      ctx.beginPath();ctx.arc(W*0.04,H*0.06,Math.min(W,H)*0.26,0,Math.PI*2);ctx.fill();
-      ctx.fillStyle='rgba(224,122,95,0.13)';
-      ctx.beginPath();ctx.arc(W*0.97,H*0.94,Math.min(W,H)*0.3,0,Math.PI*2);ctx.fill();
-      ctx.fillStyle='rgba(246,238,224,0.8)';
-      ctx.beginPath();ctx.arc(W*0.95,H*0.06,Math.min(W,H)*0.16,0,Math.PI*2);ctx.fill();
-      ctx.strokeStyle=rgba('#2a7f83',0.22);ctx.lineWidth=.35;
-      for(let i=0;i<3;i++){
-        ctx.beginPath();ctx.arc(-W*0.02,H*0.98,18+i*6,-Math.PI*0.5,0);ctx.stroke();
-        ctx.beginPath();ctx.arc(W*1.02,-H*0.02,22+i*6,Math.PI*0.5,Math.PI);ctx.stroke();
-      }
-      ctx.fillStyle=rgba('#e07a5f',0.4);
-      for(const [fx,fy] of [[.93,.035],[.965,.045],[.92,.05],[.04,.95],[.07,.965],[.055,.92]]){
-        ctx.beginPath();ctx.arc(W*fx,H*fy,.65,0,Math.PI*2);ctx.fill();
-      }
-    }else if(kind==='soviet'){
-      const g=ctx.createRadialGradient(W*.5,H*.46,Math.min(W,H)*.18,W*.5,H*.5,Math.max(W,H)*.74);
-      g.addColorStop(0,'rgba(255,248,228,0.10)');g.addColorStop(.7,'rgba(92,64,32,0.04)');g.addColorStop(1,'rgba(70,45,22,0.22)');
-      ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-      ctx.strokeStyle=rgba(ink,0.08);ctx.lineWidth=.14;
-      for(let x=4.5;x<W;x+=4){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
-      for(let y=4.5;y<H;y+=4){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
-      ctx.strokeStyle=rgba(ink,0.5);ctx.lineWidth=.34;ctx.strokeRect(4.2,4.2,W-8.4,H-8.4);
-      ctx.strokeStyle=rgba(ink,0.35);ctx.lineWidth=.16;ctx.strokeRect(5.1,5.1,W-10.2,H-10.2);
-    }else{
-      const grad=ctx.createRadialGradient(W*0.5,H*0.42,Math.min(W,H)*0.15,W*0.5,H*0.5,Math.max(W,H)*0.72);
-      grad.addColorStop(0,col.dark?'rgba(255,255,255,0.05)':'rgba(255,255,255,0.16)');
-      grad.addColorStop(1,col.dark?'rgba(0,0,0,0.22)':'rgba(70,52,20,0.07)');
-      ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
-    }
-    ctx.restore();
-  }
-  function drawFrameBackdrop(ctx,F,col,cfg){
-    if(!cfg.border||col.st.frame.kind!=='slab')return;
-    ctx.save();
-    ctx.fillStyle='rgba(0,0,0,0.42)';
-    rrect(ctx,F.x+3.6,F.y+3.6,F.w,F.h,0);
-    ctx.fill();
-    ctx.fillStyle='rgba(255,255,255,0.10)';
-    ctx.beginPath();ctx.moveTo(F.x+F.w,F.y);ctx.lineTo(F.x+F.w+3.6,F.y+3.6);ctx.lineTo(F.x+F.w+3.6,F.y+F.h+3.6);ctx.lineTo(F.x+F.w,F.y+F.h);ctx.closePath();ctx.fill();
-    ctx.beginPath();ctx.moveTo(F.x,F.y+F.h);ctx.lineTo(F.x+F.w,F.y+F.h);ctx.lineTo(F.x+F.w+3.6,F.y+F.h+3.6);ctx.lineTo(F.x+3.6,F.y+F.h+3.6);ctx.closePath();ctx.fill();
-    ctx.restore();
-  }
-  function drawMapIntoFrame(ctx,F,snap,col,cfg){
-    const crop={visibleWidthCss:1,mapX0:0,mapY0:0,mapX1:0,mapY1:0};
-    const radius=col.st.frame.radius||0;
-    ctx.save();
-    framePath(ctx,F.x,F.y,F.w,F.h,radius);
-    ctx.clip();
-    ctx.fillStyle=col.mapBg||'#122a38';
-    ctx.fillRect(F.x,F.y,F.w,F.h);
-    if(snap&&snap.canvas&&snap.canvas.width&&snap.canvas.height){
-      const img=snap.canvas,sw=img.width,sh=img.height;
-      const mapScale=clamp(Number.isFinite(cfg.mapScale)?cfg.mapScale:1,1,3);
-      const scale=Math.max(F.w/sw,F.h/sh)*mapScale;
-      const dw=sw*scale,dh=sh*scale;
-      const slackX=Math.max(0,dw-F.w),slackY=Math.max(0,dh-F.h);
-      const sx=clamp(Number.isFinite(cfg.mapShiftX)?cfg.mapShiftX:0,-100,100)/100;
-      const sy=clamp(Number.isFinite(cfg.mapShiftY)?cfg.mapShiftY:0,-100,100)/100;
-      const dx=F.x+(F.w-dw)/2+sx*(slackX/2);
-      const dy=F.y+(F.h-dh)/2+sy*(slackY/2);
-      ctx.imageSmoothingEnabled=true;
-      ctx.imageSmoothingQuality='high';
-      ctx.drawImage(img,dx,dy,dw,dh);
-      const cssW=snap.cssW>0?snap.cssW:sw,cssH=snap.cssH>0?snap.cssH:sh;
-      crop.mapX0=(F.x-dx)/dw*cssW;
-      crop.mapX1=(F.x+F.w-dx)/dw*cssW;
-      crop.mapY0=(F.y-dy)/dh*cssH;
-      crop.mapY1=(F.y+F.h-dy)/dh*cssH;
-      crop.visibleWidthCss=Math.max(1,crop.mapX1-crop.mapX0);
-    }else{
-      ctx.fillStyle=rgba(col.ink,0.07);
-      ctx.fillRect(F.x,F.y,F.w,F.h);
-      ctx.strokeStyle=rgba(col.ink,0.07);
-      ctx.lineWidth=0.45;
-      for(let x=F.x-F.h;x<F.x+F.w;x+=8){
-        ctx.beginPath();
-        ctx.moveTo(x,F.y+F.h);
-        ctx.lineTo(x+F.h,F.y);
-        ctx.stroke();
-      }
-      ctx.fillStyle=rgba(col.ink,0.55);
-      ctx.font=font(600,3.6);
-      ctx.textAlign='center';
-      ctx.textBaseline='middle';
-      ctx.fillText('Снимок карты ещё не готов',F.x+F.w/2,F.y+F.h/2);
-      ctx.textAlign='left';
-      ctx.textBaseline='top';
-    }
-    ctx.restore();
-    return crop;
-  }
-  function drawBorder(ctx,F,col,cfg){
-    if(!cfg.border)return;
-    const f=col.st.frame,kind=f.kind||'double',ink=col.ink,R=f.radius||0;
-    ctx.save();
-    ctx.lineJoin='miter';
-    const strokeFrame=(inset,color,width,dash)=>{
-      if(!(width>0))return;
-      ctx.beginPath();
-      framePath(ctx,F.x+inset,F.y+inset,Math.max(0,F.w-2*inset),Math.max(0,F.h-2*inset),Math.max(0,R-inset));
-      ctx.strokeStyle=color;ctx.lineWidth=width;
-      ctx.setLineDash(dash||[]);
-      ctx.lineCap=(kind==='soft'||kind==='contour')?'round':'butt';
-      ctx.stroke();ctx.setLineDash([]);ctx.lineCap='butt';
-    };
-    if(f.outer>0)strokeFrame(0,col.paper,f.outer);
-    strokeFrame(0,ink,f.width);
-    if(kind==='vintage'){
-      strokeFrame(f.inset,rgba(ink,0.75),f.inner);
-      strokeFrame(f.inset+1.15,rgba(ink,0.3),.16);
-      ctx.strokeStyle=rgba(ink,0.55);ctx.lineWidth=.18;
-      for(const [cx,cy,sx,sy] of [[F.x,F.y,1,1],[F.x+F.w,F.y,-1,1],[F.x,F.y+F.h,1,-1],[F.x+F.w,F.y+F.h,-1,-1]]){
-        for(const a of [2.6,3.9,5.2,6.5]){
-          ctx.beginPath();ctx.moveTo(cx+sx*a,cy);ctx.lineTo(cx,cy+sy*a);ctx.stroke();
-        }
-      }
-    }else if(kind==='contour'){
-      strokeFrame(f.inset,rgba(ink,0.62),f.inner);
-      strokeFrame(f.inset+1.15,rgba(col.accent,0.48),.18);
-      ctx.lineWidth=.2;
-      for(const [cx,cy,sx,sy] of [[F.x,F.y,1,1],[F.x+F.w,F.y,-1,1],[F.x,F.y+F.h,1,-1],[F.x+F.w,F.y+F.h,-1,-1]]){
-        for(let i=1;i<=3;i++){
-          const r=3.1+i*1.15;
-          ctx.strokeStyle=rgba(i%2?col.accent:'#4c8a5b',0.48);
-          ctx.beginPath();ctx.moveTo(cx+sx*r,cy);ctx.quadraticCurveTo(cx+sx*r*.55,cy+sy*r*.55,cx,cy+sy*r);ctx.stroke();
-        }
-      }
-    }else if(kind==='classic'){
-      strokeFrame(f.inset,rgba(ink,0.82),f.inner);
-      strokeFrame(f.inset+1.15,rgba(ink,0.42),.16);
-      ctx.strokeStyle=rgba(ink,0.55);ctx.lineWidth=.18;
-      for(let x=F.x+5;x<F.x+F.w-4;x+=5){
-        ctx.beginPath();ctx.moveTo(x,F.y+1);ctx.lineTo(x,F.y+2.5);ctx.stroke();
-        ctx.beginPath();ctx.moveTo(x,F.y+F.h-1);ctx.lineTo(x,F.y+F.h-2.5);ctx.stroke();
-      }
-      for(let y=F.y+5;y<F.y+F.h-4;y+=5){
-        ctx.beginPath();ctx.moveTo(F.x+1,y);ctx.lineTo(F.x+2.5,y);ctx.stroke();
-        ctx.beginPath();ctx.moveTo(F.x+F.w-1,y);ctx.lineTo(F.x+F.w-2.5,y);ctx.stroke();
-      }
-    }else if(kind==='slab'){
-      strokeFrame(f.inset,rgba(ink,0.55),f.inner);
-      ctx.strokeStyle=col.accent;ctx.lineWidth=1.0;
-      ctx.beginPath();ctx.moveTo(F.x+4,F.y+F.h+2.7);ctx.lineTo(F.x+F.w+2.7,F.y+F.h+2.7);ctx.stroke();
-    }else if(kind==='soft'){
-      strokeFrame(f.inset,rgba(col.accent,0.55),f.inner,[.6,1.8]);
-      ctx.fillStyle=col.accent;
-      for(const [cx,cy] of [[F.x+1.4,F.y+1.4],[F.x+F.w-1.4,F.y+1.4],[F.x+1.4,F.y+F.h-1.4],[F.x+F.w-1.4,F.y+F.h-1.4]]){
-        ctx.beginPath();ctx.arc(cx,cy,.85,0,Math.PI*2);ctx.fill();
-      }
-    }else if(kind==='topo'){
-      strokeFrame(f.inset,rgba(ink,0.8),f.inner);
-      strokeFrame(f.inset+1.15,rgba(ink,0.35),.16);
-      ctx.strokeStyle=rgba(ink,0.68);ctx.lineWidth=.18;
-      let i=0;
-      for(let x=F.x+2;x<F.x+F.w-1.5;x+=2,i++){
-        const l=i%4===0?1.6:.9;
-        ctx.beginPath();ctx.moveTo(x,F.y+.2);ctx.lineTo(x,F.y+.2+l);ctx.stroke();
-        ctx.beginPath();ctx.moveTo(x,F.y+F.h-.2);ctx.lineTo(x,F.y+F.h-.2-l);ctx.stroke();
-      }
-      i=0;
-      for(let y=F.y+2;y<F.y+F.h-1.5;y+=2,i++){
-        const l=i%4===0?1.6:.9;
-        ctx.beginPath();ctx.moveTo(F.x+.2,y);ctx.lineTo(F.x+.2+l,y);ctx.stroke();
-        ctx.beginPath();ctx.moveTo(F.x+F.w-.2,y);ctx.lineTo(F.x+F.w-.2-l,y);ctx.stroke();
-      }
-    }else{
-      strokeFrame(f.inset,rgba(ink,0.72),f.inner);
-    }
-    ctx.restore();
-  }
-  function layoutLegend(ctx,model,F,pageW,col){
-    const lg=col.st.legend,sub=col.st.subtitle;
-    const padX=3.8,padTop=3.4,padBottom=3.4;
-    const titleSize=3.4,subSize=2.25,labelSize=2.8;
-    const sw=3.3,swH=2.3,gap=2.4,lineH=3.45;
-    const maxW=Math.max(30,Math.min(58,pageW-12,F.w-8));
-    const maxLabelW=Math.max(16,maxW-padX*2-sw-gap);
-    const titleText=lg.titleUpper?String(model.title||'').toUpperCase():String(model.title||'');
-    ctx.font=font(lg.titleWeight,titleSize,lg.titleFamily);
-    let contentW=Math.min(ctx.measureText(titleText).width,maxW-padX*2);
-    let subLines=[];
-    if(model.subtitle){
-      ctx.font=fontStyle(500,subSize,sub.family,sub.italic);
-      subLines=wrapLines(ctx,model.subtitle,maxW-padX*2,1);
-      for(const l of subLines)contentW=Math.max(contentW,ctx.measureText(l).width);
-    }
-    ctx.font=font(500,labelSize,lg.bodyFamily);
-    const rows=[];
-    for(const r of model.rows){
-      const lines=wrapLines(ctx,r.label,maxLabelW,2);
-      let w=0;
-      for(const l of lines)w=Math.max(w,ctx.measureText(l).width);
-      contentW=Math.max(contentW,w+sw+gap);
-      rows.push({color:r.color,lines,h:Math.max(4.55,lines.length*lineH+1.0)});
-    }
-    const w=clamp(contentW+padX*2,Math.min(36,maxW),maxW);
-    const labelW=Math.max(10,w-padX*2-sw-gap);
-    if(labelW<maxLabelW){
-      ctx.font=font(500,labelSize,lg.bodyFamily);
-      for(let i=0;i<rows.length;i++){
-        const lines=wrapLines(ctx,model.rows[i].label,labelW,2);
-        rows[i].lines=lines;
-        rows[i].h=Math.max(4.55,lines.length*lineH+1.0);
-      }
-    }
-    const titleH=titleSize*1.25;
-    const subH=subLines.length?0.4+subSize*1.3:0;
-    const dividerGap=2.0;
-    const h=padTop+titleH+subH+dividerGap+rows.reduce((s,r)=>s+r.h,0)+padBottom;
-    return {model,titleText,w,h,padX,padTop,padBottom,titleSize,subSize,labelSize,sw,swH,gap,lineH,titleH,subLines,rows,dividerGap};
-  }
-  function drawLegend(ctx,L,F,cfg,col,pageW,pageH){
-    const lg=col.st.legend,sub=col.st.subtitle;
-    const off=cfg.overflow?clamp(cfg.overflowOffset,0,25):0;
-    let x,y;
-    if(cfg.overflow){
-      const right=Math.min(pageW-2.6,F.x+F.w+off*0.72);
-      const bottom=Math.min(pageH-2.6,F.y+F.h+off*0.72);
-      x=Math.max(2.6,right-L.w);
-      y=Math.max(2.6,bottom-L.h);
-    }else{
-      x=F.x+F.w-6.5-L.w;
-      y=F.y+F.h-6.5-L.h;
-    }
-    drawCard(ctx,x,y,L.w,L.h,col,lg.radius);
-    let cy=y+L.padTop;
-    ctx.textAlign='left';
-    ctx.textBaseline='top';
-    ctx.fillStyle=col.ink;
-    ctx.font=font(lg.titleWeight,L.titleSize,lg.titleFamily);
-    ctx.fillText(fitText(ctx,L.titleText,L.w-2*L.padX),x+L.padX,cy);
-    cy+=L.titleH;
-    if(L.subLines.length){
-      cy+=0.4;
-      ctx.fillStyle=col.inkSoft;
-      ctx.font=fontStyle(500,L.subSize,sub.family,sub.italic);
-      ctx.fillText(fitText(ctx,L.subLines[0],L.w-2*L.padX),x+L.padX,cy);
-      cy+=L.subSize*1.3;
-    }
-    cy+=L.dividerGap/2;
-    ctx.strokeStyle=col.hair;
-    ctx.lineWidth=0.22;
-    ctx.beginPath();
-    ctx.moveTo(x+L.padX,cy);
-    ctx.lineTo(x+L.w-L.padX,cy);
-    ctx.stroke();
-    cy+=L.dividerGap/2;
-    for(const r of L.rows){
-      const rowMid=cy+r.h/2;
-      const sx=x+L.padX,sy=rowMid-L.swH/2;
-      ctx.fillStyle=r.color;
-      rrect(ctx,sx,sy,L.sw,L.swH,lg.swatchRadius);
-      ctx.fill();
-      ctx.strokeStyle=rgba(col.ink,0.28);
-      ctx.lineWidth=0.18;
-      rrect(ctx,sx,sy,L.sw,L.swH,lg.swatchRadius);
-      ctx.stroke();
-      ctx.fillStyle=col.ink;
-      ctx.font=font(500,L.labelSize,lg.bodyFamily);
-      const textH=r.lines.length*L.lineH;
-      let ty=rowMid-textH/2;
-      for(const line of r.lines){
-        ctx.fillText(line,x+L.padX+L.sw+L.gap,ty);
-        ty+=L.lineH;
-      }
-      cy+=r.h;
-    }
-  }
-  function layoutAttribution(ctx,F,text,col){
-    if(!text)return null;
-    // Dedicated full-width footer. Never clip credits behind a legend or title.
-    const family=col?.st?.legend?.bodyFamily||SANS;
-    const padX=2.6,padY=1.5,w=F.w;
-    let size=2.3,lines,lineH,h;
-    do{
-      ctx.font=font(400,size,family);
-      lines=wrapLines(ctx,text,w-padX*2);
-      lineH=size*1.3;h=lines.length*lineH+padY*2;
-      if(h<F.h*.3)break;
-      size*=.9
-    }while(size>0.1);
-    return {lines,w,h,x:F.x,y:F.y+F.h-h,padX,padY,lineH,size,family};
-  }
-  function drawAttribution(ctx,A,col){
-    drawCard(ctx,A.x,A.y,A.w,A.h,col,Math.min(1.9,col.st.card.radius));
-    ctx.fillStyle=col.inkSoft;
-    ctx.font=font(400,A.size,A.family||SANS);
-    ctx.textAlign='left';
-    ctx.textBaseline='top';
-    let cy=A.y+A.padY;
-    for(const line of A.lines){
-      ctx.fillText(line,A.x+A.padX,cy);
-      cy+=A.lineH;
-    }
-  }
-  function niceDistance(target){
-    if(!(target>0))return 1;
-    const pow=Math.pow(10,Math.floor(Math.log10(target)));
-    let best=pow,bestDiff=Infinity;
-    for(const k of [1,2,5,10]){
-      const c=k*pow;
-      const diff=Math.abs(Math.log(c/target));
-      if(diff<bestDiff){bestDiff=diff;best=c}
-    }
-    return best;
-  }
-  function fmtDist(m){
-    if(m>=1000){
-      const km=Math.round(m/100)/10;
-      return String(km).replace('.',',')+' км';
-    }
-    return Math.round(m)+' м';
-  }
-  function drawScaleBar(ctx,F,crop,snap,col){
-    const mPerCss=snap?.metersPerPixel;
-    if(!(mPerCss>0))return;
-    const visibleCss=crop&&crop.visibleWidthCss>0?crop.visibleWidthCss:1;
-    const metersPerMm=mPerCss*visibleCss/F.w;
-    const target=F.w*0.25*metersPerMm;
-    const nice=niceDistance(target);
-    let barMm=nice/metersPerMm;
-    if(!Number.isFinite(barMm)||barMm<=0)barMm=F.w*0.25;
-    if(barMm>F.w*.5)return;
-    const labelStart='≈ центр';
-    let labelEnd;
-    try{labelEnd=typeof formatDistance==='function'?String(formatDistance(nice)):fmtDist(nice)}catch{labelEnd=fmtDist(nice)}
-    const pad=2.6,labelSize=2.35,labelH=labelSize*1.25,barH=1.8,gapLB=1.0;
-    ctx.font=font(500,labelSize,MONO);
-    const contentW=Math.max(barMm,ctx.measureText(labelStart).width+ctx.measureText(labelEnd).width+5);
-    const w=contentW+pad*2;
-    const h=pad*2+labelH+gapLB+barH;
-    const bottom=F.y+F.h-4;
-    const y=Math.max(F.y+3,bottom-h);
-    const x=F.x+4;
-    drawCard(ctx,x,y,w,h,col,Math.min(1.9,col.st.card.radius));
-    const bx=x+pad,by=y+h-pad-barH;
-    ctx.fillStyle=col.ink;
-    ctx.font=font(500,labelSize,MONO);
-    ctx.textAlign='left';
-    ctx.textBaseline='top';
-    ctx.fillText(labelStart,bx,y+pad);
-    ctx.textAlign='right';
-    ctx.fillText(labelEnd,bx+contentW,y+pad);
-    ctx.textAlign='left';
-    ctx.fillStyle=rgba(col.paper,0.98);
-    ctx.fillRect(bx,by,barMm,barH);
-    const segs=4,segW=barMm/segs;
-    ctx.fillStyle=col.ink;
-    for(let i=0;i<segs;i+=2)ctx.fillRect(bx+i*segW,by,segW,barH);
-    ctx.strokeStyle=col.ink;
-    ctx.lineWidth=0.3;
-    ctx.strokeRect(bx,by,barMm,barH);
-  }
-  function drawNorthArrow(ctx,F,snap,cfg,col,pageW,pageH){
-    const R=8.2,off=cfg.overflow?clamp(cfg.overflowOffset,0,25):0;
-    let cx,cy;
-    if(cfg.overflow){
-      cx=Math.min(pageW-R-2.6,F.x+F.w+off*0.55);
-      cy=Math.max(R+2.6,F.y-off*0.55);
-    }else{
-      cx=F.x+F.w-6.5-R;
-      cy=F.y+6.5+R;
-    }
-    // North-up invariant: the export is always bearing 0, so the arrow never rotates.
-    ctx.save();
-    ctx.fillStyle='rgba(0,0,0,0.16)';
-    ctx.beginPath();
-    ctx.arc(cx+0.7,cy+0.9,R,0,Math.PI*2);
-    ctx.fill();
-    ctx.fillStyle=col.card;
-    ctx.beginPath();
-    ctx.arc(cx,cy,R,0,Math.PI*2);
-    ctx.fill();
-    ctx.strokeStyle=col.ink;
-    ctx.lineWidth=0.35;
-    ctx.stroke();
-    ctx.strokeStyle=col.hair;
-    ctx.lineWidth=0.22;
-    ctx.beginPath();
-    ctx.arc(cx,cy,R-1.35,0,Math.PI*2);
-    ctx.stroke();
-    ctx.translate(cx,cy);
-    ctx.fillStyle=col.ink;
-    ctx.font=font(700,2.5);
-    ctx.textAlign='center';
-    ctx.textBaseline='middle';
-    ctx.fillText('С',0,-R*0.59);
-    const tip=[0,-R*0.34],lw=[-R*0.23,R*0.42],rw=[R*0.23,R*0.42],notch=[0,R*0.2];
-    ctx.beginPath();
-    ctx.moveTo(tip[0],tip[1]);
-    ctx.lineTo(lw[0],lw[1]);
-    ctx.lineTo(notch[0],notch[1]);
-    ctx.closePath();
-    ctx.fillStyle=col.ink;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(tip[0],tip[1]);
-    ctx.lineTo(rw[0],rw[1]);
-    ctx.lineTo(notch[0],notch[1]);
-    ctx.closePath();
-    ctx.fillStyle=rgba(col.ink,0.24);
-    ctx.fill();
-    ctx.strokeStyle=col.ink;
-    ctx.lineWidth=0.26;
-    ctx.stroke();
-    ctx.restore();
-  }
-  function mercNorm(lat){
-    const s=Math.sin(clamp(lat,-85.051129,85.051129)*Math.PI/180);
-    return 0.5-Math.log((1+s)/(1-s))/(4*Math.PI);
-  }
-  function mercLat(ny){
-    const y=Math.PI*(1-2*clamp(ny,0,1));
-    return Math.atan(Math.sinh(y))*180/Math.PI;
-  }
-  function niceDegreeStep(target){
-    if(!(target>0)||!Number.isFinite(target))return 1;
-    const pow=Math.pow(10,Math.floor(Math.log10(target)));
-    let best=pow,bestDiff=Infinity;
-    for(const k of [1,2,5,10]){
-      const c=k*pow,d=Math.abs(Math.log(c/target));
-      if(d<bestDiff){bestDiff=d;best=c}
-    }
-    return best;
-  }
-  function fmtCoord(value,step){
-    const neg=value<0,a=Math.abs(value);
-    let out;
-    if(step>=1-1e-9)out=Math.round(a)+'°';
-    else if(step>=1/60-1e-9){
-      const total=Math.round(a*60),d=Math.floor(total/60),m=total%60;
-      out=d+'°'+(m?String(m).padStart(2,'0')+'′':'');
-    }else{
-      const dec=step<0.01?3:step<0.1?2:1;
-      out=a.toFixed(dec).replace(/\.?0+$/,'')+'°';
-    }
-    return (neg&&a>1e-9?'−':'')+out;
-  }
-  function computeGraticule(snap,F,crop,col){
-    const result={lat:[],lon:[],labels:[]};
-    if(!snap||!snap.canvas||!crop||!snap.center||!Number.isFinite(snap.zoom))return result;
-    if(!(crop.mapX1>crop.mapX0)||!(crop.mapY1>crop.mapY0))return result;
-    const world=512*Math.pow(2,snap.zoom);
-    if(!(world>0)||!Number.isFinite(world))return result;
-    const cssW=snap.cssW>0?snap.cssW:1,cssH=snap.cssH>0?snap.cssH:1;
-    const lng0=snap.center[0],lat0=clamp(snap.center[1],-85.051129,85.051129);
-    if(!Number.isFinite(lng0)||!Number.isFinite(lat0))return result;
-    const m0=mercNorm(lat0);
-    const latAt=y=>mercLat(m0+(y-cssH/2)/world);
-    const lngAt=x=>lng0+(x-cssW/2)/world*360;
-    const grid=col.st.grid,density=clamp(grid.density||6,3,12);
-    const latTop=latAt(crop.mapY0),latBottom=latAt(crop.mapY1),latSpan=Math.max(0,latTop-latBottom);
-    const latStep=niceDegreeStep(Math.max(latSpan,1e-5)/density);
-    if(latSpan>0&&latStep>0){
-      const first=Math.ceil((latBottom-1e-9)/latStep)*latStep;
-      for(let lat=first,n=0;lat<=latTop+1e-7&&n<24;lat+=latStep,n++){
-        const cssY=(mercNorm(lat)-m0)*world+cssH/2;
-        const t=(cssY-crop.mapY0)/(crop.mapY1-crop.mapY0);
-        if(t<-1e-6||t>1+1e-6)continue;
-        result.lat.push({value:lat,y:F.y+clamp(t,0,1)*F.h,label:fmtCoord(lat,latStep)});
-      }
-    }
-    const lngLeft=lngAt(crop.mapX0),lngRight=lngAt(crop.mapX1),lngSpan=lngRight-lngLeft;
-    const lonStep=niceDegreeStep(Math.max(lngSpan,1e-5)/density);
-    if(lngSpan>0&&lonStep>0){
-      const first=Math.ceil((lngLeft-1e-9)/lonStep)*lonStep;
-      for(let raw=first,n=0;raw<=lngRight+1e-7&&n<24;raw+=lonStep,n++){
-        const cssX=(raw-lng0)/360*world+cssW/2;
-        const t=(cssX-crop.mapX0)/(crop.mapX1-crop.mapX0);
-        if(t<-1e-6||t>1+1e-6)continue;
-        const norm=((raw+180)%360+360)%360-180;
-        result.lon.push({raw,x:F.x+clamp(t,0,1)*F.w,label:fmtCoord(norm,lonStep)});
-      }
-    }
-    result.labels=[...result.lon.map(l=>l.label),...result.lat.map(l=>l.label)];
-    return result;
-  }
-  function drawGraticule(ctx,F,snap,crop,col){
-    const G=computeGraticule(snap,F,crop,col);
-    if(!G.lat.length&&!G.lon.length)return G;
-    const grid=col.st.grid,gInk=grid.color||col.ink,alpha=grid.alpha??0.36;
-    ctx.save();
-    ctx.beginPath();ctx.rect(F.x,F.y,F.w,F.h);ctx.clip();
-    ctx.strokeStyle=rgba(gInk,alpha);ctx.lineWidth=grid.width||0.2;
-    ctx.setLineDash(grid.dash&&grid.dash.length?grid.dash:[]);
-    for(const l of G.lat){ctx.beginPath();ctx.moveTo(F.x,l.y);ctx.lineTo(F.x+F.w,l.y);ctx.stroke();}
-    for(const l of G.lon){ctx.beginPath();ctx.moveTo(l.x,F.y);ctx.lineTo(l.x,F.y+F.h);ctx.stroke();}
-    ctx.setLineDash([]);
-    ctx.restore();
-    const labelSize=2.05,labelH=labelSize+1.1;
-    const pill=(text,cx,cy,side)=>{
-      ctx.font=font(600,labelSize,MONO);
-      const w=ctx.measureText(text).width+1.7;
-      let x=side==='left'?cx:side==='right'?cx-w:cx-w/2;
-      x=clamp(x,F.x+1.1,Math.max(F.x+1.1,F.x+F.w-w-1.1));
-      const y=clamp(cy-labelH/2,F.y+1.1,Math.max(F.y+1.1,F.y+F.h-labelH-1.1));
-      ctx.fillStyle=rgba(col.paper,0.86);
-      ctx.strokeStyle=rgba(col.ink,0.24);
-      ctx.lineWidth=0.16;
-      rrect(ctx,x,y,w,labelH,Math.min(0.95,Math.max(0.3,col.st.card.radius)));
-      ctx.fill();ctx.stroke();
-      ctx.fillStyle=col.ink;
-      ctx.textAlign='left';ctx.textBaseline='middle';
-      ctx.fillText(text,x+0.85,y+labelH/2+0.05);
-    };
-    ctx.save();
-    for(const l of G.lat){
-      pill(l.label,F.x+1.3,l.y,'left');
-      pill(l.label,F.x+F.w-1.3,l.y,'right');
-    }
-    for(const l of G.lon){
-      pill(l.label,l.x,F.y+1.3+labelH/2,'center');
-      pill(l.label,l.x,F.y+F.h-1.3-labelH/2,'center');
-    }
-    ctx.restore();
-    return G;
-  }
-  function sampleElevations(snap,crop,F){
-    try{
-      if(typeof GeoScene==='undefined'||!GeoScene||typeof GeoScene.elevation!=='function')return [];
-      if(!snap||!crop||!snap.center||!Number.isFinite(snap.zoom))return [];
-      const world=512*Math.pow(2,snap.zoom);
-      if(!(world>0)||!Number.isFinite(world))return [];
-      const m0=mercNorm(clamp(snap.center[1],-85.051129,85.051129));
-      const values=[];
-      for(const fy of [0.12,0.38,0.64,0.9]){
-        for(const fx of [0.12,0.5,0.88]){
-          if(values.length>=12)break;
-          try{
-            const cssX=crop.mapX0+(crop.mapX1-crop.mapX0)*fx;
-            const cssY=crop.mapY0+(crop.mapY1-crop.mapY0)*fy;
-            const lng=snap.center[0]+(cssX-snap.cssW/2)/world*360;
-            const lat=mercLat(m0+(cssY-snap.cssH/2)/world);
-            if(!Number.isFinite(lng)||!Number.isFinite(lat))continue;
-            const lngN=((lng+180)%360+360)%360-180;
-            const h=GeoScene.elevation([lngN,clamp(lat,-85,85)]);
-            if(typeof h==='number'&&Number.isFinite(h)&&h>-500&&h<9000)values.push(h);
-          }catch{}
-        }
-      }
-      return values;
-    }catch{return []}
-  }
-  const ELEV_RAMP=['#2f7d3b','#8fc05a','#efd36b','#c88b4a','#7b4a2a','#f4f1e8'];
-  function buildElevationModel(samples){
-    let min=0,max=3000,staticScale=true,ticks=[0,1000,2000,3000];
-    if(Array.isArray(samples)&&samples.length>=3){
-      const lo=Math.min(...samples),hi=Math.max(...samples);
-      if(hi-lo>=50){
-        const step=(hi-lo)>4000?500:(hi-lo)>1000?200:100;
-        min=Math.max(0,Math.floor(lo/step)*step);
-        max=Math.ceil(hi/step)*step;
-        if(max<=min)max=min+step;
-        staticScale=false;
-        const n=4;
-        ticks=Array.from({length:n},(_,i)=>min+Math.round((max-min)*i/(n-1)/10)*10);
-        ticks[0]=min;ticks[n-1]=max;
-        ticks=ticks.filter((v,i,a)=>i===0||v>a[i-1]);
-      }
-    }
-    return {title:'Высоты',unit:'м',ramp:ELEV_RAMP.slice(),min,max,ticks,static:staticScale,gridLabel:'Координатная сетка'};
-  }
-  function topoModel(snap,crop,F){
-    if(!snap||snap.camera!=='top'||snap.reliefActive)return null;
-    const samples=crop?sampleElevations(snap,crop,F):[];
-    const elevation=buildElevationModel(samples);
-    return {grid:true,title:elevation.title,gridLabel:elevation.gridLabel,elevation};
-  }
-  function fmtElev(v){
-    const r=Math.round(v);
-    return (r<0?'−':'')+String(Math.abs(r)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
-  }
-  function layoutTopo(ctx,model,F,pageW,col){
-    const maxW=Math.max(34,Math.min(58,pageW-12,F.w-8));
-    const w=clamp(Math.min(52,Math.max(42,F.w*0.44)),Math.min(38,maxW),maxW);
-    const padX=3.2,padTop=3.0,padBottom=3.0;
-    const titleSize=3.1,labelSize=1.95,noteSize=2.15;
-    const barH=3.2,labelH=labelSize*1.25,dividerGap=1.8,noteH=3.3,titleH=titleSize*1.25;
-    const h=padTop+titleH+1.1+barH+1.2+labelH+dividerGap+noteH+padBottom;
-    return {model,w,h,padX,padTop,padBottom,titleSize,labelSize,noteSize,innerW:w-padX*2,barH,labelH,dividerGap,noteH,titleH};
-  }
-  function drawTopo(ctx,L,F,cfg,col,pageW,pageH){
-    const lg=col.st.legend,model=L.model,el=model.elevation;
-    const off=cfg.overflow?clamp(cfg.overflowOffset,0,25):0;
-    let x,y;
-    if(cfg.overflow){
-      const right=Math.min(pageW-2.6,F.x+F.w+off*0.72);
-      x=Math.max(2.6,right-L.w);
-      y=Math.max(2.6,F.y+7.5);
-    }else{
-      x=F.x+F.w-6.5-L.w;
-      y=F.y+(cfg.north?26.5:7.0);
-    }
-    y=clamp(y,2.6,Math.max(2.6,pageH-2.6-L.h));
-    drawCard(ctx,x,y,L.w,L.h,col,lg.radius);
-    const tx=x+L.padX;
-    let cy=y+L.padTop;
-    ctx.textAlign='left';ctx.textBaseline='top';
-    ctx.fillStyle=col.ink;
-    ctx.font=font(lg.titleWeight,L.titleSize,lg.titleFamily);
-    const title=lg.titleUpper?String(model.title).toUpperCase():model.title;
-    ctx.fillText(fitText(ctx,title,L.innerW),tx,cy);
-    cy+=L.titleH+1.1;
-    const bx=tx,by=cy,bw=L.innerW,bh=L.barH;
-    const grad=ctx.createLinearGradient(bx,0,bx+bw,0);
-    const stops=el.ramp.length;
-    el.ramp.forEach((c,i)=>grad.addColorStop(i/(stops-1),c));
-    ctx.fillStyle=grad;
-    rrect(ctx,bx,by,bw,bh,Math.min(0.55,lg.radius));
-    ctx.fill();
-    ctx.strokeStyle=rgba(col.ink,0.3);ctx.lineWidth=0.2;
-    rrect(ctx,bx,by,bw,bh,Math.min(0.55,lg.radius));
-    ctx.stroke();
-    cy+=bh+1.2;
-    ctx.strokeStyle=col.hair;ctx.lineWidth=0.2;
-    const n=el.ticks.length;
-    for(let i=0;i<n;i++){
-      const t=n>1?i/(n-1):0;
-      const px=bx+bw*t;
-      ctx.beginPath();ctx.moveTo(px,cy);ctx.lineTo(px,cy+0.85);ctx.stroke();
-      ctx.fillStyle=col.inkSoft;
-      ctx.font=font(500,L.labelSize,lg.bodyFamily);
-      const label=fmtElev(el.ticks[i])+(i===n-1?' '+el.unit:'');
-      ctx.textAlign=i===0?'left':i===n-1?'right':'center';
-      ctx.fillText(label,px,cy+1.05);
-    }
-    ctx.textAlign='left';
-    cy+=1.05+L.labelH+1.2;
-    ctx.strokeStyle=col.hair;ctx.lineWidth=0.2;
-    ctx.beginPath();ctx.moveTo(tx,cy);ctx.lineTo(tx+L.innerW,cy);ctx.stroke();
-    cy+=L.dividerGap-0.5;
-    const swW=3.4,swH=2.3;
-    ctx.fillStyle=rgba(col.paper,0.7);
-    ctx.fillRect(tx,cy,swW,swH);
-    ctx.strokeStyle=rgba(col.ink,0.55);ctx.lineWidth=0.18;
-    ctx.strokeRect(tx,cy,swW,swH);
-    ctx.beginPath();
-    ctx.moveTo(tx+swW/2,cy);ctx.lineTo(tx+swW/2,cy+swH);
-    ctx.moveTo(tx,cy+swH/2);ctx.lineTo(tx+swW,cy+swH/2);
-    ctx.stroke();
-    ctx.fillStyle=col.ink;
-    ctx.font=font(500,L.noteSize,lg.bodyFamily);
-    ctx.textBaseline='middle';
-    const label=model.gridLabel;
-    const labelX=tx+swW+2.0;
-    const fitted=fitText(ctx,label,x+L.w-L.padX-labelX);
-    ctx.fillText(fitted,labelX,cy+swH/2+0.05);
-    ctx.textBaseline='top';
-  }
-  function drawTitleBlock(ctx,F,pageW,pageH,cfg,col){
-    const title=cfg.title,subtitle=cfg.subtitle,author=cfg.author;
-    if(!title&&!subtitle&&!author)return;
-    const st=col.st,ts=st.title,ss=st.subtitle,layout=ts.layout||'card';
-    const off=cfg.overflow?clamp(cfg.overflowOffset,0,25):0;
-    const titleText=ts.upper&&title?title.toUpperCase():title;
-    const subText=ss.upper&&subtitle?subtitle.toUpperCase():subtitle;
-    const centered=layout==='classic'||layout==='banner'||layout==='plaque'||ts.align==='center';
-    const padL=layout==='classic'?5.2:layout==='banner'?6.0:layout==='plaque'?5.2:4.6;
-    const padR=layout==='classic'?5.2:layout==='banner'?6.0:layout==='plaque'?5.2:4.2;
-    const padY=layout==='banner'?3.2:layout==='plaque'?3.8:3.4;
-    const extraRule=layout==='classic'||layout==='plaque';
-    let x=off?Math.max(2.6,F.x-off*0.72):F.x+6.5;
-    let y=off?Math.max(2.6,F.y-off*0.58):F.y+6.5;
-    if(layout==='classic')y=off?Math.max(2.6,F.y-off*0.5):F.y+4.8;
-    if(layout==='banner')y=off?Math.max(2.6,F.y-off*0.5):F.y+4.4;
-    if(layout==='plaque')y=off?Math.max(2.6,F.y-off*0.55):F.y+5.5;
-    const maxCardW=centered
-      ?Math.max(36,Math.min(pageW-5.2,Math.max(60,F.w*(layout==='banner'?0.78:layout==='classic'?0.8:0.66))))
-      :Math.max(36,Math.min(pageW-2.6-x,Math.max(60,F.w*0.68)));
-    const innerMax=Math.max(20,maxCardW-padL-padR);
-    const blocks=[];
-    const make=(text,f,lineH,color,maxLines,gapAfter,role)=>{
-      ctx.font=f;
-      return {lines:wrapLines(ctx,text,innerMax,maxLines),font:f,lineH,color,gapAfter,role};
-    };
-    if(titleText){
-      const s=ts.size;
-      blocks.push(make(titleText,fontStyle(ts.weight,s,ts.family,ts.italic),s*1.16,col.ink,2,(subtitle||author)?(extraRule?2.2:1.2):0,'title'));
-    }
-    if(subText){
-      const s=titleText?3.5:4.5;
-      blocks.push(make(subText,fontStyle(ss.weight,s,ss.family,ss.italic),s*1.28,titleText?col.inkSoft:col.ink,2,author?1.1:0,'subtitle'));
-    }
-    if(author){
-      const s=2.7;
-      blocks.push(make(author,font(500,s,MONO),s*1.38,col.inkSoft,2,0,'author'));
-    }
-    let contentW=0;
-    for(const b of blocks){
-      ctx.font=b.font;
-      for(const line of b.lines)contentW=Math.max(contentW,ctx.measureText(line).width);
-    }
-    const minW=layout==='banner'?Math.min(maxCardW,Math.max(50,F.w*0.56)):layout==='classic'?Math.min(maxCardW,64):layout==='plaque'?Math.min(maxCardW,52):Math.min(46,maxCardW);
-    const cardW=clamp(contentW+padL+padR,minW,maxCardW);
-    let blocksH=0;
-    blocks.forEach((b,i)=>{blocksH+=b.lines.length*b.lineH;if(i<blocks.length-1)blocksH+=b.gapAfter});
-    const cardH=padY*2+blocksH;
-    if(centered)x=(pageW-cardW)/2;
-    x=clamp(x,2.6,Math.max(2.6,pageW-2.6-cardW));
-    y=clamp(y,2.6,Math.max(2.6,pageH-2.6-cardH));
-    drawCard(ctx,x,y,cardW,cardH,col,st.card.radius);
-    if(layout==='card'&&ts.accentBar){
-      const barW=ts.accentBarWide?2.0:1.0;
-      ctx.fillStyle=col.accent;
-      rrect(ctx,x+1.7,y+padY-0.1,barW,cardH-padY*2+0.2,Math.min(0.5,st.card.radius));
-      ctx.fill();
-    }
-    if(layout==='banner'){
-      ctx.strokeStyle=col.accent;ctx.lineWidth=0.42;
-      ctx.strokeRect(x+1.15,y+1.15,cardW-2.3,cardH-2.3);
-      ctx.strokeStyle=rgba(col.ink,0.55);ctx.lineWidth=0.16;
-      ctx.strokeRect(x+1.75,y+1.75,cardW-3.5,cardH-3.5);
-    }
-    let cy=y+padY;
-    ctx.textAlign=centered?'center':'left';
-    ctx.textBaseline='top';
-    const tx=centered?x+cardW/2:x+padL;
-    for(const b of blocks){
-      ctx.font=b.font;
-      ctx.fillStyle=b.color;
-      for(const line of b.lines){
-        ctx.fillText(line,tx,cy);
-        cy+=b.lineH;
-      }
-      if(b.role==='title'&&extraRule){
-        const ry=cy+0.85;
-        if(layout==='plaque'){
-          ctx.strokeStyle=col.accent;ctx.lineWidth=0.7;ctx.lineCap='round';
-          ctx.beginPath();ctx.moveTo(tx-8,ry);ctx.lineTo(tx+8,ry);ctx.stroke();
-          ctx.lineCap='butt';
-        }else{
-          const rw=Math.min(cardW-padL-padR,58),rx=tx-rw/2;
-          ctx.strokeStyle=rgba(col.ink,0.75);ctx.lineWidth=0.34;
-          ctx.beginPath();ctx.moveTo(rx,ry);ctx.lineTo(rx+rw,ry);ctx.stroke();
-          ctx.strokeStyle=rgba(col.ink,0.4);ctx.lineWidth=0.16;
-          ctx.beginPath();ctx.moveTo(rx,ry+0.7);ctx.lineTo(rx+rw,ry+0.7);ctx.stroke();
-        }
-      }
-      cy+=b.gapAfter;
-    }
-    ctx.textAlign='left';
-  }
-  function drawComposition(ctx,pageW,pageH,cfg,snap){
-    const col=styleCols(cfg);
-    ctx.fillStyle=cfg.paper;
-    ctx.fillRect(0,0,pageW,pageH);
-    drawPageDecor(ctx,pageW,pageH,cfg,col);
-    const m=clamp(cfg.margin,5,30);
-    const F={x:m,y:m,w:pageW-2*m,h:pageH-2*m};
-    const attrLay=layoutAttribution(ctx,F,snap?.credits,col);
-    if(attrLay)F.h-=attrLay.h+2;
-    drawFrameBackdrop(ctx,F,col,cfg);
-    const legendLay=cfg.legend&&snap?layoutLegend(ctx,snap.legend,F,pageW,col):null;
-    const crop=drawMapIntoFrame(ctx,F,snap,col,cfg);
-    const topo=snap?topoModel(snap,crop,F):null;
-    const grat=topo?drawGraticule(ctx,F,snap,crop,col):null;
-    drawBorder(ctx,F,col,cfg);
-    if(cfg.scale)drawScaleBar(ctx,F,crop,snap,col);
-    const topoLay=topo&&cfg.legend?layoutTopo(ctx,topo,F,pageW,col):null;
-    if(topoLay)drawTopo(ctx,topoLay,F,cfg,col,pageW,pageH);
-    if(legendLay)drawLegend(ctx,legendLay,F,cfg,col,pageW,attrLay?attrLay.y+1:pageH);
-    if(cfg.north)drawNorthArrow(ctx,F,snap,cfg,col,pageW,pageH);
-    drawTitleBlock(ctx,F,pageW,pageH,cfg,col);
-    if(attrLay)drawAttribution(ctx,attrLay,col);
-    const labels=grat?grat.labels.slice():[];
-    lastComposition={
-      labels,
-      topo:topo?{...topo,labels,active:true}:null,
-      legend:snap&&snap.legend?snap.legend:null,
-      grid:!!topo,
-      gridLabel:topo?topo.gridLabel:'Координатная сетка',
-      elevation:topo?topo.elevation:null
-    };
-  }
-  function drawPage(ctx,pxW,pxH,pageW,pageH,cfg,snap){
-    ctx.setTransform(1,0,0,1,0,0);
-    ctx.clearRect(0,0,pxW,pxH);
-    ctx.save();
-    ctx.setTransform(pxW/pageW,0,0,pxH/pageH,0,0);
-    drawComposition(ctx,pageW,pageH,cfg,snap);
-    ctx.restore();
-  }
-
-  // ---------- Preview / export ----------
-  function renderPreview(){
-    if(!dom)return;
-    const cfg={...settings};
-    const {w,h}=pageDims(cfg);
-    const ratio=w/h;
-    const long=960;
-    let cw,ch;
-    if(ratio>=1){cw=long;ch=Math.max(1,Math.round(long/ratio))}
-    else{ch=long;cw=Math.max(1,Math.round(long*ratio))}
-    const c=dom.preview;
-    if(c.width!==cw||c.height!==ch){c.width=cw;c.height=ch}
-    const ctx=c.getContext('2d');
-    if(!ctx)return;
-    drawPage(ctx,cw,ch,w,h,cfg,snapshot);
-  }
-  async function exportBlob(cfg={...settings}){
-    const frame=snapshot;
-    if(!frame||frame.token!==viewSeq)throw new Error('Дождитесь снимка карты или обновите вид');
-    const {w,h,pxW,pxH}=exportDims(cfg);
-    const canvas=document.createElement('canvas');
-    canvas.width=pxW;
-    canvas.height=pxH;
-    const ctx=canvas.getContext('2d');
-    if(!ctx)throw new Error('Canvas 2D недоступен');
-    drawPage(ctx,pxW,pxH,w,h,cfg,frame);
-    return await new Promise((resolve,reject)=>{
-      try{
-        canvas.toBlob(blob=>{
-          if(frame.token!==viewSeq)reject(new Error('Вид изменился'));
-          else if(blob)resolve(blob);
-          else reject(new Error('Не удалось сформировать PNG'));
-        },'image/png');
-      }catch(err){reject(err)}
+  function waitMapIdle(ms) {
+    try { if (typeof map === 'undefined' || !map || typeof map.loaded !== 'function' || map.loaded()) return Promise.resolve(); } catch { return Promise.resolve(); }
+    return new Promise(resolve => {
+      let done = false; const finish = () => { if (done) return; done = true; clearTimeout(timer); try { map.off('idle', finish); } catch {} resolve(); };
+      const timer = setTimeout(finish, ms); try { map.once('idle', finish); } catch { finish(); }
     });
   }
-  function fileName(cfg){
-    const fmt=pick(cfg.format,Object.keys(PAPER),'A4').replace(/[^A-Za-z0-9_-]/g,'')||'A4';
-    const orientation=cfg.orientation==='landscape'?'landscape':'portrait';
-    return ('geoloom-map-'+fmt+'-'+orientation+'.png').replace(/[^A-Za-z0-9_.-]/g,'');
+  function blankRatio(canvas) {
+    const t = document.createElement('canvas'); t.width = 32; t.height = 32;
+    const g = t.getContext('2d', { willReadFrequently: true }); g.drawImage(canvas, 0, 0, 32, 32);
+    const d = g.getImageData(0, 0, 32, 32).data; let blank = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 8) blank++;
+    return blank / 1024;
   }
-  async function downloadPng(){
-    if(exportBusy||!snapshot)return;
-    const token=viewSeq,cfg={...settings};
-    exportBusy=true;
+  function mapCamera() { const c = map.getCenter(); return { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }; }
+  function terrainIsActive() { try { if (typeof map !== 'undefined' && map && map.terrain) return true; if (typeof preferences !== 'undefined' && preferences && preferences.terrain) return true; } catch {} return false; }
+  function centerScale(w, h) {
+    try { const dx = Math.min(8, w / 10), left = map.unproject([w / 2 - dx, h / 2]), right = map.unproject([w / 2 + dx, h / 2]); const v = left.distanceTo(right) / (2 * dx); return Number.isFinite(v) && v > 0 ? v : null; } catch { return null; }
+  }
+  function captureMap(meta = {}) {
+    return new Promise(resolve => {
+      if (cancelCapture) cancelCapture();
+      let mc = null;
+      try { if (typeof map === 'undefined' || !map || typeof map.getCanvas !== 'function') return resolve(null); mc = map.getCanvas(); } catch { return resolve(null); }
+      if (!mc || !mc.width || !mc.height) return resolve(null);
+      let done = false, timer = 0;
+      const finish = () => {
+        if (done) return; done = true; clearTimeout(timer);
+        if (cancelCapture === cancel) cancelCapture = null;
+        try { map.off('render', finish); } catch {}
+        try {
+          const c = document.createElement('canvas'); c.width = mc.width; c.height = mc.height; c.getContext('2d').drawImage(mc, 0, 0);
+          const empty = blankRatio(c);
+          if (empty === 1) return resolve(null);
+          const center = map.getCenter(), cssW = mc.clientWidth || mc.width, cssH = mc.clientHeight || mc.height;
+          const active = activeSources(), credits = attributionText(active), legend = baseLegendModel(active);
+          const rawPitch = typeof map.getPitch === 'function' ? map.getPitch() : 0, camera = meta.camera === 'tilt' ? 'tilt' : 'top';
+          resolve({
+            canvas: c, empty, width: mc.width, height: mc.height, credits, legend, metersPerPixel: centerScale(cssW, cssH),
+            cssW, cssH, dpr: mc.width / cssW, center: [center.lng, center.lat], zoom: map.getZoom(),
+            pitch: camera === 'top' ? 0 : (Number.isFinite(rawPitch) ? rawPitch : 0), bearing: 0, camera, reliefActive: !!meta.reliefActive, northUp: true
+          });
+        } catch { resolve(null); }
+      };
+      const cancel = () => { if (done) return; done = true; clearTimeout(timer); try { map.off('render', finish); } catch {} if (cancelCapture === cancel) cancelCapture = null; resolve(null); };
+      cancelCapture = cancel;
+      try { map.once('render', finish); timer = setTimeout(cancel, 900); map.triggerRepaint(); } catch { cancel(); }
+    });
+  }
+  async function refreshView(waitShort) {
     buildDom();
-    dom.download.disabled=true;
-    setStatus('Рендер PNG…',true);
-    try{
-      await new Promise(r=>setTimeout(r,40));
-      if(token!==viewSeq)return;
-      const blob=await exportBlob(cfg);
-      if(token!==viewSeq)return;
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement('a');
-      a.href=url;
-      a.download=fileName(cfg);
-      a.style.display='none';
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(()=>URL.revokeObjectURL(url),4000);
-      setStatus('PNG передан для сохранения',false);
-    }catch(err){
-      if(token!==viewSeq)return;
-      setStatus('Ошибка экспорта',false);
-      try{if(typeof notify==='function')notify('Не удалось сохранить PNG: '+(err&&err.message?err.message:'ошибка'))}catch{}
-    }finally{
-      exportBusy=false;
-      if(dom){
-        dom.download.disabled=!snapshot;
-        if(!dom.dialog.open)setStatus('Готово',false);
+    const token = ++viewSeq;
+    snapshot = null; lastLegendModel = null;
+    dom.download.disabled = true;
+    if (dom) { syncStatus('Захват вида…', true); if (dom.loading) dom.loading.hidden = false; if (dom.loadingText) dom.loadingText.textContent = 'Захват вида…'; if (dom.refresh) dom.refresh.disabled = true; }
+    render();
+    if (cancelCapture) cancelCapture();
+    const camera = state.camera === 'tilt' ? 'tilt' : 'top', reliefActive = terrainIsActive();
+    const prevCapture = captureTail; let releaseCapture = () => {};
+    captureTail = new Promise(resolve => { releaseCapture = resolve; });
+    let original = null, moved = false;
+    try {
+      await prevCapture; if (token !== viewSeq) return;
+      if (typeof map !== 'undefined' && map && typeof map.jumpTo === 'function') {
+        try {
+          original = mapCamera(); const targetPitch = camera === 'top' ? 0 : original.pitch;
+          if (Math.abs(original.bearing) > 1e-6 || Math.abs(original.pitch - targetPitch) > 1e-6) { map.jumpTo({ center: original.center, zoom: original.zoom, pitch: targetPitch, bearing: 0 }); moved = true; }
+        } catch { original = null; moved = false; }
+      }
+      if (moved) await waitMapIdle(900);
+      if (token !== viewSeq) return;
+      if (waitShort) await waitMapIdle(500);
+      if (token !== viewSeq) return;
+      const snap = await captureMap({ camera, reliefActive });
+      if (token !== viewSeq) return;
+      if (snap) snapshot = { ...snap, token };
+    } finally {
+      if (moved && original && typeof map !== 'undefined' && map) { try { map.jumpTo({ center: original.center, zoom: original.zoom, pitch: original.pitch, bearing: original.bearing }); } catch {} }
+      releaseCapture();
+      if (token === viewSeq && dom) {
+        if (dom.loading) dom.loading.hidden = true; syncStatus(snapshot ? 'Готово' : 'Снимок недоступен', false); if (dom.refresh) dom.refresh.disabled = false;
+        if (dom.download) dom.download.disabled = exportBusy || !snapshot;
+        render(); syncObjectUI(); saveState();
       }
     }
   }
-  function snapshotInfo(){
-    if(!snapshot)return {width:0,height:0,ready:false,blankRatio:1,bearing:0,northUp:true,camera:null,pitch:null,reliefActive:false,center:null};
+  function syncStatus(text, busy) { if (!dom || !dom.status) return; dom.status.textContent = text; dom.status.classList.toggle('is-busy', !!busy); }
+
+  // ---------- WMM2025: магнитное склонение по центру карты ----------
+  const WMM_COF = {"gnm":[0,-29351.8,-1410.8,-2556.6,2951.1,1649.3,1361,-2404.1,1243.8,453.6,895,799.5,55.7,-281.1,12.1,-233.2,368.9,187.2,-138.7,-142,20.9,64.4,63.8,76.9,-115.7,-40.9,14.9,-60.7,79.5,-77,-8.8,59.3,15.8,2.5,-11.1,14.2,23.2,10.8,-17.5,2,-21.7,16.9,15,-16.8,.9,4.6,7.8,3,-.2,-2.5,-13.1,2.4,8.6,-8.7,-12.9,-1.3,-6.4,.2,2,-1,-.6,-.9,1.5,.9,-2.7,-3.9,2.9,-1.5,-2.5,2.4,-.6,-.1,-.6,-.1,1.1,-1,-.2,2.6,-2,-.2,.3,1.2,-1.3,.6,.6,.5,-.1,-.4,-.2,-1.3,-.7],"hnm":[0,0,4545.4,0,-3133.6,-815.1,0,-56.6,237.5,-549.5,0,278.6,-133.9,212,-375.6,0,45.4,220.2,-122.9,43,106.1,0,-18.4,16.8,48.8,-59.8,10.9,72.7,0,-48.9,-14.4,-1,23.4,-7.4,-25.1,-2.3,0,7.1,-12.6,11.4,-9.7,12.7,.7,-5.2,3.9,0,-24.8,12.2,8.3,-3.3,-5.2,7.2,-.6,.8,10,0,3.3,0,2.4,5.3,-9.1,.4,-4.2,-3.8,.9,-9.1,0,0,2.9,-.6,.2,.5,-.3,-1.2,-1.7,-2.9,-1.8,-2.3,0,-1.3,.7,1,-1.4,0,.6,-.1,.8,.1,-1,.1,.2],"gtnm":[0,12,9.7,-11.6,-5.2,-8,-1.3,-4.2,.4,-15.6,-1.6,-2.4,-6,5.6,-7,.6,1.4,0,.6,2.2,.9,-.2,-.4,.9,1.2,-.9,.3,.9,0,-.1,-.1,.5,-.1,-.8,-.8,.8,-.1,.2,0,.5,-.1,.3,.2,0,.2,0,-.1,.1,.3,-.3,0,.3,-.1,.1,-.1,.1,0,.1,.1,0,-.3,0,-.1,-.1,0,0,0,0,0,0,0,-.1,0,0,-.1,-.1,-.1,-.1,0,0,0,0,0,0,.1,0,0,0,-.1,0,-.1],"htnm":[0,0,-21.5,0,-27.7,-12.1,0,4,-.3,-4.1,0,-1.1,4.1,1.6,-4.4,0,-.5,2.2,.4,1.7,1.9,0,.3,-1.6,-.4,.9,.7,.9,0,.6,.5,-.8,0,-1,.6,-.2,0,-.2,.5,-.4,.4,-.5,-.6,.3,.2,0,-.3,.3,-.3,.3,.2,-.1,-.2,.4,.1,0,0,0,-.2,.1,-.1,.1,0,-.1,.2,0,0,0,.1,0,.1,0,0,.1,0,0,0,0,0,0,0,-.1,.1,0,0,0,0,0,0,0,0,-.1]};
+  function wmmDecimalYear(date) {
+    const start = Date.UTC(date.getFullYear(), 0, 1), end = Date.UTC(date.getFullYear() + 1, 0, 1);
+    return date.getFullYear() + (date.getTime() - start) / (end - start);
+  }
+  const GEO_DATE = new Date();
+  const GEO_YEAR = clamp(wmmDecimalYear(GEO_DATE), 2025, 2030);
+  const GEO_DATE_LABEL = `${String(GEO_DATE.getDate()).padStart(2, '0')}.${String(GEO_DATE.getMonth() + 1).padStart(2, '0')}.${GEO_DATE.getFullYear()}`;
+  function wmmDeclination(latDeg, lonDeg, altKm = 0, year = GEO_YEAR) {
+    const D2R = Math.PI / 180, N = 12;
+    const lat = clamp(latDeg, -89.9999, 89.9999);
+    const phi = lat * D2R, lambda = lonDeg * D2R;
+    const a = 6378.137, e2 = 0.0066943799901413165, ref = 6371.2;
+    const sp = Math.sin(phi), cp = Math.cos(phi);
+    const rc = a / Math.sqrt(1 - e2 * sp * sp);
+    const px = (rc + altKm) * cp, pz = (rc * (1 - e2) + altKm) * sp;
+    const r = Math.sqrt(px * px + pz * pz), phiG = Math.asin(pz / r);
+    const ct = Math.sin(phiG), st = Math.cos(phiG);
+    const pnm = [], dpnm = [], snorm = [];
+    for (let n = 0; n <= N; n++) { pnm.push(new Float64Array(N + 1)); dpnm.push(new Float64Array(N + 1)); snorm.push(new Float64Array(N + 1)); }
+    pnm[0][0] = 1;
+    for (let n = 1; n <= N; n++) {
+      for (let m = 0; m <= n; m++) {
+        if (n === m) { pnm[n][m] = st * pnm[n - 1][m - 1]; dpnm[n][m] = st * dpnm[n - 1][m - 1] + ct * pnm[n - 1][m - 1]; }
+        else if (n === 1 && m === 0) { pnm[1][0] = ct * pnm[0][0]; dpnm[1][0] = ct * dpnm[0][0] - st * pnm[0][0]; }
+        else {
+          const k = n === 1 ? 0 : ((n - 1) * (n - 1) - m * m) / ((2 * n - 1) * (2 * n - 3));
+          const prev2 = n >= 2 ? pnm[n - 2][m] : 0, dprev2 = n >= 2 ? dpnm[n - 2][m] : 0;
+          pnm[n][m] = ct * pnm[n - 1][m] - k * prev2;
+          dpnm[n][m] = ct * dpnm[n - 1][m] - st * pnm[n - 1][m] - k * dprev2;
+        }
+      }
+    }
+    snorm[0][0] = 1;
+    for (let n = 1; n <= N; n++) {
+      snorm[n][0] = snorm[n - 1][0] * (2 * n - 1) / n;
+      for (let m = 1; m <= n; m++) { const delta = m === 1 ? 2 : 1; snorm[n][m] = snorm[n][m - 1] * Math.sqrt((n - m + 1) * delta / (n + m)); }
+    }
+    const dt = clamp(year, 2025, 2030) - 2025.0;
+    let north = 0, east = 0, down = 0;
+    const ratio = ref / r, { gnm, hnm, gtnm, htnm } = WMM_COF;
+    for (let n = 1; n <= N; n++) {
+      for (let m = 0; m <= n; m++) {
+        const idx = n * (n + 1) / 2 + m;
+        const g = gnm[idx] + dt * gtnm[idx], h = hnm[idx] + dt * htnm[idx];
+        const rn = Math.pow(ratio, n + 2);
+        const cosM = Math.cos(m * lambda), sinM = Math.sin(m * lambda);
+        const pn = pnm[n][m] * snorm[n][m], dpn = dpnm[n][m] * snorm[n][m];
+        const term = g * cosM + h * sinM;
+        north += rn * term * dpn;
+        east += rn * m * (g * sinM - h * cosM) * pn / st;
+        down -= rn * (n + 1) * term * pn;
+      }
+    }
+    const psi = phi - phiG;
+    return clamp(Math.atan2(east, north * Math.cos(psi) + down * Math.sin(psi)) / D2R, -30, 30);
+  }
+
+  // ---------- projections for grid overlays (WGS84 UTM / GK / Mercator helpers) ----------
+  const WGS_A = 6378137, WGS_F = 1 / 298.257223563, WGS_E2 = WGS_F * (2 - WGS_F), WGS_E = Math.sqrt(WGS_E2);
+  const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+  const normLon = lon => { let v = Number(lon) || 0; while (v > 180) v -= 360; while (v < -180) v += 360; return v; };
+  function zoneFor(lon, system = 'utm') { lon = normLon(lon); return system === 'gk' ? clamp(Math.round((lon + 3) / 6), 1, 60) : clamp(Math.floor((lon + 180) / 6) + 1, 1, 60); }
+  function utmConstants(zone, system) {
+    const gk = system === 'gk';
+    return { k0: gk ? 1 : 0.9996, lon0: gk ? zone * 6 - 3 : zone * 6 - 183, east0: gk ? zone * 1e6 + 500000 : 500000, north0: 0 };
+  }
+  function meridionalArc(phi) {
+    const e4 = WGS_E2 * WGS_E2, e6 = e4 * WGS_E2;
+    return WGS_A * ((1 - WGS_E2 / 4 - 3 * e4 / 64 - 5 * e6 / 256) * phi - (3 * WGS_E2 / 8 + 3 * e4 / 32 + 45 * e6 / 1024) * Math.sin(2 * phi) + (15 * e4 / 256 + 45 * e6 / 1024) * Math.sin(4 * phi) - (35 * e6 / 3072) * Math.sin(6 * phi));
+  }
+  function tmForward(lon, lat, zone, system) {
+    const c = utmConstants(zone, system), phi = (Number(lat) || 0) * D2R, sinp = Math.sin(phi), cosp = Math.cos(phi), tanp = Math.tan(phi);
+    const N = WGS_A / Math.sqrt(1 - WGS_E2 * sinp * sinp), T = tanp * tanp, C = (WGS_E2 / (1 - WGS_E2)) * cosp * cosp, Aa = normLon(lon - c.lon0) * D2R * cosp, ep2 = WGS_E2 / (1 - WGS_E2), M = meridionalArc(phi);
     return {
-      width:snapshot.canvas.width,height:snapshot.canvas.height,ready:true,blankRatio:snapshot.empty,credits:snapshot.credits,metersPerPixel:snapshot.metersPerPixel,
-      cssWidth:snapshot.cssW,cssHeight:snapshot.cssH,dpr:snapshot.dpr,zoom:snapshot.zoom,
-      center:snapshot.center?[...snapshot.center]:null,
-      bearing:0,pitch:snapshot.pitch||0,camera:snapshot.camera||'top',
-      reliefActive:!!snapshot.reliefActive,northUp:true
+      x: c.k0 * N * (Aa + (1 - T + C) * Aa ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * Aa ** 5 / 120) + c.east0,
+      y: c.k0 * (M + N * tanp * (Aa * Aa / 2 + (5 - T + 9 * C + 4 * C * C) * Aa ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * Aa ** 6 / 720)) + c.north0
     };
   }
-  function currentLegendModel(){
-    const base=lastComposition.legend||snapshot?.legend||null;
-    const rows=base&&Array.isArray(base.rows)?base.rows.map(r=>({...r})):[];
-    const entries=rows.map(r=>({kind:'swatch',color:r.color,label:r.label}));
-    if(lastComposition.topo){
-      entries.push({kind:'grid',label:lastComposition.gridLabel||'Координатная сетка'});
-      if(lastComposition.elevation)entries.push({kind:'elevation',label:lastComposition.elevation.title||'Высоты',elevation:{...lastComposition.elevation,ticks:[...lastComposition.elevation.ticks]}});
+  function tmInverse(x, y, zone, system) {
+    const c = utmConstants(zone, system), ep2 = WGS_E2 / (1 - WGS_E2), e1 = (1 - Math.sqrt(1 - WGS_E2)) / (1 + Math.sqrt(1 - WGS_E2));
+    const M = (y - c.north0) / c.k0, mu = M / (WGS_A * (1 - WGS_E2 / 4 - 3 * WGS_E2 * WGS_E2 / 64 - 5 * WGS_E2 ** 3 / 256));
+    const phi1 = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 * e1 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu) + (151 * e1 ** 3 / 96) * Math.sin(6 * mu) + (1097 * e1 ** 4 / 512) * Math.sin(8 * mu);
+    const s1 = Math.sin(phi1), c1 = Math.cos(phi1), C1 = ep2 * c1 * c1, T1 = Math.tan(phi1) ** 2, N1 = WGS_A / Math.sqrt(1 - WGS_E2 * s1 * s1), R1 = WGS_A * (1 - WGS_E2) / Math.pow(1 - WGS_E2 * s1 * s1, 1.5), D = (x - c.east0) / (N1 * c.k0);
+    const lat = phi1 - (N1 * Math.tan(phi1) / R1) * (D * D / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * ep2) * D ** 4 / 24 + (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * ep2 - 3 * C1 * C1) * D ** 6 / 720);
+    const lon = c.lon0 * D2R + (D - (1 + 2 * T1 + C1) * D ** 3 / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * ep2 + 24 * T1 * T1) * D ** 5 / 120) / c1;
+    return { lon: normLon(lon * R2D), lat: clamp(lat * R2D, -89.9999, 89.9999) };
+  }
+  function formatGeoCoord(v, format, axis) {
+    const val = Number(v) || 0, abs = Math.abs(val), f = ['dd', 'dms', 'ddm'].includes(format) ? format : 'dd';
+    let core;
+    if (f === 'dd') core = `${abs.toFixed(1).replace('.', ',')}°`;
+    else if (f === 'dms') {
+      let d = Math.floor(abs), mf = (abs - d) * 60, m = Math.floor(mf), s = Math.round((mf - m) * 60);
+      if (s >= 60) { s = 0; m++; } if (m >= 60) { m = 0; d++; }
+      core = `${d}°${String(m).padStart(2, '0')}′${String(s).padStart(2, '0')}″`;
+    } else {
+      let d = Math.floor(abs), mr = Math.round((abs - d) * 60 * 10) / 10;
+      if (mr >= 60) { mr = 0; d++; }
+      core = `${d}°${mr.toFixed(1).replace('.', ',')}′`;
     }
+    if (!axis) return core;
+    const hemi = axis === 'lon' ? (val >= 0 ? 'в. д.' : 'з. д.') : (val >= 0 ? 'с. ш.' : 'ю. ш.');
+    return `${core} ${hemi}`;
+  }
+  const SCALE_UNITS = {
+    m: { label: 'м', suffix: 'м', meters: 1 }, km: { label: 'км', suffix: 'км', meters: 1000 }, ft: { label: 'фут', suffix: 'фут', meters: 0.3048 },
+    mi: { label: 'мили', suffix: 'ми', meters: 1609.344 }, nmi: { label: 'мор. мили', suffix: 'мор. ми', meters: 1852 }
+  };
+  const SCALE_UNIT_ORDER = ['m', 'km', 'ft', 'mi', 'nmi'];
+  const ELEV_RAMP = ['#2f7d3b', '#8fc05a', '#efd36b', '#c88b4a', '#7b4a2a', '#f4f1e8'];
+
+  // ---------- legend model: only visible layers, data from LayerLegends.spec ----------
+  const FALLBACK_COVER = [
+    ['#006400','Деревья'],['#ffbb22','Кустарники'],['#ffff4c','Травы'],['#f096ff','Посевы'],['#fa0000','Застройка'],
+    ['#b4b4b4','Открытый грунт'],['#f0f0f0','Снег и лёд'],['#0064c8','Вода'],['#0096a0','Болота'],['#00cf75','Мангры'],['#fae6a0','Мхи и лишайники']
+  ];
+  function basemapTitle(active) {
+    for (const id of ['opentopo', 'esriTopo']) if (active.has(id)) return ((typeof window !== 'undefined' && window.LayersUI && window.LayersUI.layers) || []).find(l => l.id === id)?.title || 'OpenTopoMap';
+    if (active.has('hd') || active.has('hdBase')) return 'Esri World Imagery';
+    if (active.has('satellite') || active.has('overview')) return 'Спутник · Sentinel-2';
+    if (active.has('osm')) return 'OpenStreetMap';
+    return 'Карта GeoLoom';
+  }
+  function normStops(stops) {
+    return (Array.isArray(stops) ? stops : []).map(s => Array.isArray(s) ? [clamp(Number(s[0]) || 0, 0, 1), normHex(s[1]) || '#888888'] : [clamp(Number(s.pos) || 0, 0, 1), normHex(s.color) || '#888888']).filter(s => s[1]);
+  }
+  function normTickList(ticks) {
+    return (Array.isArray(ticks) ? ticks : []).map(t => Array.isArray(t) ? { at: clamp(Number(t[1]) || 0, 0, 1), label: String(t[0] ?? '') } : { at: clamp(Number(t.at) || 0, 0, 1), label: String(t.label ?? '') }).filter(t => t.label);
+  }
+  function baseLegendModel(active) {
+    const sections = [], rows = [];
+    let added = 0;
+    const add = sec => { sections.push(sec); added++; };
+    const activeLayers = (typeof window !== 'undefined' && window.LayersUI && Array.isArray(window.LayersUI.layers)) ? window.LayersUI.layers.filter(l => {
+      try { return window.LayersUI.isLayerOn(l.id); } catch { return false; }
+    }) : [];
+    const pushHeading = (id, label) => { if (label) add({ kind: 'heading', id: 'layer:' + id, label: cleanText(String(label)) || id }); };
+    if (activeLayers.length && typeof LayerLegends !== 'undefined' && typeof LayerLegends.spec === 'function') {
+      for (const layer of activeLayers) {
+        let spec = null;
+        try { spec = LayerLegends.spec(layer.id); } catch { spec = null; }
+        if (!spec || !spec.type) continue;
+        const lid = layer.id, ltitle = cleanText(layer.title || layer.id) || layer.id;
+        if (spec.type === 'note') {
+          const text = cleanText(spec.text || '');
+          if (!text) continue;
+          pushHeading(lid, ltitle);
+          add({ kind: 'note', id: lid + ':note', text, label: ltitle });
+        } else if (spec.type === 'symbols') {
+          const items = Array.isArray(spec.items) ? spec.items : [];
+          if (!items.length) continue;
+          pushHeading(lid, ltitle);
+          items.forEach((it, i) => {
+            const sw = isObj(it.swatch) ? it.swatch : {};
+            const shape = ['fill', 'line', 'dash', 'dot', 'text'].includes(sw.shape) ? sw.shape : 'fill';
+            const row = { kind: 'symbol', id: lid + ':s' + i, shape, color: normHex(sw.color) || '#888888', width: clamp(Number(sw.width) || 1.2, .5, 6), size: clamp(Number(sw.size) || 6, 3, 18), ring: normHex(sw.ring) || '', label: cleanText(it.label || '') || 'Обозначение' };
+            add(row); rows.push({ color: row.color, label: row.label, layerId: lid });
+          });
+        } else if (spec.type === 'scale') {
+          const stops = normStops(spec.stops), colors = Array.isArray(spec.colors) ? spec.colors.map(normHex).filter(Boolean) : [];
+          const ticks = normTickList(spec.ticks);
+          if (!stops.length && !colors.length) continue;
+          pushHeading(lid, ltitle);
+          const sec = { kind: 'scale', id: lid + ':scale', caption: cleanText(spec.caption || '') || ltitle, steps: !!spec.stepped, stops, colors, ticks };
+          add(sec); rows.push({ color: colors[0] || stops[0]?.[1] || '#888888', label: sec.caption, layerId: lid });
+        } else if (spec.type === 'classes') {
+          const groups = Array.isArray(spec.groups) && spec.groups.length ? spec.groups : [{ title: '', items: Array.isArray(spec.items) ? spec.items : [] }];
+          const total = groups.reduce((n, g) => n + (Array.isArray(g.items) ? g.items.length : 0), 0);
+          if (!total) continue;
+          pushHeading(lid, ltitle);
+          let idx = 0;
+          groups.forEach((g, gi) => {
+            if (g.title) add({ kind: 'subhead', id: lid + ':g' + gi, label: cleanText(String(g.title)) });
+            for (const item of (Array.isArray(g.items) ? g.items : [])) {
+              const color = normHex(item.color) || '#888888';
+              const label = cleanText((item.code ? item.code + ' · ' : '') + String(item.label || ''));
+              if (!label) continue;
+              add({ kind: 'row', id: lid + ':c' + idx, color, label, layerId: lid });
+              rows.push({ color, label, layerId: lid });
+              idx++;
+            }
+          });
+        }
+      }
+    }
+    if (!added) {
+      if (active.has('worldcover')) {
+        const classes = typeof coverClasses !== 'undefined' ? coverClasses : FALLBACK_COVER;
+        classes.forEach(([color, label], i) => {
+          const row = { kind: 'row', id: 'worldcover:c' + i, color: normHex(color) || '#888888', label: cleanText(label) || 'Класс', layerId: 'worldcover' };
+          add(row); rows.push({ color: row.color, label: row.label, layerId: 'worldcover' });
+        });
+      } else {
+        rows.push({ color: '#1857c4', label: basemapTitle(active) });
+        add({ kind: 'row', id: 'basemap:row', color: '#1857c4', label: rows[0].label });
+      }
+    }
+    return { title: 'Легенда', subtitle: '', sections, rows };
+  }
+  const OBJ_NAMES = { title: 'название', legend: 'легенда', north: 'север', scale: 'масштаб', watermark: 'логотип' };
+
+  // ---------- page geometry / object placement ----------
+  function pageDims(st = state) {
+    const [a, b] = PAPER[st.format] || PAPER.A4;
+    return st.orientation === 'landscape' ? { w: b, h: a } : { w: a, h: b };
+  }
+  function pxDims(st = state) {
+    const { w, h } = pageDims(st), f = st.dpi / 25.4;
+    return { w: Math.max(1, Math.round(w * f)), h: Math.max(1, Math.round(h * f)) };
+  }
+  function clampMarginsForPage() {
+    const { w, h } = pageDims(), m = state.margins, maxX = w * .72, maxY = h * .72;
+    if (m.l + m.r > maxX) { const k = maxX / (m.l + m.r || 1); m.l = Math.floor(m.l * k); m.r = Math.floor(m.r * k); }
+    if (m.t + m.b > maxY) { const k = maxY / (m.t + m.b || 1); m.t = Math.floor(m.t * k); m.b = Math.floor(m.b * k); }
+  }
+  function getFrame(W, H) {
+    const m = state.margins;
+    let t = clamp(Number(m.t) || 0, 0, H), b = clamp(Number(m.b) || 0, 0, H), l = clamp(Number(m.l) || 0, 0, W), r = clamp(Number(m.r) || 0, 0, W);
+    if (l + r > W * .72) { const q = W * .72 / (l + r || 1); l *= q; r *= q; }
+    if (t + b > H * .72) { const q = H * .72 / (t + b || 1); t *= q; b *= q; }
+    return { x: l, y: t, w: Math.max(8, W - l - r), h: Math.max(8, H - t - b) };
+  }
+  function clampAxis(pos, size, total) { return clamp(pos, 0, Math.max(0, total - size)); }
+  function placeDefault(code, w, h, F, W, H, overflow = false, overflowOff = 0) {
+    const pad = 5.2;
+    let x = code.includes('l') ? F.x + pad : code.includes('r') ? F.x + F.w - pad - w : F.x + (F.w - w) / 2;
+    let y = code[0] === 't' ? F.y + pad : code[0] === 'b' ? F.y + F.h - pad - h : F.y + (F.h - h) / 2;
+    if (overflow) {
+      const off = overflowOff;
+      if (code.includes('l')) x = Math.max(2.2, F.x - off * .72); else if (code.includes('r')) x = Math.min(W - 2.2 - w, F.x + F.w - w + off * .72);
+      if (code[0] === 't') y = Math.max(2.2, F.y - off * .58); else if (code[0] === 'b') y = Math.min(H - 2.2 - h, F.y + F.h - h + off * .58);
+    }
+    return { x, y: y, w, h };
+  }
+  function placeBox(key, w, h, F, W, H, st) {
+    const code = (st.pos && st.pos[key]) || { title: 'tl', legend: 'bl', north: 'tr', scale: 'br', watermark: 'br' }[key] || 'tl';
+    const p = state.positions && state.positions[key];
+    if (p) return { x: clampAxis(p.x * W, w, W), y: clampAxis(p.y * H, h, H), w, h };
+    // водяной знак по умолчанию стоит в правом нижнем углу карты
+    if (key === 'watermark') return { x: clampAxis(F.x + F.w - w - 4, w, W), y: clampAxis(F.y + F.h - h - 4, h, H), w, h };
+    const def = placeDefault(code, w, h, F, W, H, state.overflow, state.overflowOffset);
+    return { x: clampAxis(def.x, w, W), y: clampAxis(def.y, h, H), w, h };
+  }
+
+  // ---------- map placement / page<->geo (Web Mercator, north-up snapshot) ----------
+  function mercNorm(lat) { const s = Math.sin(clamp(lat, -85.051129, 85.051129) * Math.PI / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); }
+  function mercLat(ny) { return Math.atan(Math.sinh(Math.PI * (1 - 2 * clamp(ny, 0, 1)))) * 180 / Math.PI; }
+  function mercX(lon) { return WGS_A * (Number(lon) || 0) * D2R; }
+  function mercY(lat) { const p = clamp(Number(lat) || 0, -85.051129, 85.051129) * D2R; return WGS_A * Math.log(Math.tan(Math.PI / 4 + p / 2)); }
+  function mercLonFromX(x) { return normLon(x / WGS_A * R2D); }
+  function mercLatFromY(y) { return (2 * Math.atan(Math.exp(y / WGS_A)) - Math.PI / 2) * R2D; }
+  function computePlacement(F, snap) {
+    const scale = clamp(Number(state.map.scale) || 1, 1, 3);
+    const iw = snap && snap.cssW > 0 ? snap.cssW : 1, ih = snap && snap.cssH > 0 ? snap.cssH : 1;
+    const base = Math.max(F.w / iw, F.h / ih), dw = iw * base * scale, dh = ih * base * scale;
+    const dx = F.x + (F.w - dw) / 2 + (Number(state.map.x) || 0) / 100 * Math.max(0, dw - F.w) / 2;
+    const dy = F.y + (F.h - dh) / 2 + (Number(state.map.y) || 0) / 100 * Math.max(0, dh - F.h) / 2;
+    return { dx, dy, dw, dh };
+  }
+  function niceDenom(raw) {
+    if (!(raw > 0) || !Number.isFinite(raw)) return 10000;
+    const p = Math.pow(10, Math.floor(Math.log10(raw)) - 1);
+    return clamp(Math.round(raw / p) * p, 500, 80000000);
+  }
+  function setupRenderContext(ctx, W, H, F, st, snap) {
+    const place = computePlacement(F, snap);
+    const cssW = snap?.cssW > 0 ? snap.cssW : 1, cssH = snap?.cssH > 0 ? snap.cssH : 1;
+    const world = snap ? 512 * Math.pow(2, snap.zoom) : 1;
+    const center = snap?.center || [0, 0], m0 = mercNorm(center[1]);
+    const pageToGeo = (x, y) => {
+      if (!snap) return { lon: 0, lat: 0 };
+      const sx = (x - place.dx) / place.dw * cssW, sy = (y - place.dy) / place.dh * cssH;
+      return { lon: normLon(center[0] + (sx - cssW / 2) / world * 360), lat: mercLat(m0 + (sy - cssH / 2) / world) };
+    };
+    const geoToPage = (lon, lat) => {
+      if (!snap) return { x: F.x, y: F.y };
+      let dl = normLon(lon) - center[0]; while (dl > 180) dl -= 360; while (dl < -180) dl += 360;
+      const sx = dl / 360 * world + cssW / 2, sy = (mercNorm(lat) - m0) * world + cssH / 2;
+      return { x: place.dx + sx / cssW * place.dw, y: place.dy + sy / cssH * place.dh };
+    };
+    const crop = {
+      mapX0: (F.x - place.dx) / place.dw * cssW, mapX1: (F.x + F.w - place.dx) / place.dw * cssW,
+      mapY0: (F.y - place.dy) / place.dh * cssH, mapY1: (F.y + F.h - place.dy) / place.dh * cssH,
+      visibleWidthCss: Math.max(1, (F.w / place.dw) * cssW)
+    };
+    const topoAvailable = !!snap && snap.camera === 'top' && !snap.reliefActive;
+    let rawDenom = 0;
+    if (snap && snap.metersPerPixel > 0) rawDenom = (snap.metersPerPixel * crop.visibleWidthCss / F.w) * 1000;
+    const manual = state.scaleCfg.manualDenom > 0, autoDenom = niceDenom(rawDenom);
+    const denomInfo = { denom: manual ? state.scaleCfg.manualDenom : autoDenom, manual };
+    renderCtx = { ctx, W, H, F, st, snap, place, pageToGeo, geoToPage, crop, topoAvailable, denomInfo, autoDenom, world, cssW, cssH, labels: [] };
+    if (topoAvailable) {
+      const c = pageToGeo(F.x + F.w / 2, F.y + F.h / 2);
+      renderDeclination = wmmDeclination(c.lat, c.lon, 0, GEO_YEAR);
+    } else renderDeclination = 0;
+    renderConvergence = 0;
+    return renderCtx;
+  }
+  function pageToGeo(x, y) { return renderCtx ? renderCtx.pageToGeo(x, y) : { lon: 0, lat: 0 }; }
+  function geoToPage(lon, lat) { return renderCtx ? renderCtx.geoToPage(lon, lat) : { x: 0, y: 0 }; }
+  function mapGeoBounds() {
+    const F = renderCtx.F, a = pageToGeo(F.x, F.y), b = pageToGeo(F.x + F.w, F.y + F.h);
+    return { west: Math.min(a.lon, b.lon), east: Math.max(a.lon, b.lon), south: Math.min(a.lat, b.lat), north: Math.max(a.lat, b.lat) };
+  }
+  function mapFilterFor(st) {
+    const t = clamp((state.mapTint || 0) / 100, 0, 1); if (t <= 0) return 'none';
+    switch (st.frameKind) {
+      case 'atlas': return `saturate(${1 - .1 * t}) sepia(${.08 * t}) contrast(${1 + .02 * t})`;
+      case 'military': return `saturate(${1 - .3 * t}) sepia(${.16 * t}) contrast(${1 + .02 * t}) brightness(${1 - .02 * t})`;
+      case 'swiss': return `saturate(${1 - .14 * t}) contrast(${1 + .03 * t}) brightness(${1 + .02 * t})`;
+      case 'marine': return `saturate(${1 + .05 * t}) contrast(${1 + .02 * t})`;
+      case 'engineering': return `grayscale(${t}) contrast(${1 + .05 * t}) brightness(${1 + .12 * t})`;
+      case 'science': return `saturate(${1 - .05 * t}) contrast(${1 + .02 * t}) brightness(${1 + .01 * t})`;
+      case 'engraving': return `sepia(${.42 * t}) saturate(${1 - .22 * t}) contrast(${1 - .02 * t}) brightness(${1 - .04 * t})`;
+      case 'dark': return `saturate(${1 - .08 * t}) brightness(${1 - .14 * t}) contrast(${1 + .04 * t})`;
+      case 'poster': return `saturate(${1 + .08 * t}) contrast(${1 + .03 * t})`;
+      default: return `saturate(${1 - .03 * t}) contrast(${1 + .02 * t})`;
+    }
+  }
+
+  // ---------- coordinate grids (geographic + rectangular / UTM / GK overlays on Web Mercator) ----------
+  function niceGeoStep(span, target = 5) {
+    const raw = Math.max(1e-6, span / Math.max(1, target)), pow = 10 ** Math.floor(Math.log10(raw));
+    const mult = [1, 2, 2.5, 5, 10].find(m => m * pow >= raw - 1e-12) || 10;
+    return mult * pow;
+  }
+  function edgeIntersections(points, F) {
+    const out = { top: [], bottom: [], left: [], right: [] }, eps = 1e-7;
+    const add = (arr, pt) => { if (!arr.some(q => Math.hypot(q.x - pt.x, q.y - pt.y) < .35)) arr.push(pt); };
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i];
+      if (![a.x, a.y, b.x, b.y].every(Number.isFinite) || Math.abs(a.x) > 1e5 || Math.abs(a.y) > 1e5) continue;
+      for (const [side, c, horizontal] of [['top', F.y, true], ['bottom', F.y + F.h, true], ['left', F.x, false], ['right', F.x + F.w, false]]) {
+        if (horizontal) {
+          if ((a.y - c) === 0 && (b.y - c) === 0) continue;
+          if ((a.y - c) * (b.y - c) <= 0 && Math.abs(b.y - a.y) > eps) {
+            const t = (c - a.y) / (b.y - a.y), x = a.x + (b.x - a.x) * t;
+            if (t >= -1e-9 && t <= 1 + 1e-9 && x >= F.x - .05 && x <= F.x + F.w + .05) add(out[side], { x, y: c });
+          }
+        } else {
+          if ((a.x - c) === 0 && (b.x - c) === 0) continue;
+          if ((a.x - c) * (b.x - c) <= 0 && Math.abs(b.x - a.x) > eps) {
+            const t = (c - a.x) / (b.x - a.x), y = a.y + (b.y - a.y) * t;
+            if (t >= -1e-9 && t <= 1 + 1e-9 && y >= F.y - .05 && y <= F.y + F.h + .05) add(out[side], { x: c, y });
+          }
+        }
+      }
+    }
+    return out;
+  }
+  function computeGeoGrid(stepLonOverride, stepLatOverride) {
+    if (!renderCtx || !renderCtx.topoAvailable) return { bounds: null, meridians: [], parallels: [], lonStep: 1, latStep: 1 };
+    const F = renderCtx.F, bounds = mapGeoBounds();
+    const lonSpan = Math.max(.01, bounds.east - bounds.west), latSpan = Math.max(.01, bounds.north - bounds.south);
+    const lonStep = stepLonOverride > 0 ? stepLonOverride : niceGeoStep(lonSpan, 5);
+    const latStep = stepLatOverride > 0 ? stepLatOverride : niceGeoStep(latSpan, 4);
+    const latPad = latSpan * .28, lonPad = lonSpan * .28;
+    const latA = clamp(bounds.south - latPad, -85, 85), latB = clamp(bounds.north + latPad, -85, 85);
+    const lonA = Math.max(-179.5, bounds.west - lonPad), lonB = Math.min(179.5, bounds.east + lonPad);
+    const meridians = [], parallels = [];
+    const safe = p => Number.isFinite(p.x) && Number.isFinite(p.y) && Math.abs(p.x) < 1e5 && Math.abs(p.y) < 1e5;
+    if (bounds.east - bounds.west >= 120) return { bounds, lonStep: 30, latStep: 20, meridians, parallels };
+    const firstLon = Math.ceil((bounds.west - 1e-7) / lonStep) * lonStep;
+    for (let k = 0; k < 200; k++) {
+      const lon = firstLon + k * lonStep; if (lon > bounds.east + 1e-7) break;
+      const pts = [];
+      for (let i = 0; i <= 36; i++) { const lat = latA + (latB - latA) * i / 36; const p = geoToPage(lon, lat); if (safe(p)) pts.push(p); }
+      if (pts.length > 1) meridians.push({ value: lon, points: pts, edges: edgeIntersections(pts, F) });
+    }
+    const firstLat = Math.ceil((bounds.south - 1e-7) / latStep) * latStep;
+    for (let k = 0; k < 200; k++) {
+      const lat = firstLat + k * latStep; if (lat > bounds.north + 1e-7) break;
+      const pts = [];
+      for (let i = 0; i <= 44; i++) { const lon = lonA + (lonB - lonA) * i / 44; const p = geoToPage(lon, lat); if (safe(p)) pts.push(p); }
+      if (pts.length > 1) parallels.push({ value: lat, points: pts, edges: edgeIntersections(pts, F) });
+    }
+    return { bounds, lonStep, latStep, meridians, parallels };
+  }
+  function formatKm(v) { return String(Math.round(v / 1000)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+  function pageToMerc(x, y) { const g = pageToGeo(x, y); return { x: mercX(g.lon), y: mercY(g.lat) }; }
+  function mercToPage(x, y) { return geoToPage(mercLonFromX(x), mercLatFromY(y)); }
+  function computeProjectedGrid(mode, stepMeters) {
+    const F = renderCtx.F, stepM0 = clamp(Number(stepMeters) || 50, 1, 500) * 1000;
+    const safe = p => Number.isFinite(p.x) && Number.isFinite(p.y) && Math.abs(p.x) < 1e5 && Math.abs(p.y) < 1e5;
+    const meridians = [], parallels = [];
+    let step = stepM0, pParams = null, zone = null, sys = null;
+    if (mode === 'rect') {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (let j = 0; j <= 8; j++) for (let i = 0; i <= 8; i++) {
+        const p = pageToMerc(F.x + F.w * i / 8, F.y + F.h * j / 8);
+        if (Number.isFinite(p.x) && Number.isFinite(p.y)) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
+      }
+      if (!Number.isFinite(minX)) return { mode, meridians, parallels };
+      let count = () => (maxX - minX + maxY - minY) / step; while (count() > 70) step *= 2;
+      const xPad = (maxX - minX) * .05, yPad = (maxY - minY) * .05;
+      for (let k = 0; k < 90; k++) {
+        const v = Math.ceil((minX - 1e-6) / step) * step + k * step; if (v > maxX + 1e-6) break;
+        const pts = [mercToPage(v, maxY + yPad), mercToPage(v, (maxY + minY) / 2), mercToPage(v, minY - yPad)].filter(safe);
+        if (pts.length > 1) meridians.push({ value: v, label: formatKm(mercX(0) + v), points: pts, edges: edgeIntersections(pts, F) });
+      }
+      for (let k = 0; k < 90; k++) {
+        const v = Math.ceil((minY - 1e-6) / step) * step + k * step; if (v > maxY + 1e-6) break;
+        const pts = [mercToPage(minX - xPad, v), mercToPage((minX + maxX) / 2, v), mercToPage(maxX + xPad, v)].filter(safe);
+        if (pts.length > 1) parallels.push({ value: v, label: formatKm(Math.abs(v)), points: pts, edges: edgeIntersections(pts, F) });
+      }
+      return { mode, step, meridians, parallels };
+    }
+    sys = mode === 'gk' ? 'gk' : 'utm';
+    const mid = pageToGeo(F.x + F.w / 2, F.y + F.h / 2);
+    zone = zoneFor(mid.lon, sys);
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let j = 0; j <= 12; j++) for (let i = 0; i <= 12; i++) {
+      const g = pageToGeo(F.x + F.w * i / 12, F.y + F.h * j / 12), pr = tmForward(g.lon, g.lat, zone, sys);
+      if (Number.isFinite(pr.x) && Number.isFinite(pr.y)) { minX = Math.min(minX, pr.x); maxX = Math.max(maxX, pr.x); minY = Math.min(minY, pr.y); maxY = Math.max(maxY, pr.y); }
+    }
+    if (!Number.isFinite(minX)) return { mode, sys, zone, meridians, parallels };
+    let count = () => (maxX - minX + maxY - minY) / step; while (count() > 70) step *= 2;
+    const xPad = (maxX - minX) * .05, yPad = (maxY - minY) * .05;
+    const projectPoint = (e, n) => { const g = tmInverse(e, n, zone, sys); return geoToPage(g.lon, g.lat); };
+    for (let k = 0; k < 90; k++) {
+      const e = Math.ceil((minX - 1e-6) / step) * step + k * step; if (e > maxX + 1e-6) break;
+      const pts = []; for (let i = 0; i <= 20; i++) { const p = projectPoint(e, minY - yPad + (maxY - minY + 2 * yPad) * i / 20); if (safe(p)) pts.push(p); }
+      if (pts.length > 1) meridians.push({ value: e, label: formatKm(e), points: pts, edges: edgeIntersections(pts, F) });
+    }
+    for (let k = 0; k < 90; k++) {
+      const n = Math.ceil((minY - 1e-6) / step) * step + k * step; if (n > maxY + 1e-6) break;
+      const pts = []; for (let i = 0; i <= 20; i++) { const p = projectPoint(minX - xPad + (maxX - minX + 2 * xPad) * i / 20, n); if (safe(p)) pts.push(p); }
+      if (pts.length > 1) parallels.push({ value: n, label: formatKm(n), points: pts, edges: edgeIntersections(pts, F) });
+    }
+    return { mode, sys, zone, step, meridians, parallels };
+  }
+  function drawCoordLabels(c, F, st) {
+    const ctxR = renderCtx; if (!ctxR || !ctxR.topoAvailable) return null;
+    const fs = clamp(Number(state.coordFont) || 2.1, 1.2, 3.6);
+    const mono = st.frameKind === 'military' || st.frameKind === 'engineering';
+    const family = state.coordFontFamily !== 'auto' ? fontChoice(state.coordFontFamily, mono ? MONO : SANS) : SANS;
+    const weight = Number(state.coordWeight) || 600, place = state.coordPlace === 'frame' ? 'frame' : 'inside';
+    const offX = clamp(Number(state.coordOffsetX) || 0, -40, 40), offY = clamp(Number(state.coordOffsetY) || 0, -40, 40);
+    const gcfg = state.grid, fmt = gcfg.format, gmode = gcfg.mode;
+    const grid = gmode === 'geo' ? computeGeoGrid(Number(gcfg.stepLon) || 0, Number(gcfg.stepLat) || 0) : computeProjectedGrid(gmode, gcfg.stepMeters);
+    const labelFor = (line, axis) => line.label != null ? line.label : formatGeoCoord(line.value, fmt, axis);
+    const page = pageDims();
+    const gridLines = [], labels = [];
+    c.save(); c.font = fontStr(weight, fs, family); c.textBaseline = 'middle'; c.lineJoin = 'round';
+    if (state.show.coordGrid) {
+      const gcol = st.gridColor || 'rgba(255,255,255,.34)';
+      c.save(); roundRectPath(c, F.x, F.y, F.w, F.h, st.mapRadius); c.clip();
+      c.strokeStyle = gcol; c.lineWidth = .22;
+      if (gcfg.style !== 'cross') {
+        c.setLineDash(gcfg.style === 'dashed' ? [1.6, 1.1] : []);
+        for (const line of [...grid.meridians, ...grid.parallels]) { c.beginPath(); line.points.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.stroke(); }
+        c.setLineDash([]);
+      } else {
+        for (const m of grid.meridians) for (const p of grid.parallels) {
+          let pt;
+          if (gmode === 'geo') pt = geoToPage(m.value, p.value);
+          else if (gmode === 'rect') pt = mercToPage(m.value, p.value);
+          else { const g = tmInverse(m.value, p.value, grid.zone, grid.sys); pt = geoToPage(g.lon, g.lat); }
+          if (!Number.isFinite(pt.x) || pt.x < F.x || pt.x > F.x + F.w || pt.y < F.y || pt.y > F.y + F.h) continue;
+          c.beginPath(); c.moveTo(pt.x - 1.15, pt.y); c.lineTo(pt.x + 1.15, pt.y); c.moveTo(pt.x, pt.y - 1.15); c.lineTo(pt.x, pt.y + 1.15); c.stroke();
+        }
+      }
+      c.restore();
+    }
+    const put = (text, x, y, align, angle = 0) => {
+      const outside = x < F.x || x > F.x + F.w || y < F.y || y > F.y + F.h;
+      c.save(); if (angle) { c.translate(x, y); c.rotate(angle * Math.PI / 180); } else c.translate(x, y);
+      c.textAlign = align; c.lineWidth = Math.max(.55, fs * .34); c.lineJoin = 'round';
+      c.strokeStyle = outside ? hexToRgba(effectivePaper(), .9) : 'rgba(8,18,24,.72)';
+      c.strokeText(text, 0, 0); c.fillStyle = outside ? st.ink : '#ffffff'; c.fillText(text, 0, 0); c.restore();
+      labels.push(text);
+    };
+    const lonPad = fs * 4.6, latPad = fs * 3.0, lonLabels = [], latLabels = [];
+    const allSides = state.frame.labels === 'all' || gcfg.labels === 'all';
+    const rotation = clamp(Number(gcfg.rotation) || 0, -90, 90);
+    const lonAngle = Math.abs(rotation) > 45 ? 0 : rotation;
+    const labelPlace = (txt, edgeX, edgeY, axis, side, angle) => {
+      const tw = c.measureText(txt).width, th = fs * 1.08, r = angle * Math.PI / 180, cos = Math.cos(r), sin = Math.sin(r);
+      const align = axis === 'lon' ? 'center' : (place === 'frame' ? (side === 'left' ? 'right' : 'left') : (side === 'left' ? 'left' : 'right'));
+      const lx0 = align === 'center' ? -tw / 2 : align === 'right' ? -tw : 0, lx1 = align === 'center' ? tw / 2 : align === 'right' ? 0 : tw;
+      const ly0 = -th / 2, ly1 = th / 2;
+      const corners = [[lx0, ly0], [lx1, ly0], [lx1, ly1], [lx0, ly1]].map(([x, y]) => ({ x: x * cos - y * sin, y: x * sin + y * cos }));
+      const minX = Math.min(...corners.map(p => p.x)), maxX = Math.max(...corners.map(p => p.x));
+      const minY = Math.min(...corners.map(p => p.y)), maxY = Math.max(...corners.map(p => p.y));
+      const gap = 1.8; let ax, ay;
+      if (axis === 'lon') {
+        ax = edgeX - (minX + maxX) / 2;
+        if (place === 'frame') ay = side === 'top' ? F.y - gap - maxY : F.y + F.h + gap - minY; else ay = side === 'top' ? F.y + gap - minY : F.y + F.h - gap - maxY;
+      } else {
+        ay = edgeY - (minY + maxY) / 2;
+        if (place === 'frame') ax = side === 'left' ? F.x - gap - maxX : F.x + F.w + gap - minX; else ax = side === 'left' ? F.x + gap - minX : F.x + F.w - gap - maxX;
+      }
+      ax += offX; ay += offY;
+      const loX = 1.5 - minX, hiX = page.w - 1.5 - maxX, loY = 1.5 - minY, hiY = page.h - 1.5 - maxY;
+      ax = hiX >= loX ? clamp(ax, loX, hiX) : (loX + hiX) / 2; ay = hiY >= loY ? clamp(ay, loY, hiY) : (loY + hiY) / 2;
+      return { x: ax, y: ay, align };
+    };
+    const addLonLabel = (line, pt, isTop) => {
+      if (!pt || pt.x < F.x + lonPad || pt.x > F.x + F.w - lonPad) return;
+      const txt = labelFor(line, 'lon'), pos = labelPlace(txt, pt.x, pt.y, 'lon', isTop ? 'top' : 'bottom', lonAngle);
+      lonLabels.push([txt, pos.x, pos.y, pos.align, lonAngle]);
+    };
+    const addLatLabel = (line, edge, isLeft) => {
+      if (!edge || edge.y < F.y + latPad || edge.y > F.y + F.h - latPad) return;
+      const txt = labelFor(line, 'lat'), pos = labelPlace(txt, edge.x, edge.y, 'lat', isLeft ? 'left' : 'right', rotation);
+      latLabels.push([txt, pos.x, pos.y, pos.align, rotation]);
+    };
+    for (const m of grid.meridians) {
+      if (m.edges.top[0]) addLonLabel(m, m.edges.top[0], true); else if (!allSides && m.edges.bottom[0]) addLonLabel(m, m.edges.bottom[0], false);
+      if (allSides && m.edges.bottom[0]) addLonLabel(m, m.edges.bottom[0], false);
+    }
+    for (const p of grid.parallels) {
+      if (p.edges.left[0]) addLatLabel(p, p.edges.left[0], true); else if (!allSides && p.edges.right[0]) addLatLabel(p, p.edges.right[0], false);
+      if (allSides && p.edges.right[0]) addLatLabel(p, p.edges.right[0], false);
+    }
+    for (const [txt, x, y, align, angle] of lonLabels) put(txt, x, y, align, angle);
+    for (const [txt, x, y, align, angle] of latLabels) put(txt, x, y, align, angle);
+    c.restore();
+    renderCtx.labels = [...new Set(labels)];
+    return grid;
+  }
+
+  // ---------- elevation / topo model ----------
+  function sampleElevations(snap, crop) {
+    try {
+      if (typeof GeoScene === 'undefined' || !GeoScene || typeof GeoScene.elevation !== 'function') return [];
+      if (!snap || !crop || !snap.center || !Number.isFinite(snap.zoom)) return [];
+      const world = 512 * Math.pow(2, snap.zoom); if (!(world > 0) || !Number.isFinite(world)) return [];
+      const m0 = mercNorm(clamp(snap.center[1], -85.051129, 85.051129)), values = [];
+      for (const fy of [.12, .38, .64, .9]) for (const fx of [.12, .5, .88]) {
+        if (values.length >= 12) break;
+        try {
+          const cssX = crop.mapX0 + (crop.mapX1 - crop.mapX0) * fx, cssY = crop.mapY0 + (crop.mapY1 - crop.mapY0) * fy;
+          const lng = snap.center[0] + (cssX - snap.cssW / 2) / world * 360, lat = mercLat(m0 + (cssY - snap.cssH / 2) / world);
+          if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+          const h = GeoScene.elevation([normLon(lng), clamp(lat, -85, 85)]);
+          if (typeof h === 'number' && Number.isFinite(h) && h > -500 && h < 9000) values.push(h);
+        } catch {}
+      }
+      return values;
+    } catch { return []; }
+  }
+  function buildElevationModel(samples) {
+    let min = 0, max = 3000, ticks = [0, 1000, 2000, 3000];
+    if (Array.isArray(samples) && samples.length >= 3) {
+      const lo = Math.min(...samples), hi = Math.max(...samples);
+      if (hi - lo >= 50) {
+        const step = (hi - lo) > 4000 ? 500 : (hi - lo) > 1000 ? 200 : 100;
+        min = Math.max(0, Math.floor(lo / step) * step); max = Math.ceil(hi / step) * step; if (max <= min) max = min + step;
+        ticks = Array.from({ length: 4 }, (_, i) => min + Math.round((max - min) * i / 3 / 10) * 10);
+        ticks[0] = min; ticks[3] = max; ticks = ticks.filter((v, i, a) => i === 0 || v > a[i - 1]);
+      }
+    }
+    return { title: 'Высоты', unit: 'м', ramp: ELEV_RAMP.slice(), min, max, ticks, gridLabel: 'Координатная сетка' };
+  }
+  function topoModel(snap) {
+    if (!snap || snap.camera !== 'top' || snap.reliefActive) return null;
+    const elevation = buildElevationModel(sampleElevations(snap, renderCtx?.crop));
+    return { grid: true, title: elevation.title, gridLabel: elevation.gridLabel, elevation };
+  }
+  const fmtElev = v => { const r = Math.round(v); return (r < 0 ? '−' : '') + String(Math.abs(r)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); };
+
+  // ---------- legend model + rendering ----------
+  function sectionLabel(sec) { return sec.caption || sec.label || sec.id; }
+  function legendFor(baseSections, topo) {
+    const all = (Array.isArray(baseSections) ? baseSections : []).map(s => ({ ...s }));
+    if (topo) {
+      all.push({ kind: 'row', id: 'topo:grid', color: '#6b8f71', label: topo.gridLabel || 'Координатная сетка' });
+      const el = topo.elevation, n = Math.max(1, el.ticks.length - 1);
+      all.push({ kind: 'scale', id: 'topo:elevation', caption: el.title + ', ' + el.unit, stops: el.ramp.map((c, i) => [i / Math.max(1, el.ramp.length - 1), c]), ticks: el.ticks.map((v, i) => ({ at: i / n, label: fmtElev(v) })) });
+    }
+    const byId = new Map(all.map(s => [s.id, s]));
+    const ordered = [];
+    for (const id of state.legendOrder || []) if (byId.has(id) && !ordered.some(s => s.id === id)) { ordered.push(byId.get(id)); byId.delete(id); }
+    all.forEach(s => { if (byId.has(s.id)) { ordered.push(s); byId.delete(s.id); } });
+    const hidden = new Set(state.legendHidden || []);
+    const visible = ordered.filter(s => !hidden.has(s.id));
+    const rows = visible.filter(s => s.kind === 'row' || s.kind === 'symbol').map(s => ({ color: s.color || '#888888', label: s.label || sectionLabel(s) }));
+    const entries = visible.map(s => s.id === 'topo:elevation'
+      ? { kind: 'elevation', label: topo.elevation.title, elevation: topo.elevation }
+      : ({ kind: s.kind === 'row' || s.kind === 'symbol' ? 'swatch' : s.kind, label: sectionLabel(s), color: s.color }));
     return {
-      title:base?base.title:'',subtitle:base?base.subtitle:'',
-      rows,entries,
-      topoActive:!!lastComposition.topo,grid:!!lastComposition.grid,
-      gridLabel:lastComposition.gridLabel||'Координатная сетка',
-      elevation:lastComposition.elevation?{...lastComposition.elevation,ramp:[...lastComposition.elevation.ramp],ticks:[...lastComposition.elevation.ticks]}:null,
-      labels:lastComposition.labels.slice()
+      title: 'Легенда', subtitle: '', rows, entries, sections: visible, all: ordered,
+      topoActive: !!topo, grid: !!topo, gridLabel: topo ? topo.gridLabel : 'Координатная сетка',
+      elevation: topo ? { ...topo.elevation, ramp: [...topo.elevation.ramp], ticks: [...topo.elevation.ticks] } : null,
+      labels: renderCtx ? renderCtx.labels.slice() : []
     };
   }
-  function labels(){return lastComposition.labels.slice()}
-  function info(){return {settings:{...settings},snapshot:snapshotInfo(),legend:currentLegendModel(),labels:labels()}}
-  function open(){
-    const d=buildDom();
-    if(!d.dialog.open){
-      try{
-        if(typeof d.dialog.showModal==='function')d.dialog.showModal();
-        else d.dialog.setAttribute('open','');
-      }catch{d.dialog.setAttribute('open','')}
+  function buildLegendPlan(st, model, showTitle) {
+    const c = renderCtx.ctx, L = st.legend, O = objCfg('legend'), bs = clamp((Number(O.fontScale) || 100) / 100, .65, 1.6), ts = clamp((Number(O.titleScale) || 100) / 100, .65, 1.5);
+    const dens = O.density === 'compact' ? .82 : O.density === 'spacious' ? 1.24 : 1, unit = (bs * .55 + .45) * dens;
+    const W = 62, padX = 4.4, padY = 3.4, innerW = W - padX * 2, titleFont = fontChoice(O.font, L.titleFont), bodyFont = fontChoice(O.font, L.bodyFont), tickFont = fontChoice(O.font, L.tickFont);
+    const titleH = showTitle ? L.titleS * ts * 1.15 : 0;
+    let cy = padY + (showTitle ? titleH + 1.0 : 0);
+    const items = [], base = L.bodyS * bs, lineH = base * 1.28;
+    for (let i = 0; i < model.sections.length; i++) {
+      const s = model.sections[i], prev = model.sections[i - 1];
+      if (s.kind === 'heading') {
+        if (prev) cy += 1.4 * unit;
+        c.font = fontStr(700, base * .94, titleFont);
+        items.push({ ...s, y: cy, font: fontStr(700, base * .94, titleFont) });
+        cy += 4.1 * unit;
+      } else if (s.kind === 'subhead') {
+        c.font = fontStr(700, base * .86, bodyFont);
+        items.push({ ...s, y: cy, font: fontStr(700, base * .86, bodyFont) });
+        cy += 3.5 * unit;
+      } else if (s.kind === 'row') {
+        c.font = fontStr(L.bodyW, base, bodyFont);
+        const lines = wrapLines(c, s.label || '', innerW - 7.6, 2);
+        const h = Math.max(4.35 * unit, lines.length * lineH + 1.05 * unit);
+        items.push({ ...s, y: cy, lines, h, font: fontStr(L.bodyW, base, bodyFont), lineH });
+        cy += h;
+      } else if (s.kind === 'symbol') {
+        c.font = fontStr(L.bodyW, base, bodyFont);
+        const lines = wrapLines(c, s.label || '', innerW - 9.2, 2);
+        const h = Math.max(4.15 * unit, lines.length * lineH + 1.05 * unit);
+        items.push({ ...s, y: cy, lines, h, font: fontStr(L.bodyW, base, bodyFont), lineH });
+        cy += h;
+      } else if (s.kind === 'scale') {
+        const tickH = L.tickS * bs * 1.25;
+        const h = (2.9 + .75 + 2.7 + .75) * unit + tickH + 0.8;
+        items.push({ ...s, y: cy, h, tickH, font: fontStr(600, base * .96, bodyFont), tickFont: fontStr(500, L.tickS * bs, tickFont) });
+        cy += h;
+      } else if (s.kind === 'note') {
+        const f = fontStr(500, base * .93, bodyFont);
+        c.font = f; const lines = wrapLines(c, s.text || '', innerW, 5);
+        const h = lines.length * base * 1.3 + 0.7 * unit;
+        items.push({ ...s, y: cy, lines, h, font: f, lineH: base * 1.3 });
+        cy += h;
+      }
     }
-    syncControls();
+    return { W, H: cy + padY, padX, padY, innerW, items, titleH, showTitle, bs, ts, dens, unit, lineH, titleFont, bodyFont, tickFont, base };
+  }
+  function drawLegend(c, box, plan, st) {
+    if (!box || !plan) return;
+    const L = st.legend, O = objCfg('legend'), baseRadius = state.radii.legend != null ? state.radii.legend : L.radius;
+    const radius = clamp(Number(baseRadius) || 0, 0, Math.min(box.w, box.h) / 2), k = box.w / plan.W;
+    const ink = O.ink || st.ink, accent = O.accentColor || st.accent, accentLine = O.accentColor || L.accentColor || L.border;
+    const accentOn = O.accent !== false, fillOn = O.fill !== false, borderOn = O.border !== false, unit = plan.unit;
+    c.save(); roundRectPath(c, box.x, box.y, box.w, box.h, radius); if (fillOn) { c.fillStyle = L.bg; c.fill(); } c.clip();
+    c.translate(box.x, box.y); c.scale(k, k);
+    if (accentOn && L.accent === 'top') { c.fillStyle = accent; c.fillRect(1.3, 1.15, plan.W - 2.6, L.accentW); }
+    else if (accentOn && L.accent === 'bar') { c.fillStyle = accent; c.fillRect(1.3, 1.5, L.accentW, plan.H - 3.0); }
+    c.textBaseline = 'top'; c.textAlign = 'left';
+    if (plan.showTitle) {
+      c.font = fontStr(L.titleW, L.titleS * plan.ts, plan.titleFont); c.fillStyle = ink;
+      c.fillText(fitText(c, L.titleUpper ? 'ЛЕГЕНДА' : 'Легенда', plan.W - 2 * plan.padX), plan.padX, plan.padY);
+      if (accentOn && L.accent === 'double') {
+        c.strokeStyle = accentLine; c.lineWidth = .28; c.beginPath(); c.moveTo(plan.padX, plan.padY + plan.titleH + .55); c.lineTo(plan.W - plan.padX, plan.padY + plan.titleH + .55); c.stroke();
+      }
+    }
+    for (const item of plan.items) {
+      if (item.kind === 'heading') {
+        c.font = item.font; c.fillStyle = ink; c.textBaseline = 'top'; c.textAlign = 'left';
+        c.fillText(fitText(c, item.label || '', plan.innerW), plan.padX, item.y + .4 * unit);
+      } else if (item.kind === 'subhead') {
+        c.font = item.font; c.fillStyle = hexToRgba(ink, .76); c.textBaseline = 'top'; c.textAlign = 'left';
+        c.fillText(fitText(c, item.label || '', plan.innerW), plan.padX, item.y + .3 * unit);
+      } else if (item.kind === 'row') {
+        const sx = plan.padX, sy = item.y + .55 * unit, sw = 5.4, sh = 3.35;
+        c.fillStyle = item.color || accent; roundRectPath(c, sx, sy, sw, sh, .45); c.fill();
+        c.strokeStyle = hexToRgba(ink, .26); c.lineWidth = .16; roundRectPath(c, sx, sy, sw, sh, .45); c.stroke();
+        c.font = item.font; c.fillStyle = ink; c.textBaseline = 'top'; c.textAlign = 'left';
+        let ty = item.y + .35 * unit;
+        for (const line of item.lines) { c.fillText(line, sx + sw + 2.2, ty); ty += item.lineH; }
+      } else if (item.kind === 'symbol') {
+        const cy2 = item.y + .55 * unit + 1.65, lx = plan.padX, ex = plan.padX + 6.4;
+        if (item.shape === 'fill') {
+          c.fillStyle = item.color; roundRectPath(c, lx + .2, cy2 - 1.6, 5.8, 3.2, .45); c.fill();
+          c.strokeStyle = hexToRgba(ink, .22); c.lineWidth = .16; roundRectPath(c, lx + .2, cy2 - 1.6, 5.8, 3.2, .45); c.stroke();
+        } else if (item.shape === 'dot') {
+          const rr = clamp((item.size || 6) * .26, 1.1, 3.1);
+          c.fillStyle = item.ring || hexToRgba(ink, .5); c.beginPath(); c.arc(lx + 3.0, cy2, rr + .7, 0, Math.PI * 2); c.fill();
+          c.fillStyle = item.color; c.beginPath(); c.arc(lx + 3.0, cy2, rr, 0, Math.PI * 2); c.fill();
+        } else if (item.shape === 'text') {
+          c.font = fontStr(700, plan.base * 1.05, plan.bodyFont); c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Aa', lx + 3, cy2 + .1);
+          c.textAlign = 'left'; c.textBaseline = 'top';
+        } else {
+          c.strokeStyle = item.color; c.lineWidth = clamp((item.width || 1.2) * .65, .45, 2.2); c.lineCap = 'round';
+          if (item.shape === 'dash') { c.setLineDash([1.4, 1.0]); c.beginPath(); c.moveTo(lx, cy2); c.lineTo(ex, cy2); c.stroke(); c.setLineDash([]); }
+          else { c.beginPath(); c.moveTo(lx, cy2); c.lineTo(ex, cy2); c.stroke(); }
+          c.lineCap = 'butt';
+        }
+        c.font = item.font; c.fillStyle = ink; c.textBaseline = 'top'; c.textAlign = 'left';
+        let ty = item.y + .35 * unit;
+        for (const line of item.lines) { c.fillText(line, plan.padX + 8.6, ty); ty += item.lineH; }
+      } else if (item.kind === 'scale') {
+        c.font = item.font; c.fillStyle = ink; c.textBaseline = 'top'; c.textAlign = 'left';
+        c.fillText(fitText(c, item.caption || '', plan.innerW), plan.padX, item.y + .1 * unit);
+        const by = item.y + (2.9 + .55) * unit, bh = 2.7 * unit;
+        if (item.steps && item.colors && item.colors.length) {
+          const sw = plan.innerW / item.colors.length;
+          for (let i = 0; i < item.colors.length; i++) { c.fillStyle = item.colors[i]; c.fillRect(plan.padX + i * sw, by, sw + .02, bh); }
+        } else {
+          gradientBar(c, plan.padX, by, plan.innerW, bh, item.stops, .75);
+        }
+        c.strokeStyle = hexToRgba(ink, .28); c.lineWidth = .18; roundRectPath(c, plan.padX, by, plan.innerW, bh, .75); c.stroke();
+        c.font = item.tickFont; c.fillStyle = hexToRgba(ink, .82); c.strokeStyle = hexToRgba(ink, .48); c.lineWidth = .18;
+        const seenTickX = [];
+        for (const tick of item.ticks || []) {
+          const at = clamp(tick.at, 0, 1), tx = plan.padX + plan.innerW * at;
+          if (seenTickX.some(v => Math.abs(v - tx) < 5.5) && at > .02 && at < .98) continue;
+          seenTickX.push(tx);
+          c.beginPath(); c.moveTo(tx, by + bh); c.lineTo(tx, by + bh + .85); c.stroke();
+          c.textAlign = at < .03 ? 'left' : at > .97 ? 'right' : 'center'; c.textBaseline = 'top';
+          c.fillText(tick.label, tx, by + bh + 1.15);
+        }
+        c.textAlign = 'left'; c.textBaseline = 'top';
+      } else if (item.kind === 'note') {
+        c.font = item.font; c.fillStyle = hexToRgba(ink, .86); c.textAlign = 'left'; c.textBaseline = 'top';
+        let ty = item.y + .15 * unit;
+        for (const line of item.lines) { c.fillText(line, plan.padX, ty); ty += item.lineH; }
+      }
+    }
+    c.restore();
+    if (accentOn && L.accent === 'double' && borderOn) {
+      c.save(); c.strokeStyle = hexToRgba(accentLine, .7); c.lineWidth = .16;
+      roundRectPath(c, box.x + 1.05, box.y + 1.05, Math.max(0, box.w - 2.1), Math.max(0, box.h - 2.1), Math.max(0, radius - 1.0)); c.stroke(); c.restore();
+    }
+    if (borderOn) { c.save(); c.strokeStyle = L.border; c.lineWidth = L.bw; roundRectPath(c, box.x, box.y, box.w, box.h, radius); c.stroke(); c.restore(); }
+  }
+  // ---------- mandatory full-width attribution footer ----------
+  function layoutAttribution(c, F, text, st = STYLES.clean) {
+    if (!text) return null;
+    const family = st.legend.bodyFont || SANS, padX = 2.6, padY = 1.5, w = F.w;
+    let size = 2.25, lines, lineH, h;
+    do {
+      c.font = fontStr(400, size, family); lines = wrapLines(c, text, w - padX * 2); lineH = size * 1.3; h = lines.length * lineH + padY * 2;
+      if (h < F.h * .26) break; size *= .9;
+    } while (size > .1);
+    return { lines, w, h, x: F.x, y: F.y + F.h - h, padX, padY, lineH, size, family };
+  }
+  function drawAttribution(c, A, st = STYLES.clean) {
+    drawPanel(c, A.x, A.y, A.w, A.h, { fill: st.legend.bg, border: st.legend.border, bw: Math.min(st.legend.bw, .26), radius: Math.min(1.5, st.legend.radius) });
+    c.fillStyle = hexToRgba(st.ink, .82); c.font = fontStr(400, A.size, A.family); c.textAlign = 'left'; c.textBaseline = 'top';
+    let cy = A.y + A.padY; for (const line of A.lines) { c.fillText(line, A.x + A.padX, cy); cy += A.lineH; }
+  }
+
+  // ---------- paper decor, base frame, coordinate frame ----------
+  function drawPaperDecor(c, W, H, st, paper) {
+    c.save();
+    const kind = st.frameKind;
+    if (kind === 'atlas') {
+      const g = c.createRadialGradient(W * .5, H * .44, Math.min(W, H) * .12, W * .5, H * .5, Math.max(W, H) * .72);
+      g.addColorStop(0, 'rgba(255,255,255,.35)'); g.addColorStop(.65, 'rgba(255,255,255,.05)'); g.addColorStop(1, 'rgba(108,84,44,.12)');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+    } else if (kind === 'military') {
+      const g = c.createRadialGradient(W * .5, H * .45, Math.min(W, H) * .1, W * .5, H * .5, Math.max(W, H) * .72);
+      g.addColorStop(0, 'rgba(255,252,232,.25)'); g.addColorStop(1, 'rgba(81,63,33,.14)');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      c.strokeStyle = 'rgba(41,39,32,.035)'; c.lineWidth = .16;
+      for (let i = 0; i < 16; i++) { const y = (i + .5) / 16 * H; c.beginPath(); c.moveTo(0, y + Math.sin(i * 5.1) * 1.2); c.lineTo(W, y + Math.cos(i * 3.3) * 1.2); c.stroke(); }
+    } else if (kind === 'swiss') {
+      c.strokeStyle = 'rgba(159,120,86,.25)'; c.lineWidth = .28;
+      for (let k = 0; k < 4; k++) {
+        c.beginPath(); c.ellipse(W * .06, H * .94, 22 + k * 7, 14 + k * 5, -.35, Math.PI, Math.PI * 1.72); c.stroke();
+        c.beginPath(); c.ellipse(W * .94, H * .06, 20 + k * 6, 13 + k * 4, -.35, Math.PI * .02, Math.PI * .72); c.stroke();
+      }
+    } else if (kind === 'marine') {
+      const g = c.createRadialGradient(W * .5, H * .45, Math.min(W, H) * .15, W * .5, H * .5, Math.max(W, H) * .75);
+      g.addColorStop(0, 'rgba(255,255,255,.3)'); g.addColorStop(1, 'rgba(54,129,173,.13)');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      c.strokeStyle = 'rgba(97,186,219,.26)'; c.lineWidth = .26;
+      for (let k = 0; k < 3; k++) {
+        c.beginPath(); for (let x = 0; x <= W; x += 4) { const y = 4 + k * 2.2 + Math.sin(x * .055 + k * 1.4) * 1.6; if (!x) c.moveTo(x, y); else c.lineTo(x, y); } c.stroke();
+      }
+    } else if (kind === 'science') {
+      const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, 'rgba(22,126,135,.07)'); g.addColorStop(.55, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(221,113,58,.06)');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+    } else if (kind === 'engraving') {
+      let seed = 137; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+      c.strokeStyle = 'rgba(72,51,34,.045)'; c.lineWidth = .16;
+      for (let i = 0; i < 120; i++) { const x = rnd() * W, y = rnd() * H, len = 1.5 + rnd() * 5; c.beginPath(); c.moveTo(x, y); c.lineTo(x + len, y + (rnd() - .5) * .8); c.stroke(); }
+      const g = c.createRadialGradient(W * .5, H * .45, Math.min(W, H) * .16, W * .5, H * .5, Math.max(W, H) * .72);
+      g.addColorStop(0, 'rgba(255,246,218,.08)'); g.addColorStop(.7, 'rgba(92,64,32,.04)'); g.addColorStop(1, 'rgba(66,42,18,.28)');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      const m = Math.min(W, H) * .035, o = m * .55;
+      c.strokeStyle = 'rgba(72,51,34,.55)'; c.lineWidth = .28;
+      for (const [x, y, sx, sy] of [[o, o, 1, 1], [W - o, o, -1, 1], [o, H - o, 1, -1], [W - o, H - o, -1, -1]]) {
+        c.beginPath(); c.moveTo(x + sx * 2.2, y + sy * 8); c.lineTo(x + sx * 2.2, y + sy * 2.2); c.lineTo(x + sx * 8, y + sy * 2.2); c.stroke();
+        c.beginPath(); c.arc(x + sx * 5.6, y + sy * 5.6, .8, 0, Math.PI * 2); c.stroke();
+      }
+    } else if (kind === 'dark') {
+      const g = c.createRadialGradient(W * .5, H * .4, Math.min(W, H) * .08, W * .5, H * .5, Math.max(W, H) * .76);
+      g.addColorStop(0, 'rgba(255,255,255,.07)'); g.addColorStop(.62, 'rgba(0,0,0,.04)'); g.addColorStop(1, 'rgba(0,0,0,.38)');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      c.strokeStyle = 'rgba(255,255,255,.032)'; c.lineWidth = .18;
+      for (let x = -H; x < W + H; x += 8) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x + H * 1.1, H); c.stroke(); }
+    } else if (kind === 'poster') {
+      c.fillStyle = st.accent; c.beginPath(); c.arc(W + 8, -8, Math.min(W, H) * .36, 0, Math.PI * 2); c.fill();
+      c.fillStyle = st.accent2; c.beginPath(); c.arc(-10, H + 10, Math.min(W, H) * .28, 0, Math.PI * 2); c.fill();
+    } else {
+      const g = c.createRadialGradient(W * .5, H * .42, Math.min(W, H) * .15, W * .5, H * .5, Math.max(W, H) * .72);
+      g.addColorStop(0, st.dark ? 'rgba(255,255,255,.05)' : 'rgba(255,255,255,.18)'); g.addColorStop(1, st.dark ? 'rgba(0,0,0,.22)' : 'rgba(70,52,20,.06)');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+    }
+    c.restore();
+  }
+  function drawFrame(c, st, F, W, H) {
+    const ink = st.ink, accent = st.accent;
+    c.save(); c.lineJoin = 'miter'; c.lineCap = 'butt';
+    const rect = (x, y, w, h, color, lw, dash) => { c.strokeStyle = color; c.lineWidth = lw; if (dash) c.setLineDash(dash); else c.setLineDash([]); c.strokeRect(x, y, w, h); c.setLineDash([]); };
+    const ticks = (inset, step, len, color, lw) => {
+      c.strokeStyle = color; c.lineWidth = lw; c.beginPath();
+      for (let x = F.x + step; x < F.x + F.w - 1; x += step) { c.moveTo(x, F.y + inset); c.lineTo(x, F.y + inset + len); c.moveTo(x, F.y + F.h - inset); c.lineTo(x, F.y + F.h - inset - len); }
+      for (let y = F.y + step; y < F.y + F.h - 1; y += step) { c.moveTo(F.x + inset, y); c.lineTo(F.x + inset + len, y); c.moveTo(F.x + F.w - inset, y); c.lineTo(F.x + F.w - inset - len, y); }
+      c.stroke();
+    };
+    if (st.frameKind === 'atlas') {
+      rect(F.x, F.y, F.w, F.h, ink, .5); c.strokeStyle = ink; c.lineWidth = .22; c.strokeRect(F.x + 1.65, F.y + 1.65, F.w - 3.3, F.h - 3.3);
+      ticks(.35, 18, 1.25, ink, .18);
+      for (const [x, y] of [[F.x, F.y], [F.x + F.w, F.y], [F.x, F.y + F.h], [F.x + F.w, F.y + F.h]]) { c.fillStyle = ink; c.fillRect(x - .65, y - .65, 1.3, 1.3); }
+    } else if (st.frameKind === 'military') {
+      rect(F.x, F.y, F.w, F.h, ink, .7); c.strokeStyle = ink; c.lineWidth = .2; c.strokeRect(F.x + 1.45, F.y + 1.45, F.w - 2.9, F.h - 2.9);
+      ticks(.35, 12, 1.05, ink, .2); ticks(1.45, 24, 1.5, ink, .16);
+    } else if (st.frameKind === 'swiss') {
+      rect(F.x, F.y, F.w, F.h, hexToRgba(ink, .8), .32); c.strokeStyle = st.accent; c.lineWidth = .22; c.beginPath();
+      for (let x = F.x + 27; x < F.x + F.w - 1; x += 27) { c.moveTo(x, F.y); c.lineTo(x, F.y + 1); }
+      for (let y = F.y + 27; y < F.y + F.h - 1; y += 27) { c.moveTo(F.x, y); c.lineTo(F.x + 1, y); }
+      c.stroke();
+    } else if (st.frameKind === 'marine') {
+      rect(F.x, F.y, F.w, F.h, accent, .46); c.strokeStyle = accent; c.lineWidth = .22; c.strokeRect(F.x + 1.5, F.y + 1.5, F.w - 3, F.h - 3);
+      ticks(.35, 15, 1.15, accent, .2);
+      for (const [x, y] of [[F.x, F.y], [F.x + F.w, F.y], [F.x, F.y + F.h], [F.x + F.w, F.y + F.h]]) { c.fillStyle = accent; c.fillRect(x - .6, y - .6, 1.2, 1.2); }
+    } else if (st.frameKind === 'engineering') {
+      rect(F.x, F.y, F.w, F.h, ink, .7); c.strokeStyle = ink; c.lineWidth = .2; c.strokeRect(F.x + 1.15, F.y + 1.15, F.w - 2.3, F.h - 2.3);
+      ticks(1.15, 14, 1.25, ink, .18); c.strokeStyle = ink; c.lineWidth = .22; c.beginPath();
+      for (const [cx, cy, sx, sy] of [[F.x, F.y, 1, 1], [F.x + F.w, F.y, -1, 1], [F.x, F.y + F.h, 1, -1], [F.x + F.w, F.y + F.h, -1, -1]]) { c.moveTo(cx + sx * 2.7, cy + sy * 4.2); c.lineTo(cx + sx * 2.7, cy + sy * 2.7); c.lineTo(cx + sx * 4.2, cy + sy * 2.7); }
+      c.stroke();
+    } else if (st.frameKind === 'science') {
+      rect(F.x, F.y, F.w, F.h, hexToRgba(ink, .6), .32); c.strokeStyle = accent; c.lineWidth = .7; c.lineCap = 'square'; c.beginPath();
+      const L = 6.5;
+      for (const [x, y, sx, sy] of [[F.x, F.y, 1, 1], [F.x + F.w, F.y, -1, 1], [F.x, F.y + F.h, 1, -1], [F.x + F.w, F.y + F.h, -1, -1]]) { c.moveTo(x + sx * L, y); c.lineTo(x, y); c.lineTo(x, y + sy * L); }
+      c.stroke();
+    } else if (st.frameKind === 'engraving') {
+      rect(F.x, F.y, F.w, F.h, ink, .55); c.strokeStyle = ink; c.lineWidth = .22; c.strokeRect(F.x + 1.8, F.y + 1.8, F.w - 3.6, F.h - 3.6);
+      c.setLineDash([1.6, 1.1]); c.lineWidth = .14; c.strokeStyle = hexToRgba(ink, .65); c.strokeRect(F.x + 2.4, F.y + 2.4, F.w - 4.8, F.h - 4.8); c.setLineDash([]);
+      for (const [x, y] of [[F.x + 1.8, F.y + 1.8], [F.x + F.w - 1.8, F.y + 1.8], [F.x + 1.8, F.y + F.h - 1.8], [F.x + F.w - 1.8, F.y + F.h - 1.8]]) { c.fillStyle = ink; c.fillRect(x - .65, y - .65, 1.3, 1.3); }
+    } else if (st.frameKind === 'dark') {
+      rect(F.x, F.y, F.w, F.h, ink, .38); c.strokeStyle = hexToRgba(ink, .5); c.lineWidth = .18; c.strokeRect(F.x + 1.6, F.y + 1.6, F.w - 3.2, F.h - 3.2);
+      c.strokeStyle = accent; c.lineWidth = .9; c.lineCap = 'square'; c.beginPath(); const L = 7;
+      for (const [x, y, sx, sy] of [[F.x + 2.6, F.y + 2.6, 1, 1], [F.x + F.w - 2.6, F.y + 2.6, -1, 1], [F.x + 2.6, F.y + F.h - 2.6, 1, -1], [F.x + F.w - 2.6, F.y + F.h - 2.6, -1, -1]]) { c.moveTo(x + sx * L, y); c.lineTo(x, y); c.lineTo(x, y + sy * L); }
+      c.stroke();
+    } else if (st.frameKind === 'poster') {
+      rect(F.x, F.y, F.w, F.h, ink, .85); c.fillStyle = accent; c.fillRect(F.x - 3.2, F.y - 3.2, 7.2, 7.2); c.fillStyle = st.accent2; c.fillRect(F.x + F.w - 4, F.y + F.h - 4, 7.2, 7.2);
+    } else {
+      rect(F.x, F.y, F.w, F.h, st.frameColor || hexToRgba(ink, .4), .34);
+    }
+    c.restore();
+  }
+  function neighborNomenclature(code, dn, de) {
+    const parts = String(code || '').split('-'); if (!parts.length) return '';
+    const last = parts.length - 1;
+    if (de) { const n = Number(parts[last]); if (Number.isFinite(n)) parts[last] = String(Math.max(1, n + de)); }
+    if (dn && parts.length >= 3) { const idx = last - 1, n = Number(parts[idx]); if (Number.isFinite(n)) parts[idx] = String(n + dn); }
+    return parts.join('-');
+  }
+  function haloLabel(c, text, x, y, align, fs, st, paper, weight = 600, family = SANS) {
+    c.save(); c.font = fontStr(weight, fs, family); c.textAlign = align; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    c.lineWidth = Math.max(.6, fs * .32); c.strokeStyle = hexToRgba(paper, .88); c.strokeText(text, x, y);
+    c.fillStyle = st.ink; c.fillText(text, x, y); c.restore();
+  }
+  function drawCoordinateFrame(c, st, F, W, H) {
+    const cfg = state.frame, paper = effectivePaper();
+    const lines = clamp(Math.round(Number(cfg.lines) || 1), 1, 3), inset = clamp(Number(cfg.inset) || 0, 0, 30);
+    const gap = clamp(Number(cfg.gap) || 1.5, .8, 8), lw = clamp(Number(cfg.width) || .5, .2, 4);
+    const color = cfg.color || st.ink, inner = { x: F.x + inset, y: F.y + inset, w: F.w - inset * 2, h: F.h - inset * 2 };
+    if (inner.w < 4 || inner.h < 4) return;
+    c.save();
+    for (let i = 0; i < lines; i++) {
+      const off = i * gap, bw = i === 0 ? lw : Math.max(.16, lw * .62);
+      c.strokeStyle = color; c.lineWidth = bw; c.setLineDash([]);
+      if (i === 0 && cfg.minute) {
+        const band = clamp(lw + .75, 1.1, 2.2), seg = clamp(inner.w / 36, 2.2, 4.2);
+        c.strokeRect(inner.x, inner.y, inner.w, inner.h); c.fillStyle = color; c.lineWidth = .16;
+        const countX = Math.max(2, Math.round(inner.w / seg)), countY = Math.max(2, Math.round(inner.h / seg)), segX = inner.w / countX, segY = inner.h / countY;
+        for (let k = 0; k < countX; k++) if (k % 2 === 0) { c.fillRect(inner.x + k * segX, inner.y, segX, band); c.fillRect(inner.x + k * segX, inner.y + inner.h - band, segX, band); }
+        for (let k = 0; k < countY; k++) if (k % 2 === 1) { c.fillRect(inner.x, inner.y + k * segY, band, segY); c.fillRect(inner.x + inner.w - band, inner.y + k * segY, band, segY); }
+        c.strokeRect(inner.x, inner.y, inner.w, inner.h);
+      } else c.strokeRect(inner.x + off, inner.y + off, inner.w - off * 2, inner.h - off * 2);
+    }
+    if (renderCtx.topoAvailable) {
+      const grid = computeGeoGrid(0, 0), halfGrid = computeGeoGrid(grid.lonStep / 2, grid.latStep / 2);
+      const tickLen = clamp(1.0 + lw * .6, 1.0, 2.4); c.strokeStyle = color; c.lineWidth = Math.max(.18, lw * .55);
+      for (const m of grid.meridians) for (const side of ['top', 'bottom']) for (const pt of m.edges[side]) {
+        const dir = side === 'top' ? 1 : -1; c.beginPath(); c.moveTo(pt.x, inner.y + (side === 'top' ? 0 : inner.h)); c.lineTo(pt.x, inner.y + (side === 'top' ? 0 : inner.h) + dir * tickLen); c.stroke();
+      }
+      for (const p of grid.parallels) for (const side of ['left', 'right']) for (const pt of p.edges[side]) {
+        const dir = side === 'left' ? 1 : -1; c.beginPath(); c.moveTo(inner.x + (side === 'left' ? 0 : inner.w), pt.y); c.lineTo(inner.x + (side === 'left' ? 0 : inner.w) + dir * tickLen, pt.y); c.stroke();
+      }
+      if (cfg.subdivisions) {
+        c.lineWidth = Math.max(.13, lw * .38); c.strokeStyle = hexToRgba(color, .75);
+        for (const m of halfGrid.meridians) for (const side of ['top', 'bottom']) for (const pt of m.edges[side]) {
+          const dir = side === 'top' ? 1 : -1; c.beginPath(); c.moveTo(pt.x, inner.y + (side === 'top' ? 0 : inner.h)); c.lineTo(pt.x, inner.y + (side === 'top' ? 0 : inner.h) + dir * tickLen * .56); c.stroke();
+        }
+        for (const p of halfGrid.parallels) for (const side of ['left', 'right']) for (const pt of p.edges[side]) {
+          const dir = side === 'left' ? 1 : -1; c.beginPath(); c.moveTo(inner.x + (side === 'left' ? 0 : inner.w), pt.y); c.lineTo(inner.x + (side === 'left' ? 0 : inner.w) + dir * tickLen * .56, pt.y); c.stroke();
+        }
+      }
+    }
+    c.restore();
+    if (!renderCtx.topoAvailable) return;
+    const fmt = state.grid.format, fontSize = clamp(Number(state.coordFont) || 2.1, 1.2, 3.6), frameFont = clamp(fontSize * .78, 1.25, 2.7);
+    if (cfg.corners) {
+      const corners = [[F.x, F.y, 'left', 'top'], [F.x + F.w, F.y, 'right', 'top'], [F.x, F.y + F.h, 'left', 'bottom'], [F.x + F.w, F.y + F.h, 'right', 'bottom']];
+      for (const [x, y, ha, va] of corners) {
+        const g = pageToGeo(x, y), latTxt = formatGeoCoord(g.lat, fmt, 'lat'), lonTxt = formatGeoCoord(g.lon, fmt, 'lon');
+        const margin = 2.2 + inset, lineH = frameFont * 1.15, tx = ha === 'left' ? F.x + margin : F.x + F.w - margin;
+        const ty1 = va === 'top' ? F.y + margin + frameFont * .5 : F.y + F.h - margin - lineH * 1.5;
+        haloLabel(c, latTxt, tx, ty1, ha, frameFont, st, paper, 600, SANS); haloLabel(c, lonTxt, tx, ty1 + lineH, ha, frameFont, st, paper, 600, SANS);
+      }
+    }
+    const nom = String(cfg.nomenclature || '').trim();
+    if (nom) {
+      const nomFs = clamp(frameFont * 1.18, 1.5, 3.1), above = inner.y > 4.4;
+      const topY = above ? inner.y - 2.5 : inner.y + nomFs * .8 + 1.5, tx = clamp(F.x + F.w / 2, 18, W - 18);
+      haloLabel(c, nom, tx, clamp(topY, 2.3, H - 2.3), 'center', nomFs, st, paper, 700, MONO);
+      if (cfg.neighbors) {
+        const nFs = clamp(frameFont * .9, 1.15, 2.4);
+        const glass = (txt, x, y, align, rot = 0) => { c.save(); c.translate(clamp(x, 6, W - 6), clamp(y, 2.8, H - 2.8)); c.rotate(rot * Math.PI / 180); haloLabel(c, txt, 0, 0, align, nFs, st, paper, 500, MONO); c.restore(); };
+        if (above && inner.y > 7.2) glass(neighborNomenclature(nom, 1, 0), tx, inner.y - nomFs - 3.7, 'center');
+        const belowSpace = H - (F.y + F.h); glass(neighborNomenclature(nom, -1, 0), tx, belowSpace > 4.6 ? F.y + F.h + 2.2 : F.y + F.h - 2.2, 'center');
+        const leftSpace = F.x, rightSpace = W - (F.x + F.w);
+        glass(neighborNomenclature(nom, 0, -1), leftSpace > 4.6 ? F.x - 2.2 : F.x + 2.2, F.y + F.h / 2, 'center', -90);
+        glass(neighborNomenclature(nom, 0, 1), rightSpace > 4.6 ? F.x + F.w + 2.2 : F.x + F.w - 2.2, F.y + F.h / 2, 'center', 90);
+      }
+    }
+  }
+
+  // ---------- title block ----------
+  function measureTitle(c, st, maxW) {
+    const O = objCfg('title'), t = state.title.trim(), sub = O.showSub === false ? '' : state.subtitle.trim(), author = O.showAuthor === false ? '' : state.author.trim();
+    if (!t && !sub && !author) return null;
+    const cfg = st.title, padX = cfg.padX, padY = cfg.padY, fontScale = clamp((Number(O.fontScale) || 100) / 100, .7, 1.6);
+    const family = fontChoice(O.font, cfg.font), weight = O.weight === 'regular' ? 500 : O.weight === 'bold' ? Math.max(700, cfg.weight) : cfg.weight;
+    const upper = O.upper == null ? cfg.upper : !!O.upper, innerMax = Math.max(16, maxW - 2 * padX);
+    let titleLines = [], subLines = [], authorLines = [], titleFont = '', subFont = '', authorFont = '';
+    const prep = (text, font, up, maxLines) => { if (!text) return []; c.font = font; return wrapLines(c, up ? text.toUpperCase() : text, innerMax, maxLines); };
+    if (t) { titleFont = fontStr(weight, cfg.size * fontScale, family, !!O.italic); titleLines = prep(t, titleFont, upper, 2); }
+    if (sub) { subFont = fontStr(cfg.subWeight, cfg.subSize * fontScale, family, cfg.subItalic); subLines = prep(sub, subFont, cfg.subUpper, 2); }
+    if (author) { authorFont = fontStr(500, cfg.authorSize * fontScale, MONO); authorLines = prep(author, authorFont, false, 2); }
+    const widths = [];
+    for (const [list, font] of [[titleLines, titleFont], [subLines, subFont], [authorLines, authorFont]]) { if (!list.length || !font) continue; c.font = font; for (const line of list) widths.push(c.measureText(line).width); }
+    const naturalW = widths.length ? Math.max(...widths) : 0, maxCardW = Math.max(24, Math.min(maxW, cfg.maxW));
+    const cardW = clamp(naturalW + 2 * padX, Math.min(cfg.minW, maxCardW), maxCardW);
+    const titleLH = cfg.size * fontScale * 1.12, subLH = cfg.subSize * fontScale * 1.24, authorLH = cfg.authorSize * fontScale * 1.32;
+    let cy = padY, ruleY = null, metaRuleY = null, subTop = null, authorTop = null;
+    const hasTitle = titleLines.length > 0, hasSub = subLines.length > 0, hasAuthor = authorLines.length > 0, titleTop = cy;
+    if (hasTitle) cy += titleLines.length * titleLH;
+    if (hasTitle && hasSub) { const gap = cfg.accent === 'double' ? 2.35 : 1.05; ruleY = cy + gap * .48; cy += gap; }
+    else if (hasTitle && (hasAuthor || cfg.accent === 'double')) { const gap = cfg.accent === 'double' ? 1.7 : .9; if (cfg.accent === 'double') ruleY = cy + gap * .5; cy += gap; }
+    if (hasSub) { subTop = cy; cy += subLines.length * subLH; }
+    if (hasAuthor) { if (hasTitle || hasSub) { const gap = cfg.layout === 'table' ? 2.15 : .95; if (cfg.layout === 'table') metaRuleY = cy + gap * .48; cy += gap; } authorTop = cy; cy += authorLines.length * authorLH; }
+    return { titleLines, subLines, authorLines, titleFont, subFont, authorFont, titleLH, subLH, authorLH, titleTop, subTop, authorTop, ruleY, metaRuleY, cardW, cardH: cy + padY, naturalW };
+  }
+  function drawTitle(c, box, info, st) {
+    if (!box || !info) return;
+    const O = objCfg('title'), cfg = st.title, s = box.w / info.cardW, w = info.cardW, h = info.cardH;
+    const r = clamp(state.radii.title != null ? state.radii.title : cfg.radius, 0, Math.min(box.w, box.h) / 2);
+    const fill = O.fill === false ? null : cfg.bg, border = O.border === false ? null : cfg.border, accentOn = O.accent !== false, ink = O.ink || st.ink, accent = O.accentColor || st.accent, accentLine = O.accentColor || cfg.accentColor || cfg.border;
+    drawPanel(c, box.x, box.y, box.w, box.h, { fill, border, bw: cfg.bw, radius: r });
+    c.save(); c.translate(box.x, box.y); c.scale(s, s);
+    if (accentOn && cfg.accent === 'double') { c.save(); c.strokeStyle = accentLine; c.lineWidth = .16; roundRectPath(c, 1.15, 1.15, Math.max(0, w - 2.3), Math.max(0, h - 2.3), Math.max(0, (cfg.radius || 0) - .8)); c.stroke(); c.restore(); }
+    if (accentOn && cfg.accent === 'bar') { c.fillStyle = accent; roundRectPath(c, 1.5, cfg.padY - .2, cfg.accentW, h - 2 * cfg.padY + .4, Math.min(.5, cfg.accentW / 2)); c.fill(); }
+    else if (accentOn && cfg.accent === 'top') { c.fillStyle = accent; roundRectPath(c, 1.3, 1.15, w - 2.6, cfg.accentW, Math.min(.4, cfg.accentW / 2)); c.fill(); }
+    else if (accentOn && cfg.accent === 'banner') { c.fillStyle = accentLine; c.fillRect(1.5, 1.2, w - 3, cfg.accentW); c.fillRect(1.5, h - 1.2 - cfg.accentW, w - 3, cfg.accentW); c.fillStyle = accent; c.fillRect(1.5, 1.2 + cfg.accentW + .28, w - 3, .16); }
+    else if (accentOn && cfg.accent === 'table') { c.strokeStyle = ink; c.lineWidth = .22; c.strokeRect(1.2, 1.2, Math.max(0, w - 2.4), Math.max(0, h - 2.4)); }
+    const align = O.align && O.align !== 'auto' ? O.align : (cfg.layout === 'center' ? 'center' : cfg.layout === 'right' ? 'right' : 'left');
+    const tx = align === 'center' ? w / 2 : align === 'right' ? w - cfg.padX : cfg.padX, limit = w - 2 * cfg.padX;
+    c.textAlign = align; c.textBaseline = 'top';
+    if (info.titleFont) { c.font = info.titleFont; c.fillStyle = ink; let y = info.titleTop; for (const line of info.titleLines) { c.fillText(fitText(c, line, limit), tx, y); y += info.titleLH; } }
+    if (info.ruleY != null) {
+      const rx1 = cfg.padX, rx2 = w - cfg.padX; c.strokeStyle = accent; c.lineWidth = .3; c.beginPath(); c.moveTo(rx1, info.ruleY); c.lineTo(rx2, info.ruleY); c.stroke();
+      c.strokeStyle = hexToRgba(ink, .5); c.lineWidth = .14; c.beginPath(); c.moveTo(rx1, info.ruleY + .65); c.lineTo(rx2, info.ruleY + .65); c.stroke();
+    }
+    if (info.subTop != null) { c.font = info.subFont; c.fillStyle = ink; let y = info.subTop; for (const line of info.subLines) { c.fillText(fitText(c, line, limit), tx, y); y += info.subLH; } }
+    if (info.metaRuleY != null) { c.strokeStyle = hexToRgba(ink, .5); c.lineWidth = .2; c.beginPath(); c.moveTo(cfg.padX, info.metaRuleY); c.lineTo(w - cfg.padX, info.metaRuleY); c.stroke(); }
+    if (info.authorTop != null) { c.font = info.authorFont; c.fillStyle = O.ink ? hexToRgba(O.ink, .78) : hexToRgba(st.ink, .78); let y = info.authorTop; for (const line of info.authorLines) { c.fillText(fitText(c, line, limit), tx, y); y += info.authorLH; } }
+    c.restore();
+  }
+
+  // ---------- north / orientation object ----------
+  function northBoxBase() {
+    const variant = objCfg('north').variant || 'auto';
+    return state.northCfg.diagram || variant === 'triad' ? { w: 64, h: 42 } : { w: 18, h: 21 };
+  }
+  function drawNorth(c, box, st) {
+    if (!box) return;
+    const O = objCfg('north'), ncfg = state.northCfg || {}, variant = O.variant || 'auto', diagram = !!ncfg.diagram || variant === 'triad';
+    const dec = clamp(Number(renderDeclination) || 0, -30, 30), conv = clamp(Number(renderConvergence) || 0, -30, 30);
+    const ink = O.ink || st.ink, accent = st.accent, accent2 = st.accent2 || st.accent, paper = effectivePaper();
+    const showTrue = ncfg.trueN !== false, showMag = ncfg.magnetic !== false, showGrid = !!ncfg.gridN;
+    const degTxt = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1).replace('.', ',')}°`;
+    if (diagram) {
+      const k = box.w / 64; c.save(); c.translate(box.x, box.y); c.scale(k, k);
+      const ox = 15.5, oy = 19.5, R = 13.2;
+      if (O.ring !== false) { c.beginPath(); c.arc(ox, oy, R + 3, 0, Math.PI * 2); c.fillStyle = hexToRgba(paper, .88); c.fill(); c.strokeStyle = hexToRgba(ink, .3); c.lineWidth = .3; c.stroke(); }
+      const ray = (ang, col, dash, lw) => {
+        const rad = ang * Math.PI / 180, ex = ox + Math.sin(rad) * R, ey = oy - Math.cos(rad) * R;
+        c.save(); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = lw; c.setLineDash(dash); c.lineCap = 'round'; c.beginPath(); c.moveTo(ox, oy); c.lineTo(ex, ey); c.stroke(); c.setLineDash([]);
+        const dx = Math.sin(rad), dy = -Math.cos(rad), px = -dy * 1.0, py = dx * 1.0;
+        c.beginPath(); c.moveTo(ex + dx * 1.45, ey + dy * 1.45); c.lineTo(ex - dx * .55 + px, ey - dy * .55 + py); c.lineTo(ex - dx * .55 - px, ey - dy * .55 - py); c.closePath(); c.fill(); c.restore();
+      };
+      if (showTrue) ray(0, ink, [], .65); if (showMag) ray(dec, '#b45309', [1.35, .85], .56); if (showGrid) ray(conv, '#2563a6', [1.05, .7], .56);
+      if (showTrue && showMag && Math.abs(dec) > .2) { c.save(); c.strokeStyle = '#b45309'; c.lineWidth = .3; c.beginPath(); c.arc(ox, oy, 6.7, -Math.PI / 2, -Math.PI / 2 + dec * Math.PI / 180, dec < 0); c.stroke(); c.restore(); }
+      c.beginPath(); c.arc(ox, oy, 1.25, 0, Math.PI * 2); c.fillStyle = ink; c.fill();
+      const rows = [];
+      if (showTrue) rows.push([ink, [], 'Истинный N']); if (showMag) rows.push(['#b45309', [1.2, .8], `Магн. N ${degTxt(dec)}`]); if (showGrid) rows.push(['#2563a6', [.9, .6], `Сеточ. N ${degTxt(conv)}`]);
+      rows.forEach((row, i) => {
+        const y = 8.6 + i * 6.5; c.save(); c.strokeStyle = row[0]; c.lineWidth = .65; c.setLineDash(row[1]); c.lineCap = 'round'; c.beginPath(); c.moveTo(35, y); c.lineTo(41.8, y); c.stroke(); c.setLineDash([]); c.restore();
+        c.font = fontStr(600, 2.35, MONO); c.fillStyle = ink; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(row[2], 43.4, y + .1);
+      });
+      c.font = fontStr(500, 2.15, MONO); c.fillStyle = hexToRgba(ink, .86); c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText(`δ ${degTxt(dec)} · γ ${degTxt(conv)}`, 2.4, 36.6);
+      c.restore(); return;
+    }
+    const k = box.w / 18; c.save(); c.translate(box.x, box.y); c.scale(k, k);
+    const kind = st.frameKind, cx = 9, cy = 12.1, r = 6.35, ring = O.ring !== false;
+    const circle = (fill, stroke, lw) => { if (!ring) return; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); } };
+    const arrow = (left, right, tip = 4.55, tail = 2.15, half = 1.75) => {
+      c.beginPath(); c.moveTo(cx, cy - tip); c.lineTo(cx - half, cy + tail); c.lineTo(cx, cy + .55); c.closePath(); c.fillStyle = left; c.fill();
+      c.beginPath(); c.moveTo(cx, cy - tip); c.lineTo(cx + half, cy + tail); c.lineTo(cx, cy + .55); c.closePath(); c.fillStyle = right; c.fill();
+    };
+    const star = (R, colA, colB) => {
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4, outer = i % 2 === 0 ? R : R * .7, half = i % 2 === 0 ? .3 : .33, mid = R * .25;
+        const tx = cx + Math.sin(a) * outer, ty = cy - Math.cos(a) * outer, lx = cx + Math.sin(a - half) * mid, ly = cy - Math.cos(a - half) * mid, rx = cx + Math.sin(a + half) * mid, ry = cy - Math.cos(a + half) * mid;
+        c.beginPath(); c.moveTo(cx, cy); c.lineTo(tx, ty); c.lineTo(lx, ly); c.closePath(); c.fillStyle = i % 2 === 0 ? colA : colB; c.fill();
+        c.beginPath(); c.moveTo(cx, cy); c.lineTo(tx, ty); c.lineTo(rx, ry); c.closePath(); c.fillStyle = i % 2 === 0 ? colA : colB; c.fill();
+      }
+      c.beginPath(); c.arc(cx, cy, .95, 0, Math.PI * 2); c.fillStyle = paper; c.fill(); c.strokeStyle = colA; c.lineWidth = .16; c.stroke();
+    };
+    let nColor = ink, nFont = fontStr(700, 2.55, SANS);
+    if (showTrue) {
+      if (variant !== 'auto') {
+        if (variant === 'rose') { circle('rgba(247,242,231,.92)', ink, .32); star(4.65, ink, accent); nFont = fontStr(700, 2.7, SERIF); }
+        else if (variant === 'minimal') { arrow(ink, accent, 5.25, 2.7, 1.9); nFont = fontStr(700, 2.55, SANS); }
+        else { circle('rgba(247,242,231,.92)', ink, .32); arrow(ink, accent, 4.55, 2.15, 1.75); }
+      } else if (kind === 'atlas') { circle('rgba(247,242,231,.92)', ink, .32); c.save(); c.beginPath(); c.arc(cx, cy, r - 1.15, 0, Math.PI * 2); c.strokeStyle = hexToRgba(ink, .45); c.lineWidth = .16; c.stroke(); c.restore(); star(4.6, ink, accent); nFont = fontStr(700, 2.7, SERIF); }
+      else if (kind === 'military') { circle('rgba(246,241,223,.94)', ink, .36); c.strokeStyle = ink; c.lineWidth = .24; c.beginPath(); for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { c.moveTo(cx + dx * (r - .3), cy + dy * (r - .3)); c.lineTo(cx + dx * (r + 1.25), cy + dy * (r + 1.25)); } c.stroke(); arrow(ink, accent); nFont = fontStr(700, 2.65, COND); }
+      else if (kind === 'swiss') { circle('rgba(250,250,246,.94)', accent, .32); arrow(ink, accent, 4.5, 2.1, 1.55); c.strokeStyle = accent; c.lineWidth = .22; c.beginPath(); c.moveTo(cx - 2.6, cy + 3.5); c.lineTo(cx + 2.6, cy + 3.5); c.stroke(); nFont = fontStr(700, 2.45, SANS); nColor = accent; }
+      else if (kind === 'marine') { circle('rgba(244,250,251,.92)', accent, .34); c.save(); c.beginPath(); c.arc(cx, cy, r - 1.15, 0, Math.PI * 2); c.strokeStyle = accent2; c.lineWidth = .2; c.stroke(); c.restore(); star(4.7, accent, accent2); nFont = fontStr(700, 2.7, SERIF); nColor = accent; }
+      else if (kind === 'engineering') { circle('rgba(255,255,255,.95)', ink, .3); c.strokeStyle = hexToRgba(ink, .35); c.lineWidth = .17; c.beginPath(); c.moveTo(cx - r, cy); c.lineTo(cx + r, cy); c.moveTo(cx, cy - r); c.lineTo(cx, cy + r); c.stroke(); arrow(ink, '#8a8a8a', 4.3, 2.0, 1.5); nFont = fontStr(600, 2.35, MONO); }
+      else if (kind === 'science') { circle('rgba(255,255,255,.94)', accent, .3); arrow(accent, accent2, 4.45, 2.05, 1.6); nFont = fontStr(700, 2.4, SANS); nColor = accent; }
+      else if (kind === 'engraving') { circle('rgba(239,224,193,.92)', ink, .32); c.save(); c.beginPath(); c.arc(cx, cy, r - 1.1, 0, Math.PI * 2); c.strokeStyle = hexToRgba(ink, .5); c.lineWidth = .16; c.stroke(); c.restore(); star(4.55, ink, accent); nFont = fontStr(700, 2.7, SERIF); }
+      else if (kind === 'dark') { circle('rgba(31,38,43,.94)', hexToRgba(ink, .38), .3); arrow(accent, ink, 4.5, 2.1, 1.65); nFont = fontStr(700, 2.45, SANS); }
+      else if (kind === 'poster') { circle(accent, ink, .48); arrow('#fff8ec', ink, 4.35, 2.05, 1.75); nFont = fontStr(800, 2.65, SANS); }
+      else { circle('rgba(255,255,255,.92)', hexToRgba(ink, .28), .28); arrow(ink, accent, 4.55, 2.15, 1.75); nFont = fontStr(700, 2.55, SANS); }
+    } else if (ring) circle('rgba(247,242,231,.92)', hexToRgba(ink, .4), .3);
+    if (O.ink) nColor = O.ink;
+    const needle = (ang, col, halo, len, dashed) => {
+      const rad = ang * Math.PI / 180, dir = [Math.sin(rad), -Math.cos(rad)], ex = cx + dir[0] * len, ey = cy + dir[1] * len;
+      c.save(); c.lineCap = 'round';
+      for (const pass of [{ color: halo, w: .72, dash: [] }, { color: col, w: .34, dash: dashed ? [1.05, .72] : [] }]) {
+        c.strokeStyle = pass.color; c.fillStyle = pass.color; c.lineWidth = pass.w; c.setLineDash(pass.dash); c.beginPath(); c.moveTo(cx, cy); c.lineTo(ex, ey); c.stroke();
+        const bx = ex - dir[0] * 1.1, by = ey - dir[1] * 1.1, px = -dir[1] * .68, py = dir[0] * .68;
+        c.beginPath(); c.moveTo(ex, ey); c.lineTo(bx + px, by + py); c.lineTo(bx - px, by - py); c.closePath(); c.fill();
+      }
+      c.setLineDash([]); c.restore();
+    };
+    const len = variant === 'minimal' ? 3.9 : r - .85;
+    if (showMag) needle(dec, '#ffd07a', 'rgba(8,16,22,.72)', len, true);
+    if (showGrid) needle(conv, '#7fb8ff', 'rgba(8,16,22,.72)', len * .92, true);
+    if (O.letter !== false) { c.font = nFont; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillStyle = nColor; c.fillText(showTrue ? 'N' : 'Nм', cx, 1.35); }
+    c.restore();
+  }
+
+  // ---------- scale object ----------
+  const SCALE_BASE_W = 62;
+  const formatDenom = d => String(Math.round(d)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  function fmtGroundDistance(m) { if (m >= 1000) { const km = m / 1000; return `${Math.abs(km - Math.round(km)) < 1e-6 ? Math.round(km) : Math.round(km * 100) / 100} км`.replace('.', ','); } return `${Math.round(m * 10) / 10}`.replace('.', ',') + ' м'; }
+  function activeScaleUnits() { const units = state.scaleCfg && Array.isArray(state.scaleCfg.units) ? state.scaleCfg.units : ['km']; return SCALE_UNIT_ORDER.filter(u => units.includes(u)); }
+  function scaleHeightFor() {
+    const sc = state.scaleCfg, units = activeScaleUnits(); let h = 2.0;
+    if (sc.numeric !== false) h += 5.5; if (sc.named) h += 4.3; if (sc.linear !== false) h += Math.max(1, units.length) * 6.4; if (sc.transverse) h += 14.2;
+    return Math.max(11.5, h + 1.4);
+  }
+  function drawScale(c, box, st) {
+    if (!box) return;
+    const O = objCfg('scale'), S = st.scale, sc = state.scaleCfg, k = box.w / SCALE_BASE_W, localW = SCALE_BASE_W, localH = box.h / k;
+    const pageRadius = state.radii.scale != null ? state.radii.scale : S.radius, localRadius = clamp(Number(pageRadius) || 0, 0, Math.min(box.w, box.h) / 2) / k;
+    const ink = O.ink || S.text, accent = O.accentColor || S.on, off = S.off, fill = O.fill === false ? null : S.bg, border = O.border === false ? null : S.border;
+    const font = fontChoice(O.font, S.font), fs = clamp((Number(O.fontScale) || 100) / 100, .7, 1.6), denomInfo = renderCtx.denomInfo, denom = denomInfo.denom;
+    const padX = 4.2, innerW = localW - padX * 2;
+    c.save(); c.translate(box.x, box.y); c.scale(k, k);
+    drawPanel(c, 0, 0, localW, localH, { fill, border, bw: S.bw, radius: localRadius });
+    let y = 3.1; c.fillStyle = ink; c.textBaseline = 'top'; c.textAlign = 'left';
+    if (sc.numeric !== false) {
+      c.font = fontStr(700, 3.1 * fs, font); c.fillStyle = ink; c.fillText(`1 : ${formatDenom(denom)}`, padX, y);
+      c.font = fontStr(400, 1.6 * fs, font); c.fillStyle = O.ink ? hexToRgba(O.ink, .74) : S.text; c.fillText(denomInfo.manual ? 'масштаб задан вручную' : 'масштаб по центру карты', padX, y + 3.3 * fs); y += 5.5;
+    }
+    if (sc.named) { c.font = fontStr(500, 2.45 * fs, font); c.fillStyle = ink; c.fillText(`в 1 см — ${fmtGroundDistance(denom / 100)}`, padX, y); y += 4.3; }
+    const n = clamp(Math.round(Number(O.segments) || 3), 2, 8), style = O.barStyle || 'segmented', units = activeScaleUnits();
+    if (sc.linear !== false && units.length) {
+      for (const unitKey of units) {
+        const U = SCALE_UNITS[unitKey] || SCALE_UNITS.km, maxUnits = (innerW * denom / 1000) / U.meters;
+        let pow = 10 ** Math.floor(Math.log10(Math.max(1e-6, maxUnits))), pickV = 1;
+        for (const m of [5, 2, 1]) if (m * pow <= maxUnits + 1e-9) { pickV = m; break; }
+        if (pickV * pow > maxUnits) pow /= 10;
+        const niceUnits = pickV * pow, bw = clamp(niceUnits * U.meters * 1000 / denom, 10, innerW), bx = padX, by = y + 1.1, bh = 2.15;
+        if (style === 'gradient') gradientBar(c, bx, by, bw, bh, [[0, accent], [1, off]], .25);
+        else if (style === 'solid') { c.fillStyle = accent; c.fillRect(bx, by, bw, bh); }
+        else { const seg = bw / n; for (let i = 0; i < n; i++) { c.fillStyle = i % 2 === 0 ? accent : off; c.fillRect(bx + i * seg, by, seg, bh); } }
+        c.strokeStyle = border || hexToRgba(ink, .45); c.lineWidth = .22; c.strokeRect(bx, by, bw, bh);
+        if (O.ticks !== false) { c.strokeStyle = O.ink ? hexToRgba(O.ink, .55) : S.text; c.lineWidth = .2; c.beginPath(); for (let i = 0; i <= n; i++) { const x = bx + i * bw / n; c.moveTo(x, by + bh); c.lineTo(x, by + bh + .85); } c.stroke(); }
+        if (O.labels !== false) {
+          c.font = fontStr(S.weight, 1.95 * fs, font); c.fillStyle = ink; c.textBaseline = 'top';
+          for (let i = 0; i <= n; i++) {
+            const x = bx + i * bw / n, unitsVal = niceUnits * i / n;
+            let text = unitsVal >= 1000 ? String(Math.round(unitsVal)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') : String(Math.round(unitsVal * 100) / 100).replace('.', ',');
+            if (i === n) text += ` ${U.suffix}`; c.textAlign = i === 0 ? 'left' : i === n ? 'right' : 'center'; c.fillText(text, x, by + bh + 1.15);
+          }
+        }
+        y += 6.4;
+      }
+    }
+    if (sc.transverse) {
+      c.font = fontStr(500, 1.85 * fs, font); c.fillStyle = O.ink ? hexToRgba(O.ink, .8) : S.text; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText('Поперечный масштаб', padX, y);
+      const bx = padX, by = y + 2.5, bw = innerW, bh = 8.6, blocks = 5, majorW = bw / blocks, minorW = majorW / 10;
+      c.strokeStyle = border || hexToRgba(ink, .5); c.lineWidth = .22; c.strokeRect(bx, by, bw, bh); c.beginPath();
+      for (let r = 0; r <= 10; r++) { const yy = by + bh - r * bh / 10; c.moveTo(bx, yy); c.lineTo(bx + majorW, yy); }
+      for (let i = 0; i <= 10; i++) { const x = bx + i * minorW; c.moveTo(x, by); c.lineTo(x, by + bh); }
+      for (let i = 0; i < 10; i++) { c.moveTo(bx + i * minorW, by + bh); c.lineTo(bx + (i + 1) * minorW, by); }
+      for (let m = 1; m < blocks; m++) { const x = bx + majorW * m; c.moveTo(x, by); c.lineTo(x, by + bh); } c.stroke();
+      c.fillStyle = accent; c.globalAlpha = .12; c.fillRect(bx, by, majorW, bh); c.globalAlpha = 1;
+      c.font = fontStr(500, 1.65 * fs, font); c.fillStyle = ink; c.textBaseline = 'top'; c.textAlign = 'left'; c.fillText('0,1', bx, by + bh + 1.0);
+      c.textAlign = 'center'; c.fillText('0', bx + majorW, by + bh + 1.0);
+      for (let m = 1; m < blocks; m++) c.fillText(String(m), bx + majorW * m, by + bh + 1.0);
+      c.textAlign = 'right'; c.fillText(String(blocks - 1), bx + bw, by + bh + 1.0); y += 14.2;
+    }
+    c.restore();
+  }
+
+  // ---------- GeoLoom watermark ----------
+  function drawWatermark(c, box, st) {
+    if (!box) return;
+    const O = objCfg('watermark'), k = box.w / 34, paper = effectivePaper(), radius = clamp(state.radii.watermark != null ? state.radii.watermark : 1.6, 0, Math.min(box.w, box.h) / 2);
+    const bg = O.fill === false ? null : hexToRgba(paper, .86), border = O.border === false ? null : (st.dark ? hexToRgba(st.ink, .26) : hexToRgba(st.ink, .14)), ink = O.ink || st.ink;
+    c.save(); drawPanel(c, box.x, box.y, box.w, box.h, { fill: bg, border, bw: .18, radius });
+    c.translate(box.x, box.y); c.scale(k, k);
+    const ls = clamp((Number(O.logoScale) || 100) / 100, .7, 1.4), s = 5.8 * ls, lx = 1.4, ly = (8.4 - s) / 2;
+    drawPanel(c, lx, ly, s, s, { fill: '#0d1a13', border: hexToRgba(ink, .4), bw: .18, radius: Math.min(1.28, s * .22) });
+    c.fillStyle = '#e8efe6'; c.font = fontStr(700, Math.min(3.4, s * .6), SANS); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('G', lx + s / 2, ly + s / 2 + .15);
+    const wx = lx + s + .95; c.font = fontStr(600, 4.05, SANS); c.fillStyle = ink; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(fitText(c, 'GeoLoom', 34 - wx - .8), wx, 4.28);
+    c.restore();
+  }
+
+  // ---------- map drawing + composition ----------
+  function drawMap(c, W, H, st) {
+    const F = renderCtx.F, place = renderCtx.place, snap = renderCtx.snap;
+    c.save(); roundRectPath(c, F.x, F.y, F.w, F.h, st.mapRadius); c.clip();
+    c.fillStyle = st.dark ? '#0c1115' : '#10252c'; c.fillRect(F.x, F.y, F.w, F.h);
+    if (snap && snap.canvas) {
+      const filter = mapFilterFor(st);
+      if (filter !== 'none') c.filter = filter;
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+      c.drawImage(snap.canvas, place.dx, place.dy, place.dw, place.dh);
+      c.filter = 'none';
+      const tint = clamp((state.mapTint || 0) / 100, 0, 1);
+      if (tint > .01 && st.dark) {
+        const g = c.createRadialGradient(F.x + F.w * .5, F.y + F.h * .45, Math.min(F.w, F.h) * .3, F.x + F.w * .5, F.y + F.h * .5, Math.max(F.w, F.h) * .65);
+        g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${(.38 * tint).toFixed(3)})`); c.fillStyle = g; c.fillRect(F.x, F.y, F.w, F.h);
+      }
+    } else {
+      c.strokeStyle = 'rgba(255,255,255,.06)'; c.lineWidth = .5;
+      for (let x = F.x - F.h; x < F.x + F.w; x += 9) { c.beginPath(); c.moveTo(x, F.y + F.h); c.lineTo(x + F.h, F.y); c.stroke(); }
+      c.fillStyle = hexToRgba(effectivePaper(), .86); c.font = fontStr(600, 4.2, SANS); c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(snapshot === null && viewSeq > 0 ? 'Захват вида…' : 'Снимок карты появится после захвата', F.x + F.w / 2, F.y + F.h / 2);
+      c.textAlign = 'left'; c.textBaseline = 'top';
+    }
+    c.restore();
+  }
+  function drawPage(c, W, H, opts = {}) {
+    const st = { ...STYLES[state.style] }, base = STYLES[state.style], paper = effectivePaper();
+    const snap = hasOwn(opts, 'snap') ? opts.snap : snapshot;
+    c.save();
+    c.fillStyle = paper; c.fillRect(0, 0, W, H);
+    drawPaperDecor(c, W, H, st, paper);
+    const baseF = getFrame(W, H);
+    const attrLay = layoutAttribution(c, baseF, snap ? snap.credits : '', st);
+    const F = { ...baseF };
+    if (attrLay) { F.h = Math.max(16, baseF.h - attrLay.h - 2); attrLay.y = baseF.y + baseF.h - attrLay.h; }
+    setupRenderContext(c, W, H, F, st, snap);
+    drawMap(c, W, H, st);
+    const topo = renderCtx.topoAvailable ? topoModel(snap) : null;
+    if (state.show.coordGrid && renderCtx.topoAvailable) drawCoordLabels(c, F, st);
+    else renderCtx.labels = [];
+    if (state.show.frame) {
+      drawFrame(c, st, F, W, H);
+      if (renderCtx.topoAvailable) drawCoordinateFrame(c, st, F, W, H);
+    }
+    const legendModel = legendFor(snap && snap.legend ? snap.legend.sections : [], topo);
+    const legendPlan = buildLegendPlan(st, legendModel, state.legendTitle !== false); renderCtx.legendPlan = legendPlan;
+    let baseLw = clamp(W * .23, 44, 62), baseLh = legendPlan.H * (baseLw / 62);
+    const fitH = Math.min(1, (F.h * .68) / Math.max(1, baseLh)); baseLw *= fitH; baseLh *= fitH;
+    const ls = state.scales.legend || 1, effLs = Math.min(ls, Math.max(.35, (F.h * .95) / Math.max(1, baseLh)));
+    const legendBox = placeBox('legend', baseLw * effLs, baseLh * effLs, F, W, H, st);
+    const nsDim = northBoxBase(), ns = state.scales.north || 1;
+    const effNs = Math.min(ns, Math.max(.35, (F.h * .95) / Math.max(1, nsDim.h)));
+    const northBox = placeBox('north', nsDim.w * effNs, nsDim.h * effNs, F, W, H, st);
+    const scBaseH = scaleHeightFor(), ss = state.scales.scale || 1, effSs = Math.min(ss, Math.max(.35, (F.h * .95) / Math.max(1, scBaseH)));
+    const scaleBox = placeBox('scale', SCALE_BASE_W * effSs, scBaseH * effSs, F, W, H, st);
+    const titleMaxW = Math.min(st.title.maxW, Math.max(60, F.w - 12));
+    const titleInfo = measureTitle(c, st, titleMaxW), ts = state.scales.title || 1;
+    const effTs = titleInfo ? Math.min(ts, Math.max(.35, (F.h * .5) / Math.max(1, titleInfo.cardH))) : ts;
+    const titleBox = titleInfo ? placeBox('title', titleInfo.cardW * effTs, titleInfo.cardH * effTs, F, W, H, st) : null;
+    const ws = state.scales.watermark || 1, wmBox = placeBox('watermark', 34 * ws, 8.4 * ws, F, W, H, st);
+    // Leave room for the logo without moving manually placed objects.
+    if (!state.positions.legend && !state.positions.watermark &&
+        legendBox.x + legendBox.w > wmBox.x && legendBox.x < wmBox.x + wmBox.w &&
+        legendBox.y + legendBox.h > wmBox.y && legendBox.y < wmBox.y + wmBox.h) {
+      legendBox.y = clampAxis(wmBox.y - legendBox.h - 2, legendBox.h, H);
+    }
+    const objects = {
+      title: state.show.title === false ? null : titleBox,
+      legend: state.show.legend === false ? null : legendBox,
+      north: state.show.north === false ? null : northBox,
+      scale: state.show.scale === false ? null : scaleBox,
+      watermark: wmBox
+    };
+    const lay = { st: base, paper, F, baseF, attrLay, mapRect: F, legendPlan, legendModel, titleInfo, objects, base: {
+      title: titleInfo ? { w: titleInfo.cardW, h: titleInfo.cardH } : null,
+      legend: { w: baseLw, h: baseLh }, north: { w: nsDim.w, h: nsDim.h }, scale: { w: SCALE_BASE_W, h: scBaseH }, watermark: { w: 34, h: 8.4 }
+    } };
+    lay.title = objects.title; lay.legend = objects.legend; lay.north = objects.north; lay.scale = objects.scale; lay.watermark = objects.watermark;
+    const zOrder = Array.isArray(state.zOrder) && state.zOrder.length ? state.zOrder : DEFAULT_Z;
+    for (const key of zOrder) {
+      const box = objects[key]; if (!box) continue;
+      if (key === 'legend') drawLegend(c, box, legendPlan, st);
+      else if (key === 'scale') drawScale(c, box, st);
+      else if (key === 'north') drawNorth(c, box, st);
+      else if (key === 'title') drawTitle(c, box, titleInfo, st);
+      else if (key === 'watermark') drawWatermark(c, box, st);
+    }
+    if (attrLay) drawAttribution(c, attrLay, st);
+    c.restore();
+    legendModel.labels = renderCtx.labels.slice();
+    lastComposition = {
+      labels: renderCtx.labels.slice(), topo: topo ? { ...topo, labels: renderCtx.labels.slice(), active: true } : null,
+      legend: legendModel, grid: !!topo, gridLabel: topo ? topo.gridLabel : 'Координатная сетка', elevation: topo ? topo.elevation : null
+    };
+    lastLegendModel = legendModel; lastLegendAll = legendModel.all;
+    if (opts.preview) { layout = lay; viewDims = { w: W, h: H }; }
+    return lay;
+  }
+  function drawSelection(c, box, active) {
+    if (!box) return;
+    const m = 1.1;
+    c.save(); c.strokeStyle = active ? '#5aa7ff' : 'rgba(255,255,255,.72)'; c.lineWidth = active ? .55 : .4; c.setLineDash(active ? [] : [1.4, 1.0]);
+    roundRectPath(c, box.x - m, box.y - m, box.w + 2 * m, box.h + 2 * m, 1.2); c.stroke(); c.setLineDash([]);
+    if (active) {
+      c.fillStyle = '#5aa7ff'; c.strokeStyle = '#ffffff'; c.lineWidth = .35;
+      for (const [x, y] of [[box.x - m, box.y - m], [box.x + box.w + m, box.y - m], [box.x - m, box.y + box.h + m], [box.x + box.w + m, box.y + box.h + m]]) {
+        c.beginPath(); c.arc(x, y, 1.25, 0, Math.PI * 2); c.fill(); c.stroke();
+      }
+    }
+    c.restore();
+  }
+  function drawGuides(c, g, W, H) {
+    if (!g) return; c.save(); c.strokeStyle = '#5aa7ff'; c.lineWidth = .3; c.setLineDash([1.6, 1.0]);
+    if (Number.isFinite(g.x)) { c.beginPath(); c.moveTo(g.x, 0); c.lineTo(g.x, H); c.stroke(); }
+    if (Number.isFinite(g.y)) { c.beginPath(); c.moveTo(0, g.y); c.lineTo(W, g.y); c.stroke(); }
+    c.restore();
+  }
+
+  // ---------- dialog template ----------
+  const svgIcon = { frame: '<rect x="4" y="4" width="16" height="16" rx="1"/><rect x="7.5" y="7.5" width="9" height="9" rx=".5" opacity=".55"/>', title: '<path d="M5 7h14M12 7v12M8.5 19h7"/>', legend: '<rect x="4" y="5" width="5" height="5" rx=".7"/><path d="M12 6.5h8M12 9h6"/><rect x="4" y="14" width="5" height="5" rx=".7"/><path d="M12 15.5h8M12 18h5"/>', scale: '<path d="M3 9.5h18v5H3zM7 9.5v3M11 9.5v2M15 9.5v3M19 9.5v2"/>', north: '<path d="M12 3l3.8 18-3.8-3-3.8 3L12 3Z"/><path d="M12 3v15" opacity=".45"/>', grid: '<path d="M4 9h16M4 15h16M9 4v16M15 4v16"/>', watermark: '<rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 12h8M8 15h5"/><circle cx="16.5" cy="9.5" r="1.2"/>' };
+  const iconSvg = (name, vb = '0 0 24 24') => `<svg viewBox="${vb}" aria-hidden="true">${svgIcon[name] || ''}</svg>`;
+  const TEMPLATE = `
+<dialog id="mapExportDialog" aria-labelledby="mapExportHeading">
+  <div class="mx-head">
+    <div class="mx-head-text"><h2 id="mapExportHeading">Экспорт карты</h2><span class="mx-meta" id="mapExportMeta"></span></div>
+    <span class="mx-status" id="mapExportStatus" role="status">Готово</span>
+    <button type="button" class="mx-icon-btn" id="mapExportClose" aria-label="Закрыть" title="Закрыть">×</button>
+  </div>
+  <div class="mx-body">
+    <section class="mx-preview" aria-label="Предпросмотр карты">
+      <div class="mx-toolbar">
+        <div class="mx-toolbar-left">
+          <div class="seg seg-small" id="mapExportCameraSeg" role="group" aria-label="Вид камеры" title="Экспорт всегда ориентирован на север">
+            <button type="button" data-mx-camera="top" aria-pressed="true">Сверху</button>
+            <button type="button" data-mx-camera="tilt" aria-pressed="false">С ракурса</button>
+          </div>
+          <span class="mx-north-pill" id="mapExportNorthNote">Север сверху</span>
+        </div>
+        <div class="mx-toolbar-right">
+          <button type="button" class="mx-tool-btn" id="mapExportResetLayout" title="Вернуть объекты на места стиля" hidden>↺ Сбросить положение</button>
+          <button type="button" class="mx-tool-btn" id="mapExportRefresh">↻ Обновить вид</button>
+        </div>
+      </div>
+      <div class="mx-stage" id="mapExportStage">
+        <canvas id="mapExportPreview" width="0" height="0" role="img" aria-label="Предпросмотр листа карты. Перетаскивайте объекты; привязка к сетке и краям."></canvas>
+        <div class="mx-loading" id="mapExportLoading" hidden><span class="mx-loading-pill"><i class="mx-spinner" aria-hidden="true"></i><span id="mapExportLoadingText">Захват вида…</span></span></div>
+      </div>
+      <div class="mx-under">
+        <div class="mx-chips" role="group" aria-label="Объекты и направляющие на листе">
+          <button type="button" class="chip icon-chip" data-mx-toggle="frame" aria-pressed="true" title="Рамка: показать или скрыть" aria-label="Рамка">${iconSvg('frame')}</button>
+          <button type="button" class="chip icon-chip" data-mx-toggle="title" aria-pressed="true" title="Название и подписи: показать или скрыть" aria-label="Название и подписи">${iconSvg('title')}</button>
+          <button type="button" class="chip icon-chip" data-mx-toggle="legend" aria-pressed="true" title="Легенда: показать или скрыть" aria-label="Легенда">${iconSvg('legend')}</button>
+          <button type="button" class="chip icon-chip" data-mx-toggle="scale" aria-pressed="true" title="Масштаб: показать или скрыть" aria-label="Масштаб">${iconSvg('scale')}</button>
+          <button type="button" class="chip icon-chip" data-mx-toggle="north" aria-pressed="true" title="Север: показать или скрыть" aria-label="Север">${iconSvg('north')}</button>
+          <span class="chip-sep" aria-hidden="true"></span>
+          <button type="button" class="chip icon-chip" data-mx-toggle="grid" aria-pressed="false" title="Сетка 5 мм: показать и включить привязку" aria-label="Сетка 5 мм">${iconSvg('grid')}</button>
+        </div>
+        <span class="mx-hint">Перетаскивайте объекты · привязка к сетке и краям</span>
+      </div>
+    </section>
+
+    <div class="mx-side" role="complementary" aria-label="Настройки экспорта">
+      <div class="mx-tabs" id="mapExportTabs" role="tablist" aria-label="Настройки экспорта">
+        <button type="button" role="tab" id="mapExportTabStyle" data-mx-tab="style" aria-selected="true" aria-controls="mapExportPanelStyle">Стиль</button>
+        <button type="button" role="tab" id="mapExportTabSheet" data-mx-tab="sheet" aria-selected="false" aria-controls="mapExportPanelSheet" tabindex="-1">Лист</button>
+        <button type="button" role="tab" id="mapExportTabMap" data-mx-tab="map" aria-selected="false" aria-controls="mapExportPanelMap" tabindex="-1">Карта</button>
+        <button type="button" role="tab" id="mapExportTabText" data-mx-tab="text" aria-selected="false" aria-controls="mapExportPanelText" tabindex="-1">Подписи</button>
+        <button type="button" role="tab" id="mapExportTabObject" data-mx-tab="object" aria-selected="false" aria-controls="mapExportPanelObject" tabindex="-1">Объект</button>
+      </div>
+
+      <div class="mx-panel" id="mapExportPanelStyle" role="tabpanel" aria-labelledby="mapExportTabStyle" data-mx-panel="style">
+        <div class="style-grid" id="mapExportStyleGrid" role="group" aria-label="Стиль оформления"></div>
+        <div class="paper-block">
+          <button type="button" class="color-trigger" id="mapExportPaperPick" aria-haspopup="dialog" aria-expanded="false" title="Выбрать цвет бумаги">
+            <span class="color-chip" id="mapExportPaperChip"></span>
+            <span class="color-meta"><small>Бумага</small><b id="mapExportPaperHex">#FFFFFF</b></span>
+            <span class="color-caret" aria-hidden="true">▾</span>
+          </button>
+          <button type="button" class="link-btn" id="mapExportPaperReset" hidden>Сброс к цвету стиля</button>
+        </div>
+        <div class="mx-field">
+          <label class="field-head" for="mapExportTint"><span>Тонирование карты</span><output id="mapExportTintOut">0%</output></label>
+          <input type="range" id="mapExportTint" min="0" max="100" step="5" value="0">
+          <p class="hint">0% — цвета снимка как есть; ползунок применяет тонировку стиля.</p>
+        </div>
+        <p class="hint">Нажмите на объект на листе или вкладку «Объект», чтобы настроить его.</p>
+      </div>
+
+      <div class="mx-panel" id="mapExportPanelSheet" role="tabpanel" aria-labelledby="mapExportTabSheet" data-mx-panel="sheet" hidden>
+        <div class="grid-3">
+          <div class="mx-field"><label for="mapExportFormat">Формат</label>
+            <select id="mapExportFormat"><option value="A3">A3 · 297×420</option><option value="A4">A4 · 210×297</option><option value="A5">A5 · 148×210</option><option value="Letter">Letter · 216×279</option></select>
+          </div>
+          <div class="mx-field"><label for="mapExportDpi">DPI</label>
+            <select id="mapExportDpi"><option value="150">150</option><option value="300">300</option></select>
+          </div>
+          <div class="mx-field"><label for="mapExportOrientation">Ориентация</label>
+            <select id="mapExportOrientation"><option value="portrait">Книжная</option><option value="landscape">Альбомная</option></select>
+          </div>
+        </div>
+        <div class="mx-field">
+          <span class="field-head"><span>Поля карты, мм</span><span class="hint-inline">с любой стороны</span></span>
+          <div class="margins-grid">
+            <label>Сверху<input type="number" id="mapExportMarginTop" min="0" max="100" step="1" value="12" aria-label="Поле сверху, мм"></label>
+            <label>Справа<input type="number" id="mapExportMarginRight" min="0" max="100" step="1" value="12" aria-label="Поле справа, мм"></label>
+            <label>Снизу<input type="number" id="mapExportMarginBottom" min="0" max="100" step="1" value="12" aria-label="Поле снизу, мм"></label>
+            <label>Слева<input type="number" id="mapExportMarginLeft" min="0" max="100" step="1" value="12" aria-label="Поле слева, мм"></label>
+          </div>
+        </div>
+        <details class="mx-fold" id="mapExportFrameFold">
+          <summary><span>Координатная рамка</span><span class="fold-meta" id="mapExportFrameSummary">1 линия</span></summary>
+          <div class="fold-body">
+            <div class="grid-2">
+              <div class="mx-field"><label for="mapExportFrameLines">Линии рамки</label>
+                <select id="mapExportFrameLines"><option value="1">Одинарная</option><option value="2">Двойная</option><option value="3">Тройная</option></select>
+              </div>
+              <div class="mx-field"><label for="mapExportFrameColor">Цвет рамки</label>
+                <select id="mapExportFrameColor"><option value="">Как в стиле</option><option value="#111111">Чёрный</option><option value="#1d2d44">Тёмно-синий</option><option value="#9e3d2f">Красно-коричневый</option><option value="#2864a5">Синий</option><option value="#ffffff">Белый</option></select>
+              </div>
+            </div>
+            <div class="obj-toggles">
+              <label class="mx-check"><input type="checkbox" id="mapExportFrameMinute"><span>Минутная ч/б (Генштаб)</span></label>
+              <label class="mx-check"><input type="checkbox" id="mapExportFrameSubdiv" checked><span>Промежуточные деления</span></label>
+              <label class="mx-check"><input type="checkbox" id="mapExportFrameCorners"><span>Угловые координаты</span></label>
+              <label class="mx-check"><input type="checkbox" id="mapExportFrameLabelsAll"><span>Подписи со всех 4 сторон</span></label>
+              <label class="mx-check"><input type="checkbox" id="mapExportFrameNeighbors"><span>Соседние листы</span></label>
+            </div>
+            <div class="mx-field"><label for="mapExportFrameNomenclature">Номенклатура листа</label><input type="text" id="mapExportFrameNomenclature" maxlength="24" autocomplete="off" placeholder="N-37-144"></div>
+            <div class="grid-2">
+              <div class="mx-field"><label class="field-head" for="mapExportFrameWidth"><span>Толщина линии</span><output id="mapExportFrameWidthOut">0,5 мм</output></label><input type="range" id="mapExportFrameWidth" min="0.2" max="2" step="0.1" value="0.5"></div>
+              <div class="mx-field"><label class="field-head" for="mapExportFrameInset"><span>Отступ внутрь</span><output id="mapExportFrameInsetOut">0 мм</output></label><input type="range" id="mapExportFrameInset" min="0" max="8" step="0.5" value="0"></div>
+            </div>
+            <div class="mx-field"><label class="field-head" for="mapExportFrameGap"><span>Зазор между линиями</span><output id="mapExportFrameGapOut">1,5 мм</output></label><input type="range" id="mapExportFrameGap" min="0.8" max="5" step="0.1" value="1.5"></div>
+          </div>
+        </details>
+        <details class="mx-fold" id="mapExportPositionFold">
+          <summary><span>Положение карты</span><span class="fold-meta" id="mapExportPosSummary">100% · по центру</span></summary>
+          <div class="fold-body">
+            <div class="mx-field"><label class="field-head" for="mapExportShiftX"><span>Сдвиг по горизонтали</span><output id="mapExportShiftXOut">0%</output></label><input type="range" id="mapExportShiftX" min="-100" max="100" step="1" value="0"></div>
+            <div class="mx-field"><label class="field-head" for="mapExportShiftY"><span>Сдвиг по вертикали</span><output id="mapExportShiftYOut">0%</output></label><input type="range" id="mapExportShiftY" min="-100" max="100" step="1" value="0"></div>
+            <div class="mx-field"><label class="field-head" for="mapExportMapScale"><span>Масштаб карты</span><output id="mapExportMapScaleOut">100%</output></label><input type="range" id="mapExportMapScale" min="1" max="3" step="0.05" value="1"></div>
+            <button type="button" class="link-btn" id="mapExportResetMap">Вернуть карту по центру</button>
+            <div class="obj-toggles">
+              <label class="mx-check"><input type="checkbox" id="mapExportOverflow"><span>Декоративный выход объектов за рамку</span></label>
+            </div>
+            <div class="mx-field"><label class="field-head" for="mapExportOverflowOffset"><span>Выход за рамку, мм</span><output id="mapExportOverflowOffsetOut">10 мм</output></label><input type="range" id="mapExportOverflowOffset" min="0" max="25" step="1" value="10"></div>
+          </div>
+        </details>
+      </div>
+
+      <div class="mx-panel" id="mapExportPanelMap" role="tabpanel" aria-labelledby="mapExportTabMap" data-mx-panel="map" hidden>
+        <p class="hint">Снимок текущего вида MapLibre: Web Mercator, север сверху. Смена проекций и LOD-тайлов — следующий этап.</p>
+        <div class="grid-2">
+          <div class="mx-field"><label for="mapExportGridMode">Тип сетки</label>
+            <select id="mapExportGridMode"><option value="geo">Географическая градусная</option><option value="rect">Прямоугольная километровая</option><option value="utm">UTM</option><option value="gk">Гаусса–Крюгера</option></select>
+          </div>
+          <div class="mx-field"><label for="mapExportGridStyle">Линии</label>
+            <select id="mapExportGridStyle"><option value="solid">Сплошные</option><option value="dashed">Пунктир</option><option value="cross">Перекрестия</option></select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="mx-field"><label for="mapExportGridFormat">Формат координат</label>
+            <select id="mapExportGridFormat"><option value="dd">DD · 42,5°</option><option value="dms">DMS · 42°30′00″</option><option value="ddm">DDM · 42°30,0′</option></select>
+          </div>
+          <div class="mx-field"><label for="mapExportGridLabelPos">Подписи сетки</label>
+            <select id="mapExportGridLabelPos"><option value="top-left">Сверху и слева</option><option value="all">Со всех 4 сторон</option></select>
+          </div>
+        </div>
+        <div class="grid-2" id="mapExportGridGeostepRow">
+          <div class="mx-field"><label for="mapExportGridStepLon">Шаг по долготе, °</label><input type="number" id="mapExportGridStepLon" min="0" max="30" step="0.1" value="0" title="0 — автоматический шаг"></div>
+          <div class="mx-field"><label for="mapExportGridStepLat">Шаг по широте, °</label><input type="number" id="mapExportGridStepLat" min="0" max="30" step="0.1" value="0" title="0 — автоматический шаг"></div>
+        </div>
+        <div class="mx-field" id="mapExportGridMeterStepWrap" hidden><label for="mapExportGridStepMeters">Шаг сетки, км</label><input type="number" id="mapExportGridStepMeters" min="1" max="500" step="1" value="50"></div>
+        <div class="mx-field"><label class="field-head" for="mapExportGridRotation"><span>Поворот подписей</span><output id="mapExportGridRotationOut">0°</output></label><input type="range" id="mapExportGridRotation" min="-90" max="90" step="5" value="0"></div>
+        <p class="hint">До 45° — все подписи, больше — только боковые. Шаг 0 — авто.</p>
+      </div>
+
+      <div class="mx-panel" id="mapExportPanelText" role="tabpanel" aria-labelledby="mapExportTabText" data-mx-panel="text" hidden>
+        <div class="mx-field"><label for="mapExportTitle">Заголовок</label><input type="text" id="mapExportTitle" maxlength="120" autocomplete="off" placeholder="Например: Окрестности озера"></div>
+        <div class="mx-field"><label for="mapExportSubtitle">Подзаголовок</label><input type="text" id="mapExportSubtitle" maxlength="120" autocomplete="off" placeholder="Краткое описание или район"></div>
+        <div class="mx-field"><label for="mapExportAuthor">Автор и дата</label><input type="text" id="mapExportAuthor" maxlength="120" autocomplete="off" placeholder="Имя · дата"></div>
+        <details class="mx-fold" id="mapExportCoordTextFold">
+          <summary><span>Координатные подписи</span><span class="fold-meta">шрифт · вынос</span></summary>
+          <div class="fold-body">
+            <label class="mx-check"><input type="checkbox" id="mapExportCoordGridToggle" checked><span>Подписи и сетка координат</span></label>
+            <div class="mx-field"><label class="field-head" for="mapExportCoordFont"><span>Размер подписей</span><output id="mapExportCoordFontOut">2,1 мм</output></label><input type="range" id="mapExportCoordFont" min="1.2" max="3.6" step="0.1" value="2.1"></div>
+            <div class="grid-2">
+              <div class="mx-field"><label for="mapExportCoordFontFamily">Шрифт</label>
+                <select id="mapExportCoordFontFamily"><option value="auto">Как в стиле</option><option value="sans">Без засечек</option><option value="serif">С засечками</option><option value="mono">Моноширинный</option><option value="cond">Узкий</option></select>
+              </div>
+              <div class="mx-field"><label for="mapExportCoordWeight">Насыщенность</label>
+                <select id="mapExportCoordWeight"><option value="400">Обычная</option><option value="600">Полужирная</option><option value="700">Жирная</option></select>
+              </div>
+            </div>
+            <div class="mx-field"><span>Положение подписей</span>
+              <div class="seg seg-wide" id="mapExportCoordPlaceSeg" role="group" aria-label="Положение подписей координат">
+                <button type="button" data-mx-coord-place="inside" aria-pressed="true">Внутри карты</button>
+                <button type="button" data-mx-coord-place="frame" aria-pressed="false">На рамке</button>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="mx-field"><label class="field-head" for="mapExportCoordOffsetX"><span>Сдвиг X</span><output id="mapExportCoordOffsetXOut">0 мм</output></label><input type="range" id="mapExportCoordOffsetX" min="-40" max="40" step="0.5" value="0"></div>
+              <div class="mx-field"><label class="field-head" for="mapExportCoordOffsetY"><span>Сдвиг Y</span><output id="mapExportCoordOffsetYOut">0 мм</output></label><input type="range" id="mapExportCoordOffsetY" min="-40" max="40" step="0.5" value="0"></div>
+            </div>
+            <p class="hint">«На рамке» выносит широту и долготу в поля; X/Y сдвигают подписи произвольно.</p>
+          </div>
+        </details>
+      </div>
+
+      <div class="mx-panel" id="mapExportPanelObject" role="tabpanel" aria-labelledby="mapExportTabObject" data-mx-panel="object" hidden>
+        <div id="mapExportObjectEmpty" class="object-empty"><strong>Настройки объекта</strong><span>Выберите объект на листе или кнопкой ниже.</span></div>
+        <div class="object-pick" id="mapExportObjectPick" role="group" aria-label="Объекты на листе">
+          <button type="button" data-mx-select="title" aria-label="Название" title="Название">${iconSvg('title')}</button>
+          <button type="button" data-mx-select="legend" aria-label="Легенда" title="Легенда">${iconSvg('legend')}</button>
+          <button type="button" data-mx-select="scale" aria-label="Масштаб" title="Масштаб">${iconSvg('scale')}</button>
+          <button type="button" data-mx-select="north" aria-label="Север" title="Север">${iconSvg('north')}</button>
+          <button type="button" data-mx-select="watermark" aria-label="Логотип" title="Логотип">${iconSvg('watermark')}</button>
+        </div>
+        <div id="mapExportObjectProps" hidden>
+          <div class="obj-head"><strong id="mapExportObjName"></strong><span id="mapExportObjMeta"></span><button type="button" class="link-btn" id="mapExportObjReset">Сбросить</button></div>
+          <div class="obj-quick">
+            <label class="mx-check"><input type="checkbox" id="mapExportObjVisible" checked><span>Виден</span></label>
+            <label class="mx-check"><input type="checkbox" id="mapExportObjLock"><span>Закрепить</span></label>
+            <div class="obj-zbtns"><button type="button" class="mini-btn" id="mapExportObjBack" title="Опустить объект ниже">↓ слой</button><button type="button" class="mini-btn" id="mapExportObjFront" title="Поднять объект выше">↑ слой</button></div>
+          </div>
+          <div class="obj-align-grid" role="group" aria-label="Выровнять объект по рамке карты">
+            <button type="button" data-mx-align="left" title="По левому краю рамки" aria-label="По левому краю">⇤</button>
+            <button type="button" data-mx-align="hcenter" title="По центру рамки" aria-label="По центру">↔</button>
+            <button type="button" data-mx-align="right" title="По правому краю рамки" aria-label="По правому краю">⇥</button>
+            <button type="button" data-mx-align="top" title="По верхнему краю рамки" aria-label="По верхнему краю">⤒</button>
+            <button type="button" data-mx-align="vcenter" title="По середине рамки" aria-label="По середине">↕</button>
+            <button type="button" data-mx-align="bottom" title="По нижнему краю рамки" aria-label="По нижнему краю">⤓</button>
+          </div>
+          <div class="mx-field" id="mapExportObjRadiusWrap"><label class="field-head" for="mapExportObjRadius"><span>Скругление углов</span><output id="mapExportObjRadiusOut">0,3 мм</output></label><input type="range" id="mapExportObjRadius" min="0" max="8" step="0.1" value="0.3"></div>
+          <div class="mx-field"><label class="field-head" for="mapExportObjScale"><span>Размер объекта</span><output id="mapExportObjScaleOut">100%</output></label><input type="range" id="mapExportObjScale" min="55" max="240" step="5" value="100"></div>
+          <div class="mx-field"><span class="field-head"><span>Положение X / Y, мм</span></span><div class="xy-row"><input type="number" id="mapExportObjX" min="0" step="0.5" aria-label="X, мм" title="X, мм"><input type="number" id="mapExportObjY" min="0" step="0.5" aria-label="Y, мм" title="Y, мм"></div></div>
+          <details class="mx-subfold" id="mapExportObjAppearanceFold">
+            <summary><span>Оформление</span><span class="fold-meta">цвет · шрифт</span></summary>
+            <div class="fold-body">
+              <div class="obj-toggles">
+                <label class="mx-check" id="mapExportObjFillWrap"><input type="checkbox" id="mapExportObjFill" checked><span>Подложка</span></label>
+                <label class="mx-check" id="mapExportObjBorderWrap"><input type="checkbox" id="mapExportObjBorder" checked><span>Рамка</span></label>
+                <label class="mx-check" id="mapExportObjAccentWrap"><input type="checkbox" id="mapExportObjAccent" checked><span>Акцент</span></label>
+              </div>
+              <div class="mx-field" id="mapExportObjInkWrap"><span class="field-head"><span>Цвет текста / знака</span></span><div class="mini-swatches" id="mapExportObjInkRow" role="group" aria-label="Цвет текста или знака"></div></div>
+              <div class="mx-field" id="mapExportObjAccentColorWrap"><span class="field-head"><span>Цвет акцента</span></span><div class="mini-swatches" id="mapExportObjAccentRow" role="group" aria-label="Цвет акцента"></div></div>
+              <div class="mx-field" id="mapExportObjFontWrap"><span class="field-head"><span>Шрифт и кегль</span><span class="hint-inline">внутри блока</span></span>
+                <div class="grid-2">
+                  <select id="mapExportObjFontFamily" aria-label="Семейство шрифта"><option value="auto">Как в стиле</option><option value="sans">Без засечек</option><option value="serif">С засечками</option><option value="mono">Моноширинный</option><option value="cond">Узкий</option></select>
+                  <input type="range" id="mapExportObjFontScale" min="70" max="160" step="5" value="100" aria-label="Размер текста внутри объекта" title="Размер текста внутри объекта">
+                </div>
+                <span class="hint-inline" id="mapExportObjFontScaleOut">Кегль 100%</span>
+              </div>
+            </div>
+          </details>
+          <details class="mx-subfold" id="mapExportObjContentFold">
+            <summary><span>Содержимое и параметры</span><span class="fold-meta">для выбранного объекта</span></summary>
+            <div class="fold-body">
+              <div class="obj-specific" data-mx-obj-only="title">
+                <div class="obj-subhead">Заголовок</div>
+                <div class="grid-2">
+                  <div class="mx-field"><label for="mapExportObjTitleWeight">Насыщенность</label><select id="mapExportObjTitleWeight"><option value="auto">Как в стиле</option><option value="regular">Обычная</option><option value="bold">Жирная</option></select></div>
+                  <div class="mx-field"><label for="mapExportObjTitleAlign">Выравнивание</label><select id="mapExportObjTitleAlign"><option value="auto">Как в стиле</option><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></div>
+                </div>
+                <div class="obj-toggles">
+                  <label class="mx-check"><input type="checkbox" id="mapExportObjTitleItalic"><span>Курсив</span></label>
+                  <label class="mx-check"><input type="checkbox" id="mapExportObjTitleUpper"><span>Заглавные</span></label>
+                  <label class="mx-check"><input type="checkbox" id="mapExportObjTitleSub" checked><span>Подзаголовок</span></label>
+                  <label class="mx-check"><input type="checkbox" id="mapExportObjTitleAuthor" checked><span>Автор и дата</span></label>
+                </div>
+              </div>
+              <div class="obj-specific" data-mx-obj-only="legend" hidden>
+                <div class="obj-subhead">Легенда</div>
+                <div class="grid-2">
+                  <div class="mx-field"><label for="mapExportObjLegendDensity">Плотность</label><select id="mapExportObjLegendDensity"><option value="compact">Компактно</option><option value="normal">Обычная</option><option value="spacious">Просторно</option></select></div>
+                  <div class="mx-field"><label class="field-head" for="mapExportObjLegendTitleScale"><span>Заголовок</span><output id="mapExportObjLegendTitleScaleOut">100%</output></label><input type="range" id="mapExportObjLegendTitleScale" min="70" max="150" step="5" value="100"></div>
+                </div>
+                <div id="mapExportLegendItemsWrap"><div class="obj-subhead">Элементы легенды</div><div id="mapExportLegendItemsList" class="legend-order"></div>
+                  <label class="mx-check"><input type="checkbox" id="mapExportLegendTitleToggle" checked><span>Заголовок «Легенда»</span></label>
+                </div>
+              </div>
+              <div class="obj-specific" data-mx-obj-only="scale" hidden>
+                <div class="obj-subhead">Масштаб</div>
+                <div class="obj-toggles">
+                  <label class="mx-check"><input type="checkbox" id="mapExportObjScaleNumeric" checked><span>Численный 1:N</span></label>
+                  <label class="mx-check"><input type="checkbox" id="mapExportObjScaleNamed"><span>Именованный</span></label>
+                  <label class="mx-check"><input type="checkbox" id="mapExportObjScaleLinear" checked><span>Линейный</span></label>
+                  <label class="mx-check"><input type="checkbox" id="mapExportObjScaleTransverse"><span>Поперечный</span></label>
+                </div>
+                <div class="mx-field"><label class="field-head" for="mapExportScaleManualDenom"><span>Свой знаменатель 1:N</span><span class="hint-inline">0 — авто</span></label><input type="number" id="mapExportScaleManualDenom" min="0" max="80000000" step="1000" value="0"><span class="hint-inline" id="mapExportScaleAutoInfo">Авто по геометрии карты</span></div>
+                <div class="obj-subhead">Шкалы единиц одновременно</div>
+                <div class="obj-toggles">
+                  <label class="mx-check"><input type="checkbox" id="mapExportScaleUnitM"><span>Метры</span></label>
+                  <label class="mx-check"><input type="checkbox" id="mapExportScaleUnitKm" checked><span>Километры</span></label>
+                  <label class="mx-check"><input type="checkbox" id="mapExportScaleUnitFt"><span>Футы</span></label>
+                  <label class="mx-check"><input type="checkbox" id="mapExportScaleUnitMi"><span>Мили</span></label>
+                  <label class="mx-check"><input type="checkbox" id="mapExportScaleUnitNmi"><span>Морские мили</span></label>
+                </div>
+                <div class="grid-2">
+                  <div class="mx-field"><label for="mapExportObjScaleStyle">Стиль шкалы</label><select id="mapExportObjScaleStyle"><option value="segmented">Контрастные секции</option><option value="solid">Сплошная</option><option value="gradient">Градиент</option></select></div>
+                  <div class="mx-field"><label class="field-head" for="mapExportObjScaleSegments"><span>Секций</span><output id="mapExportObjScaleSegmentsOut">3</output></label><input type="range" id="mapExportObjScaleSegments" min="2" max="8" step="1" value="3"></div>
+                </div>
+                <div class="obj-toggles">
+                  <label class="mx-check"><input type="checkbox" id="mapExportObjScaleLabels" checked><span>Подписи</span></label>
+                  <label class="mx-check"><input type="checkbox" id="mapExportObjScaleTicks" checked><span>Деления</span></label>
+                </div>
+              </div>
+              <div class="obj-specific" data-mx-obj-only="north" hidden>
+                <div class="obj-subhead">Ориентирование и север</div>
+                <div class="mx-field"><label for="mapExportObjNorthVariant">Форма указателя</label>
+                  <select id="mapExportObjNorthVariant"><option value="auto">Как в стиле</option><option value="arrow">Стрелка севера</option><option value="rose">Роза ветров</option><option value="minimal">Только стрелка без круга</option><option value="triad">Схема трёх северов</option></select>
+                </div>
+                <div class="obj-toggles">
+                  <label class="mx-check"><input type="checkbox" id="mapExportObjNorthTrue" checked><span>Истинный</span></label>
+                  <label class="mx-check"><input type="checkbox" id="mapExportObjNorthMagnetic" checked><span>Магнитный</span></label>
+                  <label class="mx-check"><input type="checkbox" id="mapExportObjNorthGrid"><span>Сеточный</span></label>
+                  <label class="mx-check"><input type="checkbox" id="mapExportObjNorthDiagram"><span>Схема направлений</span></label>
+                </div>
+                <div class="obj-toggles">
+                  <label class="mx-check"><input type="checkbox" id="mapExportObjNorthRing" checked><span>Окружность</span></label>
+                  <label class="mx-check"><input type="checkbox" id="mapExportObjNorthLetter" checked><span>Буква N</span></label>
+                </div>
+                <div class="mag-readout"><span>Склонение (WMM2025)</span><strong id="mapExportMagValue">+0,0° В</strong></div>
+                <div class="mag-readout"><span>Сходимость меридианов</span><strong id="mapExportConvValue">+0,0°</strong></div>
+                <p class="hint" id="mapExportMagNote">WMM2025 · рассчитывается по координатам и дате.</p>
+              </div>
+              <div class="obj-specific" data-mx-obj-only="watermark" hidden>
+                <div class="obj-subhead">Логотип GeoLoom</div>
+                <div class="mx-field"><label class="field-head" for="mapExportObjWatermarkLogo"><span>Размер знака</span><output id="mapExportObjWatermarkLogoOut">100%</output></label><input type="range" id="mapExportObjWatermarkLogo" min="70" max="140" step="5" value="100"></div>
+                <p class="hint">Фирменный знак GeoLoom; атрибуция источников обязательна на каждом листе.</p>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="color-pop" id="mapExportColorPop" role="dialog" aria-label="Выбор цвета" hidden>
+    <div class="cp-title" id="mapExportColorTitle">Цвет</div>
+    <div class="color-swatches" id="mapExportColorSwatches" role="group" aria-label="Образцы"></div>
+    <div class="cp-code">
+      <button type="button" class="cp-more" id="mapExportColorMore" aria-expanded="false">Свой цвет <span class="cp-chev" aria-hidden="true">⌄</span></button>
+      <div class="cp-preview-row"><span class="cp-preview" id="mapExportColorPreview" aria-hidden="true"></span><input type="text" id="mapExportColorHex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Код HEX"></div>
+    </div>
+    <div class="cp-hsv" id="mapExportColorHsv" hidden>
+      <div class="cp-sv" id="mapExportColorSv" tabindex="0" role="group" aria-label="Насыщенность и яркость"><span class="cp-sv-thumb" id="mapExportColorSvThumb"></span></div>
+      <input type="range" id="mapExportColorHue" class="cp-hue" min="0" max="359" step="1" aria-label="Оттенок">
+    </div>
+    <div class="cp-actions">
+      <div class="cp-actions-left"><button type="button" class="cp-auto" id="mapExportColorAuto" hidden>Как в стиле</button><button type="button" class="cp-cancel" id="mapExportColorCancel">Отмена</button></div>
+      <button type="button" class="cp-apply" id="mapExportColorApply">Применить</button>
+    </div>
+  </div>
+
+  <div class="mx-foot">
+    <div class="foot-note" tabindex="0">
+      <span class="info-i" aria-hidden="true">i</span>
+      <span id="mapExportNotice">Только видимые слои · личного использования · атрибуция обязательна</span>
+      <div class="foot-pop" role="tooltip">Сохраняется композиция текущего вида для личного использования. В экспорт и его легенду попадают только видимые слои. Атрибуция источников обязательна; исходные тайлы не выгружаются.</div>
+    </div>
+    <div class="foot-actions">
+      <button type="button" class="ghost-btn" id="mapExportCancel">Отмена</button>
+      <button type="button" class="primary-btn" id="mapExportDownload" disabled>Скачать PNG</button>
+    </div>
+  </div>
+</dialog>`;
+  function buildDom() {
+    if (dom) return dom;
+    const holder = document.createElement('div');
+    holder.innerHTML = TEMPLATE;
+    const dialog = holder.firstElementChild;
+    document.body.append(dialog);
+    const q = sel => dialog.querySelector(sel);
+    dom = {
+      dialog, preview: q('#mapExportPreview'), stage: q('#mapExportStage'), loading: q('#mapExportLoading'), loadingText: q('#mapExportLoadingText'),
+      status: q('#mapExportStatus'), meta: q('#mapExportMeta'), refresh: q('#mapExportRefresh'), download: q('#mapExportDownload'), cancel: q('#mapExportCancel'),
+      close: q('#mapExportClose'), resetLayout: q('#mapExportResetLayout'), colorPop: q('#mapExportColorPop')
+    };
+    colorPop = dom.colorPop;
+    dialog.addEventListener('cancel', e => { if (!colorPop.hidden) { e.preventDefault(); closeColorPicker(false); } });
+    dialog.addEventListener('close', onDialogClose);
+    dialog.addEventListener('click', e => { if (e.target !== dialog) return; const r = dialog.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close(); });
+    initStyleTiles(); initColorPicker(); bindEvents(); syncControls(); updateMeta(); render();
+    return dom;
+  }
+
+  // ---------- preview rendering ----------
+  function updateMeta() {
+    if (!dom) return;
+    const p = pxDims();
+    dom.meta.textContent = `${state.format} · ${ORIENT_LABEL[state.orientation]} · ${state.dpi} dpi · ${p.w} × ${p.h} px`;
+  }
+  function render() {
+    if (!dom || !dom.dialog.open) return;
+    const dims = pageDims(), ratio = dims.w / dims.h, long = 1100;
+    let cw, ch; if (ratio >= 1) { cw = long; ch = Math.max(1, Math.round(long / ratio)); } else { ch = long; cw = Math.max(1, Math.round(long * ratio)); }
+    const c = dom.preview;
+    if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+    const ctx = c.getContext('2d'); if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cw, ch);
+    ctx.setTransform(cw / dims.w, 0, 0, ch / dims.h, 0, 0);
+    const lay = drawPage(ctx, dims.w, dims.h, { preview: true });
+    const z = Array.isArray(state.zOrder) && state.zOrder.length ? state.zOrder : DEFAULT_Z;
+    for (const key of [...z].reverse()) {
+      const b = lay.objects[key]; if (!b) continue;
+      if (key === selected) drawSelection(ctx, b, true);
+      else if (key === hoverKey && !dragging) drawSelection(ctx, b, false);
+    }
+    if (guides) drawGuides(ctx, guides, dims.w, dims.h);
+    const moved = Object.keys(state.positions).length > 0 || OBJ_KEYS.some(k => (state.scales[k] || 1) !== 1);
+    if (dom.resetLayout) dom.resetLayout.hidden = !moved;
+    updateMeta();
+  }
+  function scheduleRender() { requestAnimationFrame(() => render()); }
+
+  // ---------- style thumbnails ----------
+  function paintStyleThumb(cv, st, sid) {
+    const g = cv.getContext('2d'), W = cv.width, H = cv.height, pad = Math.round(W * .065), mw = W - pad * 2, mh = H - pad * 2;
+    g.clearRect(0, 0, W, H); g.fillStyle = st.paper; g.fillRect(0, 0, W, H);
+    if (sid === 'poster') { g.fillStyle = hexToRgba(st.accent, .82); g.beginPath(); g.arc(W, 0, H * .42, 0, Math.PI * 2); g.fill(); g.fillStyle = hexToRgba(st.accent2, .82); g.beginPath(); g.arc(0, H, H * .32, 0, Math.PI * 2); g.fill(); }
+    const bg = g.createLinearGradient(pad, pad, pad + mw, pad + mh); bg.addColorStop(0, '#2c5a61'); bg.addColorStop(.5, '#6b8d76'); bg.addColorStop(1, '#315272');
+    g.fillStyle = bg; g.fillRect(pad, pad, mw, mh);
+    g.save(); g.beginPath(); g.rect(pad, pad, mw, mh); g.clip();
+    g.fillStyle = hexToRgba(st.accent, .28); g.beginPath(); g.moveTo(pad + mw * .02, pad + mh * .82); g.quadraticCurveTo(pad + mw * .3, pad + mh * .2, pad + mw * .62, pad + mh * .58); g.quadraticCurveTo(pad + mw * .82, pad + mh * .82, pad + mw, pad + mh * .48); g.lineTo(pad + mw, pad + mh); g.lineTo(pad, pad + mh); g.closePath(); g.fill();
+    g.fillStyle = hexToRgba('#e6dfbd', .28); g.beginPath(); g.ellipse(pad + mw * .78, pad + mh * .22, mw * .2, mh * .12, -.4, 0, Math.PI * 2); g.fill();
+    if (st.frameKind === 'engineering') { g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = 1; for (let x = pad; x <= pad + mw; x += mw / 4) { g.beginPath(); g.moveTo(x, pad); g.lineTo(x, pad + mh); g.stroke(); } for (let y = pad; y <= pad + mh; y += mh / 4) { g.beginPath(); g.moveTo(pad, y); g.lineTo(pad + mw, y); g.stroke(); } }
+    g.restore();
+    g.strokeStyle = st.frameKind === 'marine' ? st.accent : st.ink; g.lineWidth = Math.max(1.5, W * .009); g.strokeRect(pad, pad, mw, mh);
+    if (st.frameKind === 'atlas' || st.frameKind === 'military' || st.frameKind === 'marine' || st.frameKind === 'engraving') { g.lineWidth = 1; g.strokeRect(pad + 4, pad + 4, mw - 8, mh - 8); }
+    if (st.frameKind === 'military') { g.fillStyle = st.ink; for (let x = pad + 5; x < pad + mw - 4; x += 8) { g.fillRect(x, pad - 1, 4, 2.5); g.fillRect(x, pad + mh - 1.5, 4, 2.5); } }
+    g.save(); g.fillStyle = st.title.bg; const tw = mw * (st.title.layout === 'center' ? .62 : .55), th = mh * .18, tx = st.title.layout === 'center' ? pad + (mw - tw) / 2 : pad + 6, ty = pad + 7;
+    g.fillRect(tx, ty, tw, th); g.fillStyle = st.accent; if (st.title.accent === 'bar') g.fillRect(tx + 2, ty + 2, 2.5, th - 4); else if (st.title.accent === 'top') g.fillRect(tx + 2, ty + 2, tw - 4, 2.2); else { g.fillRect(tx + 2, ty + 2, tw - 4, 1.2); g.fillRect(tx + 2, ty + th - 3.2, tw - 4, 1.2); }
+    g.fillStyle = st.ink; g.fillRect(tx + 8, ty + th * .28, tw * .55, 3.2); g.fillStyle = hexToRgba(st.ink, .7); g.fillRect(tx + 8, ty + th * .6, tw * .38, 2); g.restore();
+    g.save(); const lgW = mw * .36, lgH = mh * .3, lgX = pad + mw - lgW - 6, lgY = pad + mh - lgH - 6; g.fillStyle = st.legend.bg; g.fillRect(lgX, lgY, lgW, lgH); g.strokeStyle = st.legend.border; g.lineWidth = 1; g.strokeRect(lgX, lgY, lgW, lgH); g.fillStyle = st.accent; g.fillRect(lgX + 3, lgY + 3, lgW - 6, 1.8);
+    for (let i = 0; i < 3; i++) { g.fillStyle = [st.accent, '#82a66e', '#c9a154'][i]; g.fillRect(lgX + 4, lgY + 9 + i * 5.5, 4, 3); g.fillStyle = hexToRgba(st.ink, .72); g.fillRect(lgX + 11, lgY + 10 + i * 5.5, lgW * .55, 1.7); } g.restore();
+    g.save(); g.fillStyle = hexToRgba(st.legend.bg, .92); g.beginPath(); g.arc(pad + mw - 12, pad + 13, 6.2, 0, Math.PI * 2); g.fill(); g.strokeStyle = st.ink; g.lineWidth = 1; g.stroke(); g.fillStyle = st.accent; g.beginPath(); g.moveTo(pad + mw - 12, pad + 8.5); g.lineTo(pad + mw - 9.5, pad + 15); g.lineTo(pad + mw - 12, pad + 13.3); g.closePath(); g.fill(); g.restore();
+  }
+  function initStyleTiles() {
+    const grid = $('#mapExportStyleGrid'); if (!grid) return;
+    grid.replaceChildren();
+    for (const id of Object.keys(STYLES)) {
+      const st = STYLES[id], btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'style-tile'; btn.dataset.mxStyle = id; btn.setAttribute('aria-pressed', 'false'); btn.title = st.label + ' — ' + st.desc;
+      const cv = document.createElement('canvas'); cv.width = 280; cv.height = 198; cv.setAttribute('aria-hidden', 'true'); paintStyleThumb(cv, st, id);
+      const span = document.createElement('span'); span.className = 'style-name'; span.textContent = st.label;
+      btn.append(cv, span); btn.addEventListener('click', () => selectStyle(id)); grid.append(btn);
+    }
+  }
+  function selectStyle(id) {
+    if (!STYLES[id] || id === state.style) return;
+    hideColorPickerSilent(); state.style = id; state.paper = null; state.mapTint = 0;
+    const st = STYLES[id];
+    state.radii = { legend: st.legend.radius, title: st.title.radius, scale: st.scale.radius, watermark: 1.6 };
+    state.scales = { title: 1, legend: 1, north: 1, scale: 1, watermark: 1 };
+    state.objStyles = defaultObjStyles(); state.zOrder = DEFAULT_Z.slice(); state.positions = {};
+    state.legendOrder = []; state.legendHidden = []; state.legendTitle = true;
+    selected = null; hoverKey = null; guides = null; dragging = null;
+    syncControls(); render(); syncObjectUI(); saveState();
+  }
+
+  // ---------- tabs / UI sync ----------
+  function syncTabs() {
+    $$('#mapExportTabs button[data-mx-tab]').forEach(btn => {
+      const on = btn.dataset.mxTab === state.view; btn.setAttribute('aria-selected', String(on)); btn.tabIndex = on ? 0 : -1;
+    });
+    $$('.mx-panel[data-mx-panel]').forEach(panel => { panel.hidden = panel.dataset.mxPanel !== state.view; });
+  }
+  const COLOR_PRESETS = ['#a8390b', '#df5b39', '#efa822', '#65a30d', '#059669', '#0891b2', '#2563eb', '#7c3aed', '#db2777', '#704631', '#64748b', '#15281f', '#f5e8bc', '#ffffff'];
+  const OBJ_COLOR_PRESETS = ['', '#14232c', '#ffffff', '#b84a1e', '#1d6f8b', '#d7a239'];
+  const fmtRadius = v => `${String(Math.round(v * 10) / 10).replace('.', ',')} мм`;
+  const fmtOne = v => String(Math.round(v * 10) / 10).replace('.', ',');
+  function hexToRgb(hex) { const norm = normHex(hex); if (!norm) return null; const n = parseInt(norm.slice(1), 16); return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 }; }
+  function rgbToHex(r, g, b) { return '#' + [r, g, b].map(v => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join(''); }
+  function rgbToHsv(r, g, b) {
+    r /= 255; g /= 255; b /= 255; const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min; let h = 0;
+    if (d) { if (max === r) h = ((g - b) / d) % 6; else if (max === g) h = (b - r) / d + 2; else h = (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
+    return { h, s: max ? d / max : 0, v: max };
+  }
+  function hsvToRgb(h, s, v) {
+    h = ((h % 360) + 360) % 360; const c = v * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = v - c; let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; } else if (h < 120) { r = x; g = c; } else if (h < 180) { g = c; b = x; } else if (h < 240) { g = x; b = c; } else if (h < 300) { r = x; b = c; } else { r = c; b = x; }
+    return { r: (r + m) * 255, g: (g + m) * 255, b: (b + m) * 255 };
+  }
+  function syncPaperUI() {
+    const cur = normHex(effectivePaper()) || '#ffffff', chip = $('#mapExportPaperChip');
+    if (chip) chip.style.background = cur; const ph = $('#mapExportPaperHex'); if (ph) ph.textContent = cur.toUpperCase();
+    const pr = $('#mapExportPaperReset'); if (pr) pr.hidden = !state.paper;
+  }
+  function syncStyleUI() {
+    $$('#mapExportStyleGrid .style-tile').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.mxStyle === state.style)));
+    syncPaperUI(); const tint = $('#mapExportTint'); if (tint) { tint.value = String(state.mapTint); $('#mapExportTintOut').textContent = `${state.mapTint}%`; }
+  }
+  function syncMapSummary() {
+    const sx = $('#mapExportShiftX'), sy = $('#mapExportShiftY'), ms = $('#mapExportMapScale'); if (!sx) return;
+    sx.value = String(state.map.x); sy.value = String(state.map.y); ms.value = String(state.map.scale);
+    $('#mapExportShiftXOut').textContent = `${Math.round(state.map.x)}%`; $('#mapExportShiftYOut').textContent = `${Math.round(state.map.y)}%`; $('#mapExportMapScaleOut').textContent = `${Math.round(state.map.scale * 100)}%`;
+    const centered = Math.abs(state.map.x) < .05 && Math.abs(state.map.y) < .05;
+    $('#mapExportPosSummary').textContent = `${Math.round(state.map.scale * 100)}% · ${centered ? 'по центру' : 'со сдвигом'}`;
+    $('#mapExportOverflow').checked = !!state.overflow; $('#mapExportOverflowOffset').value = String(state.overflowOffset); $('#mapExportOverflowOffsetOut').textContent = `${Math.round(state.overflowOffset)} мм`;
+  }
+  function syncSheetUI() {
+    const f = $('#mapExportFormat'), d = $('#mapExportDpi'), o = $('#mapExportOrientation'); if (!f) return;
+    f.value = state.format; d.value = String(state.dpi); o.value = state.orientation;
+    $('#mapExportMarginTop').value = String(Math.round(state.margins.t)); $('#mapExportMarginRight').value = String(Math.round(state.margins.r)); $('#mapExportMarginBottom').value = String(Math.round(state.margins.b)); $('#mapExportMarginLeft').value = String(Math.round(state.margins.l));
+    syncMapSummary(); syncFrameUI();
+  }
+  function syncFrameUI() {
+    const f = state.frame, ln = clamp(Math.round(Number(f.lines) || 1), 1, 3); if (!$('#mapExportFrameLines')) return;
+    $('#mapExportFrameLines').value = String(ln); $('#mapExportFrameColor').value = f.color || '';
+    $('#mapExportFrameMinute').checked = !!f.minute; $('#mapExportFrameSubdiv').checked = f.subdivisions !== false; $('#mapExportFrameCorners').checked = !!f.corners;
+    $('#mapExportFrameLabelsAll').checked = f.labels === 'all'; $('#mapExportFrameNeighbors').checked = !!f.neighbors; $('#mapExportFrameNomenclature').value = f.nomenclature || '';
+    $('#mapExportFrameWidth').value = String(f.width); $('#mapExportFrameWidthOut').textContent = `${fmtOne(f.width)} мм`;
+    $('#mapExportFrameInset').value = String(f.inset); $('#mapExportFrameInsetOut').textContent = `${fmtOne(f.inset)} мм`;
+    $('#mapExportFrameGap').value = String(f.gap); $('#mapExportFrameGapOut').textContent = `${fmtOne(f.gap)} мм`;
+    $('#mapExportFrameSummary').textContent = `${ln === 1 ? '1 линия' : ln === 2 ? '2 линии' : '3 линии'}${f.minute ? ' · минутная' : ''}`;
+  }
+  function syncGridUI() {
+    const g = state.grid; if (!$('#mapExportGridMode')) return;
+    $('#mapExportGridMode').value = g.mode; $('#mapExportGridStyle').value = g.style; $('#mapExportGridFormat').value = g.format; $('#mapExportGridLabelPos').value = g.labels;
+    $('#mapExportGridStepLon').value = String(g.stepLon); $('#mapExportGridStepLat').value = String(g.stepLat); $('#mapExportGridStepMeters').value = String(g.stepMeters);
+    $('#mapExportGridGeostepRow').hidden = g.mode !== 'geo'; $('#mapExportGridMeterStepWrap').hidden = g.mode === 'geo';
+    $('#mapExportGridRotation').value = String(g.rotation); $('#mapExportGridRotationOut').textContent = `${Math.round(g.rotation)}°`;
+  }
+  function syncTextUI() {
+    if (!$('#mapExportTitle')) return;
+    $('#mapExportTitle').value = state.title; $('#mapExportSubtitle').value = state.subtitle; $('#mapExportAuthor').value = state.author;
+    $('#mapExportCoordGridToggle').checked = state.show.coordGrid !== false;
+    $('#mapExportCoordFont').value = String(state.coordFont); $('#mapExportCoordFontOut').textContent = `${fmtOne(state.coordFont)} мм`;
+    $('#mapExportCoordFontFamily').value = state.coordFontFamily; $('#mapExportCoordWeight').value = String(state.coordWeight);
+    $$('#mapExportCoordPlaceSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mxCoordPlace === state.coordPlace)));
+    $('#mapExportCoordOffsetX').value = String(state.coordOffsetX); $('#mapExportCoordOffsetXOut').textContent = `${fmtOne(state.coordOffsetX)} мм`;
+    $('#mapExportCoordOffsetY').value = String(state.coordOffsetY); $('#mapExportCoordOffsetYOut').textContent = `${fmtOne(state.coordOffsetY)} мм`;
+  }
+  function syncChips() { $$('.mx-chips [data-mx-toggle]').forEach(btn => btn.setAttribute('aria-pressed', String(!!state.show[btn.dataset.mxToggle]))); }
+  function syncSegs() { $$('#mapExportCameraSeg button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.mxCamera === state.camera))); }
+  function syncControls() {
+    if (!dom) return;
+    syncTabs(); syncStyleUI(); syncSheetUI(); syncGridUI(); syncTextUI(); syncChips(); syncSegs(); updateMeta();
+    if (layout) syncObjectUI();
+  }
+
+  // ---------- color picker ----------
+  function initColorPicker() {
+    const sw = $('#mapExportColorSwatches'); if (!sw) return;
+    sw.replaceChildren();
+    for (const hex of COLOR_PRESETS) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'color-swatch'; b.dataset.color = hex; b.style.background = hex;
+      b.title = hex.toUpperCase(); b.setAttribute('aria-label', 'Цвет ' + hex.toUpperCase());
+      b.addEventListener('click', () => { setPickerDraftFromColor(hex); applyPickerPreview(); });
+      sw.append(b);
+    }
+    for (const [rowSel, attr] of [['#mapExportObjInkRow', 'ink'], ['#mapExportObjAccentRow', 'accent']]) {
+      const row = $(rowSel); if (!row) continue; row.replaceChildren();
+      for (const val of OBJ_COLOR_PRESETS) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'mini-swatch' + (val ? '' : ' is-auto');
+        b.dataset.val = val; b.title = val ? val.toUpperCase() : 'Авто, как в стиле'; b.setAttribute('aria-label', val ? `Цвет ${val.toUpperCase()}` : 'Авто, как в стиле');
+        if (val) b.style.background = val; else b.textContent = 'А';
+        b.addEventListener('click', () => {
+          if (!selected) return;
+          if (!colorPop.hidden) hideColorPickerSilent();
+          const cfg = objCfg(selected);
+          if (attr === 'ink') cfg.ink = val; else if (selected !== 'north' && selected !== 'watermark') cfg.accentColor = val;
+          render(); syncObjectUI(); saveState();
+        });
+        row.append(b);
+      }
+      const more = document.createElement('button'); more.type = 'button'; more.className = 'obj-color-more'; more.dataset.custom = attr;
+      more.title = 'Выбрать свой цвет'; more.setAttribute('aria-label', 'Выбрать свой цвет'); more.setAttribute('aria-haspopup', 'dialog'); more.setAttribute('aria-expanded', 'false');
+      const wheel = document.createElement('span'); wheel.className = 'obj-color-wheel'; wheel.setAttribute('aria-hidden', 'true'); more.append(wheel);
+      more.addEventListener('click', e => { e.stopPropagation(); openColorPicker(attr, more); });
+      row.append(more);
+    }
+  }
+  function pickerTargetValue(target = pickerTarget, owner = pickerOwner) {
+    if (target === 'paper') return state.paper || '';
+    if (!owner) return '';
+    const cfg = objCfg(owner); return target === 'ink' ? (cfg.ink || '') : (cfg.accentColor || '');
+  }
+  function pickerTargetInitialHex(target = pickerTarget, owner = pickerOwner) {
+    const cur = normHex(pickerTargetValue(target, owner)); if (cur) return cur;
+    const st = STYLES[state.style];
+    if (target === 'ink') return normHex(st.ink) || '#14232c'; if (target === 'accent') return normHex(st.accent) || '#1d6f8b';
+    return normHex(effectivePaper()) || '#ffffff';
+  }
+  function paintPicker() {
+    if (!dom) return; const hex = pickerDraft.hex, inp = $('#mapExportColorHex');
+    $('#mapExportColorPreview').style.background = hex;
+    if (document.activeElement !== inp) inp.value = hex.toUpperCase();
+    inp.classList.remove('is-invalid');
+    $$('.color-swatch', $('#mapExportColorSwatches')).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.color === hex)));
+    const sv = $('#mapExportColorSv'), th = $('#mapExportColorSvThumb');
+    sv.style.background = `hsl(${Math.round(pickerDraft.h)},100%,50%)`; th.style.left = `${pickerDraft.s * 100}%`; th.style.top = `${(1 - pickerDraft.v) * 100}%`;
+    $('#mapExportColorHue').value = String(Math.round(pickerDraft.h));
+  }
+  function setPickerDraftFromColor(hex) { const rgb = hexToRgb(hex); if (!rgb) return false; const hsv = rgbToHsv(rgb.r, rgb.g, rgb.b); pickerDraft = { h: hsv.h, s: hsv.s, v: hsv.v, hex: rgbToHex(rgb.r, rgb.g, rgb.b) }; paintPicker(); return true; }
+  function setPickerDraftFromHsv(h, s, v) { pickerDraft.h = ((h % 360) + 360) % 360; pickerDraft.s = clamp(s, 0, 1); pickerDraft.v = clamp(v, 0, 1); const rgb = hsvToRgb(pickerDraft.h, pickerDraft.s, pickerDraft.v); pickerDraft.hex = rgbToHex(rgb.r, rgb.g, rgb.b); paintPicker(); }
+  function setPickerTargetValue(target, owner, raw) {
+    const norm = normHex(raw); if (!norm) return;
+    if (target === 'paper') { const def = normHex(STYLES[state.style].paper); state.paper = norm === def ? null : norm; syncPaperUI(); }
+    else if (owner) { const cfg = objCfg(owner); if (target === 'ink') cfg.ink = norm; else if (target === 'accent') cfg.accentColor = norm; }
+  }
+  function applyPickerPreview() { const norm = normHex(pickerDraft.hex); if (!norm) return; setPickerTargetValue(pickerTarget, pickerOwner, norm); render(); if (pickerTarget !== 'paper') syncObjectUI(); }
+  function positionColorPop() {
+    if (!colorPop || colorPop.hidden) return; const anchor = pickerAnchor || $('#mapExportPaperPick'); if (!anchor) return;
+    const r = anchor.getBoundingClientRect(), w = colorPop.offsetWidth || 322, h = colorPop.offsetHeight || 360, gap = 10;
+    let left = r.left - w - gap; if (left < 8) left = r.right + gap; left = clamp(left, 8, Math.max(8, window.innerWidth - w - 8));
+    let top = r.top; if (top + h > window.innerHeight - 8) top = window.innerHeight - h - 8; top = Math.max(8, top);
+    colorPop.style.left = `${Math.round(left)}px`; colorPop.style.top = `${Math.round(top)}px`;
+  }
+  function openColorPicker(target = 'paper', anchor = null) {
+    if (!colorPop) return; if (!colorPop.hidden) hideColorPickerSilent();
+    pickerTarget = target; pickerAnchor = anchor || $('#mapExportPaperPick'); pickerOwner = target === 'paper' ? null : selected;
+    pickerOriginal = target === 'paper' ? state.paper : pickerTargetValue(target, pickerOwner);
+    const cur = pickerTargetInitialHex(target, pickerOwner);
+    pickerExpanded = target === 'paper' ? !COLOR_PRESETS.includes(cur) : true;
+    $('#mapExportColorMore').setAttribute('aria-expanded', String(pickerExpanded)); $('#mapExportColorHsv').hidden = !pickerExpanded;
+    $('#mapExportColorAuto').hidden = target === 'paper';
+    $('#mapExportColorTitle').textContent = target === 'paper' ? 'Цвет бумаги' : target === 'ink' ? 'Цвет текста / знака' : 'Цвет акцента';
+    setPickerDraftFromColor(cur); colorPop.hidden = false; if (pickerAnchor && pickerAnchor.setAttribute) pickerAnchor.setAttribute('aria-expanded', 'true'); positionColorPop();
+  }
+  function hideColorPickerSilent() {
+    if (!colorPop) return; colorPop.hidden = true;
+    if (pickerAnchor && pickerAnchor.setAttribute) pickerAnchor.setAttribute('aria-expanded', 'false');
+    const pp = $('#mapExportPaperPick'); if (pp) pp.setAttribute('aria-expanded', 'false');
+    pickerOriginal = null; pickerOwner = null; pickerTarget = 'paper'; pickerAnchor = null; if (svDragging) svDragging = false;
+  }
+  function closeColorPicker(commit) {
+    if (!colorPop || colorPop.hidden) return;
+    const target = pickerTarget, owner = pickerOwner, anchor = pickerAnchor || $('#mapExportPaperPick'), orig = pickerOriginal, draft = normHex(pickerDraft.hex);
+    colorPop.hidden = true; if (anchor && anchor.setAttribute) anchor.setAttribute('aria-expanded', 'false'); const pp = $('#mapExportPaperPick'); if (pp) pp.setAttribute('aria-expanded', 'false');
+    if (commit) { setPickerTargetValue(target, owner, draft); saveState(); }
+    else if (target === 'paper') { state.paper = orig; syncPaperUI(); }
+    else if (owner) { const cfg = objCfg(owner); if (target === 'ink') cfg.ink = orig || ''; else cfg.accentColor = orig || ''; }
+    pickerOriginal = null; pickerOwner = null; pickerTarget = 'paper'; pickerAnchor = null;
+    if (target === 'paper') syncPaperUI(); render(); syncObjectUI();
+    if (document.activeElement && colorPop.contains(document.activeElement) && anchor && anchor.focus) anchor.focus();
+  }
+  function applyPickerAuto() {
+    if (pickerTarget === 'paper' || !pickerOwner) return; const target = pickerTarget, owner = pickerOwner, anchor = pickerAnchor, cfg = objCfg(owner);
+    if (target === 'ink') cfg.ink = ''; else cfg.accentColor = ''; hideColorPickerSilent(); saveState(); render(); syncObjectUI();
+    if (anchor && anchor.focus) anchor.focus();
+  }
+
+  // ---------- object panel ----------
+  function applyObjectScale(key, desired) {
+    const base = layout && layout.base && layout.base[key], box = layout && layout.objects[key];
+    if (!base || !box || !viewDims) { state.scales[key] = clamp(desired, .55, 2.4); return; }
+    const ns = Math.round(clamp(desired, .55, 2.4) * 100) / 100, nw = base.w * ns, nh = base.h * ns;
+    const nx = clamp(Math.min(box.x, Math.max(0, viewDims.w - nw)), 0, Math.max(0, viewDims.w - nw));
+    const ny = clamp(Math.min(box.y, Math.max(0, viewDims.h - nh)), 0, Math.max(0, viewDims.h - nh));
+    state.scales[key] = ns; state.positions[key] = { x: nx / viewDims.w, y: ny / viewDims.h };
+  }
+  function commitObjectXY() {
+    if (!selected || !layout || !layout.objects[selected] || !viewDims) return;
+    const b = layout.objects[selected];
+    let x = parseFloat(String($('#mapExportObjX').value).replace(',', '.')), y = parseFloat(String($('#mapExportObjY').value).replace(',', '.'));
+    if (!Number.isFinite(x)) x = b.x; if (!Number.isFinite(y)) y = b.y;
+    x = clampAxis(x, b.w, viewDims.w); y = clampAxis(y, b.h, viewDims.h);
+    state.positions[selected] = { x: x / viewDims.w, y: y / viewDims.h }; saveState(); render(); syncObjectUI();
+  }
+  function renderLegendOrder(all) {
+    const list = $('#mapExportLegendItemsList'); if (!list) return;
+    const hidden = new Set(state.legendHidden || []), frag = document.createDocumentFragment();
+    all.forEach((sec, i) => {
+      const row = document.createElement('div'); row.className = 'legend-order-row' + (hidden.has(sec.id) ? ' is-hidden' : '');
+      const label = document.createElement('span'); label.className = 'legend-order-label'; label.textContent = sectionLabel(sec); label.title = sectionLabel(sec);
+      const mk = (action, text, title, disabled) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'legend-order-btn'; b.dataset.mxLegendAction = action; b.dataset.id = sec.id; b.textContent = text; b.title = title; b.setAttribute('aria-label', title); b.disabled = !!disabled; return b; };
+      row.append(label, mk('up', '↑', 'Поднять элемент выше', i === 0), mk('down', '↓', 'Опустить элемент ниже', i === all.length - 1), mk('toggle', hidden.has(sec.id) ? '○' : '◉', hidden.has(sec.id) ? 'Показать элемент' : 'Скрыть элемент', false));
+      frag.append(row);
+    });
+    list.replaceChildren(frag);
+  }
+  function syncSwatchRow(row, value) { if (!row) return; $$('.mini-swatch', row).forEach(b => b.setAttribute('aria-pressed', String((b.dataset.val || '') === (value || '')))); }
+  function syncObjectUI() {
+    if (!dom || !dom.dialog || typeof dom.dialog.querySelector !== 'function') return;
+    const avail = {}; for (const k of OBJ_KEYS) avail[k] = !!(layout && layout.objects && layout.objects[k]);
+    $$('#mapExportObjectPick [data-mx-select]').forEach(btn => { const k = btn.dataset.mxSelect; btn.disabled = !avail[k]; btn.setAttribute('aria-pressed', String(selected === k)); });
+    if (selected && !avail[selected]) selected = null;
+    if (!selected) { if (!colorPop.hidden && pickerTarget !== 'paper') hideColorPickerSilent(); $('#mapExportObjectEmpty').hidden = false; $('#mapExportObjectProps').hidden = true; return; }
+    const key = selected, b = layout.objects[key], cfg = objCfg(key);
+    if (!colorPop.hidden && pickerTarget !== 'paper' && pickerOwner !== key) hideColorPickerSilent();
+    $('#mapExportObjectEmpty').hidden = true; $('#mapExportObjectProps').hidden = false; $('#mapExportObjName').textContent = OBJ_LABELS[key] || key;
+    $('#mapExportObjMeta').textContent = `${fmtOne(b.w)} × ${fmtOne(b.h)} мм`;
+    $$('.obj-specific').forEach(el => { el.hidden = el.dataset.mxObjOnly !== key; });
+    const hasPanel = key === 'title' || key === 'legend' || key === 'scale' || key === 'watermark', hasAccent = key === 'title' || key === 'legend' || key === 'scale', hasFont = key === 'title' || key === 'legend' || key === 'scale';
+    $('#mapExportObjRadiusWrap').hidden = key === 'north'; $('#mapExportObjFillWrap').hidden = !hasPanel; $('#mapExportObjBorderWrap').hidden = !hasPanel;
+    $('#mapExportObjAccentWrap').hidden = key !== 'title' && key !== 'legend'; $('#mapExportObjInkWrap').hidden = false; $('#mapExportObjAccentColorWrap').hidden = !hasAccent; $('#mapExportObjFontWrap').hidden = !hasFont;
+    $('#mapExportObjVisible').checked = key === 'watermark' ? true : state.show[key] !== false; $('#mapExportObjVisible').disabled = key === 'watermark';
+    $('#mapExportObjLock').checked = !!cfg.locked;
+    const z = state.zOrder || DEFAULT_Z, zi = z.indexOf(key); $('#mapExportObjBack').disabled = zi <= 0; $('#mapExportObjFront').disabled = zi < 0 || zi >= z.length - 1;
+    $('#mapExportObjFill').checked = cfg.fill !== false; $('#mapExportObjBorder').checked = cfg.border !== false; $('#mapExportObjAccent').checked = cfg.accent !== false;
+    syncSwatchRow($('#mapExportObjInkRow'), cfg.ink); syncSwatchRow($('#mapExportObjAccentRow'), cfg.accentColor);
+    $$('.obj-color-more').forEach(btn => { const t = btn.dataset.custom, active = !!(t === 'ink' ? cfg.ink : (hasAccent && cfg.accentColor)); btn.classList.toggle('is-custom', active); btn.setAttribute('aria-expanded', String(!colorPop.hidden && pickerTarget === t && pickerOwner === key)); });
+    $('#mapExportObjFontFamily').value = cfg.font || 'auto'; $('#mapExportObjFontScale').value = String(cfg.fontScale || 100); $('#mapExportObjFontScaleOut').textContent = `Кегль ${cfg.fontScale || 100}%`;
+    if (key === 'title') {
+      const tc = STYLES[state.style].title; $('#mapExportObjTitleWeight').value = cfg.weight || 'auto'; $('#mapExportObjTitleAlign').value = cfg.align || 'auto';
+      $('#mapExportObjTitleItalic').checked = !!cfg.italic; $('#mapExportObjTitleUpper').checked = cfg.upper == null ? !!tc.upper : !!cfg.upper;
+      $('#mapExportObjTitleSub').checked = cfg.showSub !== false; $('#mapExportObjTitleAuthor').checked = cfg.showAuthor !== false;
+    } else if (key === 'legend') {
+      $('#mapExportObjLegendDensity').value = cfg.density || 'normal'; $('#mapExportObjLegendTitleScale').value = String(cfg.titleScale || 100); $('#mapExportObjLegendTitleScaleOut').textContent = `${cfg.titleScale || 100}%`;
+      $('#mapExportLegendTitleToggle').checked = state.legendTitle !== false; renderLegendOrder(lastLegendAll || []);
+    } else if (key === 'scale') {
+      const sc = state.scaleCfg; $('#mapExportObjScaleNumeric').checked = sc.numeric !== false; $('#mapExportObjScaleNamed').checked = !!sc.named; $('#mapExportObjScaleLinear').checked = sc.linear !== false; $('#mapExportObjScaleTransverse').checked = !!sc.transverse;
+      $('#mapExportScaleManualDenom').value = String(sc.manualDenom || 0);
+      const auto = renderCtx && renderCtx.autoDenom ? renderCtx.autoDenom : 10000; $('#mapExportScaleAutoInfo').textContent = `Авто: 1 : ${formatDenom(auto)}`;
+      const units = activeScaleUnits(); $('#mapExportScaleUnitM').checked = units.includes('m'); $('#mapExportScaleUnitKm').checked = units.includes('km'); $('#mapExportScaleUnitFt').checked = units.includes('ft'); $('#mapExportScaleUnitMi').checked = units.includes('mi'); $('#mapExportScaleUnitNmi').checked = units.includes('nmi');
+      $('#mapExportObjScaleStyle').value = cfg.barStyle || 'segmented'; $('#mapExportObjScaleSegments').value = String(clamp(Math.round(Number(cfg.segments) || 3), 2, 8)); $('#mapExportObjScaleSegmentsOut').textContent = $('#mapExportObjScaleSegments').value;
+      $('#mapExportObjScaleLabels').checked = cfg.labels !== false; $('#mapExportObjScaleTicks').checked = cfg.ticks !== false;
+    } else if (key === 'north') {
+      const nc = state.northCfg; $('#mapExportObjNorthVariant').value = cfg.variant || 'auto'; $('#mapExportObjNorthRing').checked = cfg.ring !== false; $('#mapExportObjNorthLetter').checked = cfg.letter !== false;
+      $('#mapExportObjNorthTrue').checked = nc.trueN !== false; $('#mapExportObjNorthMagnetic').checked = nc.magnetic !== false; $('#mapExportObjNorthGrid').checked = !!nc.gridN; $('#mapExportObjNorthDiagram').checked = !!nc.diagram;
+      const dec = renderDeclination || 0, conv = renderConvergence || 0;
+      $('#mapExportMagValue').textContent = `${dec >= 0 ? '+' : '−'}${fmtOne(Math.abs(dec))}° ${dec >= 0 ? 'В' : 'З'}`; $('#mapExportConvValue').textContent = `${conv >= 0 ? '+' : '−'}${fmtOne(Math.abs(conv))}°`;
+      $('#mapExportMagNote').textContent = `WMM2025 · ${GEO_DATE_LABEL} · по центру рамки; сходимость Web Mercator = 0.`;
+    } else if (key === 'watermark') {
+      $('#mapExportObjWatermarkLogo').value = String(cfg.logoScale || 100); $('#mapExportObjWatermarkLogoOut').textContent = `${cfg.logoScale || 100}%`;
+    }
+    if (key !== 'north') { const r = state.radii[key] != null ? state.radii[key] : defaultRadius(key, state.style); $('#mapExportObjRadius').value = String(r); $('#mapExportObjRadiusOut').textContent = fmtRadius(r); }
+    const sc = state.scales[key] || 1; $('#mapExportObjScale').value = String(Math.round(sc * 100)); $('#mapExportObjScaleOut').textContent = `${Math.round(sc * 100)}%`;
+    $('#mapExportObjX').max = String(Math.max(0, Math.round((viewDims.w - b.w) * 10) / 10)); $('#mapExportObjY').max = String(Math.max(0, Math.round((viewDims.h - b.h) * 10) / 10));
+    $('#mapExportObjX').value = String(round1(b.x)); $('#mapExportObjY').value = String(round1(b.y));
+  }
+
+  // ---------- pointer interaction: select / drag / snap ----------
+  function toMm(evt) { const r = dom.preview.getBoundingClientRect(), dims = pageDims(); return { x: (evt.clientX - r.left) / Math.max(1, r.width) * dims.w, y: (evt.clientY - r.top) / Math.max(1, r.height) * dims.h }; }
+  function hitOrder() { const z = Array.isArray(state.zOrder) && state.zOrder.length ? state.zOrder : DEFAULT_Z; return [...z].reverse(); }
+  function hitObject(p) {
+    if (!layout || !layout.objects) return null;
+    for (const key of hitOrder()) { const b = layout.objects[key]; if (!b) continue; if (p.x >= b.x - 1.3 && p.x <= b.x + b.w + 1.3 && p.y >= b.y - 1.3 && p.y <= b.y + b.h + 1.3) return key; }
+    return null;
+  }
+  function snapAxis(raw, ownSize, targets, gridOn) {
+    if (gridOn) return { v: Math.round(raw / 5) * 5, guide: null };
+    let best = null;
+    for (const t of targets) for (const off of [0, ownSize / 2, ownSize]) {
+      const delta = t - (raw + off);
+      if (Math.abs(delta) <= 1.35 && (!best || Math.abs(delta) < Math.abs(best.delta))) best = { delta, guide: t };
+    }
+    return best ? { v: raw + best.delta, guide: best.guide } : { v: raw, guide: null };
+  }
+  function beginDrag(key, p) {
+    const b = layout && layout.objects[key]; if (!b || objCfg(key).locked) { dragging = null; return; }
+    dragging = { key, start: p, orig: { x: b.x, y: b.y, w: b.w, h: b.h } };
+    try { dom.preview.setPointerCapture(dom._pointerId || 1); } catch {}
+  }
+  function bindPointer() {
+    const canvas = dom.preview;
+    canvas.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      const p = toMm(e), key = hitObject(p);
+      selected = key; hoverKey = null; guides = null;
+      if (key) {
+        dragging = { key, start: p, orig: { ...layout.objects[key] }, pointerId: e.pointerId };
+        if (objCfg(key).locked) dragging = null;
+        if (dragging) { try { canvas.setPointerCapture(e.pointerId); } catch {} }
+        dom._pointerId = e.pointerId;
+      }
+      syncObjectUI(); render(); e.preventDefault();
+    });
+    canvas.addEventListener('pointermove', e => {
+      const p = toMm(e);
+      if (dragging) {
+        const d = dragging, F = layout.F, W = viewDims.w, H = viewDims.h, b = d.orig;
+        let nx = clampAxis(b.x + (p.x - d.start.x), b.w, W), ny = clampAxis(b.y + (p.y - d.start.y), b.h, H);
+        if (!e.altKey) {
+          const xT = [F.x, F.x + F.w / 2, F.x + F.w, W / 2], yT = [F.y, F.y + F.h / 2, F.y + F.h, H / 2];
+          for (const k of OBJ_KEYS) { if (k === d.key) continue; const o = layout.objects[k]; if (!o) continue; xT.push(o.x, o.x + o.w / 2, o.x + o.w); yT.push(o.y, o.y + o.h / 2, o.y + o.h); }
+          const sx = snapAxis(nx, b.w, xT, state.show.grid), sy = snapAxis(ny, b.h, yT, state.show.grid);
+          nx = clampAxis(sx.v, b.w, W); ny = clampAxis(sy.v, b.h, H); guides = { x: sx.guide, y: sy.guide };
+        } else guides = null;
+        state.positions[d.key] = { x: nx / W, y: ny / H };
+        $('#mapExportObjX').value = String(round1(nx)); $('#mapExportObjY').value = String(round1(ny));
+        render(); return;
+      }
+      const key = hitObject(p);
+      if (key !== hoverKey) { hoverKey = key; render(); }
+      canvas.style.cursor = key ? (objCfg(key).locked ? 'default' : 'grab') : 'default';
+    });
+    const endDrag = e => {
+      if (!dragging) return;
+      dragging = null; guides = null; saveState();
+      try { if (e && canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); } catch {}
+      render(); syncObjectUI();
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+    canvas.addEventListener('pointerleave', () => { if (!dragging && hoverKey) { hoverKey = null; render(); } });
+  }
+
+  // ---------- events ----------
+  function bindEvents() {
+    const on = (sel, ev, fn) => { const el = $(sel); if (el) el.addEventListener(ev, fn); };
+    const commit = (syncObj = true) => { saveState(); render(); if (syncObj) syncObjectUI(); };
+    const tabs = $('#mapExportTabs');
+    tabs.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-mx-tab]'); if (!btn) return;
+      state.view = btn.dataset.mxTab; syncTabs(); if (state.view === 'object') syncObjectUI(); saveState();
+    });
+    tabs.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const order = ['style', 'sheet', 'map', 'text', 'object'], i = order.indexOf(state.view);
+      state.view = order[(i + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length]; syncTabs(); if (state.view === 'object') syncObjectUI(); saveState();
+      const active = $(`#mapExportTabs button[data-mx-tab="${state.view}"]`); if (active) active.focus(); e.preventDefault();
+    });
+
+    // стиль, бумага, тонирование
+    on('#mapExportPaperPick', 'click', () => { if (!colorPop.hidden && pickerTarget === 'paper') closeColorPicker(false); else openColorPicker('paper', $('#mapExportPaperPick')); });
+    on('#mapExportPaperReset', 'click', () => { hideColorPickerSilent(); state.paper = null; syncStyleUI(); commit(); });
+    on('#mapExportTint', 'input', () => { state.mapTint = clamp(Number($('#mapExportTint').value) || 0, 0, 100); $('#mapExportTintOut').textContent = `${state.mapTint}%`; render(); saveState(); });
+    on('#mapExportColorMore', 'click', () => { pickerExpanded = !pickerExpanded; $('#mapExportColorHsv').hidden = !pickerExpanded; $('#mapExportColorMore').setAttribute('aria-expanded', String(pickerExpanded)); paintPicker(); positionColorPop(); });
+    on('#mapExportColorCancel', 'click', () => closeColorPicker(false));
+    on('#mapExportColorApply', 'click', () => closeColorPicker(true));
+    on('#mapExportColorAuto', 'click', applyPickerAuto);
+    on('#mapExportColorHex', 'input', () => { const norm = normHex($('#mapExportColorHex').value); if (norm) { setPickerDraftFromColor(norm); applyPickerPreview(); } else $('#mapExportColorHex').classList.add('is-invalid'); });
+    on('#mapExportColorHex', 'keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const norm = normHex($('#mapExportColorHex').value); if (norm) { setPickerDraftFromColor(norm); applyPickerPreview(); closeColorPicker(true); } else $('#mapExportColorHex').classList.add('is-invalid'); });
+    const sv = $('#mapExportColorSv'), svFrom = e => { const r = sv.getBoundingClientRect(); setPickerDraftFromHsv(pickerDraft.h, clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 1), clamp(1 - (e.clientY - r.top) / Math.max(1, r.height), 0, 1)); applyPickerPreview(); };
+    sv.addEventListener('pointerdown', e => { if (e.button !== 0) return; svDragging = true; try { sv.setPointerCapture(e.pointerId); } catch {} svFrom(e); e.preventDefault(); });
+    sv.addEventListener('pointermove', e => { if (svDragging) { svFrom(e); e.preventDefault(); } });
+    const endSv = e => { if (!svDragging) return; svDragging = false; try { if (e && sv.hasPointerCapture(e.pointerId)) sv.releasePointerCapture(e.pointerId); } catch {} };
+    sv.addEventListener('pointerup', endSv); sv.addEventListener('pointercancel', endSv);
+    on('#mapExportColorHue', 'input', () => { setPickerDraftFromHsv(Number($('#mapExportColorHue').value) || 0, pickerDraft.s, pickerDraft.v); applyPickerPreview(); });
+    document.addEventListener('click', e => {
+      if (!colorPop || colorPop.hidden) return;
+      if (!e.target.closest('#mapExportColorPop') && !e.target.closest('#mapExportPaperPick') && !e.target.closest('.obj-color-more')) closeColorPicker(false);
+    });
+
+    // камера / обновить / сброс
+    $('#mapExportCameraSeg').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-mx-camera]'); if (!btn || state.camera === btn.dataset.mxCamera) return;
+      state.camera = btn.dataset.mxCamera; saveState(); syncSegs(); refreshView(true);
+    });
+    on('#mapExportRefresh', 'click', () => refreshView(true));
+    on('#mapExportResetLayout', 'click', () => { state.positions = {}; state.scales = { title: 1, legend: 1, north: 1, scale: 1, watermark: 1 }; selected = null; hoverKey = null; guides = null; dragging = null; saveState(); render(); syncObjectUI(); });
+    $$('.mx-chips [data-mx-toggle]').forEach(btn => btn.addEventListener('click', () => {
+      const key = btn.dataset.mxToggle; state.show[key] = !state.show[key];
+      if (!state.show[key] && ['title', 'legend', 'north', 'scale'].includes(key) && selected === key) selected = null;
+      saveState(); syncChips(); render(); syncObjectUI();
+    }));
+
+    // лист и положение карты
+    on('#mapExportFormat', 'change', () => { state.format = pick($('#mapExportFormat').value, Object.keys(PAPER), 'A4'); clampMarginsForPage(); saveState(); syncSheetUI(); render(); syncObjectUI(); });
+    on('#mapExportOrientation', 'change', () => { state.orientation = pick($('#mapExportOrientation').value, ['portrait', 'landscape'], 'portrait'); clampMarginsForPage(); saveState(); syncSheetUI(); render(); syncObjectUI(); });
+    on('#mapExportDpi', 'change', () => { state.dpi = pick(Number($('#mapExportDpi').value), [150, 300], 300); saveState(); updateMeta(); });
+    for (const [side, sel] of [['t', '#mapExportMarginTop'], ['r', '#mapExportMarginRight'], ['b', '#mapExportMarginBottom'], ['l', '#mapExportMarginLeft']]) {
+      on(sel, 'change', () => {
+        const input = $(sel), dims = pageDims(), horizontal = side === 'l' || side === 'r', opp = side === 'l' ? state.margins.r : side === 'r' ? state.margins.l : side === 't' ? state.margins.b : state.margins.t;
+        const allowed = Math.max(0, Math.min(100, Math.floor((horizontal ? dims.w : dims.h) * .72 - opp)));
+        const v = clamp(Math.round(Number(input.value) || 0), 0, allowed); state.margins[side] = v; input.value = String(v); saveState(); render(); syncObjectUI();
+      });
+    }
+    on('#mapExportShiftX', 'input', () => { state.map.x = clamp(Number($('#mapExportShiftX').value) || 0, -100, 100); syncMapSummary(); render(); saveState(); });
+    on('#mapExportShiftY', 'input', () => { state.map.y = clamp(Number($('#mapExportShiftY').value) || 0, -100, 100); syncMapSummary(); render(); saveState(); });
+    on('#mapExportMapScale', 'input', () => { state.map.scale = num2($('#mapExportMapScale').value, 1, 1, 3); syncMapSummary(); render(); saveState(); });
+    on('#mapExportResetMap', 'click', () => { state.map = { x: 0, y: 0, scale: 1 }; saveState(); syncMapSummary(); render(); });
+    on('#mapExportOverflow', 'change', () => { state.overflow = $('#mapExportOverflow').checked; saveState(); syncMapSummary(); render(); });
+    on('#mapExportOverflowOffset', 'input', () => { state.overflowOffset = clamp(Number($('#mapExportOverflowOffset').value) || 0, 0, 25); $('#mapExportOverflowOffsetOut').textContent = `${Math.round(state.overflowOffset)} мм`; saveState(); render(); });
+
+    // рамка
+    on('#mapExportFrameLines', 'change', () => { state.frame.lines = clamp(Math.round(Number($('#mapExportFrameLines').value) || 1), 1, 3); saveState(); syncFrameUI(); render(); });
+    on('#mapExportFrameColor', 'change', () => { state.frame.color = normHex($('#mapExportFrameColor').value) || ''; saveState(); render(); });
+    on('#mapExportFrameMinute', 'change', () => { state.frame.minute = $('#mapExportFrameMinute').checked; saveState(); syncFrameUI(); render(); });
+    on('#mapExportFrameSubdiv', 'change', () => { state.frame.subdivisions = $('#mapExportFrameSubdiv').checked; saveState(); render(); });
+    on('#mapExportFrameCorners', 'change', () => { state.frame.corners = $('#mapExportFrameCorners').checked; saveState(); render(); });
+    on('#mapExportFrameLabelsAll', 'change', () => { state.frame.labels = $('#mapExportFrameLabelsAll').checked ? 'all' : 'top-left'; saveState(); render(); });
+    on('#mapExportFrameNeighbors', 'change', () => { state.frame.neighbors = $('#mapExportFrameNeighbors').checked; saveState(); render(); });
+    on('#mapExportFrameNomenclature', 'input', () => { state.frame.nomenclature = $('#mapExportFrameNomenclature').value.slice(0, 24); saveState(); render(); });
+    on('#mapExportFrameWidth', 'input', () => { state.frame.width = clamp(Number($('#mapExportFrameWidth').value) || .5, .2, 2); $('#mapExportFrameWidthOut').textContent = `${fmtOne(state.frame.width)} мм`; render(); saveState(); });
+    on('#mapExportFrameInset', 'input', () => { state.frame.inset = clamp(Number($('#mapExportFrameInset').value) || 0, 0, 8); $('#mapExportFrameInsetOut').textContent = `${fmtOne(state.frame.inset)} мм`; render(); saveState(); });
+    on('#mapExportFrameGap', 'input', () => { state.frame.gap = clamp(Number($('#mapExportFrameGap').value) || 1.5, .8, 5); $('#mapExportFrameGapOut').textContent = `${fmtOne(state.frame.gap)} мм`; render(); saveState(); });
+
+    // сетка
+    on('#mapExportGridMode', 'change', () => { state.grid.mode = pick($('#mapExportGridMode').value, ['geo', 'rect', 'utm', 'gk'], 'geo'); saveState(); syncGridUI(); render(); });
+    on('#mapExportGridStyle', 'change', () => { state.grid.style = pick($('#mapExportGridStyle').value, ['solid', 'dashed', 'cross'], 'solid'); saveState(); render(); });
+    on('#mapExportGridFormat', 'change', () => { state.grid.format = pick($('#mapExportGridFormat').value, ['dd', 'dms', 'ddm'], 'dd'); saveState(); render(); });
+    on('#mapExportGridLabelPos', 'change', () => { state.grid.labels = $('#mapExportGridLabelPos').value === 'all' ? 'all' : 'top-left'; saveState(); render(); });
+    on('#mapExportGridStepLon', 'change', () => { state.grid.stepLon = clamp(Number($('#mapExportGridStepLon').value) || 0, 0, 30); $('#mapExportGridStepLon').value = String(state.grid.stepLon); saveState(); render(); });
+    on('#mapExportGridStepLat', 'change', () => { state.grid.stepLat = clamp(Number($('#mapExportGridStepLat').value) || 0, 0, 30); $('#mapExportGridStepLat').value = String(state.grid.stepLat); saveState(); render(); });
+    on('#mapExportGridStepMeters', 'change', () => { state.grid.stepMeters = clamp(Math.round(Number($('#mapExportGridStepMeters').value) || 50), 1, 500); $('#mapExportGridStepMeters').value = String(state.grid.stepMeters); saveState(); render(); });
+    on('#mapExportGridRotation', 'input', () => { state.grid.rotation = clamp(Number($('#mapExportGridRotation').value) || 0, -90, 90); $('#mapExportGridRotationOut').textContent = `${Math.round(state.grid.rotation)}°`; render(); saveState(); });
+
+    // подписи и координаты
+    for (const [key, sel] of [['title', '#mapExportTitle'], ['subtitle', '#mapExportSubtitle'], ['author', '#mapExportAuthor']]) on(sel, 'input', () => { state[key] = $(sel).value.slice(0, MAX_TEXT); saveState(); render(); if (selected === 'title') syncObjectUI(); });
+    on('#mapExportCoordGridToggle', 'change', () => { state.show.coordGrid = $('#mapExportCoordGridToggle').checked; saveState(); render(); });
+    on('#mapExportCoordFont', 'input', () => { state.coordFont = clamp(Number($('#mapExportCoordFont').value) || 2.1, 1.2, 3.6); $('#mapExportCoordFontOut').textContent = `${fmtOne(state.coordFont)} мм`; render(); saveState(); });
+    on('#mapExportCoordFontFamily', 'change', () => { state.coordFontFamily = pick($('#mapExportCoordFontFamily').value, ['auto', 'sans', 'serif', 'mono', 'cond'], 'auto'); saveState(); render(); });
+    on('#mapExportCoordWeight', 'change', () => { state.coordWeight = pick(Number($('#mapExportCoordWeight').value), [400, 600, 700], 600); saveState(); render(); });
+    on('#mapExportCoordPlaceSeg', 'click', e => { const btn = e.target.closest('button[data-mx-coord-place]'); if (!btn) return; state.coordPlace = btn.dataset.mxCoordPlace === 'frame' ? 'frame' : 'inside'; saveState(); syncTextUI(); render(); });
+    on('#mapExportCoordOffsetX', 'input', () => { state.coordOffsetX = clamp(Number($('#mapExportCoordOffsetX').value) || 0, -40, 40); $('#mapExportCoordOffsetXOut').textContent = `${fmtOne(state.coordOffsetX)} мм`; render(); saveState(); });
+    on('#mapExportCoordOffsetY', 'input', () => { state.coordOffsetY = clamp(Number($('#mapExportCoordOffsetY').value) || 0, -40, 40); $('#mapExportCoordOffsetYOut').textContent = `${fmtOne(state.coordOffsetY)} мм`; render(); saveState(); });
+
+    // объект
+    on('#mapExportObjectPick', 'click', e => { const btn = e.target.closest('button[data-mx-select]'); if (!btn || btn.disabled) return; selected = btn.dataset.mxSelect; hoverKey = null; guides = null; syncObjectUI(); render(); });
+    on('#mapExportObjRadius', 'input', () => { if (!selected || selected === 'north') return; state.radii[selected] = Number($('#mapExportObjRadius').value) || 0; $('#mapExportObjRadiusOut').textContent = fmtRadius(state.radii[selected]); render(); saveState(); });
+    on('#mapExportObjScale', 'input', () => { if (!selected) return; applyObjectScale(selected, (Number($('#mapExportObjScale').value) || 100) / 100); const pct = Math.round(state.scales[selected] * 100); $('#mapExportObjScale').value = String(pct); $('#mapExportObjScaleOut').textContent = `${pct}%`; render(); });
+    on('#mapExportObjScale', 'change', () => saveState());
+    on('#mapExportObjX', 'change', commitObjectXY); on('#mapExportObjY', 'change', commitObjectXY);
+    on('#mapExportObjReset', 'click', () => {
+      if (!selected) return; const key = selected; delete state.positions[key]; state.scales[key] = 1; state.objStyles[key] = defaultObjStyles()[key]; if (key !== 'north') state.radii[key] = defaultRadius(key, state.style);
+      if (key === 'legend') { state.legendOrder = []; state.legendHidden = []; state.legendTitle = true; }
+      if (key === 'scale') state.scaleCfg = { numeric: true, named: false, linear: true, transverse: false, units: ['km'], manualDenom: 0 };
+      if (key === 'north') state.northCfg = { trueN: true, magnetic: true, gridN: false, diagram: false };
+      guides = null; dragging = null; hoverKey = null; saveState(); render(); syncObjectUI();
+    });
+    on('#mapExportObjVisible', 'change', () => { if (!selected || selected === 'watermark') return; state.show[selected] = $('#mapExportObjVisible').checked; saveState(); syncChips(); render(); syncObjectUI(); });
+    on('#mapExportObjLock', 'change', () => { if (selected) { objCfg(selected).locked = $('#mapExportObjLock').checked; saveState(); render(); } });
+    const moveLayer = front => { if (!selected) return; const z = [...(state.zOrder || DEFAULT_Z)], i = z.indexOf(selected); if (i < 0) return; z.splice(i, 1); if (front) z.push(selected); else z.unshift(selected); state.zOrder = z; saveState(); render(); syncObjectUI(); };
+    on('#mapExportObjFront', 'click', () => moveLayer(true)); on('#mapExportObjBack', 'click', () => moveLayer(false));
+    $$('.obj-align-grid [data-mx-align]').forEach(btn => btn.addEventListener('click', () => {
+      if (!selected || !layout || !layout.objects[selected] || !layout.F || !viewDims) return;
+      const b = layout.objects[selected], F = layout.F, a = btn.dataset.mxAlign; let x = b.x, y = b.y;
+      if (a === 'left') x = F.x; else if (a === 'hcenter') x = F.x + (F.w - b.w) / 2; else if (a === 'right') x = F.x + F.w - b.w;
+      else if (a === 'top') y = F.y; else if (a === 'vcenter') y = F.y + (F.h - b.h) / 2; else if (a === 'bottom') y = F.y + F.h - b.h;
+      x = clampAxis(x, b.w, viewDims.w); y = clampAxis(y, b.h, viewDims.h); state.positions[selected] = { x: x / viewDims.w, y: y / viewDims.h }; saveState(); render(); syncObjectUI();
+    }));
+    on('#mapExportObjFill', 'change', () => { if (selected) { objCfg(selected).fill = $('#mapExportObjFill').checked; saveState(); render(); } });
+    on('#mapExportObjBorder', 'change', () => { if (selected) { objCfg(selected).border = $('#mapExportObjBorder').checked; saveState(); render(); } });
+    on('#mapExportObjAccent', 'change', () => { if (selected) { objCfg(selected).accent = $('#mapExportObjAccent').checked; saveState(); render(); } });
+    on('#mapExportObjFontFamily', 'change', () => { if (!selected) return; objCfg(selected).font = $('#mapExportObjFontFamily').value; saveState(); render(); syncObjectUI(); });
+    on('#mapExportObjFontScale', 'input', () => { if (!selected) return; const v = clamp(Number($('#mapExportObjFontScale').value) || 100, 70, 160); objCfg(selected).fontScale = v; $('#mapExportObjFontScaleOut').textContent = `Кегль ${v}%`; render(); saveState(); syncObjectUI(); });
+    for (const [prop, sel] of [['weight', '#mapExportObjTitleWeight'], ['align', '#mapExportObjTitleAlign'], ['italic', '#mapExportObjTitleItalic'], ['upper', '#mapExportObjTitleUpper'], ['showSub', '#mapExportObjTitleSub'], ['showAuthor', '#mapExportObjTitleAuthor']]) {
+      on(sel, 'change', () => { if (selected !== 'title') return; const cfg = objCfg('title'), el = $(sel); cfg[prop] = el.type === 'checkbox' ? el.checked : el.value; saveState(); render(); syncObjectUI(); });
+    }
+    on('#mapExportObjLegendDensity', 'change', () => { if (selected !== 'legend') return; objCfg('legend').density = $('#mapExportObjLegendDensity').value; saveState(); render(); syncObjectUI(); });
+    on('#mapExportObjLegendTitleScale', 'input', () => { if (selected !== 'legend') return; const v = clamp(Number($('#mapExportObjLegendTitleScale').value) || 100, 70, 150); objCfg('legend').titleScale = v; $('#mapExportObjLegendTitleScaleOut').textContent = `${v}%`; render(); saveState(); syncObjectUI(); });
+    on('#mapExportLegendTitleToggle', 'change', () => { state.legendTitle = $('#mapExportLegendTitleToggle').checked; saveState(); render(); });
+    on('#mapExportLegendItemsList', 'click', e => {
+      const btn = e.target.closest('button[data-mx-legend-action]'); if (!btn) return;
+      const action = btn.dataset.mxLegendAction, id = btn.dataset.id, all = lastLegendAll || [], hidden = new Set(state.legendHidden || []);
+      if (action === 'toggle') { if (hidden.has(id)) hidden.delete(id); else hidden.add(id); state.legendHidden = [...hidden]; }
+      else {
+        const ids = all.map(s => s.id), i = ids.indexOf(id), j = action === 'up' ? i - 1 : i + 1; if (i < 0 || j < 0 || j >= ids.length) return;
+        [ids[i], ids[j]] = [ids[j], ids[i]]; state.legendOrder = ids;
+      }
+      saveState(); render(); syncObjectUI();
+    });
+    const renderScaleSettings = () => { if (!activeScaleUnits().length && state.scaleCfg.linear !== false) { state.scaleCfg.units = ['km']; } saveState(); render(); syncObjectUI(); };
+    on('#mapExportObjScaleNumeric', 'change', () => { state.scaleCfg.numeric = $('#mapExportObjScaleNumeric').checked; renderScaleSettings(); });
+    on('#mapExportObjScaleNamed', 'change', () => { state.scaleCfg.named = $('#mapExportObjScaleNamed').checked; renderScaleSettings(); });
+    on('#mapExportObjScaleLinear', 'change', () => { state.scaleCfg.linear = $('#mapExportObjScaleLinear').checked; renderScaleSettings(); });
+    on('#mapExportObjScaleTransverse', 'change', () => { state.scaleCfg.transverse = $('#mapExportObjScaleTransverse').checked; renderScaleSettings(); });
+    on('#mapExportScaleManualDenom', 'change', () => { state.scaleCfg.manualDenom = clamp(Math.round(Number($('#mapExportScaleManualDenom').value) || 0), 0, 80000000); renderScaleSettings(); });
+    for (const [unit, sel] of [['m', '#mapExportScaleUnitM'], ['km', '#mapExportScaleUnitKm'], ['ft', '#mapExportScaleUnitFt'], ['mi', '#mapExportScaleUnitMi'], ['nmi', '#mapExportScaleUnitNmi']]) {
+      on(sel, 'change', () => { const set = new Set(activeScaleUnits()); if ($(sel).checked) set.add(unit); else set.delete(unit); state.scaleCfg.units = SCALE_UNIT_ORDER.filter(u => set.has(u)); renderScaleSettings(); });
+    }
+    on('#mapExportObjScaleStyle', 'change', () => { if (selected !== 'scale') return; objCfg('scale').barStyle = $('#mapExportObjScaleStyle').value; saveState(); render(); });
+    on('#mapExportObjScaleSegments', 'input', () => { if (selected !== 'scale') return; const v = clamp(Math.round(Number($('#mapExportObjScaleSegments').value) || 3), 2, 8); objCfg('scale').segments = v; $('#mapExportObjScaleSegmentsOut').textContent = String(v); render(); saveState(); });
+    on('#mapExportObjScaleLabels', 'change', () => { if (selected !== 'scale') return; objCfg('scale').labels = $('#mapExportObjScaleLabels').checked; saveState(); render(); });
+    on('#mapExportObjScaleTicks', 'change', () => { if (selected !== 'scale') return; objCfg('scale').ticks = $('#mapExportObjScaleTicks').checked; saveState(); render(); });
+    on('#mapExportObjNorthVariant', 'change', () => { if (selected !== 'north') return; objCfg('north').variant = $('#mapExportObjNorthVariant').value; saveState(); render(); syncObjectUI(); });
+    on('#mapExportObjNorthRing', 'change', () => { if (selected !== 'north') return; objCfg('north').ring = $('#mapExportObjNorthRing').checked; saveState(); render(); });
+    on('#mapExportObjNorthLetter', 'change', () => { if (selected !== 'north') return; objCfg('north').letter = $('#mapExportObjNorthLetter').checked; saveState(); render(); });
+    on('#mapExportObjNorthTrue', 'change', () => { state.northCfg.trueN = $('#mapExportObjNorthTrue').checked; saveState(); render(); });
+    on('#mapExportObjNorthMagnetic', 'change', () => { state.northCfg.magnetic = $('#mapExportObjNorthMagnetic').checked; saveState(); render(); });
+    on('#mapExportObjNorthGrid', 'change', () => { state.northCfg.gridN = $('#mapExportObjNorthGrid').checked; saveState(); render(); });
+    on('#mapExportObjNorthDiagram', 'change', () => { state.northCfg.diagram = $('#mapExportObjNorthDiagram').checked; saveState(); render(); syncObjectUI(); });
+    on('#mapExportObjWatermarkLogo', 'input', () => { if (selected !== 'watermark') return; const v = clamp(Number($('#mapExportObjWatermarkLogo').value) || 100, 70, 140); objCfg('watermark').logoScale = v; $('#mapExportObjWatermarkLogoOut').textContent = `${v}%`; render(); saveState(); });
+
+    // закрытие / скачивание
+    dom.close.addEventListener('click', () => close());
+    dom.cancel.addEventListener('click', () => close());
+    dom.refresh.addEventListener('click', () => refreshView(true));
+    dom.download.addEventListener('click', () => downloadPng());
+    window.addEventListener('resize', () => { positionColorPop(); });
+    bindPointer();
+  }
+
+  // ---------- export / dialog lifecycle ----------
+  function onDialogClose() {
+    if (dom && dom.dialog.open) return;
+    viewSeq++; snapshot = null; selected = null; hoverKey = null; dragging = null; guides = null; layout = null; viewDims = null; renderCtx = null;
+    lastComposition = { labels: [], topo: null, legend: null, grid: false, gridLabel: 'Координатная сетка', elevation: null }; lastLegendModel = null; lastLegendAll = [];
+    if (cancelCapture) { cancelCapture(); cancelCapture = null; }
+    if (!dom) return;
+    hideColorPickerSilent(); dom.loading.hidden = true; dom.refresh.disabled = false; dom.download.disabled = true;
+    dom.preview.width = 0; dom.preview.height = 0;
+    if (!exportBusy) syncStatus('Готово', false);
+  }
+  async function exportBlob() {
+    const frame = snapshot;
+    if (!frame || frame.token !== viewSeq) throw new Error('Дождитесь снимка карты или обновите вид');
+    const dims = pageDims(), p = pxDims(), canvas = document.createElement('canvas');
+    canvas.width = p.w; canvas.height = p.h;
+    const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('Canvas 2D недоступен');
+    ctx.setTransform(p.w / dims.w, 0, 0, p.h / dims.h, 0, 0);
+    drawPage(ctx, dims.w, dims.h, { preview: false, snap: frame });
+    return await new Promise((resolve, reject) => {
+      try {
+        canvas.toBlob(blob => { if (frame.token !== viewSeq) reject(new Error('Вид изменился')); else if (blob) resolve(blob); else reject(new Error('Не удалось сформировать PNG')); }, 'image/png');
+      } catch (err) { reject(err); }
+    });
+  }
+  function fileName(cfg = state) {
+    const fmt = pick(cfg.format, Object.keys(PAPER), 'A4').replace(/[^A-Za-z0-9_-]/g, '') || 'A4';
+    const orientation = cfg.orientation === 'landscape' ? 'landscape' : 'portrait';
+    return ('geoloom-map-' + fmt + '-' + orientation + '.png').replace(/[^A-Za-z0-9_.-]/g, '');
+  }
+  async function downloadPng() {
+    if (exportBusy || !snapshot || !dom) return;
+    const token = viewSeq;
+    exportBusy = true; dom.download.disabled = true; syncStatus('Рендер PNG…', true);
+    try {
+      const name = fileName();
+      const blob = await exportBlob(); if (token !== viewSeq) return;
+      const url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = name; a.style.display = 'none'; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      syncStatus('PNG передан для сохранения', false);
+    } catch (err) {
+      if (token !== viewSeq) return; syncStatus('Ошибка экспорта', false);
+      try { if (typeof notify === 'function') notify('Не удалось сохранить PNG: ' + (err && err.message ? err.message : 'ошибка')); } catch {}
+    } finally {
+      exportBusy = false;
+      if (dom) { dom.download.disabled = !snapshot || viewSeq !== token; if (!dom.dialog.open) syncStatus('Готово', false); }
+      render();
+    }
+  }
+  function snapshotInfo() {
+    if (!snapshot) return { width: 0, height: 0, ready: false, blankRatio: 1, bearing: 0, northUp: true, camera: null, pitch: null, reliefActive: false, center: null };
+    return {
+      width: snapshot.canvas.width, height: snapshot.canvas.height, ready: true, blankRatio: snapshot.empty, credits: snapshot.credits, metersPerPixel: snapshot.metersPerPixel,
+      cssWidth: snapshot.cssW, cssHeight: snapshot.cssH, dpr: snapshot.dpr, zoom: snapshot.zoom, center: snapshot.center ? [...snapshot.center] : null,
+      bearing: 0, pitch: snapshot.pitch || 0, camera: snapshot.camera || 'top', reliefActive: !!snapshot.reliefActive, northUp: true
+    };
+  }
+  function currentLegendModel() {
+    if (lastLegendModel) return JSON.parse(JSON.stringify(lastLegendModel));
+    return { title: 'Легенда', subtitle: '', rows: [], entries: [], sections: [], all: [], topoActive: false, grid: false, gridLabel: 'Координатная сетка', elevation: null, labels: [] };
+  }
+  function labels() { return lastComposition.labels.slice(); }
+  function info() { return { settings: publicState(), snapshot: snapshotInfo(), legend: currentLegendModel(), labels: labels() }; }
+  function renderPreview() { if (dom) { syncControls(); render(); } }
+  function open() {
+    const d = buildDom();
+    if (!d.dialog.open) {
+      try { if (typeof d.dialog.showModal === 'function') d.dialog.showModal(); else d.dialog.setAttribute('open', ''); }
+      catch { d.dialog.setAttribute('open', ''); }
+    }
+    syncControls(); render();
     return refreshView(true);
   }
-  function close(){
-    if(!dom||!dom.dialog)return;
-    if(dom.dialog.open){
-      snapshot=null;viewSeq++;dom.download.disabled=true;
-      try{dom.dialog.close()}catch{
-        dom.dialog.removeAttribute('open');
-        onDialogClose();
-      }
+  function close() {
+    if (!dom || !dom.dialog) return;
+    if (dom.dialog.open) {
+      snapshot = null; viewSeq++; dom.download.disabled = true;
+      try { dom.dialog.close(); } catch { dom.dialog.removeAttribute('open'); onDialogClose(); }
     }
   }
 
   buildDom();
-  window.MapExport={open,close,state:()=>({...settings}),renderPreview,exportBlob:()=>exportBlob(),snapshotInfo,legendModel:currentLegendModel,labels,info};
+  window.MapExport = { open, close, state: () => publicState(), renderPreview, exportBlob: () => exportBlob(), snapshotInfo, legendModel: currentLegendModel, labels, info };
 })();

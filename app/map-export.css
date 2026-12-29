@@ -1,186 +1,280 @@
+/* GeoLoom · экспорт карты: компактная студия композиции. Стили изолированы в #mapExportDialog. */
 #mapExportDialog{
-  width:min(1040px,96vw);
-  max-width:min(1040px,96vw);
-  max-height:92dvh;
-  padding:0;
-  overflow:hidden;
-  line-height:1.4;
-  color:var(--text);
-  background:var(--surface);
-  border:1px solid var(--panel-border,var(--rule));
-  border-radius:20px;
-  box-shadow:var(--panel-shadow,var(--shadow));
+  --font:var(--ui,'IBM Plex Sans',sans-serif);
+  --surface-2:color-mix(in srgb,var(--surface) 86%,var(--bg));
+  --surface-3:color-mix(in srgb,var(--surface) 72%,var(--bg));
+  --faint:color-mix(in srgb,var(--muted) 62%,var(--surface));
+  --rule:color-mix(in srgb,var(--border) 32%,var(--surface));
+  --rule-strong:color-mix(in srgb,var(--border) 54%,var(--surface));
+  --panel-border:color-mix(in srgb,var(--border) 28%,var(--surface));
+  --panel-shadow:0 22px 58px #0009,0 3px 12px #0007;
+  width:min(1180px,96vw);height:min(794px,92dvh);max-width:96vw;max-height:92dvh;padding:0;overflow:hidden;
+  color:var(--text);background:var(--surface);border:1px solid var(--panel-border);border-radius:18px;
+  box-shadow:var(--panel-shadow);line-height:1.4;
 }
 #mapExportDialog[open]{display:flex;flex-direction:column}
 #mapExportDialog::backdrop{background:rgba(8,16,12,.58);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
-#mapExportDialog *{box-sizing:border-box}
-#mapExportDialog button{min-width:0;min-height:0;font-family:var(--ui)}
+#mapExportDialog *,#mapExportDialog *::before,#mapExportDialog *::after{box-sizing:border-box}
+#mapExportDialog [hidden]{display:none!important}
+#mapExportDialog button,#mapExportDialog input,#mapExportDialog select{font:inherit;color:inherit}
+#mapExportDialog button{cursor:pointer;border:0;background:transparent;padding:0;min-width:0;min-height:0;font-family:var(--font)}
+#mapExportDialog button:focus-visible,#mapExportDialog input:focus-visible,#mapExportDialog select:focus-visible,#mapExportDialog summary:focus-visible,#mapExportDialog .foot-note:focus-visible{outline:2px solid var(--water);outline-offset:2px}
 
 #mapExportDialog .mx-head{
-  flex:none;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
-  padding:15px 18px 12px;border-bottom:1px solid var(--rule);
-  background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 92%,var(--water) 8%),var(--surface));
+  flex:none;min-height:46px;padding:7px 12px 7px 16px;display:flex;align-items:center;gap:12px;
+  border-bottom:1px solid var(--rule);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 91%,var(--water) 9%),var(--surface));
 }
-#mapExportDialog .mx-head-text{min-width:0}
-#mapExportDialog .mx-head h2{margin:0;font-size:18px;line-height:1.25;font-weight:600;letter-spacing:-.01em;color:var(--text)}
-#mapExportDialog .mx-head p{margin:3px 0 0;font-size:12px;color:var(--muted)}
-#mapExportDialog .mx-close{
-  flex:none;width:34px;height:34px;padding:0;border-radius:10px;
-  color:var(--muted);font-size:20px;line-height:1;font-weight:500;
-}
-#mapExportDialog .mx-close:hover{background:var(--bg);color:var(--text)}
+#mapExportDialog .mx-head-text{display:flex;align-items:baseline;gap:12px;min-width:0;flex:1}
+#mapExportDialog .mx-head h2{margin:0;font-size:16.5px;line-height:1.2;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+#mapExportDialog .mx-meta{max-width:100%;font:500 10.5px/1.3 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mapExportDialog .mx-status{flex:none;padding:2px 8px;border:1px solid var(--rule);border-radius:999px;background:var(--surface);font:500 10px/1.4 var(--mono);color:var(--muted);white-space:nowrap}
+#mapExportDialog .mx-status.is-busy{color:var(--water)}
+#mapExportDialog .mx-icon-btn{flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:8px;color:var(--muted);font-size:20px;line-height:1}
+#mapExportDialog .mx-icon-btn:hover{background:var(--bg);color:var(--text)}
 
-#mapExportDialog .mx-body{
-  flex:1 1 auto;min-height:0;overflow:hidden;
-  display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);
-}
-#mapExportDialog .mx-settings{
-  min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
-  padding:14px 16px 18px;display:grid;gap:16px;align-content:start;
-  border-right:1px solid var(--rule);background:var(--surface);
-}
-#mapExportDialog .mx-section{display:grid;gap:9px;min-width:0}
-#mapExportDialog .mx-section h3{
-  margin:0;font-size:10.5px;line-height:1.2;font-weight:600;
-  letter-spacing:.07em;text-transform:uppercase;color:var(--muted);
-}
-#mapExportDialog .mx-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#mapExportDialog .mx-grid-3{grid-template-columns:1.12fr 1fr .88fr}
-#mapExportDialog .mx-grid-3 select{font-size:12px;padding:6px 5px 6px 7px}
-
-#mapExportDialog label.mx-field{
-  display:grid;gap:4px;align-items:stretch;min-width:0;min-height:0;margin:0;padding:0;
-  cursor:default;border-radius:0;background:transparent;color:var(--text);
-}
-#mapExportDialog label.mx-field:hover{background:transparent}
-#mapExportDialog .mx-field>span,
-#mapExportDialog .mx-field-label{font-size:11px;line-height:1.3;font-weight:500;color:var(--muted);padding:0}
-#mapExportDialog select,
-#mapExportDialog input[type=text]{
-  width:100%;min-width:0;min-height:34px;padding:6px 9px;
-  border:1px solid var(--rule);border-radius:8px;
-  background:var(--bg);color:var(--text);font:12.5px/1.3 var(--ui);
-}
-#mapExportDialog select{padding-right:6px;cursor:pointer}
-#mapExportDialog input[type=text]::placeholder{color:var(--muted);opacity:.75}
-#mapExportDialog select:hover,
-#mapExportDialog input[type=text]:hover{border-color:color-mix(in srgb,var(--water) 35%,var(--rule))}
-#mapExportDialog input[type=color]{
-  width:100%;height:34px;padding:2px;border:1px solid var(--rule);border-radius:8px;
-  background:var(--bg);cursor:pointer;
-}
-#mapExportDialog input[type=range]{
-  flex:1;min-width:0;width:100%;margin:0;min-height:24px;accent-color:var(--water);cursor:pointer;
-}
-#mapExportDialog .mx-range-row{display:flex;align-items:center;gap:8px;min-height:34px}
-#mapExportDialog .mx-out{
-  flex:none;min-width:48px;text-align:right;font:500 11px/1.2 var(--mono);color:var(--muted);
-}
-#mapExportDialog .mx-checks{display:grid;gap:3px}
-#mapExportDialog label.mx-check{
-  display:flex;align-items:center;gap:9px;min-height:31px;margin:0;padding:4px 8px;
-  border:1px solid transparent;border-radius:8px;background:var(--bg);
-  font-size:12.5px;line-height:1.25;cursor:pointer;color:var(--text);
-}
-#mapExportDialog label.mx-check:hover{border-color:var(--rule)}
-#mapExportDialog label.mx-check input[type=checkbox]{
-  width:16px;height:16px;min-width:16px;margin:0;accent-color:var(--water);cursor:pointer;
-}
-#mapExportDialog .mx-offset{transition:opacity .15s}
-#mapExportDialog .mx-offset.is-off{opacity:.62}
-#mapExportDialog .mx-offset.is-off:focus-within,
-#mapExportDialog .mx-offset.is-off:hover{opacity:1}
-#mapExportDialog .mx-hint{margin:0;font-size:11px;line-height:1.4;color:var(--muted)}
-
+#mapExportDialog .mx-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 320px;overflow:hidden}
 #mapExportDialog .mx-preview{
-  min-width:0;min-height:0;display:flex;flex-direction:column;gap:10px;
-  padding:14px 16px 16px;
-  background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--bg) 70%,var(--surface)),var(--bg) 78%);
+  min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px;padding:8px 10px;
+  background:radial-gradient(circle at 50% 36%,color-mix(in srgb,var(--surface-2) 72%,var(--bg)),var(--bg) 80%);
 }
-#mapExportDialog .mx-preview-head{
-  flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;
-  font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);
+#mapExportDialog .mx-toolbar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:27px}
+#mapExportDialog .mx-toolbar-left{display:flex;align-items:center;gap:6px;min-width:0}
+#mapExportDialog .mx-toolbar-right{display:flex;align-items:center;gap:6px}
+#mapExportDialog .mx-north-pill{padding:2px 7px;border:1px solid var(--rule);border-radius:999px;background:color-mix(in srgb,var(--surface) 55%,transparent);font:500 9.5px/1.5 var(--font);color:var(--muted);white-space:nowrap}
+#mapExportDialog .mx-tool-btn{
+  height:26px;padding:0 8px;display:inline-flex;align-items:center;gap:4px;
+  border:1px solid var(--rule);border-radius:8px;color:var(--muted);font-size:10.5px;white-space:nowrap;
+  background:color-mix(in srgb,var(--surface) 45%,transparent);
 }
-#mapExportDialog .mx-preview-label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
-#mapExportDialog .mx-north-note{
-  padding:2px 8px;border:1px solid color-mix(in srgb,var(--water) 34%,var(--rule));border-radius:999px;
-  background:color-mix(in srgb,var(--water) 8%,var(--surface));
-  font:500 10px/1.35 var(--ui);letter-spacing:0;text-transform:none;color:var(--text);white-space:nowrap;
-}
-#mapExportDialog #mapExportStatus{
-  flex:none;padding:2px 8px;border:1px solid var(--rule);border-radius:999px;
-  background:var(--surface);font:500 10.5px/1.4 var(--mono);letter-spacing:0;text-transform:none;color:var(--muted);
-}
-#mapExportDialog #mapExportStatus.is-busy{color:var(--water)}
+#mapExportDialog .mx-tool-btn:hover:not(:disabled){color:var(--text);border-color:var(--rule-strong);background:var(--surface-2)}
+#mapExportDialog .mx-tool-btn:disabled{opacity:.45;cursor:default}
+#mapExportDialog .seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--rule);border-radius:9px;background:color-mix(in srgb,var(--bg) 72%,transparent)}
+#mapExportDialog .seg button{height:26px;min-height:26px;padding:0 10px;border-radius:6px;color:var(--muted);font-size:11px;font-weight:500;line-height:1;white-space:nowrap;transition:background .12s,color .12s,box-shadow .12s}
+#mapExportDialog .seg button:hover{color:var(--text)}
+#mapExportDialog .seg button[aria-pressed="true"]{color:var(--text);background:color-mix(in srgb,var(--water) 17%,var(--surface));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--water) 38%,transparent)}
+#mapExportDialog .seg-small button{height:26px;min-height:26px;padding:0 10px;font-size:10.5px}
+#mapExportDialog .seg-wide{display:flex;width:100%}
+#mapExportDialog .seg-wide button{flex:1}
+
 #mapExportDialog .mx-stage{
-  position:relative;flex:1 1 auto;min-height:220px;padding:12px;
-  display:grid;place-items:center;overflow:hidden;
-  border:1px dashed var(--rule);border-radius:14px;
-  background:color-mix(in srgb,var(--surface) 32%,transparent);
+  position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:8px;overflow:hidden;
+  border:1px solid var(--rule);border-radius:12px;background-color:color-mix(in srgb,var(--bg) 78%,var(--surface));
+  background-image:radial-gradient(circle,color-mix(in srgb,var(--border) 19%,transparent) 1px,transparent 1.2px);
+  background-size:18px 18px;box-shadow:inset 0 8px 26px #00000024;
 }
 #mapExportDialog #mapExportPreview{
-  display:block;max-width:100%;max-height:min(52dvh,560px);width:auto;height:auto;
-  border-radius:3px;background:#fff;
-  box-shadow:0 12px 32px rgba(0,0,0,.26),0 1px 4px rgba(0,0,0,.2);
+  position:static;display:block;width:auto;height:auto;max-width:100%;max-height:100%;border-radius:2px;background:#fff;
+  box-shadow:0 16px 38px #00000070,0 3px 10px #00000050;cursor:default;touch-action:none;
 }
-#mapExportDialog .mx-loading{
-  position:absolute;inset:0;display:grid;place-items:center;
-  background:color-mix(in srgb,var(--bg) 55%,transparent);
-  backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);
-}
-#mapExportDialog .mx-loading[hidden]{display:none!important}
-#mapExportDialog .mx-loading-pill{
-  display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;
-  background:var(--surface);border:1px solid var(--rule);box-shadow:var(--shadow);
-  font-size:12px;color:var(--text);
-}
-#mapExportDialog .mx-spinner{
-  width:14px;height:14px;flex:none;border-radius:50%;
-  border:2px solid var(--rule);border-top-color:var(--water);
-  animation:mxSpin .8s linear infinite;
-}
+#mapExportDialog .mx-loading{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 48%,transparent);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+#mapExportDialog .mx-loading-pill{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:99px;background:var(--surface);border:1px solid var(--rule-strong);box-shadow:var(--panel-shadow);font-size:12px}
+#mapExportDialog .mx-spinner{width:13px;height:13px;flex:none;border-radius:50%;border:2px solid var(--rule);border-top-color:var(--water);animation:mxSpin .8s linear infinite}
 @keyframes mxSpin{to{transform:rotate(360deg)}}
-#mapExportDialog .mx-preview-actions{flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-#mapExportDialog #mapExportRefresh{
-  min-height:32px;padding:5px 12px;border:1px solid var(--rule);border-radius:8px;
-  background:var(--surface);color:var(--text);font-size:12px;font-weight:500;
-}
-#mapExportDialog #mapExportRefresh:hover:not(:disabled){
-  border-color:color-mix(in srgb,var(--water) 40%,var(--rule));color:var(--water);
-}
-#mapExportDialog .mx-meta{margin-left:auto;font:10.5px/1.4 var(--mono);color:var(--muted);text-align:right}
 
-#mapExportDialog .mx-foot{
-  flex:none;display:flex;align-items:center;justify-content:flex-end;gap:8px;
-  padding:11px 16px;border-top:1px solid var(--rule);background:var(--surface);
+#mapExportDialog .mx-under{flex:none;display:flex;align-items:center;gap:4px 8px;min-height:24px;flex-wrap:wrap}
+#mapExportDialog .mx-chips{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+#mapExportDialog .chip{
+  height:28px;padding:0 9px;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--rule);border-radius:8px;
+  color:var(--muted);font-size:11px;font-weight:500;background:color-mix(in srgb,var(--surface) 35%,transparent);white-space:nowrap;transition:.12s;
 }
-#mapExportDialog .mx-btn{
-  min-height:36px;padding:0 16px;border-radius:9px;border:1px solid var(--rule);
-  background:var(--bg);color:var(--text);font-size:13px;font-weight:600;
-}
-#mapExportDialog .mx-btn:hover{background:color-mix(in srgb,var(--bg) 70%,var(--surface));border-color:var(--border)}
-#mapExportDialog .mx-btn-primary,#mapExportDialog .mx-btn-primary:hover{
-  background:var(--primary);color:var(--on);border-color:var(--primary);
-}
-#mapExportDialog .mx-btn-primary:hover{background:color-mix(in srgb,var(--primary) 88%,var(--water))}
-#mapExportDialog .mx-btn:disabled{opacity:.55;cursor:default}
+#mapExportDialog .chip:hover{color:var(--text);border-color:var(--rule-strong)}
+#mapExportDialog .icon-chip{width:28px;height:28px;padding:0;justify-content:center;flex:none}
+#mapExportDialog .icon-chip svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#mapExportDialog .icon-chip[aria-pressed="true"]{color:var(--water);border-color:color-mix(in srgb,var(--water) 42%,var(--rule));background:color-mix(in srgb,var(--water) 13%,var(--surface))}
+#mapExportDialog .chip-sep{width:1px;height:18px;margin:0 3px;background:var(--rule);flex:none}
+#mapExportDialog .mx-hint{margin-left:auto;color:var(--muted);font-size:10px;white-space:nowrap}
 
-@media(max-width:820px){
-  #mapExportDialog{width:96vw;max-width:96vw;max-height:94dvh}
-  #mapExportDialog .mx-body{display:block;overflow:auto}
-  #mapExportDialog .mx-settings{overflow:visible;border-right:0;border-bottom:1px solid var(--rule)}
-  #mapExportDialog .mx-preview{min-height:340px}
-  #mapExportDialog #mapExportPreview{max-height:44dvh}
+#mapExportDialog .mx-side{display:flex;flex-direction:column;min-width:0;min-height:0;border-left:1px solid var(--rule);background:var(--surface)}
+#mapExportDialog .mx-tabs{flex:none;height:34px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:0 4px;gap:1px;border-bottom:1px solid var(--rule)}
+#mapExportDialog .mx-tabs button{position:relative;height:34px;color:var(--muted);font-size:10.5px;font-weight:600;letter-spacing:.01em}
+#mapExportDialog .mx-tabs button:hover{color:var(--text)}
+#mapExportDialog .mx-tabs button[aria-selected="true"]{color:var(--text)}
+#mapExportDialog .mx-tabs button[aria-selected="true"]::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:2px;border-radius:2px 2px 0 0;background:var(--water)}
+#mapExportDialog .mx-panel{flex:1;min-height:0;overflow:auto;padding:8px 10px 10px;display:flex;flex-direction:column;gap:7px;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 45%,transparent) transparent}
+#mapExportDialog #mapExportPanelMap,#mapExportDialog #mapExportPanelText,#mapExportDialog #mapExportPanelObject{padding-top:7px}
+
+#mapExportDialog .style-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+#mapExportDialog .style-tile{display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:2px 2px 3px;border:1px solid var(--rule);border-radius:8px;text-align:left;color:var(--muted);background:color-mix(in srgb,var(--bg) 42%,transparent);transition:border-color .12s,background .12s,color .12s}
+#mapExportDialog .style-tile:hover{border-color:var(--rule-strong);color:var(--text)}
+#mapExportDialog .style-tile[aria-pressed="true"]{border-color:color-mix(in srgb,var(--water) 62%,var(--rule));background:color-mix(in srgb,var(--water) 10%,var(--surface));box-shadow:0 0 0 1px color-mix(in srgb,var(--water) 25%,transparent);color:var(--text)}
+#mapExportDialog .style-tile canvas{width:100%;height:auto;aspect-ratio:1.414;display:block;border-radius:5px;background:#fff;box-shadow:0 2px 5px #00000038;pointer-events:none}
+#mapExportDialog .style-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:21px;font-size:8.8px;line-height:1.14;font-weight:500}
+#mapExportDialog .style-tile[aria-pressed="true"] .style-name{font-weight:600;color:var(--text)}
+
+#mapExportDialog .paper-block{display:grid;gap:5px;min-width:0}
+#mapExportDialog .color-trigger{display:flex;align-items:center;gap:8px;width:100%;height:36px;padding:0 9px;border:1px solid var(--rule);border-radius:9px;background:color-mix(in srgb,var(--bg) 45%,transparent);text-align:left;color:var(--text)}
+#mapExportDialog .color-trigger:hover{border-color:var(--rule-strong);background:var(--surface-2)}
+#mapExportDialog .color-chip{width:22px;height:22px;flex:none;border-radius:6px;border:1px solid var(--rule-strong);box-shadow:inset 0 0 0 1px #ffffff66}
+#mapExportDialog .color-meta{display:flex;flex-direction:column;gap:2px;min-width:0;line-height:1.1}
+#mapExportDialog .color-meta small{font-size:9px;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+#mapExportDialog .color-meta b{font:500 10.5px/1.2 var(--mono);color:var(--text)}
+#mapExportDialog .color-caret{margin-left:auto;color:var(--muted);font-size:10px;transition:transform .15s}
+#mapExportDialog .color-trigger[aria-expanded="true"] .color-caret{transform:rotate(180deg)}
+
+#mapExportDialog .mx-field{display:grid;gap:3px;min-width:0;font-size:10.5px;color:var(--muted)}
+#mapExportDialog .field-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#mapExportDialog .field-head output{color:var(--text);font:500 9.5px/1 var(--mono);white-space:nowrap}
+#mapExportDialog .mx-field>label,#mapExportDialog .mx-field>span:first-child{min-width:0}
+#mapExportDialog input[type="text"],#mapExportDialog select{width:100%;height:28px;min-width:0;padding:0 7px;border:1px solid var(--rule);border-radius:7px;background:var(--bg);color:var(--text);font-size:11px;line-height:1.2}
+#mapExportDialog select{padding-right:5px;cursor:pointer}
+#mapExportDialog input[type="text"]::placeholder{color:var(--faint);opacity:.85}
+#mapExportDialog input[type="text"]:hover,#mapExportDialog select:hover{border-color:color-mix(in srgb,var(--water) 36%,var(--rule))}
+#mapExportDialog input[type="range"]{width:100%;height:16px;margin:0;accent-color:var(--water);cursor:pointer}
+#mapExportDialog .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#mapExportDialog .grid-3{display:grid;grid-template-columns:1.15fr 1fr .85fr;gap:5px}
+#mapExportDialog .link-btn{margin-left:auto;padding:4px 6px;border-radius:6px;color:var(--water);font-size:10.5px;font-weight:500}
+#mapExportDialog .link-btn:hover{background:color-mix(in srgb,var(--water) 11%,transparent)}
+#mapExportDialog .link-btn:disabled{opacity:.4;cursor:default}
+
+#mapExportDialog .mx-fold,#mapExportDialog .mx-subfold{border:1px solid var(--rule);border-radius:8px;background:color-mix(in srgb,var(--bg) 42%,transparent);overflow:hidden}
+#mapExportDialog .mx-fold summary,#mapExportDialog .mx-subfold summary{list-style:none;min-height:28px;padding:0 7px;display:flex;align-items:center;gap:5px;cursor:pointer;color:var(--text);font-size:10.5px;font-weight:600;user-select:none}
+#mapExportDialog .mx-fold summary::-webkit-details-marker,#mapExportDialog .mx-subfold summary::-webkit-details-marker{display:none}
+#mapExportDialog .mx-fold summary::before,#mapExportDialog .mx-subfold summary::before{content:"›";width:9px;color:var(--muted);font-size:12px;line-height:1;transition:transform .15s}
+#mapExportDialog .mx-fold[open] summary::before,#mapExportDialog .mx-subfold[open] summary::before{transform:rotate(90deg)}
+#mapExportDialog .fold-meta{margin-left:auto;color:var(--muted);font:400 8.5px/1 var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mapExportDialog .fold-body{display:grid;gap:6px;padding:5px 7px 8px;border-top:1px solid var(--rule)}
+#mapExportDialog .fold-body .link-btn{margin-left:0;padding-left:0;justify-self:start}
+#mapExportDialog .hint{margin:0;color:var(--muted);font-size:9.4px;line-height:1.34}
+#mapExportDialog .hint-inline{font:500 9px/1 var(--mono);color:var(--faint)}
+
+#mapExportDialog .mx-check{display:flex;align-items:center;gap:6px;min-height:24px;font-size:10.5px;color:var(--text);cursor:pointer;margin:0}
+#mapExportDialog .mx-check input{width:14px;height:14px;margin:0;accent-color:var(--water)}
+#mapExportDialog .obj-toggles{display:flex;flex-wrap:wrap;gap:1px 8px}
+#mapExportDialog .margins-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#mapExportDialog .margins-grid label{display:grid;gap:3px;min-width:0;font-size:9px;line-height:1.1;color:var(--muted)}
+#mapExportDialog .margins-grid input,#mapExportDialog .xy-row input[type="number"],#mapExportDialog .obj-specific input[type="number"],#mapExportDialog #mapExportScaleManualDenom,#mapExportDialog #mapExportProjNumber{
+  width:100%;height:28px;min-width:0;padding:0 7px;border:1px solid var(--rule);border-radius:7px;background:var(--bg);color:var(--text);font:500 10.5px/1 var(--mono);-moz-appearance:textfield;
 }
-@media(max-width:520px){
-  #mapExportDialog .mx-grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}
+#mapExportDialog .margins-grid input{padding:0 3px;text-align:center;font-size:10px}
+#mapExportDialog input[type="number"]::-webkit-outer-spin-button,#mapExportDialog input[type="number"]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+#mapExportDialog .xy-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+
+#mapExportDialog .object-empty{display:grid;gap:2px;padding:7px 8px;border:1px dashed var(--rule);border-radius:8px;background:color-mix(in srgb,var(--bg) 35%,transparent)}
+#mapExportDialog .object-empty strong{font-size:11px;font-weight:600;color:var(--text)}
+#mapExportDialog .object-empty span{font-size:10px;line-height:1.4;color:var(--muted)}
+#mapExportDialog .object-pick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+#mapExportDialog .object-pick button{height:30px;padding:0;display:grid;place-items:center;flex:none;border:1px solid var(--rule);border-radius:7px;background:transparent;color:var(--muted)}
+#mapExportDialog .object-pick button:hover:not(:disabled){color:var(--text);border-color:var(--rule-strong)}
+#mapExportDialog .object-pick button[aria-pressed="true"]{color:var(--text);border-color:color-mix(in srgb,var(--water) 55%,var(--rule));background:color-mix(in srgb,var(--water) 12%,var(--surface))}
+#mapExportDialog .object-pick button:disabled{opacity:.32;cursor:default}
+#mapExportDialog .object-pick button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#mapExportDialog #mapExportObjectProps{display:grid;gap:6px}
+#mapExportDialog .obj-head{display:flex;align-items:center;gap:8px;padding-bottom:1px}
+#mapExportDialog .obj-head strong{font-size:11.5px;font-weight:600;color:var(--text)}
+#mapExportDialog .obj-head span{margin-left:auto;color:var(--muted);font:500 9px/1 var(--mono)}
+#mapExportDialog .obj-head .link-btn{margin-left:0}
+#mapExportDialog .obj-subhead{margin:1px 0 4px;font:600 9px/1.2 var(--font);letter-spacing:.055em;text-transform:uppercase;color:var(--muted)}
+#mapExportDialog .obj-quick{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;padding:4px 6px;border:1px solid var(--rule);border-radius:8px;background:color-mix(in srgb,var(--bg) 38%,transparent)}
+#mapExportDialog .obj-quick .mx-check{min-height:22px;font-size:10px;gap:4px}
+#mapExportDialog .obj-quick .mx-check input{width:13px;height:13px}
+#mapExportDialog .obj-zbtns{display:flex;gap:3px;margin-left:auto}
+#mapExportDialog .mini-btn{height:22px;padding:0 6px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--muted);font-size:9px;white-space:nowrap}
+#mapExportDialog .mini-btn:hover:not(:disabled){color:var(--text);border-color:var(--rule-strong)}
+#mapExportDialog .mini-btn:disabled{opacity:.35;cursor:default}
+#mapExportDialog .obj-align-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+#mapExportDialog .obj-align-grid button{height:26px;border:1px solid var(--rule);border-radius:7px;background:var(--bg);color:var(--muted);font-size:13px;line-height:1}
+#mapExportDialog .obj-align-grid button:hover{color:var(--water);border-color:color-mix(in srgb,var(--water) 45%,var(--rule));background:var(--surface-2)}
+#mapExportDialog .obj-specific{display:grid;gap:6px;padding-top:6px;border-top:1px solid var(--rule)}
+#mapExportDialog .obj-specific .obj-subhead{margin-top:0;padding-top:0;border-top:0}
+#mapExportDialog .obj-specific .grid-2 select,#mapExportDialog #mapExportObjFontFamily{height:27px;font-size:10px}
+#mapExportDialog .obj-specific .mx-field{gap:3px}
+#mapExportDialog .mag-readout{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:5px 7px;border:1px solid var(--rule);border-radius:7px;background:color-mix(in srgb,var(--bg) 45%,transparent);font-size:9.5px;color:var(--muted)}
+#mapExportDialog .mag-readout strong{color:var(--water);font:600 11px/1 var(--mono);white-space:nowrap}
+#mapExportDialog .mini-swatches{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+#mapExportDialog .mini-swatch{width:23px;height:23px;padding:0;border-radius:6px;border:1px solid var(--rule-strong);background:var(--bg);color:var(--text);font:600 9px/1 var(--font);cursor:pointer;position:relative}
+#mapExportDialog .mini-swatch:hover,#mapExportDialog .obj-color-more:hover{transform:scale(1.07)}
+#mapExportDialog .mini-swatch[aria-pressed="true"]{box-shadow:0 0 0 2px var(--water),inset 0 0 0 1px #ffffff85}
+#mapExportDialog .mini-swatch.is-auto{background:repeating-linear-gradient(135deg,var(--bg) 0 5px,var(--surface-2) 5px 10px);font-size:8px}
+#mapExportDialog .obj-color-more{width:23px;height:23px;padding:0;border-radius:6px;border:1px solid var(--rule-strong);background:var(--bg);display:grid;place-items:center;cursor:pointer;flex:none}
+#mapExportDialog .obj-color-more[aria-expanded="true"]{box-shadow:0 0 0 2px var(--water)}
+#mapExportDialog .obj-color-wheel{width:13px;height:13px;border-radius:50%;display:block;background:conic-gradient(#ff3b30,#ffcc00,#34c759,#32ade6,#5856d6,#ff2d92,#ff3b30);box-shadow:inset 0 0 0 2.5px var(--bg)}
+#mapExportDialog .legend-order{display:grid;gap:4px;margin-bottom:4px;max-height:175px;overflow:auto;padding-right:2px;scrollbar-width:thin}
+#mapExportDialog .legend-order-row{display:flex;align-items:center;gap:4px;min-height:27px;padding:2px 4px 2px 6px;border:1px solid var(--rule);border-radius:8px;background:color-mix(in srgb,var(--bg) 45%,transparent);color:var(--text);font-size:10px}
+#mapExportDialog .legend-order-row.is-hidden{opacity:.48}
+#mapExportDialog .legend-order-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mapExportDialog .legend-order-btn{width:21px;height:21px;min-width:21px;min-height:21px;display:grid;place-items:center;border-radius:6px;border:1px solid transparent;color:var(--muted);font-size:11px;line-height:1}
+#mapExportDialog .legend-order-btn:hover:not(:disabled){color:var(--text);background:var(--surface-2);border-color:var(--rule)}
+#mapExportDialog .legend-order-btn:disabled{opacity:.25;cursor:default}
+
+#mapExportDialog .color-pop{
+  position:fixed;z-index:40;width:322px;max-height:calc(100vh - 16px);overflow:auto;display:grid;gap:10px;padding:12px;
+  border:1px solid var(--rule-strong);border-radius:14px;background:var(--surface-3);
+  box-shadow:0 22px 55px #000b,0 2px 8px #0007,inset 0 1px 0 #ffffff0a;
+}
+#mapExportDialog .cp-title{font-size:13px;font-weight:600;line-height:1.1;color:var(--text)}
+#mapExportDialog .color-swatches{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+#mapExportDialog .color-swatch{position:relative;width:100%;aspect-ratio:1;border-radius:8px;cursor:pointer;border:1px solid color-mix(in srgb,var(--rule) 85%,#fff 5%);box-shadow:inset 0 0 0 1px #ffffff14}
+#mapExportDialog .color-swatch:hover{transform:scale(1.05)}
+#mapExportDialog .color-swatch[aria-pressed="true"]{box-shadow:0 0 0 2px var(--water),inset 0 0 0 2px #ffffff8c}
+#mapExportDialog .cp-code{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:30px}
+#mapExportDialog .cp-more{display:inline-flex;align-items:center;gap:5px;padding:4px 2px;border-radius:5px;color:var(--water);font-size:11px;font-weight:600}
+#mapExportDialog .cp-more:hover{color:var(--text)}
+#mapExportDialog .cp-chev{display:inline-block;color:var(--muted);font-size:9px;transition:transform .15s}
+#mapExportDialog .cp-more[aria-expanded="true"] .cp-chev{transform:rotate(180deg)}
+#mapExportDialog .cp-preview-row{display:flex;align-items:center;gap:6px;margin-left:auto}
+#mapExportDialog .cp-preview{width:30px;height:28px;flex:none;border-radius:7px;border:1px solid var(--rule-strong);box-shadow:inset 0 0 0 1px #ffffff24}
+#mapExportDialog .cp-preview-row input{width:82px;height:29px;font:500 10.5px/1 var(--mono);text-align:center;letter-spacing:.02em}
+#mapExportDialog .cp-preview-row input.is-invalid{border-color:var(--danger);outline:1px solid color-mix(in srgb,var(--danger) 40%,transparent)}
+#mapExportDialog .cp-hsv{display:grid;gap:8px}
+#mapExportDialog .cp-sv{position:relative;height:112px;border-radius:9px;overflow:hidden;cursor:crosshair;touch-action:none;background:hsl(0,100%,50%);box-shadow:inset 0 0 0 1px #ffffff1a}
+#mapExportDialog .cp-sv::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#fff,transparent)}
+#mapExportDialog .cp-sv::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#000,transparent)}
+#mapExportDialog .cp-sv-thumb{position:absolute;z-index:1;width:13px;height:13px;border-radius:50%;transform:translate(-50%,-50%);border:2px solid #fff;box-shadow:0 0 0 1px #000a,0 2px 5px #0008;pointer-events:none}
+#mapExportDialog .cp-hue{-webkit-appearance:none;appearance:none;width:100%;height:18px;margin:0;padding:0;border:0;border-radius:99px;background:linear-gradient(90deg,#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000);cursor:pointer;box-shadow:inset 0 0 0 1px #ffffff1f}
+#mapExportDialog .cp-hue::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:20px;border-radius:6px;background:#fff;border:2px solid #111;box-shadow:0 1px 3px #0008;cursor:pointer}
+#mapExportDialog .cp-hue::-moz-range-thumb{width:12px;height:18px;border-radius:5px;background:#fff;border:2px solid #111;cursor:pointer}
+#mapExportDialog .cp-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:2px}
+#mapExportDialog .cp-actions-left{display:flex;align-items:center;gap:4px}
+#mapExportDialog .cp-auto{height:30px;padding:0 6px;border-radius:8px;color:var(--water);font-size:10.5px;font-weight:600;white-space:nowrap}
+#mapExportDialog .cp-auto:hover{background:var(--bg);color:var(--text)}
+#mapExportDialog .cp-cancel{height:30px;padding:0 8px;border-radius:8px;color:var(--text);font-size:11.5px;font-weight:600}
+#mapExportDialog .cp-cancel:hover{background:var(--bg)}
+#mapExportDialog .cp-apply{height:31px;padding:0 13px;border-radius:8px;background:var(--primary);color:var(--on);font-size:11.5px;font-weight:600}
+#mapExportDialog .cp-apply:hover{background:color-mix(in srgb,var(--primary) 88%,var(--water))}
+
+#mapExportDialog .mx-foot{flex:none;min-height:46px;padding:6px 12px 6px 15px;display:flex;align-items:center;gap:10px;border-top:1px solid var(--rule);background:var(--surface)}
+#mapExportDialog .foot-note{position:relative;display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:10.5px;outline:none;border-radius:6px;min-width:0}
+#mapExportDialog .foot-note>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mapExportDialog .info-i{width:15px;height:15px;flex:none;display:grid;place-items:center;border:1px solid var(--rule-strong);border-radius:50%;color:var(--muted);font:600 9px/1 var(--mono)}
+#mapExportDialog .foot-pop{
+  position:absolute;left:0;bottom:calc(100% + 11px);z-index:8;width:296px;padding:8px 10px;background:var(--surface-3);
+  border:1px solid var(--rule-strong);border-radius:9px;box-shadow:var(--panel-shadow);color:var(--text);font-size:10.5px;line-height:1.45;white-space:normal;
+  opacity:0;transform:translateY(3px);pointer-events:none;transition:opacity .13s,transform .13s;
+}
+#mapExportDialog .foot-note:hover .foot-pop,#mapExportDialog .foot-note:focus-visible .foot-pop,#mapExportDialog .foot-note:focus-within .foot-pop{opacity:1;transform:none;pointer-events:auto}
+#mapExportDialog .foot-actions{margin-left:auto;display:flex;align-items:center;gap:7px;flex:none}
+#mapExportDialog .ghost-btn{height:30px;padding:0 11px;border-radius:8px;border:1px solid transparent;color:var(--muted);font-size:11px;font-weight:500;white-space:nowrap}
+#mapExportDialog .ghost-btn:hover{color:var(--text);background:var(--bg)}
+#mapExportDialog .primary-btn{height:32px;padding:0 14px;border-radius:9px;border:1px solid var(--primary);background:var(--primary);color:var(--on);font-size:11.5px;font-weight:600;white-space:nowrap;transition:background .12s,opacity .12s}
+#mapExportDialog .primary-btn:hover:not(:disabled){background:color-mix(in srgb,var(--primary) 88%,var(--water))}
+#mapExportDialog .primary-btn:disabled{opacity:.55;cursor:default}
+
+@media(max-width:1120px){
+  #mapExportDialog .mx-hint{display:none}
+}
+@media(max-width:920px){
+  #mapExportDialog{width:96vw;height:auto;max-height:94dvh}
+  #mapExportDialog .mx-body{display:flex;flex-direction:column;overflow:auto}
+  #mapExportDialog .mx-preview{flex:none;min-height:420px}
+  #mapExportDialog .mx-stage{min-height:330px;flex:1}
+  #mapExportDialog .mx-side{flex:none;border-left:0;border-top:1px solid var(--rule)}
+  #mapExportDialog .mx-panel{overflow:visible}
+  #mapExportDialog .mx-side .mx-panel{max-height:none}
+}
+@media(max-width:640px){
+  #mapExportDialog .mx-head{min-height:52px}
+  #mapExportDialog .mx-head-text{flex-direction:column;align-items:flex-start;gap:1px}
+  #mapExportDialog .mx-north-pill{display:none}
+  #mapExportDialog .mx-preview{min-height:360px;padding:8px}
+  #mapExportDialog .mx-stage{min-height:270px}
+  #mapExportDialog .mx-foot{flex-wrap:wrap;padding:8px 10px}
+  #mapExportDialog .foot-note{width:100%}
+  #mapExportDialog .foot-actions{width:100%;justify-content:flex-end}
+  #mapExportDialog .foot-pop{width:min(296px,calc(100vw - 36px))}
+  #mapExportDialog .mx-grid-3{grid-template-columns:1fr 1fr}
   #mapExportDialog .mx-grid-3 .mx-field:first-child{grid-column:span 2}
-  #mapExportDialog .mx-grid-3 select{font-size:12.5px;padding:6px 9px}
-  #mapExportDialog .mx-head{padding:12px 14px 10px}
-  #mapExportDialog .mx-foot{padding:10px 12px}
-  #mapExportDialog .mx-meta{width:100%;margin-left:0;text-align:left}
 }
 @media(prefers-reduced-motion:reduce){
-  #mapExportDialog .mx-spinner{animation:none}
-  #mapExportDialog .mx-offset{transition:none}
+  #mapExportDialog *,#mapExportDialog *::before,#mapExportDialog *::after{transition:none!important;animation:none!important}
 }
