@@ -2,8 +2,8 @@
 
 ## Рабочая версия GeoLoom
 
-- **Основная локальная сборка GeoLoom 1.0.8-rc.1** · Код `60b4026` объединяет экспорт и слои `c41feea` с оптимизацией `ae43adb`. Рабочая ветка `main`, каталог `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization`.
-- Ярлык **GeoLoom** на рабочем столе открывает `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\GeoLoom\GeoLoom.exe`. Сборка использует ANGLE D3D11 и прежний профиль RC1 `%LOCALAPPDATA%\GeoLoom\UnifiedRC1`. Ключ `--safe` включает автоматический выбор графики, `--vulkan` запускает экспериментальный режим.
+- **Основная локальная сборка GeoLoom 1.0.8** · Версия `06cc229`, ветка `main`, каталог `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization`.
+- Ярлыки на рабочем столе и в меню «Пуск» открывают `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\artifacts\GeoLoom-1.0.8\GeoLoom.exe`. Для отката сохранена RC2 в `GeoLoom\GeoLoom.exe`.
 - Перед работой сверь ветку, состояние Git и [бэклог версий](docs/BACKLOG.md). Там указаны текущая сборка, ярлык, профили и резервный запуск.
 
 **Использование скилла ADE (Autonomous Development Engineer) обязательно для всех задач в этом проекте.** Правило действует во всех подкаталогах.

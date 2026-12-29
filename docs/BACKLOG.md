@@ -1,8 +1,8 @@
 # GeoLoom · версии и бэклог
 
-**GeoLoom 1.0.8-rc.2** · Ветка `feature/settings-updates`, база RC1. · Код `60b4026` объединяет экспорт и слои `c41feea` с оптимизацией `ae43adb`. Рабочая ветка `main`, каталог `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization`.
+**GeoLoom 1.0.8** · Ветка `main`, тег `v1.0.8`, коммит выпуска `06cc229`.
 
-Ярлык **GeoLoom** на рабочем столе открывает `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\GeoLoom\GeoLoom.exe`. Сборка использует ANGLE D3D11 и прежний профиль RC1 `%LOCALAPPDATA%\GeoLoom\UnifiedRC1`. Ключ `--safe` включает автоматический выбор графики, `--vulkan` запускает экспериментальный режим.
+Ярлыки на рабочем столе и в меню «Пуск» открывают `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\artifacts\GeoLoom-1.0.8\GeoLoom.exe`. Для отката сохранена RC2 в `GeoLoom\GeoLoom.exe`.
 
 ## Возврат к предыдущим версиям
 
