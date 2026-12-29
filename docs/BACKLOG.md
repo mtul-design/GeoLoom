@@ -2,12 +2,16 @@
 
 **GeoLoom 1.0.8** · Ветка `main`, тег `v1.0.8`, коммит выпуска `06cc229`.
 
-Ярлыки на рабочем столе и в меню «Пуск» открывают `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\artifacts\GeoLoom-1.0.8\GeoLoom.exe`. Для отката сохранена RC2 в `GeoLoom\GeoLoom.exe`.
+Ярлыки на рабочем столе и в меню «Пуск» открывают `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\artifacts\GeoLoom-1.0.8\GeoLoom.exe`. Резервные копии — 1.0.7 в `GeoLoom-backup-before-RC1` и 1.0.8 RC1 в `artifacts\RC1-60b4026`.
 
 ## Возврат к предыдущим версиям
 
-Сохраните работу и закройте окно. Предыдущая папка проекта сохранена в `GeoLoom-backup-before-RC1`. Установленная версия доступна через меню «Пуск» в `%LOCALAPPDATA%\Programs\GeoLoom`. Старые профили `Desktop` и `DesktopVulkan` остаются отдельными. Копии RC1 используют общий профиль, запускайте их по очереди.
+Сначала сохраните работу и закройте GeoLoom. В корне рабочего проекта доступны две резервные сборки.
 
+- 1.0.7 — `GeoLoom-backup-before-RC1\GeoLoom.exe`, профиль Desktop.
+- 1.0.8 RC1 — `artifacts\RC1-60b4026\GeoLoom.exe`, профиль UnifiedRC1. Не запускайте одновременно с 1.0.8.
+
+Локальный архив документации находится рядом с проектом в `..\GeoLoom-Docs-Archive\README.md`. Исторические пути из старых записей не предназначены для запуска.
 
 ## Обновления
 
