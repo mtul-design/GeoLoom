@@ -56,7 +56,12 @@ const Geo=(()=>{
   if(axis!=='X'&&axis!=='Y')throw Error('Ось недоступна');
   const origin=center(r);
   const destination=plane(origin).ll(axis==='X'?[meters,0]:[0,meters]);
+  return moveTo(r,destination)
+ }
+ function moveTo(r,destination){
+  if(!valid(destination))throw Error('Координаты за пределами карты');
   if(!free(r))return {...r,pts:[destination]};
+  const origin=center(r);
   // Rigid rotation from the old east/north/up frame into the new one.
   const from=frame(origin),to=frame(destination);
   const pts=r.pts.map(p=>{
@@ -298,6 +303,6 @@ const Geo=(()=>{
   }
   return out
  }
- return {imageProfile,ring,rotate,move,reset,scale,center,bounds,validatePolygon,area,orient,pivot,solid,sphere,cross,triangles};
+ return {imageProfile,ring,rotate,move,moveTo,reset,scale,center,bounds,validatePolygon,area,orient,pivot,solid,sphere,cross,triangles};
 })();
 if(typeof module!=='undefined')module.exports=Geo;

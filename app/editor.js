@@ -887,6 +887,38 @@ map.on('click',e=>{
  }
 });
 map.on('dblclick',e=>{if(mode==='path'){e.preventDefault();$('finish').click()}});
+// Keep the snapshot private. External copies replace only the clipboard token.
+(()=>{
+ const format='application/x-geoloom-object';
+ let clipboard=null,pointer=null;
+ document.addEventListener('pointermove',e=>{
+  pointer=mapContainer.contains(e.target)?xy(e):null
+ });
+ function available(e){
+  return e.clipboardData&&!e.defaultPrevented&&!mode&&!vertexDrag&&!preview&&!orbit&&!look&&
+   !Route.active()&&!document.querySelector('dialog:modal')&&!e.target.isContentEditable&&
+   !e.target.closest?.('input,textarea,select,#layerDetails')
+ }
+ document.addEventListener('copy',e=>{
+  if(!available(e)||!window.getSelection().isCollapsed)return;
+  const row=rows.find(r=>r.id===(editId||selected));
+  if(!editable(row))return;
+  clipboard={token:uid(),row:structuredClone(row)};
+  e.clipboardData.setData(format,clipboard.token);
+  e.preventDefault();
+  notify('Объект скопирован')
+ });
+ document.addEventListener('paste',e=>{
+  if(!clipboard||!available(e)||e.clipboardData.getData(format)!==clipboard.token)return;
+  e.preventDefault();
+  const dest=pointer?surface(pointer):map.getCenter();
+  if(!dest)return notify('Наведите курсор на поверхность карты');
+  try{
+   const copy=Geo.moveTo(structuredClone(clipboard.row),dest.wrap().toArray());
+   completeDraft({...copy,time:Date.now()})
+  }catch(err){notify(err.message)}
+ })
+})();
 window.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!document.querySelector('dialog:modal')){
   if(confirmEl&&!confirmEl.hidden){e.preventDefault();closeConfirm();return}

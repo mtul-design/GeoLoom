@@ -27,12 +27,12 @@ def tools(page, artifacts, theme):
     button.click()
     assert not button.get_attribute('title')
     assert panel.get_by_role('tab').count() == 2
-    assert panel.locator('[data-shape-mode]:visible').count() == 10
+    assert panel.locator('[data-shape-mode]:visible').count() == 11
     box = panel.bounding_box()
     assert box['width'] <= 350 and box['height'] <= 270, box
     assert box['y'] >= button.bounding_box()['y'] + button.bounding_box()['height']
     page.keyboard.press('Tab')
-    assert page.evaluate('document.activeElement.dataset.shapeMode') == 'pin'
+    assert page.evaluate('document.activeElement.dataset.shapeMode') == 'image'
     page.locator('[data-shape-mode=polygon]').hover()
     assert page.evaluate("""() => {
       const area=$('shapeMenu').getBoundingClientRect();
