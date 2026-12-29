@@ -374,7 +374,7 @@ function esriLod(zoom,distance,height,centerDistance,fov){
  // At grazing angles a distant slope occupies very few pixels. Avoid
  // subdividing the horizon before the focus and foreground are covered.
  if(zoom>=12&&height<centerDistance*.55&&distance>focus+centerDistance*.28)return level-1;
- if(!ringZoom)return level;
+ if(!ringZoom||graphicsPreset().motion)return level;
  // Keep the full resolution in the focus ring and limit peripheral traffic.
  return distance>focus+.24*centerDistance?level-1:level
 }
@@ -824,7 +824,7 @@ function scheduleTileDrain(){
  queueMicrotask(()=>{drainScheduled=false;drainTiles()})
 }
 function drainTiles(){
- const limit=tileFetchLimit();
+ const limit=Math.min(graphicsPreset().requests-2,tileFetchLimit());
  while(activeTiles<limit+2&&tileQueue.length){
   let best=0;
   for(let i=1;i<tileQueue.length;i++)if(tileQueue[i].rank<tileQueue[best].rank)best=i;
@@ -1300,7 +1300,7 @@ function configureRasterLod(id){
  const source=map.getSource(id);
  if(id==='satellite')source.calculateTileZoom=(zoom,d,h,c,fov)=>{
   const level=viewLod(zoom,d,h,c,fov);
-  if(!ringZoom)return level;
+  if(!ringZoom||graphicsPreset().motion)return level;
   const fast=Math.abs(zoomSpeed)>2;
   return (fast||frameMs>35)&&d>c*(fast?.32:1)?level-1:level
  };

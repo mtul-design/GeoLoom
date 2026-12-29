@@ -677,6 +677,7 @@ function logMapPerformance(){
    sources[id]={visible:manager.getRenderableIds().length,loaded:map.isSourceLoaded(id)}
   }
   const fps=+(frames*1000/ms).toFixed(1),lag=Math.max(0,Math.round(ms-1000));
+  if(typeof showDetailStats==="function")showDetailStats(fps,loaded);
   const phase=moving||inMotion()?'движение':!loaded?'загрузка':frames?'отрисовка':'покой';
   const p95=gaps.length?Math.round(gaps[Math.ceil(gaps.length*.95)-1]):null;
   const canvas=map.getCanvas();

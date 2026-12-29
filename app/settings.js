@@ -30,9 +30,10 @@ function showCacheLimit(){
 }
 function terrainTextureSize(){
  // High used 1024² per draped tile, four times the storage of a 512² target.
- return options.graphicsQuality==='low'?256:512
+ return graphicsPreset().texture
 }
-function graphicsPreset(){return graphicsPresets[options.graphicsQuality]||graphicsPresets.medium}
+var detailPreset;
+function graphicsPreset(){return detailPreset||graphicsPresets[options.graphicsQuality]||graphicsPresets.medium}
 const DETAIL_MIN=-2,DETAIL_MAX=2,DETAIL_STEP=.25;
 function normalizeDetailFactor(value){
  const n=Number(value);
@@ -166,6 +167,7 @@ function openSettings(focusId){
 }
 function setupSettings(){
  setupDetailControl();
+ setupDetail();
  const category=document.createElement('select');
  category.id='prefsCategory';
  category.setAttribute('aria-label','Раздел настроек');
@@ -184,6 +186,7 @@ function setupSettings(){
  $('defaults').onclick=()=>{fillSettings(defaultOptions,'dark');if(typeof logEvent==='function')logEvent('info','settings','Сброшены значения настроек по умолчанию')};
  $('settingsForm').onsubmit=e=>{
   e.preventDefault();
+  const previousQuality=options.graphicsQuality;
   for(const key of Object.keys(defaultOptions)){
    const el=$(key);if(!el)continue;options[key]=el.type==='checkbox'?el.checked:el.value
   }
@@ -193,6 +196,7 @@ function setupSettings(){
    if(typeof logIssue==='function')logIssue('storage','Не удалось сохранить настройки: '+error.message,error,{key:'geoOptions'});
    notify('Не удалось сохранить настройки на диске')
   }
+  syncDetail(previousQuality!==options.graphicsQuality);
   applyCacheLimit();rememberView();syncTheme();applySettings();applyLayers();$('options').close()
  };
  let saveTimer;

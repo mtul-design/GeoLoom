@@ -1,0 +1,122 @@
+// Keep overrides separate so switching graphics presets restores their defaults.
+const detailControls={
+ detailFactor:['Карта и рельеф',-2,2],
+ terrainMesh:['Сетка рельефа',16,48],
+ textureLevel:['Текстуры рельефа',0,1,['256 px','512 px']],
+ distance:['Дальность детализации',70,140],
+ motion:['При движении',0,1,['Экономно','Чётко']],
+ requests:['Запросы снимков, до',4,26],
+ cacheLimit:['Кэш',100,2048]
+};
+let detailOverrides={};
+try{
+ const saved=JSON.parse(localStorage.geoDetail||'{}');
+ if(saved?.quality===options.graphicsQuality){
+  for(const [key,[,min,max]] of Object.entries(detailControls)){
+   if(key!=='cacheLimit'&&key!=='detailFactor'&&Number.isInteger(saved[key])&&saved[key]>=min&&saved[key]<=max)detailOverrides[key]=saved[key]
+  }
+ }
+}catch{}
+function buildDetailPreset(){
+ const quality=options.graphicsQuality;
+ const base=graphicsPresets[quality]||graphicsPresets.medium;
+ const p={...base,textureLevel:quality==='low'?0:1,distance:100,motion:0,requests:26,...detailOverrides};
+ p.texture=256*2**p.textureLevel;
+ p.ringDrops=base.ringDrops.map(v=>1+(v-1)*p.distance/100);
+ p.lodDrop=base.lodDrop*100/p.distance;
+ p.ringMotion=1-p.motion;
+
+ return p
+}
+detailPreset=buildDetailPreset();
+function showDetailStats(fps,loaded){
+ const status=$('detailStats');
+ if(status)status.textContent=(fps?Math.round(fps)+' FPS':'Покой')+' · '+(loaded?'Загружено':'Загрузка…')
+}
+function syncDetail(reset=false){
+ if(reset)detailOverrides={};
+ detailPreset=buildDetailPreset();
+ for(const [key,[,,,labels]] of Object.entries(detailControls)){
+  const input=$('detail-'+key);
+  const n=key==='detailFactor'?detailFactor():key==='cacheLimit'?Number(options.cacheLimit):detailPreset[key];
+  const value=key==="detailFactor"?formatDetailFactor(n):labels?.[n]??String(n)+(key==='distance'?' %':key==='cacheLimit'?' МБ':'');
+  input.value=n;
+  input.setAttribute('aria-valuetext',value);
+  input.previousElementSibling.textContent=value
+ }
+ try{
+  localStorage.geoDetail=JSON.stringify({quality:options.graphicsQuality,...detailOverrides})
+ }catch{notify('Не удалось сохранить детализацию')}
+}
+function setupDetail(){
+ const panel=document.createElement('section');
+ panel.id='detailPanel';
+ panel.setAttribute('aria-label','Детализация');
+ panel.innerHTML=`<div id="detailGrip"><strong>Детализация</strong>
+ <button aria-controls="detailBody" aria-expanded="true" aria-label="Свернуть">−</button></div>
+ <div id="detailBody"><div id="detailRows"></div>
+ <small></small><div class="detailBottom"><span id="detailStats">Загрузка…</span><button>Сбросить</button></div></div>`;
+ document.body.append(panel);
+ panel.querySelector('small').textContent=desktopBudget?'Лимит кэша изменится после перезапуска.':'Кэш браузера для снимков и погоды.';
+ let timer;
+ function update(){
+  clearTimeout(timer);
+  applyGraphics();
+  scheduleDetailUpdate();
+  drainTiles()
+ }
+ function saveOptions(){
+  try{localStorage.geoOptions=JSON.stringify(options)}catch{notify('Не удалось сохранить лимит кэша')}
+
+ }
+ for(const [key,[name,min,max]] of Object.entries(detailControls)){
+  const label=document.createElement('label');
+  label.innerHTML=`<span>${name}</span><output></output><input type="range" id="detail-${key}" aria-label="${name}" min="${min}" max="${max}">`;
+  $('detailRows').append(label);
+  const input=label.lastElementChild;
+  if(key==="detailFactor")input.step=DETAIL_STEP;
+  input.oninput=()=>{
+   if(key==='cacheLimit'||key==='detailFactor')options[key]=input.value;
+   else detailOverrides[key]=input.valueAsNumber;
+   syncDetail();
+   if(key!=='cacheLimit'){
+    clearTimeout(timer);
+    timer=setTimeout(update,120)
+   }
+  };
+  input.onchange=()=>{
+   if(key==='cacheLimit'||key==='detailFactor')saveOptions();
+   if(key==='cacheLimit')applyCacheLimit();else update()
+  }
+ }
+ syncDetail();
+ panel.querySelector('.detailBottom button').onclick=()=>{
+  options.cacheLimit=defaultOptions.cacheLimit;
+  options.detailFactor=String(detailPreset.detailFactor);
+  syncDetail(true);saveOptions();applyCacheLimit();update()
+ };
+ const grip=$('detailGrip'),toggle=grip.querySelector('button');
+ function place(x,y){
+  panel.style.right='auto';
+  panel.style.left=Math.max(6,Math.min(x,innerWidth-panel.offsetWidth-6))+'px';
+  panel.style.top=Math.max(6,Math.min(y,innerHeight-panel.offsetHeight-6))+'px'
+ }
+ function fit(){place(panel.offsetLeft,panel.offsetTop)}
+ toggle.onclick=()=>{
+  const folded=$('detailBody').hidden=!$('detailBody').hidden;
+  toggle.textContent=folded?'+':'−';
+  toggle.setAttribute('aria-expanded',String(!folded));
+  toggle.setAttribute('aria-label',folded?'Развернуть':'Свернуть');
+  fit()
+ };
+ grip.onpointerdown=e=>{
+  if(e.button!==0||e.target.closest('button'))return;
+  const dx=e.clientX-panel.offsetLeft,dy=e.clientY-panel.offsetTop;
+  grip.setPointerCapture(e.pointerId);
+  grip.onpointermove=event=>{
+   if(grip.hasPointerCapture(event.pointerId))place(event.clientX-dx,event.clientY-dy)
+  }
+ };
+ window.addEventListener('resize',fit);
+ fit()
+}
