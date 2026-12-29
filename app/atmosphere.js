@@ -19,9 +19,10 @@ const syncAtmosphere=(()=>{
  uniform sampler2D clouds;
  uniform highp sampler2D terrainDepth;
  uniform vec2 depthProjection;
+ uniform float opticalShift;
  out vec4 result;
  void main(){
-  vec3 ray=normalize(F+p.x*R+p.y*U);
+  vec3 ray=normalize(F+p.x*R+(p.y+opticalShift)*U);
   float mid=-dot(eye,ray);
   vec3 tangent=eye+mid*ray;
   float b=length(tangent),foot=max(fwidth(b),0.00001);
@@ -147,7 +148,7 @@ const syncAtmosphere=(()=>{
   ctx.linkProgram(program);
   if(!ctx.getProgramParameter(program,ctx.LINK_STATUS))throw Error(ctx.getProgramInfoLog(program));
   const uniforms={};
-  for(const name of ['F','R','U','eye','steps','sampleCount','extinction0','opacity','terrainDepth','depthProjection'])uniforms[name]=ctx.getUniformLocation(program,name);
+  for(const name of ['F','R','U','eye','steps','sampleCount','extinction0','opacity','terrainDepth','depthProjection','opticalShift'])uniforms[name]=ctx.getUniformLocation(program,name);
   return {program,uniforms}
  }
  // Sample the renderer's depth texture directly on the GPU. Keep the
@@ -184,6 +185,7 @@ const syncAtmosphere=(()=>{
    const projection=t.projectionMatrix;
    gpu.useProgram(program);
    gpu.activeTexture(gpu.TEXTURE0);gpu.bindTexture(gpu.TEXTURE_2D,depth);
+   gpu.uniform1f(u.opticalShift,2*lookOffset/t.height);
    gpu.uniform2f(u.depthProjection,along(2)/scale,-projection[14]*6371/scale);
    for(const axis of ['F','R','U'])gpu.uniform3fv(u[axis],cam[axis]);
    gpu.uniform3fv(u.eye,t.cameraPosition);
@@ -213,7 +215,7 @@ const syncAtmosphere=(()=>{
   const eye=cam&&map.transform.cameraPosition;
   const km=eye?cameraAltitude()/1000:0;
   // Terrain pixels are composited inside MapLibre; only the exposed top band is DOM sky.
-  const band=virtual&&level&&depthTexture()&&typeof lookShiftPx==='function'?lookShiftPx():null;
+  const band=virtual&&level&&depthTexture()&&typeof lookSkyBand==='function'?lookSkyBand():null;
   if(band!==null&&band<=0){canvas.hidden=true;canvas.style.clipPath='';return}
   canvas.hidden=!cam||(!level&&km<=cloudFloorKm)||!!(!virtual&&terrainPass&&depthTexture());
   if(canvas.hidden){canvas.style.clipPath='';return}

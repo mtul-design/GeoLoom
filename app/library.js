@@ -566,6 +566,11 @@ function libRowEl(r){
   if(locked){notify('Слой заблокирован — сначала снимите замок');return}
   startShapeEdit(r)
  };
+ const image=r.imageId&&window.ImageOverlay?.thumbnail(r.imageId);
+ if(image){
+  const thumb=document.createElement('img');thumb.src=image;thumb.alt='';thumb.className='image-thumb';thumb.draggable=false;
+  main.append(thumb)
+ }
  const info=document.createElement('span');info.className='object-info';
  const title=document.createElement('strong');title.textContent=r.name;
  if(r.favorite){const mark=document.createElement('span');mark.className='object-fav';mark.append(icon('star'));title.append(mark)}

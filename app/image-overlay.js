@@ -11,31 +11,22 @@
   const DEG_KM_LAT=110.574, DEG_KM_LON=111.32;
   const DATA_URL_RE=/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
   const ID_RE=/^[A-Za-z0-9_-]{1,64}$/;
-  const CORNERS=[
-    {key:'TL',title:'СЗ · северо-запад',aria:'северо-западный угол (СЗ)'},
-    {key:'TR',title:'СВ · северо-восток',aria:'северо-восточный угол (СВ)'},
-    {key:'BR',title:'ЮВ · юго-восток',aria:'юго-восточный угол (ЮВ)'},
-    {key:'BL',title:'ЮЗ · юго-запад',aria:'юго-западный угол (ЮЗ)'}
-  ];
-
   const state={records:[],selectedId:null,db:null,memoryWarned:false,mapUsable:false,mapBound:false};
-  let els=null, bootPromise=null, idSeq=0, opacityTimer=0, opacityTarget=null;
-  let drag=null, hoverApplied=false, hoverSavedCursor='', suppressClickUntil=0;
+  let bootPromise=null,idSeq=0;
   const storedIds=new Set(), deleting=new Set();
   let persistChain=Promise.resolve();
   let addQueue=Promise.resolve();
-  let cornerQueue=Promise.resolve();
+
 
   const api={};
   const srcId=id=>'user-image-'+id;
   const layerId=id=>'user-image-layer-'+id;
 
-  const elem=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
   const cloneCorners=c=>c.map(p=>[p[0],p[1]]);
   const clone=rec=>({...rec,corners:Array.isArray(rec.corners)?cloneCorners(rec.corners):[]});
   const applyCorners=(rec,corners)=>{rec.corners=cloneCorners(corners)};
   const byId=id=>state.records.find(r=>r.id===id)||null;
-  const selectedRecord=()=>state.selectedId?byId(state.selectedId):null;
+
   const getMap=()=>{try{return typeof map!=='undefined'&&map?map:null}catch{return null}};
 
   function clamp(v,a,b){return Math.min(b,Math.max(a,v))}
@@ -46,17 +37,6 @@
   function sanitizeName(name){
     return String(name??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[\\/]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80)||'Изображение'
   }
-  function formatNum(n,digits=7){
-    const s=Number(n).toFixed(digits),t=s.replace(/0+$/,'').replace(/\.$/,'');
-    return t==='-0'?'0':t
-  }
-  function parseNumber(text){
-    const s=String(text??'').trim().replace(',','.').replace(/\s+/g,'');
-    if(!s)return NaN;
-    const n=Number(s);
-    return Number.isFinite(n)?n:NaN
-  }
-
   // Четырёхугольник изображения: углы в порядке СЗ, СВ, ЮВ, ЮЗ (TL, TR, BR, BL).
   function orient(a,b,c){return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])}
   function onSegment(a,b,p){
@@ -182,34 +162,20 @@
     return {
       id:raw.id,name:sanitizeName(raw.name),dataUrl:raw.dataUrl,
       width:Math.round(width),height:Math.round(height),
-      corners,opacity,
+      corners,opacity,linked:raw.linked===true,
       visible:raw.visible!==false,
       created:Number.isFinite(Number(raw.created))?Number(raw.created):Date.now()
     }
   }
 
-  // Уведомления: общий тост приложения, иначе локальный статус секции.
-  function showStatus(msg,error){
-    if(!els||!els.status)return;
-    els.status.hidden=!msg;
-    els.status.textContent=msg||'';
-    els.status.classList.toggle('error',!!error)
-  }
   function notifyUser(msg){
-    if(typeof notify==='function'){
-      try{notify(msg,'image-overlay');return}catch{}
-    }
-    showStatus(msg,true)
+    if(typeof notify==='function')notify(msg,'image-overlay')
   }
   function storageFailed(kind){
     if(state.db){try{state.db.close()}catch{}state.db=null}
     if(state.memoryWarned)return;
     state.memoryWarned=true;
-    const msg=kind==='open'
-      ?'Хранилище недоступно: изображения сохранятся только до перезапуска.'
-      :'Не удалось сохранить изображение: оно останется только до перезапуска.';
-    showStatus(msg,false);
-    if(typeof notify==='function'){try{notify(msg,'image-overlay')}catch{}}
+    notifyUser(kind==='open'?'Хранилище изображений недоступно.':'Не удалось сохранить файл изображения.')
   }
 
   // IndexedDB с безопасным переходом в память при любой ошибке хранилища.
@@ -265,7 +231,7 @@
   function persistRecord(rec){
     if(!rec)return Promise.resolve();
     const data=clone(rec);
-    if(drag?.rec===rec)data.corners=cloneCorners(drag.startCorners);
+
     return queueWrite(async()=>{
       const db=state.db;
       if(!db||!byId(data.id)||deleting.has(data.id))return;
@@ -346,243 +312,72 @@
       m.setLayoutProperty(lid,'visibility',rec.visible?'visible':'none')
     }catch{addMapRecord(rec)}
   }
-  function renderAllLayers(){
-    for(const rec of state.records)addMapRecord(rec)
-  }
-
-  // UI секции в панели «Карта и слои».
+  const integrated=typeof makeShape==='function'&&typeof commit==='function';
+  const rendered=new Map();
+  let picker;
   function buildUi(){
-    if(els)return;
-    const form=document.body;
-    if(!form)return;
-    let section=document.getElementById('imageOverlaySection');
-    if(!section){
-      section=elem('section','image-overlay-section');
-      section.id='imageOverlaySection';
-      section.setAttribute('aria-label','Свои изображения');
-      form.append(section)
-    }
-    section.replaceChildren();
-    section.hidden=true;
-
-    const head=elem('h3','io-heading','Свои изображения');
-    const hint=elem('p','io-hint','Перетащите файл сюда или вставьте из буфера · PNG, JPEG, WebP до 25 МБ');
-    hint.id='imageOverlayHint';
-    const file=elem('input','io-file');
-    file.type='file';file.id='imageOverlayFile';file.hidden=true;file.tabIndex=-1;file.multiple=true;
-    file.setAttribute('accept','image/png,image/jpeg,image/webp');
-    file.setAttribute('aria-hidden','true');
-    const status=elem('p','io-status','');
-    status.id='imageOverlayStatus';status.setAttribute('role','status');status.hidden=true;
-    const list=elem('ul','io-list');
-    list.id='imageOverlayList';list.setAttribute('aria-label','Загруженные изображения');
-
-    const editor=elem('div','io-editor');
-    editor.id='imageOverlayEditor';editor.hidden=true;
-    const cornersBox=elem('div','io-corners');
-    cornersBox.id='imageOverlayCorners';
-    cornersBox.setAttribute('role','group');
-    cornersBox.setAttribute('aria-label','Координаты углов изображения');
-    const fields=CORNERS.map(def=>{
-      const group=elem('fieldset','io-corner');
-      group.dataset.corner=def.key;
-      group.append(elem('legend','io-corner-name',def.title));
-      const row=elem('div','io-corner-fields');
-      const makeField=(caption,key,suffix,min,max)=>{
-        const label=elem('label','io-field');
-        label.append(elem('span','',caption));
-        const input=elem('input');
-        input.type='number';input.step='any';input.inputMode='decimal';input.autocomplete='off';
-        input.id='imageOverlay'+def.key+suffix;input.min=String(min);input.max=String(max);
-        input.setAttribute('aria-label',caption+' — '+def.aria);
-        label.append(input);
-        return {label,input}
-      };
-      const lat=makeField('Широта','lat','lat',LAT_MIN,LAT_MAX);
-      const lon=makeField('Долгота','lon','lon',LON_MIN,LON_MAX);
-      row.append(lat.label,lon.label);
-      group.append(row);
-      cornersBox.append(group);
-      return {lat:lat.input,lon:lon.input}
-    });
-    const opacityLabel=elem('label','io-opacity');
-    opacityLabel.append(elem('span','','Непрозрачность'));
-    const opacityOut=elem('output','','100%');
-    opacityOut.id='imageOverlayOpacityOut';opacityOut.setAttribute('for','imageOverlayOpacity');
-    const opacity=elem('input');
-    opacity.type='range';opacity.id='imageOverlayOpacity';opacity.min='0';opacity.max='100';opacity.step='1';opacity.value='100';
-    opacityLabel.append(opacityOut,opacity);
-    const actions=elem('div','io-actions');
-    const fit=elem('button','io-btn','По размеру вида');
-    fit.type='button';fit.id='imageOverlayFit';
-    const center=elem('button','io-btn','По центру карты');
-    center.type='button';center.id='imageOverlayCenter';
-    actions.append(fit,center);
-    editor.append(cornersBox,opacityLabel,actions);
-
-    const close=elem('button','io-btn','×'),pick=elem('button','io-btn io-add','＋ Добавить изображение');
-    close.type=pick.type='button';close.title='Закрыть';close.setAttribute('aria-label','Закрыть');
-    close.onclick=()=>{select(null);section.hidden=true};
-    pick.onclick=()=>file.click();
-    head.append(close);
-    section.append(head,pick,hint,file,status,list,editor);
-    section.tabIndex=-1;
-    section.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();close.click()}};
-    section.onpaste=e=>{const f=e.clipboardData.files[0];if(f){e.preventDefault();addFile(f)}};
+    if(!integrated)return;
+    picker=document.createElement('input');
+    picker.type='file';picker.id='imageOverlayFile';picker.hidden=true;picker.multiple=true;
+    picker.accept='image/png,image/jpeg,image/webp';
+    document.body.append(picker);
+    picker.onchange=()=>{for(const f of picker.files)addFile(f);picker.value=''};
     document.getElementById('imageObjects')?.addEventListener('click',()=>api.openImport());
-    head.onpointerdown=e=>{
-      if(e.button||e.target.closest('button'))return;
-      const r=section.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
-      head.setPointerCapture(e.pointerId);
-      head.onpointermove=ev=>{
-        section.style.left=clamp(ev.clientX-dx,0,Math.max(0,innerWidth-section.offsetWidth))+'px';
-        section.style.top=clamp(ev.clientY-dy,0,Math.max(0,innerHeight-section.offsetHeight))+'px'
-      };
-      head.onlostpointercapture=()=>head.onpointermove=null
-    };
-    els={section,file,status,list,editor,corners:fields,opacity,opacityOut,fit,center};
-
-    file.addEventListener('change',async()=>{
-      const files=Array.from(file.files||[]);
-      file.value='';
-      if(!files.length)return;
-      for(const f of files)await addFile(f)
+    document.addEventListener('paste',e=>{
+      if(e.defaultPrevented||document.querySelector('dialog:modal')||e.target.closest?.('input,textarea,[contenteditable]'))return;
+      const files=Array.from(e.clipboardData?.files||[]).filter(f=>IMAGE_TYPES.has(f.type));
+      if(files.length){e.preventDefault();for(const f of files)addFile(f)}
     });
-    fields.forEach((field,i)=>{
-      for(const key of ['lat','lon']){
-        const input=field[key];
-        input.addEventListener('change',()=>queueCornerCommit(i,key));
-        input.addEventListener('blur',()=>queueCornerCommit(i,key));
-        input.addEventListener('keydown',e=>{
-          if(e.key==='Enter'){e.preventDefault();queueCornerCommit(i,key)}
-          else if(e.key==='Escape'){e.preventDefault();const r=selectedRecord();if(r)syncEditorValues(r)}
-        });
-        input.addEventListener('input',()=>input.removeAttribute('aria-invalid'))
+  }
+  // Raster bytes stay in IndexedDB. Project rows own transformations and metadata.
+  function imageObject(rec,legacy=false){
+    const c=rec.corners,center=centerOfCorners(c);
+    const r=makeShape('rectangle',false,center,rec.name);
+    const width=Math.max(.01,meters(c[0],c[1])),depth=Math.max(.01,meters(c[0],c[3]));
+    const fit=Math.min(1,500000/Math.max(width,depth));
+    Object.assign(r,{imageId:rec.id,width:width*fit,depth:depth*fit,lockRatio:true,
+      strokeOpacity:0,opacity:rec.opacity,hidden:!rec.visible,time:rec.created});
+    if(legacy){
+      r.layerId='home';r.folderId='';r.folder='';
+      if(!layerOf(r.layerId))r.layerId=book.activeLayer;
+      r.imageQuad=Geo.imageProfile(center,c,r.width,r.depth);
+    }else{
+      const ratio=rec.width/rec.height;
+      r.width=Math.min(r.width,r.depth*ratio);r.depth=r.width/ratio;
+      r.pts=[getMap().getCenter().toArray()];
+    }
+    return r
+  }
+  api.syncObjects=function(visible){
+    const m=getMap();if(!state.mapUsable||!m?.style)return;
+    const keep=new Set();
+    for(const row of visible){
+      if(!row.imageId||row.kind!=='rectangle')continue;
+      const asset=byId(row.imageId);if(!asset)continue;
+      const id=row.id,old=rendered.get(id);
+      keep.add(id);
+      LayerStack.custom.set(layerId(id),'user:'+row.layerId);
+      if(old?.row===row&&m.getLayer(layerId(id)))continue;
+      const corners=Geo.ring(row).slice(0,4).reverse();
+      const rec={...asset,id,corners,opacity:row.opacity??100,visible:true};
+      if(!old||old.row.imageId!==row.imageId||!m.getLayer(layerId(id))){
+        if(!addMapRecord(rec))continue;
+      }else{
+        if(JSON.stringify(old.corners)!==JSON.stringify(corners))applyGeometryToMap(rec);
+        if(old.row.opacity!==row.opacity)applyAppearanceToMap(rec);
       }
-    });
-    opacity.addEventListener('input',onOpacityInput);
-    opacity.addEventListener('change',onOpacityChange);
-    fit.addEventListener('click',()=>{if(state.selectedId)fitToView(state.selectedId)});
-    center.addEventListener('click',()=>{if(state.selectedId)centerOnMap(state.selectedId)});
-
-  }
-
-  function renderList(){
-    if(!els)return;
-    const count=document.getElementById('imageCount');if(count)count.textContent=state.records.length;
-    const scroll=els.list.scrollTop;
-    els.list.replaceChildren();
-    if(!state.records.length){
-      els.list.scrollTop=0;
-      return
+      rendered.set(id,{row,corners});
     }
-    for(const rec of state.records){
-      const li=elem('li','io-item');
-      li.dataset.id=rec.id;
-      const selected=rec.id===state.selectedId;
-      if(selected)li.classList.add('selected');
-      const sel=elem('button','io-select');
-      sel.type='button';sel.setAttribute('aria-pressed',String(selected));sel.title='Выбрать изображение';
-      sel.addEventListener('click',()=>select(rec.id));
-      const img=document.createElement('img');
-      img.className='io-thumb';img.src=rec.dataUrl;img.alt='';img.draggable=false;
-      const name=elem('span','io-name',rec.name);
-      sel.append(img,name);
-
-      const vis=elem('label','io-vis');
-      vis.title=rec.visible?'Скрыть изображение':'Показать изображение';
-      const cb=document.createElement('input');
-      cb.type='checkbox';cb.checked=!!rec.visible;
-      cb.setAttribute('aria-label',(rec.visible?'Скрыть «':'Показать «')+rec.name+'»');
-      cb.addEventListener('change',()=>{update(rec.id,{visible:cb.checked})});
-      vis.append(cb);
-
-      const del=elem('button','io-del','×');
-      del.type='button';del.title='Удалить';del.setAttribute('aria-label','Удалить «'+rec.name+'»');
-      del.addEventListener('click',e=>{e.stopPropagation();remove(rec.id)});
-
-      li.append(sel,vis,del);
-      li.addEventListener('click',e=>{if(e.target===li)select(rec.id)});
-      els.list.append(li)
+    for(const id of rendered.keys())if(!keep.has(id)){LayerStack.custom.delete(layerId(id));removeMapRecord(id);rendered.delete(id)}
+  };
+  function syncProject(){api.syncObjects($('mine').checked?rows.filter(isVisible):[])}
+  async function linkAssets(){
+    const legacy=state.records.filter(a=>!a.linked&&!rows.some(r=>r.imageId===a.id));
+    if(legacy.length&&!await commit([...legacy.map(a=>imageObject(a,true)),...rows],true))return;
+    for(const asset of state.records)if(!asset.linked){
+      asset.linked=true;await persistRecord(asset)
     }
-    els.list.scrollTop=scroll
   }
-
-  function syncEditorValues(rec){
-    if(!els||!rec||rec.id!==state.selectedId)return;
-    const corners=cornersFor(rec);
-    if(!corners)return;
-    corners.forEach((p,i)=>{
-      const f=els.corners[i];
-      f.lat.value=formatNum(p[1]);
-      f.lon.value=formatNum(p[0]);
-      f.lat.removeAttribute('aria-invalid');
-      f.lon.removeAttribute('aria-invalid')
-    });
-    els.opacity.value=String(Math.round(rec.opacity));
-    els.opacityOut.textContent=Math.round(rec.opacity)+'%'
-  }
-  function syncEditor(){
-    if(!els)return;
-    const count=document.getElementById('imageCount');if(count)count.textContent=state.records.length;
-    const rec=selectedRecord();
-    els.editor.hidden=!rec;
-    if(rec)syncEditorValues(rec)
-  }
-
-  function queueCornerCommit(index,key){
-    const id=state.selectedId;
-    const job=cornerQueue.then(()=>{commitCornerField(index,key,id)});
-    cornerQueue=job.catch(()=>{});
-    return job
-  }
-  function commitCornerField(index,key,id){
-    const rec=selectedRecord();
-    if(!rec||!els||(id&&rec.id!==id))return;
-    const input=els.corners[index]?.[key];
-    const corners=cornersFor(rec);
-    if(!input||!corners)return;
-    const coord=key==='lon'?0:1;
-    const n=parseNumber(input.value);
-    if(Number.isFinite(n)&&(n===corners[index][coord]||input.value.trim()===formatNum(corners[index][coord]))){
-      input.value=formatNum(corners[index][coord]);
-      return
-    }
-    const next=cloneCorners(corners);
-    next[index][coord]=n;
-    const check=validateCorners(next);
-    if(!check.ok){
-      notifyUser(check.msg);
-      syncEditorValues(rec);
-      input.setAttribute('aria-invalid','true');
-      return
-    }
-    applyCorners(rec,check.corners);
-    applyGeometryToMap(rec);
-    syncEditorValues(rec);
-    persistRecord(rec)
-  }
-
-  function onOpacityInput(){
-    const rec=selectedRecord();
-    if(!rec||!els)return;
-    const v=Number(els.opacity.value);
-    if(!Number.isFinite(v))return;
-    rec.opacity=clampOpacity(v);
-    els.opacityOut.textContent=rec.opacity+'%';
-    applyAppearanceToMap(rec);
-    clearTimeout(opacityTimer);
-    opacityTarget=rec;
-    opacityTimer=setTimeout(()=>{const target=opacityTarget;opacityTimer=0;opacityTarget=null;if(target&&byId(target.id))persistRecord(target)},180)
-  }
-  function onOpacityChange(){
-    const rec=selectedRecord();
-    if(!rec)return;
-    clearTimeout(opacityTimer);opacityTimer=0;opacityTarget=null;
-    persistRecord(rec)
-  }
-
-  // Координаты углов, совпадающие с текущим видом карты.
   function viewCorners(){
     const m=getMap();
     if(!m)return null;
@@ -612,56 +407,6 @@
     const check=validateCorners(corners);
     return check.ok?check.corners:null
   }
-  function fitGeometryToView(rec){
-    const corners=viewCorners();
-    if(!corners)return false;
-    applyCorners(rec,corners);
-    return true
-  }
-  async function fitToView(id){
-    await api.ready;
-    await cornerQueue;
-    const rec=typeof id==='string'?byId(id):resolveRecord(id)||selectedRecord();
-    if(!rec)return null;
-    if(!fitGeometryToView(rec)){notifyUser('Карта ещё не готова.');return null}
-    applyGeometryToMap(rec);syncEditorValues(rec);
-    await persistRecord(rec);
-    return clone(rec)
-  }
-  async function centerOnMap(id){
-    await api.ready;
-    await cornerQueue;
-    const rec=typeof id==='string'?byId(id):resolveRecord(id)||selectedRecord();
-    if(!rec)return null;
-    const m=getMap();
-    if(!m){notifyUser('Карта ещё не готова.');return null}
-    let c;
-    try{c=m.getCenter()}catch{notifyUser('Карта ещё не готова.');return null}
-    const corners=cornersFor(rec);
-    if(!corners)return null;
-    const cur=centerOfCorners(corners);
-    const dx=wrapLon(c.lng)-cur[0],dy=clamp(Number(c.lat),LAT_MIN,LAT_MAX)-cur[1];
-    const next=corners.map(([lon,lat])=>[lon+dx,lat+dy]);
-    const check=validateCorners(next);
-    if(!check.ok){notifyUser('Не удалось переместить изображение к центру карты: углы выйдут за пределы координат.');return null}
-    applyCorners(rec,check.corners);
-    applyGeometryToMap(rec);syncEditorValues(rec);
-    await persistRecord(rec);
-    return clone(rec)
-  }
-
-  // Публичные операции.
-  function select(id){
-    const rec=id==null?null:byId(id);
-    const next=rec?rec.id:null;
-    if(next!==state.selectedId){
-      state.selectedId=next;
-      restoreCursor();
-      renderList();
-      syncEditor()
-    }
-    return rec?clone(rec):null
-  }
   async function update(id,patch){
     await api.ready;
     const stored=byId(id);
@@ -685,15 +430,14 @@
     Object.assign(stored,rec);
     if(geometryChanged)applyGeometryToMap(rec);
     applyAppearanceToMap(rec);
-    renderList();
-    syncEditorValues(rec);
+
     await persistRecord(rec);
     return clone(rec)
   }
   async function remove(id){
     await api.ready;
     if(!byId(id)||deleting.has(id))return false;
-    if(drag?.rec.id===id)cancelDrag();
+
     deleting.add(id);
     try{
       if(!await deleteStored(id)){
@@ -702,8 +446,8 @@
       }
       state.records=state.records.filter(r=>r.id!==id);
       removeMapRecord(id);
-      if(state.selectedId===id){state.selectedId=null;restoreCursor()}
-      renderList();syncEditor();
+
+
       return true
     }finally{deleting.delete(id)}
   }
@@ -812,13 +556,21 @@
         id:uniqueId(),name,dataUrl,width:w,height:h,
         corners:check.corners,opacity:100,visible:true,created:Date.now()
       };
-      if(addMapRecord(rec)===false)return null;
+      if(integrated&&!canTarget(book.activeLayer,book.activeFolder))return null;
+      rec.linked=integrated;
       state.records.push(rec);
-      state.selectedId=rec.id;
-      restoreCursor();
-      renderList();
-      syncEditor();
       await persistRecord(rec);
+      if(integrated){
+        if(!storedIds.has(rec.id)){
+          state.records=state.records.filter(a=>a!==rec);
+          notifyUser('Не удалось сохранить файл изображения.');return null
+        }
+        const row=imageObject(rec);
+        if(!await commit([row,...rows])){
+          await deleteStored(rec.id);state.records=state.records.filter(a=>a!==rec);return null
+        }
+        startShapeEdit(row);
+      }
       return clone(rec)
     }catch{
       notifyUser('Не удалось прочитать изображение.');
@@ -829,206 +581,6 @@
     const job=addQueue.then(()=>api.ready).then(()=>doAddFile(file));
     addQueue=job.catch(()=>null);
     return job
-  }
-
-  // Перетаскивание выбранного изображения по карте.
-  function localPoint(e){
-    const m=getMap();
-    const r=m.getContainer().getBoundingClientRect();
-    return {x:e.clientX-r.left,y:e.clientY-r.top}
-  }
-  function isMapTarget(t){
-    const m=getMap();
-    return !!m&&(t===m.getCanvas()||t===m.getContainer()||t===m.getCanvasContainer())
-  }
-  function pointInQuad(p,quad){
-    let inside=false;
-    for(let i=0,j=quad.length-1;i<quad.length;j=i++){
-      const xi=quad[i].x,yi=quad[i].y,xj=quad[j].x,yj=quad[j].y;
-      if(((yi>p.y)!==(yj>p.y))&&(p.x<(xj-xi)*(p.y-yi)/(yj-yi)+xi))inside=!inside
-    }
-    return inside
-  }
-  function hitRecord(rec,pt){
-    const m=getMap();
-    if(!m||!rec||!rec.visible)return false;
-    const coords=cornersFor(rec);
-    if(!coords)return false;
-    const quad=coords.map(([lng,lat])=>m.project([lng,clampLat(lat)]));
-    return pointInQuad(pt,quad)
-  }
-  function mapToolBusy(){
-    try{
-      if(typeof mode!=='undefined'&&mode)return true;
-      if(typeof Route!=='undefined'&&Route&&typeof Route.active==='function'&&Route.active())return true
-    }catch{}
-    return false
-  }
-  function hitSelected(pt){
-    const rec=selectedRecord();
-    if(!rec||!rec.visible||!rec.opacity||deleting.has(rec.id)||mapToolBusy())return null;
-    return hitRecord(rec,pt)?rec:null
-  }
-  function setHoverCursor(on){
-    const m=getMap();
-    if(!m)return;
-    const canvas=m.getCanvas();
-    if(on){
-      if(!hoverApplied){hoverSavedCursor=canvas.style.cursor||'';hoverApplied=true}
-      if(canvas.style.cursor!=='move')canvas.style.cursor='move'
-    }else if(hoverApplied){
-      hoverApplied=false;
-      // Не затираем курсор, если его успел сменить другой инструмент.
-      if(canvas.style.cursor==='move')canvas.style.cursor=hoverSavedCursor
-    }
-  }
-  function restoreCursor(){setHoverCursor(false)}
-
-  function onHoverMove(e){
-    if(drag)return;
-    if(!isMapTarget(e.target)){restoreCursor();return}
-    setHoverCursor(!!hitSelected(localPoint(e)))
-  }
-  function onLeave(){if(!drag)restoreCursor()}
-
-  function onPointerDownCapture(e){
-    if(!isMapTarget(e.target))return;
-    if(e.type==='mousedown'&&drag){
-      // Совместимый mousedown после нашего pointerdown не должен дойти до dragPan.
-      e.stopImmediatePropagation();e.preventDefault();
-      return
-    }
-    if(drag)return;
-    if(e.button!==undefined&&e.button!==0)return;
-    if(e.isPrimary===false)return;
-    const m=getMap();
-    if(!m)return;
-    const pt=localPoint(e);
-    const rec=hitSelected(pt);
-    if(!rec)return;
-    const corners=cornersFor(rec);
-    if(!corners)return;
-    let startLL;
-    try{startLL=m.unproject([pt.x,pt.y])}catch{return}
-    e.stopImmediatePropagation();e.preventDefault();
-    if(performance.now()>suppressClickUntil)suppressClickUntil=0;
-    drag={
-      target:e.target,rec,family:e.type==='pointerdown'?'pointer':'mouse',
-      pointerId:e.pointerId,startX:pt.x,startY:pt.y,startLL,
-      startCorners:cloneCorners(corners),moved:false
-    };
-    if(drag.family==='pointer')try{e.target.setPointerCapture(e.pointerId)}catch{}
-    setHoverCursor(true)
-  }
-  function onDragMove(e){
-    if(!drag)return;
-    if(drag.family==='pointer'){
-      if(e.type!=='pointermove')return;
-      if(drag.pointerId!==undefined&&e.pointerId!==undefined&&e.pointerId!==drag.pointerId)return
-    }else if(e.type!=='mousemove')return;
-    const m=getMap();
-    if(!m)return;
-    const pt=localPoint(e);
-    if(!drag.moved){
-      if(Math.hypot(pt.x-drag.startX,pt.y-drag.startY)<2)return;
-      drag.moved=true
-    }
-    let cur;
-    try{cur=m.unproject([pt.x,pt.y])}catch{return}
-    let dlng=cur.lng-drag.startLL.lng;
-    if(dlng>180)dlng-=360;else if(dlng<-180)dlng+=360;
-    const dlat=cur.lat-drag.startLL.lat;
-    const next=drag.startCorners.map(([lon,lat])=>[lon+dlng,lat+dlat]);
-    const check=validateCorners(next);
-    if(!check.ok)return;
-    applyCorners(drag.rec,check.corners);
-    applyGeometryToMap(drag.rec);
-    syncEditorValues(drag.rec);
-    e.preventDefault()
-  }
-  function cancelDrag(e){
-    if(!drag||(e?.pointerId!=null&&drag.pointerId!==e.pointerId))return;
-    const d=drag;drag=null;
-    try{if(d.target.hasPointerCapture(d.pointerId))d.target.releasePointerCapture(d.pointerId)}catch{}
-    if(byId(d.rec.id)){
-      applyCorners(d.rec,d.startCorners);
-      applyGeometryToMap(d.rec);syncEditorValues(d.rec)
-    }
-    restoreCursor()
-  }
-  function onDragEnd(e){
-    if(!drag)return;
-    if(drag.family==='pointer'){
-      if(e.type!=='pointerup')return;
-      if(drag.pointerId!==undefined&&e.pointerId!==undefined&&e.pointerId!==drag.pointerId)return
-    }else if(e.type!=='mouseup')return;
-    const d=drag;
-    drag=null;
-    suppressClickUntil=performance.now()+300;
-    if(d.moved){
-      persistRecord(d.rec);
-      syncEditorValues(d.rec)
-    }
-    restoreCursor();
-    const m=getMap();
-    if(m&&e.clientX!==undefined){
-      const r=m.getContainer().getBoundingClientRect();
-      if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){
-        setHoverCursor(!!hitSelected({x:e.clientX-r.left,y:e.clientY-r.top}))
-      }
-    }
-  }
-  function onClickCapture(e){
-    if(!suppressClickUntil)return;
-    if(performance.now()<suppressClickUntil&&isMapTarget(e.target)){
-      e.stopImmediatePropagation();e.preventDefault()
-    }
-    suppressClickUntil=0
-  }
-
-  function bindMapEvents(){
-    const m=getMap();
-    if(!m||state.mapBound)return;
-    state.mapBound=true;
-    m.on('webglcontextlost',()=>{
-      state.mapUsable=false;
-      cancelDrag()
-    });
-    m.on('style.load',()=>{
-      if(state.mapUsable)return;
-      state.mapUsable=true;
-      for(const id of pendingMapChanges)if(!byId(id))removeMapRecord(id);
-      for(const rec of state.records){
-        if(pendingMapChanges.has(rec.id)||!m.getLayer(layerId(rec.id)))addMapRecord(rec)
-      }
-      pendingMapChanges.clear()
-    });
-    const container=m.getContainer();
-    container.addEventListener('dblclick',e=>{
-      if(!isMapTarget(e.target)||mapToolBusy())return;
-      const pt=localPoint(e);
-      const rec=state.records.slice().reverse().find(r=>r.opacity&&hitRecord(r,pt));
-      if(!rec)return;
-      e.preventDefault();e.stopImmediatePropagation();
-      select(rec.id);api.openImport()
-    },true);
-    container.addEventListener('pointerdown',onPointerDownCapture,true);
-    container.addEventListener('mousedown',onPointerDownCapture,true);
-    container.addEventListener('pointermove',onHoverMove);
-    container.addEventListener('mousemove',onHoverMove);
-    container.addEventListener('pointerleave',onLeave);
-    container.addEventListener('mouseleave',onLeave);
-    window.addEventListener('pointermove',onDragMove,true);
-    window.addEventListener('pointerup',onDragEnd,true);
-    window.addEventListener('pointercancel',cancelDrag,true);
-    window.addEventListener('lostpointercapture',cancelDrag,true);
-    window.addEventListener('blur',cancelDrag);
-    window.addEventListener('keydown',e=>{
-      if(drag&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();cancelDrag()}
-    },true);
-    window.addEventListener('mousemove',onDragMove,true);
-    window.addEventListener('mouseup',onDragEnd,true);
-    window.addEventListener('click',onClickCapture,true)
   }
 
   async function whenMapReady(){
@@ -1049,16 +601,16 @@
     try{
       const db=await openDb();
       state.db=db;
-      const rows=await readAll(db);
+      const assets=await readAll(db);
       const out=[],seen=new Set(),migrated=[];
-      for(const raw of rows){
+      for(const raw of assets){
         const legacy=raw&&typeof raw==='object'&&raw.corners==null;
         const rec=sanitizeStored(raw);
         if(!rec||seen.has(rec.id))continue;
         seen.add(rec.id);storedIds.add(rec.id);
         out.push(rec);
         if(legacy)migrated.push(rec.id);
-        if(out.length>=MAX_FILES)break
+        if(integrated&&rec.linked&&!rows.some(r=>r.imageId===rec.id)&&snapshot!==null)out.pop()
       }
       out.sort((a,b)=>a.created-b.created);
       state.records=out;
@@ -1071,32 +623,53 @@
   }
   async function boot(){
     buildUi();
-    await Promise.all([loadInitial(),whenMapReady()]);
-    if(getMap()){
-      state.mapUsable=true;
-      renderAllLayers();
-      bindMapEvents()
-    }
-    renderList();
-    syncEditor()
+    await whenMapReady();await loadInitial();
+    if(!integrated||!getMap())return;
+    state.mapUsable=true;
+    await linkAssets();syncProject();renderLibrary();window.syncLayersUI?.();
+    map.on('webglcontextlost',()=>{state.mapUsable=false});
+    map.on('style.load',()=>{state.mapUsable=true;rendered.clear();syncProject()});
   }
 
   api.init=function(){
     if(!bootPromise)bootPromise=boot().catch(err=>console.warn('image-overlay:',err&&err.message||err));
     return bootPromise
   };
+  api.thumbnail=id=>byId(id)?.dataUrl;
+  api.editCorners=(row,box)=>{
+    const panel=document.createElement('details'),title=document.createElement('summary');
+    panel.className='image-registration';title.textContent='Привязка по четырём углам';panel.append(title);
+    const inputs=Geo.ring(row).slice(0,4).reverse().map(([x,y],i)=>{
+      const group=document.createElement('div'),name=document.createElement('span');
+      name.textContent=['СЗ','СВ','ЮВ','ЮЗ'][i];group.append(name);panel.append(group);
+      return [x,y].map((n,k)=>{
+        const field=document.createElement('input');field.value=String(+n.toFixed(8));
+        field.setAttribute('aria-label',name.textContent+(k?' · широта':' · долгота'));
+        field.title=field.getAttribute('aria-label');group.append(field);return field
+      })
+    });
+    const save=document.createElement('button');save.type='button';save.textContent='Применить координаты';
+    save.onclick=()=>{
+      try{
+        const check=validateCorners(inputs.map(pair=>pair.map(el=>decimal(el.value))));
+        if(!check.ok)return notifyUser(check.msg);
+        const {pts,width,depth,imageQuad}=imageObject({...byId(row.imageId),corners:check.corners},true);
+        applyObject({...row,pts,width,depth,imageQuad,angle:0})
+      }catch(err){notifyUser(err.message)}
+    };
+    panel.append(save);box.append(panel)
+  };
   api.openImport=function(){
-    const file=els&&els.file;
-    if(!file)return false;
-    els.section.hidden=false;els.section.focus();return true
+    if(!picker)return false;
+    picker.click();return true
   };
   api.list=function(){return state.records.map(clone)};
-  api.selected=function(){const r=selectedRecord();return r?clone(r):null};
+  api.selected=()=>integrated?rows.find(r=>r.id===editId&&r.imageId)||null:null;
   api.addFile=addFile;
-  api.select=select;
-  api.update=update;
-  api.remove=remove;
-  api.applyCorners=async function(id,corners){return update(id,{corners})};
+
+  if(!integrated)api.update=update;
+  if(!integrated)api.remove=remove;
+  if(!integrated)api.applyCorners=async function(id,corners){return update(id,{corners})};
   api.centerFor=function(record){
     const rec=resolveRecord(record);
     if(!rec)return null;
@@ -1109,9 +682,9 @@
     return cornersFor(rec)
   };
   api.coordinatesFor=api.cornersFor;
-  api.fitToView=fitToView;
-  api.centerOnMap=centerOnMap;
-  api.flush=async function(){await cornerQueue;await addQueue;await persistChain};
+
+
+  api.flush=async function(){await addQueue;await persistChain};
 
   window.ImageOverlay=api;
   api.ready=api.init()

@@ -121,7 +121,20 @@ const Geo=(()=>{
   next.base=pivot(r)-rise(next);
   return next
  }
+ // Inverse spherical offset keeps existing four-corner image registrations intact.
+ function imageProfile([lon,lat],corners,width,depth){
+  const a=lat*rad;
+  return corners.slice().reverse().map(([x,y])=>{
+   const d=wrap(x-lon)*rad,b=y*rad;
+   const east=Math.sin(d)*Math.cos(b),north=Math.cos(a)*Math.sin(b)-Math.sin(a)*Math.cos(b)*Math.cos(d);
+   const length=Math.hypot(east,north);
+   const arc=Math.atan2(length,Math.sin(a)*Math.sin(b)+Math.cos(a)*Math.cos(b)*Math.cos(d));
+   const k=R*arc/(length||1);
+   return [east*k/width,north*k/depth]
+  })
+ }
  function profile(r){
+  if(r.imageId&&r.imageQuad?.length===4)return r.imageQuad.map(([x,y])=>[x*r.width,y*r.depth]);
   if(r.kind==='rectangle'||r.kind==='square'){
    const x=r.kind==='square'?positive(r.size)/Math.SQRT2:positive(r.width)/2;
    const y=r.kind==='square'?x:positive(r.depth)/2;
@@ -285,6 +298,6 @@ const Geo=(()=>{
   }
   return out
  }
- return {ring,rotate,move,reset,scale,center,bounds,validatePolygon,area,orient,pivot,solid,sphere,cross,triangles};
+ return {imageProfile,ring,rotate,move,reset,scale,center,bounds,validatePolygon,area,orient,pivot,solid,sphere,cross,triangles};
 })();
 if(typeof module!=='undefined')module.exports=Geo;

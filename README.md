@@ -1,6 +1,6 @@
 # GeoLoom
 
-**GeoLoom 1.0.8-rc.2** · Настройки и обновления в `feature/settings-updates`. [Инструкция](docs/README.md). · Код `60b4026` объединяет экспорт и слои `c41feea` с оптимизацией `ae43adb`. Рабочая ветка `main`, каталог `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization`.
+**GeoLoom 1.0.8** · Редактор изображений, пользовательские слои XYZ, экспорт карт и обновления. [Инструкция](docs/README.md). · Код `60b4026` объединяет экспорт и слои `c41feea` с оптимизацией `ae43adb`. Рабочая ветка `main`, каталог `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization`.
 
 Ярлык **GeoLoom** на рабочем столе открывает `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\GeoLoom\GeoLoom.exe`. Сборка использует ANGLE D3D11 и прежний профиль RC1 `%LOCALAPPDATA%\GeoLoom\UnifiedRC1`. Ключ `--safe` включает автоматический выбор графики, `--vulkan` запускает экспериментальный режим. [Версии и откат](docs/BACKLOG.md) · [Инструкции Desktop](docs/DESKTOP.md).
 

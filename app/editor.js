@@ -167,7 +167,7 @@ async function applyObject(r){
   validateObject(r);
   const old=rows.find(x=>x.id===r.id);
   if(!editTarget(old)||editId!==r.id)return false;
-  if(areaRow(r)&&!GeoScene.ready(r))throw Error('Нет высот рельефа. Предварительный вид');
+  if(areaRow(r)&&!r.imageId&&!GeoScene.ready(r))throw Error('Нет высот рельефа. Предварительный вид');
   return await patch(old,r)
  }catch(err){notify(err.message);return false}
  finally{syncEditUI();draw()}
@@ -179,7 +179,7 @@ async function completeDraft(r,catalog){
  try{
   if(!r.name||!r.name.trim())r={...r,name:nextName(r.kind,r.threeD)};
   validateObject(r);
-  if(areaRow(r)&&!GeoScene.ready(r))throw Error('Предварительный вид. Дождитесь высот рельефа')
+  if(areaRow(r)&&!r.imageId&&!GeoScene.ready(r))throw Error('Предварительный вид. Дождитесь высот рельефа')
  }catch(err){notify(err.message);return false}
  const keepDraftProfile=typeof Profile!=='undefined'&&r.id==='draft'&&Profile.active('editor','draft');
  const created={...item(r.kind,r.pts,r.name.trim()),...r,id:uid(),note:(r.note||'').trim(),favorite:!!r.favorite};
@@ -350,7 +350,7 @@ function editDimensions(r,box){
   box.append(compactField(tag,value,action,{positive:true,id:'dim'+tag.split(' ')[0],unit:'м',title}))
  }
  if(['ellipse','rectangle'].includes(r.kind)){
-  dim('Ширина','width',r.width,1,'Ширина X, м');dim('Глубина','depth',r.depth,1,'Глубина Y, м');
+  dim('Ширина','width',r.width,1,'Ширина X, м');dim(r.imageId?'Высота':'Глубина','depth',r.depth,1,r.imageId?'Высота изображения, м':'Глубина Y, м');
   const lock=control('',()=>applyObject({...r,lockRatio:!r.lockRatio}),'Сохранять пропорции');
   lock.className='editLock'+(r.lockRatio?' on':'');lock.append(icon('lock'));lock.setAttribute('aria-pressed',String(!!r.lockRatio));box.append(lock)
  }else if(r.kind==='square')dim('Сторона','size',r.size*Math.SQRT2,1/Math.SQRT2,'Сторона, м');
@@ -695,7 +695,17 @@ function renderFields(r,canEdit,vertexOnly=false){
  if(canEdit){
   const sizeBox=document.createElement('div');editDimensions(r,sizeBox);
   if(sizeBox.childElementCount)box.append(editRow('Размер',sizeBox));
-  if(areaRow(r)){
+  if(r.imageId){
+   const opacity=document.createElement('input');
+   opacity.type='range';opacity.min=0;opacity.max=100;opacity.value=r.opacity??100;
+   opacity.setAttribute('aria-label','Непрозрачность изображения');
+   const out=document.createElement('output');out.textContent=opacity.value+'%';
+   opacity.oninput=()=>{out.textContent=opacity.value+'%';preview={...r,opacity:+opacity.value};draw()};
+   opacity.onchange=()=>applyObject({...r,opacity:+opacity.value});
+   const group=document.createElement('div');group.append(opacity,out);
+   box.append(editRow('Непрозрачность',group));
+   ImageOverlay.editCorners(r,box)
+  }else if(areaRow(r)){
    const hBox=document.createElement('div');editHeight(r,hBox);
    if(hBox.childElementCount)box.append(editRow('Высота',hBox))
   }

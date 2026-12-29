@@ -72,6 +72,7 @@ const undoStack=[],redoStack=[],checkedRows=new Set();
 function nextColor(){return PALETTE[colorSeq++%PALETTE.length]}
 function rowColor(r){return validColor(r.color)?r.color:PALETTE[0]}
 function kindLabel(r){
+ if(r.imageId)return 'Изображение';
  if(r.threeD)return r.cube?'Куб':BODIES[r.kind];
  return SHAPES[r.kind]||({pin:'Точка',line:'Линия',path:'Путь',polygon:'Полигон'})[r.kind]
 }

@@ -5,7 +5,7 @@ const experimentalChannel=window.__geoLoomAppInfo?.channel==='desktop-vulkan';
 const UPDATE_LAST='geo.update.lastSuccess';
 function lastCheck(){try{return Number(localStorage.getItem(UPDATE_LAST))||0}catch{return 0}}
 function installBusy(){return ['downloading','verifying','installing'].includes(updateState.status)}
-const UPDATE_FALLBACK_VERSION='1.0.8-rc.2';
+const UPDATE_FALLBACK_VERSION='1.0.8';
 let updateInfo=window.__geoLoomAppInfo||null;
 let updateState={status:'idle',current:updateInfo?.version||UPDATE_FALLBACK_VERSION,latest:null,release:null,error:'',message:'',install:null};
 let updateChecking=false;

@@ -65,7 +65,7 @@ function drawingFeatures(r,out){
  if(areaRow(r)&&!(kind==='polygon'&&pts.length<3)){
   if(r.threeD||r.baseMode==='sea'||r.base)return;
   const edge=(r.strokeOpacity??r.opacity??100)/100,fill=rowFillAlpha(r);
-  if(fill||edge)put('area','Polygon',[Geo.ring(r)],{stroke:r.stroke||props.color,edge,alpha:fill});
+  if(fill||edge)put('area','Polygon',[Geo.ring(r)],{stroke:r.stroke||props.color,edge,alpha:r.imageId?0:fill});
   return
  }
  if(!alpha)return;
@@ -90,6 +90,7 @@ function draw(){
   const visible=show?rows.filter(isVisible).map(r=>preview?.id===r.id?preview:r):[];
   if(show&&draft?.pts.length)visible.push(preview?.id===draft.id?preview:draft);
   if(show&&preview?.pts?.length&&!visible.some(r=>r.id===preview.id))visible.push(preview);
+  window.ImageOverlay?.syncObjects?.(visible);
   const features=[];
   for(const r of visible)drawingFeatures(r,features);
   source.setData({type:'FeatureCollection',features});

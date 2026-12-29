@@ -693,7 +693,6 @@ window.Exchange=(()=>{
   if(document.querySelector('dialog:modal'))return;
   const images=files.filter(f=>imageType(f.type)||/\.(png|jpe?g|webp)$/i.test(f.name));
   if(images.length){
-   ImageOverlay.openImport();
    for(const file of images)ImageOverlay.addFile(file);
   }
   const gis=files.find(f=>!images.includes(f));

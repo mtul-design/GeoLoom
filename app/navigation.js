@@ -203,9 +203,10 @@ function lookVecCross(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*
 function nativeSkyCamera(t=map.transform){
  const w=t?.width||innerWidth,h=t?.height||innerHeight;
  if(!map.style?._loaded||!t||typeof t.getRayDirectionFromPixel!=='function'||map.getProjection?.()?.type==='mercator')return null;
- const F=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,h/2));
- const Rr=t.getRayDirectionFromPixel(new maplibregl.Point(w,h/2));
- const Ut=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,0));
+ const cy=h/2+lookOffset;
+ const F=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,cy));
+ const Rr=t.getRayDirectionFromPixel(new maplibregl.Point(w,cy));
+ const Ut=t.getRayDirectionFromPixel(new maplibregl.Point(w/2,lookOffset));
  if(!F||!Rr||!Ut)return null;
  const df=lookVecDot(Rr,F),du=lookVecDot(Ut,F);
  if(!df||!du)return null;
@@ -236,18 +237,38 @@ function lookSkyBasis(){
  const rotate=v=>v.map((x,i)=>x*c+lookVecCross(o.axis,v)[i]*s+o.axis[i]*lookVecDot(o.axis,v)*(1-c));
  return {F:rotate(o.F0),R:rotate(o.R0).map(v=>v*o.rl),U:rotate(o.U0).map(v=>v*o.ul)}
 }
+// Shift the optical centre inside the projection so ridges above the old
+// viewport remain in the terrain depth pass. Only excess sky needs a DOM band.
+let lookOffset=0,lookPadding=null;
+function setLookOffset(y){
+ const t=map.transform;
+ if(y===lookOffset)return;
+ if(!lookPadding)lookPadding={...t.padding};
+ t.setPadding({...lookPadding,top:lookPadding.top+2*y});
+ lookOffset=y;
+ if(!y)lookPadding=null;
+ map._update(true)
+}
 function lookShiftPx(){
  const h=map.transform.height||innerHeight||1,half=map.transform.fovInRadians/2,o=lookSkyOrientation();
  const tilt=o?o.theta*o.f:0;
- if(tilt>=half)return null;
- return h*Math.tan(tilt)/(2*Math.tan(half));
+ if(tilt>=Math.PI/2)return null;
+ const d=h*Math.tan(tilt)/(2*Math.tan(half));
+ return d>=1.5*h?null:d
+}
+function lookSkyBand(){
+ const d=lookShiftPx();
+ return d===null?null:d-lookOffset<.01?0:d-lookOffset
 }
 function styleLookCanvas(){
  const d=lookShiftPx();
+ setLookOffset(d===null?0:Math.min(d,map.transform.height*.499));
  if(d===null){canvas.style.transform='translateY(100%)';canvas.style.opacity='0';return}
- canvas.style.transform=d?'translateY('+d+'px)':'';canvas.style.opacity=''
+ const rest=d-lookOffset;
+ canvas.style.transform=rest?'translateY('+rest+'px)':'';canvas.style.opacity=''
 }
 function resetLookCanvas(){
+ setLookOffset(0);
  canvas.style.transform='';canvas.style.opacity=''
 }
 function publishSkyLook(state,pose){

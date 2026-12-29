@@ -10,14 +10,14 @@ with sync_playwright() as pw:
     page.route("https://**/*", lambda route: route.abort())
     page.goto(f"http://127.0.0.1:{port}/index.html")
     wait_ready(page)
-    page.evaluate("document.getElementById('imageObjects').click()")
-    page.wait_for_selector("#imageOverlaySection")
-    drag=page.evaluate_handle("""async()=>{
+    def make_drag():
+        return page.evaluate_handle("""async()=>{
       const transfer=new DataTransfer();
       const blob=await (await fetch('data/layer-previews/usgs-quakes.png')).blob();
       transfer.items.add(new File([blob],'test.png',{type:'image/png'}));
       return transfer
     }""")
+    drag=make_drag()
     def drop_at(selector):
         for event in ('dragenter','dragover','drop'):
             page.dispatch_event(selector,event,{'dataTransfer':drag})
@@ -26,12 +26,19 @@ with sync_playwright() as pw:
     assert page.is_visible('#importDropOverlay')
     page.keyboard.press('Escape')
     assert page.is_hidden('#importDropOverlay')
-    drop_at('#imageOverlaySection')
-    page.wait_for_function('ImageOverlay.list().length===1')
-    page.click(".io-heading button")
+    page.evaluate("map.jumpTo({zoom:10,pitch:0})")
     drop_at('#map')
-    page.wait_for_function('ImageOverlay.list().length===2')
-    page.click(".io-heading button")
+    page.wait_for_function('rows.some(r=>r.imageId && editId===r.id && map.getLayer("user-image-layer-"+r.id))')
+    page.wait_for_selector('#dimШирина')
+    assert page.inner_text('#editKind')=='Изображение'
+    assert page.evaluate("document.querySelector('#library').textContent.includes('test.png')")
+    page.fill('#dimШирина','400')
+    page.press('#dimШирина','Tab')
+    page.wait_for_function('rows.some(r=>r.imageId && r.width===400 && Math.abs(r.depth-400*ImageOverlay.list()[0].height/ImageOverlay.list()[0].width)<1)')
+    page.click('#finish')
+    page.reload()
+    wait_ready(page)
+    page.wait_for_function('rows.some(r=>r.imageId && r.width===400 && map.getLayer("user-image-layer-"+r.id))')
     page.click("#layersBtn")
     page.click("#moreLayersBtn")
     page.click("#luiAddXYZ")
@@ -40,6 +47,7 @@ with sync_playwright() as pw:
     box=page.locator('.xyz-editor').bounding_box()
     print(box,flush=True)
     assert box['width']>box['height']
+    drag=make_drag()
     drop_at('.xyz-cover')
     page.wait_for_selector(".xyz-editor img")
     page.click(".xyz-editor [type=submit]")

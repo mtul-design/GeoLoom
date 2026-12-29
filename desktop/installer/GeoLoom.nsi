@@ -10,10 +10,10 @@ RequestExecutionLevel user
 !include "FileFunc.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.0.0"
+  !define APP_VERSION "1.0.8"
 !endif
 !ifndef VERSION_QUAD
-  !define VERSION_QUAD "1.0.0.0"
+  !define VERSION_QUAD "1.0.8.0"
 !endif
 
 !define APP_NAME "GeoLoom"

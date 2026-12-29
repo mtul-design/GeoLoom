@@ -329,7 +329,7 @@ def globe_backside_occlusion(pw, url):
     browser.close()
 
 
-def virtual_look_atmosphere(pw, url):
+def virtual_look_atmosphere(pw, url, zoom=11):
     """Atmosphere must not paint over higher terrain in the upward look mode."""
     browser = pw.chromium.launch(channel='msedge', headless=True)
     layers = {'base': 'satellite', 'satelliteMode': 'sentinel', 'space': True, 'terrain': True,
@@ -339,7 +339,7 @@ def virtual_look_atmosphere(pw, url):
         options={'airQuality': '2', 'startup': 'last', 'visibilityKm': '50', 'graphicsQuality': 'low'},
         viewport=(960, 540))
     page.evaluate('atlasReady')
-    page.evaluate("map.jumpTo({center:[40.2,43.75],zoom:13,pitch:85,bearing:0})")
+    page.evaluate("zoom=>map.jumpTo({center:[40.2,43.75],zoom,pitch:85,bearing:0})",zoom)
     page.wait_for_function("terrainActive && demReady && map.terrain && map.terrain._fboDepthTexture", timeout=30000)
     page.wait_for_timeout(1200)
     page.evaluate("map.triggerRepaint()")
@@ -358,7 +358,7 @@ def virtual_look_atmosphere(pw, url):
     assert state['shift'] and state['shift'] > 100, state
     page.wait_for_timeout(700)
     clip = page.evaluate("document.getElementById('air').style.clipPath")
-    assert 'inset' in clip, clip
+    assert not clip and page.evaluate("lookOffset>100 && !map.getCanvas().style.transform && Math.abs(map.transform.centerOffset.y-lookOffset)<1"), clip
     png = page.screenshot()
     im = Image.open(io.BytesIO(png)).convert('RGB')
     bottom = list(im.crop((0, 400, 960, 530)).getdata())
@@ -366,7 +366,12 @@ def virtual_look_atmosphere(pw, url):
     assert terrain > 15000, terrain
     top = list(im.crop((100, 60, 860, 240)).getdata())
     blue = sum(1 for r, g, b in top if b > r + 40 and b > 150)
-    assert blue > 50000, blue
+    if zoom==11:
+        assert blue > 50000, blue
+    else:
+        # The steep nearby mock ridge reaches above the former canvas edge.
+        assert sum(g>r and g>b*.85 for r,g,b in top)>25000
+    assert page.evaluate("()=>{clearSkyLook();return !lookOffset && !map.transform.centerOffset.y}")
     assert not errors, errors
     browser.close()
 
@@ -1175,6 +1180,7 @@ def main():
             terrain_distance_labels_visible(pw, url)
             globe_backside_occlusion(pw, url)
             virtual_look_atmosphere(pw, url)
+            virtual_look_atmosphere(pw, url, 13)
             cache_and_library(pw, url)
             contours_flow(pw, url)
             contour_settings_flow(pw, url)
