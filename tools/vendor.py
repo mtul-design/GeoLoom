@@ -145,6 +145,12 @@ def patch_terrain_perf(path):
  assert data.count(old3)==1, old3
  data=data.replace(old3,new3)
 
+ # Prioritize local and central images within MapLibre's concurrency limit.
+ old=b'i.push({abortController:a,requestParameters:e,supportImageRefresh:r,state:"queued",onError:e=>{s(e);},onSuccess:e=>{o(e);}}),n();'
+ new=b'(()=>{const job={abortController:a,requestParameters:e,supportImageRefresh:r,state:"queued",onError:e=>{s(e);},onSuccess:e=>{o(e);}};const priority=globalThis.geoLoomImagePriority?.(e.url)||0;if(priority)i.unshift(job);else i.push(job);n();})();'
+ assert data.count(old)==1, old
+ data=data.replace(old,new)
+
  # Share covering-tile selection results between sources with identical
  # options (notably route/draw and borders/cities) within a single frame.
  old=b'_updateSources(e){for(const t in this.tileManagers)this.tileManagers[t].update(e,this.map.terrain);}'
@@ -176,8 +182,8 @@ def patch_terrain_perf(path):
  assert data.count(old)==1, old
  data=data.replace(old,new)
  # RenderToTexture: build fingerprints only for visible RTT layers, and keep
- # cached terrain textures while moving. Re-render at most one stale tile per
- # frame once the camera settles (matching 6.x behavior) instead of clearing
+ # cached terrain textures while moving. Refresh one stale tile per moving
+ # frame and three once the camera settles instead of clearing
  # every stack whenever one source tile arrives.
  start=data.index(b'prepareForRender(e,t){this._stacks=[]')
  end=data.index(b'const ss={',start)
@@ -187,7 +193,7 @@ def patch_terrain_perf(path):
  this._renderableLayerIds=e._order.filter(i=>!e._layers[i].isHidden(t));
  const sig=this._renderableLayerIds.map(id=>rs[e._layers[id].type]?id:'|').join('|').replace(/\|+/g,'|');
  const reset=this._rttOrderSig!==sig;this._rttOrderSig=sig;
- this._rttBudget=e.map&&e.map.isMoving&&e.map.isMoving()?0:1;
+ this._rttBudget=e.map&&e.map.isMoving&&e.map.isMoving()?1:3;
  this._coordsAscending={};this._coordsAscendingStr={};
  for(const id of this._renderableLayerIds){
   const l=e._layers[id],s=l.source;
@@ -254,7 +260,7 @@ renderLayer(e,i){
  # the whole coordinate cache still left thousands of clones/mat4.ortho calls.
  start=data.index(b'_getTerrainCoordsForRegularTile(e){const i={};for(const a of this._renderableTilesKeys)')
  end=data.index(b'_getTerrainCoordsForTileRanges',start)
- body=r'''_getTerrainCoordsForRegularTile(e){const i={};let c=this._terrainPairCache;if(!c){c=new Map();Object.defineProperty(this,'_terrainPairCache',{value:c,writable:true})}if(c.size>8192)c.clear();const src=e.key;for(const a of this._renderableTilesKeys){const r=this._tiles[a].tileID;if(!r.canonical.equals(e.canonical)&&!r.canonical.isChildOf(e.canonical)&&!e.canonical.isChildOf(r.canonical))continue;const pk=src+'|'+a;let o=c.get(pk);if(!o){o=e.clone();const s=t.bk();if(r.canonical.equals(e.canonical))t.c7(s,0,t.a5,t.a5,0,0,1);else if(r.canonical.isChildOf(e.canonical)){const i=r.canonical.z-e.canonical.z,d=r.canonical.x-(r.canonical.x>>i<<i),y=r.canonical.y-(r.canonical.y>>i<<i),n=t.a5>>i;t.c7(s,0,n,n,0,0,1);t.O(s,s,[-d*n,-y*n,0]);}else{const i=e.canonical.z-r.canonical.z,d=e.canonical.x-(e.canonical.x>>i<<i),y=e.canonical.y-(e.canonical.y>>i<<i),n=t.a5>>i;t.c7(s,0,t.a5,t.a5,0,0,1);t.O(s,s,[d*n,y*n,0]);t.Q(s,s,[1/2**i,1/2**i,0]);}o.terrainRttPosMatrix32f=new Float32Array(s);c.set(pk,o)}i[a]=o}return i}'''.encode()
+ body=r'''_getTerrainCoordsForRegularTile(e){const i={};let c=this._terrainPairCache;if(!c){c=new Map();Object.defineProperty(this,'_terrainPairCache',{value:c,writable:true})}if(c.size>8192)c.clear();const src=e.key;for(const a of this._renderableTilesKeys){const r=this._tiles[a].tileID;if(!r.canonical.equals(e.canonical)&&!r.canonical.isChildOf(e.canonical)&&!e.canonical.isChildOf(r.canonical))continue;const pk=src+'|'+a;let o=c.get(pk);if(!o){o=e.clone();const s=t.bk();if(r.canonical.equals(e.canonical))t.c7(s,0,t.a5,t.a5,0,0,1);else if(r.canonical.isChildOf(e.canonical)){const i=r.canonical.z-e.canonical.z,d=r.canonical.x-(r.canonical.x>>i<<i),y=r.canonical.y-(r.canonical.y>>i<<i),n=t.a5/2**i;t.c7(s,0,n,n,0,0,1);t.O(s,s,[-d*n,-y*n,0]);}else{const i=e.canonical.z-r.canonical.z,d=e.canonical.x-(e.canonical.x>>i<<i),y=e.canonical.y-(e.canonical.y>>i<<i),n=t.a5/2**i;t.c7(s,0,t.a5,t.a5,0,0,1);t.O(s,s,[d*n,y*n,0]);t.Q(s,s,[1/2**i,1/2**i,0]);}o.terrainRttPosMatrix32f=new Float32Array(s);c.set(pk,o)}i[a]=o}return i}'''.encode()
  data=data[:start]+body+data[end:]
  path.write_bytes(data)
 patch_globe(out/'maplibre-gl.js')

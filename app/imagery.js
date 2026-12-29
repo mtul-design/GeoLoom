@@ -85,16 +85,33 @@ function updateCacheStatus(){
  const el=document.getElementById('cacheStatus'),info=document.getElementById('tileStats');
  if(info){
   const c=perfStats.cache;
-  info.textContent='Память тайлов: '+Math.round((nearbyTiles.used()+sampleBytes)/1048576)+' МБ. Попадания за сеанс: память '+((c.nearbyHits||0)+c.demHits+c.reserveHits+c.hdReserveHits)+', диск '+c.idbHits+'.'
+  const q=perfStats.queue,d=perfStats.dem;
+  const hits=(c.nearbyHits||0)+c.demHits+c.reserveHits+c.hdReserveHits+(c.tileDiskHits||0);
+  const requests=q.started+d.requests,total=hits+requests;
+  const samples=q.networkSamples+(d.fetchCount||0);
+  const avg=samples?Math.round((q.networkTotalMs+(d.fetchMs||0))/samples)+' мс':'—';
+  info.textContent='RAM '+Math.round((nearbyTiles.used()+sampleBytes)/1048576)+' МБ · '+hits+
+   ' попаданий ('+(total?Math.round(100*hits/total):0)+'%) · прочитано '+((c.localBytes||0)/1048576).toFixed(1)+
+   ' МБ · запросов fetch '+requests+' · среднее время загрузки '+avg;
+  info.title='За сеанс, включая предзагрузку. Запрос fetch может обслужить HTTP-кэш браузера.'
  }
  if(el)el.textContent=(cacheBytes/1048576).toFixed(1).replace('.',',')+' МБ'
 }
 function scheduleCacheStatus(){clearTimeout(cacheStatusTimer);cacheStatusTimer=setTimeout(updateCacheStatus,250)}
 async function loadCacheIndex(db){
- // A cursor callback per cached tile stalls startup on multi-GB profiles.
- const ix=db.transaction('index').objectStore('index');
- const [keys,values]=await Promise.all([idbReq(ix.getAllKeys()),idbReq(ix.getAll())]);
- return values.map((v,i)=>({key:String(keys[i]),size:+v.size||0,at:+v.at||0,until:v.until}))
+ // Yield between bounded batches so first-view tile reads can run immediately.
+ const rows=[];
+ let range;
+ for(;;){
+  const ix=db.transaction('index').objectStore('index');
+  const [keys,values]=await Promise.all([idbReq(ix.getAllKeys(range,2048)),idbReq(ix.getAll(range,2048))]);
+  for(let i=0;i<keys.length;i++){
+   const v=values[i];
+   rows.push({key:String(keys[i]),size:+v.size||0,at:+v.at||0,until:v.until})
+  }
+  if(keys.length<2048)return rows;
+  range=IDBKeyRange.lowerBound(keys.at(-1),true)
+ }
 }
 async function legacyEvict(need){
  let freed=0;
@@ -160,6 +177,7 @@ async function cacheInit(){
 }
 function touchCacheIndex(key,size){
  const now=Date.now(),old=cacheIndex.get(key);
+ if(old&&now-old.at<30000&&key.includes('/'))return;
  if(old){old.at=now;old.size=size||old.size;cacheIndex.delete(key);cacheIndex.set(key,old)}
  else cacheIndex.set(key,{size,at:now});
  dirtyIndex.set(key,{size:size||old?.size||0,at:now,until:old?.until});
@@ -191,19 +209,28 @@ async function cacheGet(key){
   }
   return hot
  }
- await cacheLoaded;
- const row=cacheIndex.get(key);
- if(!row&&(key.startsWith('hd:')||key.startsWith('dem:'))){perfInc('cache','idbMisses');return null}
- if(row?.until<=Date.now()){expireTile(key);return null}
+ let row=cacheIndex.get(key);
+ if(!indexReady){
+  const db=await tileDB();
+  if(!db)return null;
+  try{row=await idbReq(db.transaction('index').objectStore('index').get(key))}
+  catch{return null}
+ }
+ if(!row&&(key.startsWith('hd:')||key.startsWith('dem:')||/^\d+\//.test(key))){perfInc('cache','idbMisses');return null}
+ if(row?.until<=Date.now()){if(indexReady)expireTile(key);return null}
  const db=await tileDB();if(!db){perfInc('cache','idbMisses');return null}
  try{
   const buf=await idbReq(db.transaction('tiles').objectStore('tiles').get(key))||null;
   if(epoch!==cacheEpoch)return null;
   if(buf instanceof ArrayBuffer){
    if(row?.until)bufferExpiry.set(buf,row.until);
-   nearbyTiles.keep(key,buf,row?.until??Infinity)
+   nearbyTiles.keep(key,buf.slice(0),row?.until??Infinity)
   }
-  if(buf){touchCacheIndex(key,buf.byteLength);perfInc('cache','idbHits')}else perfInc('cache','idbMisses');
+  if(buf){
+   if(indexReady)touchCacheIndex(key,buf.byteLength);
+   perfInc('cache','idbHits');
+   if(buf instanceof ArrayBuffer){perfInc('cache','tileDiskHits');perfInc('cache','localBytes',buf.byteLength)}
+  }else perfInc('cache','idbMisses');
   return buf
  }catch{perfInc('cache','idbMisses');return null}
 }
@@ -233,7 +260,7 @@ async function doCachePut(key,buf,until){
  try{
   const size=buf.byteLength;
   if(size>TILE_LIMIT)return;
-  if(await idbReq(db.transaction('tiles').objectStore('tiles').getKey(key)))return;
+  if(cacheIndex.has(key))return;
   if(cacheBytes+size>TILE_LIMIT){
    const evict=[];let projected=cacheBytes;
    for(const [k,v] of cacheIndex){
@@ -344,6 +371,9 @@ function esriLod(zoom,distance,height,centerDistance,fov){
   if(delta>=-.70&&delta<=.12)return target;
   if(delta<=.24)return target-1
  }
+ // At grazing angles a distant slope occupies very few pixels. Avoid
+ // subdividing the horizon before the focus and foreground are covered.
+ if(zoom>=12&&height<centerDistance*.55&&distance>focus+centerDistance*.28)return level-1;
  if(!ringZoom)return level;
  // Keep the full resolution in the focus ring and limit peripheral traffic.
  return distance>focus+.24*centerDistance?level-1:level
@@ -415,6 +445,7 @@ function reserveGet(kind,key){
  const map=reserveMapFor(kind),buf=map.get(key);
  if(!buf)return null;
  if(bufferExpiry.get(buf)<=Date.now()){reserveEvict(kind,key);return null}
+ perfInc('cache','localBytes',buf.byteLength);
  map.delete(key);map.set(key,buf);
  return buf
 }
@@ -471,13 +502,13 @@ function connectionInfo(){
 }
 function connectionsConstrained(){const c=connectionInfo();return c.saveData||c.effectiveType==='2g'||c.effectiveType==='slow-2g'}
 function isSpeculationAllowed(){
- if(document.hidden||connectionsConstrained())return false;
+ if(document.hidden||connectionsConstrained()||(map.isMoving()&&frameMs>35))return false;
  if(typeof networkSlow!=='undefined'&&networkSlow)return false;
  return true
 }
 function prefetchHitRate(){const p=perfStats.prefetch;return p.stored?p.consumed/p.stored:1}
 function prefetchThrottled(){const p=perfStats.prefetch;return p.stored>=2&&p.consumed/p.stored<.5}
-function warmAllowed(){return !document.hidden&&!connectionsConstrained()&&!prefetchThrottled()}
+function warmAllowed(){return isSpeculationAllowed()&&!prefetchThrottled()}
 function prefetchLimit(){return 8}
 function prefetchHorizon(){return .4}
 const cameraMotion={has:false,x:0,y:0,zoom:0,lastT:0,lastMoveT:0,vx:0,vy:0,vz:0,dirX:0,dirY:0};
@@ -596,7 +627,7 @@ async function warmNearby(target=null,allowMoving=false){
  const manager=id?map.style?.tileManagers[id]:null;
  const mode=target?'forecast':'warm';
  if(!manager||(map.isMoving()&&!allowMoving)||(mode==='forecast'?!isSpeculationAllowed():!warmAllowed()))return;
- const has=key=>id==='satellite'?reserve.has(key)||sentinelPending.has(key)||isRecentVisible(key):hdReserve.has(key)||hdPending.has(key);
+ const has=key=>nearbyTiles.has(id==='hd'?'hd:'+key:key)||(id==='satellite'?reserve.has(key)||sentinelPending.has(key)||isRecentVisible(key):hdReserve.has(key)||hdPending.has(key));
  const minzoom=map.getSource(id)?.minzoom??0;
  const seen=new Set(),ancestors=[],border=[];
  let candidates=[];
@@ -771,10 +802,26 @@ map.on('render',()=>{
  const now=performance.now(),dt=now-lastFrame;lastFrame=now;
  if(dt>0&&dt<500){perfFrame(dt);if(map.isMoving()&&dt<200)frameMs=.8*frameMs+.2*dt}
 });
+// MapLibre has a FIFO in front of our protocol handlers. A ready tile
+// should not wait behind network requests for the edge of the viewport.
+function geoLoomImagePriority(url){
+ const match=/^(hd|sentinel):\/\/(\d+\/\d+\/\d+)$/.exec(url);
+ if(!match)return 0;
+ const [,source,key]=match,hd=source==='hd';
+ if((hd?hdReserve:reserve).has(key)||nearbyTiles.has(hd?'hd:'+key:key))return 2;
+ return tileDistance(...key.split('/').map(Number))<.72?1:0
+}
 function tileDistance(z,x,y){
  const p=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),n=2**z;
  const dx=Math.abs((p.x-Math.floor(p.x))*n-x-.5);
  return Math.hypot(Math.min(dx,n-dx),p.y*n-y-.5)
+}
+// Let all visible requests from a frame compete before spending connection slots.
+let drainScheduled=false;
+function scheduleTileDrain(){
+ if(drainScheduled)return;
+ drainScheduled=true;
+ queueMicrotask(()=>{drainScheduled=false;drainTiles()})
 }
 function drainTiles(){
  const limit=tileFetchLimit();
@@ -782,7 +829,7 @@ function drainTiles(){
   let best=0;
   for(let i=1;i<tileQueue.length;i++)if(tileQueue[i].rank<tileQueue[best].rank)best=i;
   if(activeTiles>=limit&&tileQueue[best].rank>=0)return;
-  if(tileQueue[best].priority==='low'&&((map.isMoving()&&frameMs>50)||connectionsConstrained()||document.hidden))return;
+  if(tileQueue[best].priority==='low'&&((map.isMoving()&&frameMs>35)||connectionsConstrained()||document.hidden))return;
   const job=tileQueue.splice(best,1)[0];
   job.signal.removeEventListener('abort',job.cancel);
   const started=performance.now();
@@ -808,8 +855,11 @@ function drainTiles(){
 }
 function queueTile(url,key,signal,priority,owner){
  const p=priority==='high'||priority==='low'?priority:'auto';
- const distance=tileDistance(...key.split('/').map(Number));
- const rank=p==='low'?Infinity:p==='high'?-1:distance;
+ const [z,x,y]=key.split('/').map(Number);
+ const distance=tileDistance(z,x,y);
+ const point=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),n=2**z;
+ const focus=Math.floor((point.x-Math.floor(point.x))*n)===x&&Math.floor(point.y*n)===y;
+ const rank=p==='low'?Infinity:focus?-2:p==='high'?-1:z<=8?distance*.3:distance;
  return new Promise((resolve,reject)=>{
   const job={url,key,signal,priority:p,rank,resolve,reject,started:false,abortCounted:false};
   if(owner){owner.request=job;job.transient=owner.transient}
@@ -824,7 +874,7 @@ function queueTile(url,key,signal,priority,owner){
   function enqueue(){
    if(!signal.aborted){
     job.enqueuedAt=performance.now();tileQueue.push(job);
-    perfInc('queue','enqueued');perfInc('queue',job.priority);drainTiles()
+    perfInc('queue','enqueued');perfInc('queue',job.priority);scheduleTileDrain()
    }
   }
   // Let fast fly-through tiles expire before they consume a connection.
@@ -876,9 +926,11 @@ async function readTile(key,signal,priority,eox,origin,meta){
     }
    }
    const buf=await queueTile(url,key,controller.signal,job.priority,job);
-   if(!eox&&!job.transient&&job.request.until&&epoch===cacheEpoch&&!controller.signal.aborted&&
-      buf.byteLength>=500&&buf.byteLength<=262144&&new Uint8Array(buf)[0]===255)
-    cachePut(diskKey,buf,job.request.until);
+   if(!eox&&!job.transient&&job.request.reusable&&epoch===cacheEpoch&&!controller.signal.aborted&&
+      buf.byteLength>=500&&buf.byteLength<=262144&&new Uint8Array(buf)[0]===255){
+    if(job.request.until)cachePut(diskKey,buf,job.request.until);
+    else nearbyTiles.keep(diskKey,buf,Infinity)
+   }
    if(!job.transient&&!eox&&job.request.reusable&&epoch===cacheEpoch&&!controller.signal.aborted&&buf.byteLength&&buf.byteLength<=256*1024){
     reservePut('hd',key,buf,origin&&!job.shared?origin:undefined);
     if(job.request.until)bufferExpiry.set(buf,job.request.until)
@@ -936,8 +988,8 @@ map.on('zoom',()=>{
  const direction=Math.sign(zoom-previous);
  if(zoom===previous)return;
  if(document.hidden||connectionsConstrained()){stopForecast();return}
- const preset=graphicsPreset(),detail=detailShift(),maxLevel=(preset.maxLevel??16)+Math.max(0,detail),tileZoom=zoom+Math.log2(512/(ringZoom?preset.zoomTileSize:preset.restTileSize));
- const z=Math.min(maxLevel,providers[id].maxzoom,Math.round(tileZoom+preset.lodBias+detail)+direction);
+ const preset=graphicsPreset(),detail=detailShift(),maxLevel=(preset.maxLevel??16)+Math.max(0,detail),tileZoom=zoom+Math.log2(512/(id==='hd'?hdTileSize():preset.restTileSize));
+ const z=Math.min(Math.round(maxLevel),providers[id].maxzoom,Math.round(tileZoom+preset.lodBias+detail)+direction);
  if(id==='satellite'&&z<ONLINE_MIN_ZOOM)return;
  if(z<1)return;
  const n=2**z,p=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
@@ -987,7 +1039,7 @@ async function prewarmEsri(){
   const {z,x,y}=t.tileID.canonical,key=[z,x,y].join('/');
   if(seen.has(key))continue;
   seen.add(key);
-  if(!hdReserve.has(key))todo.push({key,distance:tileDistance(z,x,y)})
+  if(!hdReserve.has(key)&&!nearbyTiles.has('hd:'+key))todo.push({key,distance:tileDistance(z,x,y)})
  }
  if(!todo.length)return;
  esriWarmBusy=true;esriWarmAgain=false;
@@ -1076,7 +1128,8 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
   return {data:buf}
  }finally{sentinelPending.delete(key)}
 });
-const cacheLoaded=cacheInit();
+let indexReady=false;
+const cacheLoaded=cacheInit().finally(()=>{indexReady=true});
 const ESRI_ALTITUDE=100000,ESRI_PREWARM_ALTITUDE=130000;
 const OVERVIEW_MAX_ZOOM=6,ONLINE_MIN_ZOOM=OVERVIEW_MAX_ZOOM+1;
 // Raster layers below a fully opaque, full-coverage raster (opacity >= 99.5%)
@@ -1120,7 +1173,8 @@ function cancelRetire(remove){
  if(!retireOldSource)return;
  const old=retireOldSource;retireOldSource=null;
  clearInterval(old.timer);map.off('idle',old.onIdle);
- if(remove&&map.getSource(old.id)&&desiredSatellite()!==old.id)raster(old.id,false)
+ if(remove&&map.getSource(old.id)&&desiredSatellite()!==old.id)raster(old.id,false);
+ else if(map.style?.tileManagers[old.id]===old.manager)old.manager?.resume()
 }
 function finishRetire(){
  const old=retireOldSource;
@@ -1139,7 +1193,10 @@ function scheduleRetire(id){
   if(active===id){cancelRetire(false);return}
   if(!active||!map.getSource(active)||map.isSourceLoaded(active)||performance.now()-started>8000)finishRetire()
  };
- retireOldSource={id,onIdle:check,timer:setInterval(check,120)};
+ // Retain already loaded textures without competing for the next view's slots.
+ const manager=map.style.tileManagers[id];
+ manager?.pause();
+ retireOldSource={id,manager,onIdle:check,timer:setInterval(check,120)};
  map.once('idle',check)
 }
 map.on('webglcontextlost',()=>{
@@ -1152,6 +1209,11 @@ function satelliteDetail(){
  if(want!=='satellite'||(warmController&&warmController.provider!==want))stopWarmup();
  if(want!=='satellite'||satelliteMode()!=='both')esriWarmAbort?.abort();
  if(!want)stopForecast();
+ // Keep a regional image between the world tile and fine detail.
+ if(want==='hd'&&!map.getSource('hdMid')){
+  map.addSource('hdMid',{type:'raster',tiles:['hd://{z}/{x}/{y}'],tileSize:256,maxzoom:8,attribution:providers.hd.attribution});
+  map.addLayer({id:'hdMid',source:'hdMid',type:'raster',minzoom:10,paint:{'raster-fade-duration':0}},map.getLayer('hd')?'hd':layerBefore('hd'))
+ }else if(want!=='hd'&&map.getSource('hdMid'))raster('hdMid',false);
  if(!want){
   cancelRetire(true);
   for(const id of ['satellite','hd'])if(map.getSource(id))raster(id,false);
@@ -1176,7 +1238,7 @@ map.on('move',()=>{
 map.on('moveend',()=>{if(map.style?._loaded&&map.getLayer('land'))satelliteDetail()});
 function refreshSatellite(){
  clearTimeout(retryTimer);retryTimer=0;
- for(const id of ['satellite','worldcover',...paperLayers]){
+ for(const id of ['hd','hdBase','hdMid','satellite','worldcover',...paperLayers]){
   const manager=map.style?.tileManagers[id];
   if(manager)retryFailedTiles(manager)
  }
@@ -1196,12 +1258,12 @@ window.addEventListener('online',()=>{
 
 function tileFailure(id,error){
  if(!map.getSource(id))return;
- if(id==='satellite'||paperLayers.includes(id)||id==='worldcover'){
+ if(['hd','hdBase','hdMid','satellite','worldcover'].includes(id)||paperLayers.includes(id)){
   // Keep successful tiles visible while failed requests wait for a retry.
   if(retryTimer)return;
   const delay=[4,12,30][Math.min(retryStep++,2)];
   retryTimer=setTimeout(refreshSatellite,delay*1000);
-  const name={satellite:'Sentinel-2',worldcover:'WorldCover'}[id]||OPEN_RASTERS[id]?.title||id;
+  const name={hd:'Esri',hdBase:'Esri',hdMid:'Esri',satellite:'Sentinel-2',worldcover:'WorldCover'}[id]||OPEN_RASTERS[id]?.title||id;
   const message=name+' · Ошибка загрузки тайлов. Автоматический повтор через '+delay+' с.';
   if(typeof logIssue==='function')logIssue('tile',message,error||null,{layer:id,retry:delay});
   notify(message,'raster')
@@ -1212,7 +1274,7 @@ function tileFailure(id,error){
   notify(message,'night')
  }
 }
-map.on('sourcedata',e=>{if((e.sourceId==='satellite'||e.sourceId==='worldcover'||paperLayers.includes(e.sourceId))&&!retryTimer&&e.isSourceLoaded&&retryStep)retryStep=0});
+map.on('sourcedata',e=>{if((['hd','hdBase','hdMid','satellite','worldcover'].includes(e.sourceId)||paperLayers.includes(e.sourceId))&&!retryTimer&&e.isSourceLoaded&&retryStep)retryStep=0});
 function handleTileError(e){
  const id=e.sourceId||e.tile?.source;
  if(id==='osm'){
@@ -1224,7 +1286,7 @@ function handleTileError(e){
   }
   return true
  }
- if(id!=='hdBase'&&!Object.hasOwn(providers,id))return false;
+ if(id!=='hdBase'&&id!=='hdMid'&&!Object.hasOwn(providers,id))return false;
  const style=map.style;
  if(style?._loaded&&e.error?.name!=='AbortError')setTimeout(()=>{
   if(map.style===style)tileFailure(id,e.error)

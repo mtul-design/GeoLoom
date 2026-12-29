@@ -63,7 +63,7 @@ const LAYER_PRIORITY={
 };
 const builtInLayerPriority={
  sea:LAYER_PRIORITY.base, land:LAYER_PRIORITY.base, overview:LAYER_PRIORITY.base,
- hdBase:LAYER_PRIORITY.base, satellite:LAYER_PRIORITY.base, hd:LAYER_PRIORITY.base,
+ hdBase:LAYER_PRIORITY.base, hdMid:LAYER_PRIORITY.base, satellite:LAYER_PRIORITY.base, hd:LAYER_PRIORITY.base,
  // Keep the temporary print raster above the base and below all overlays
  // when LayerStack.sync or normalizeDrapeOrder reorders the live map.
  'geoloom-export-detail':(LAYER_PRIORITY.base+LAYER_PRIORITY.oceanSurface)/2,

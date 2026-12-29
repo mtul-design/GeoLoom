@@ -57,6 +57,7 @@ function queueDemFetch(job,url){
     job.reusable=!!job.until||!res.headers.get('cache-control');
     return res.blob()
    }).then(blob=>{
+    perfInc('dem','fetchCount');perfInc('dem','fetchMs',performance.now()-started);
     if(typeof recordNetworkSample==='function')recordNetworkSample('dem',performance.now()-started);
     resolve(blob)
    },reject).finally(()=>{activeDemTiles--;drainDem()})
@@ -108,7 +109,7 @@ async function fetchDemTile(z,x,y,signal,priority='auto'){
  const cached=demSamples.get(key);
  if(cached&&bufferExpiry.get(cached)<=Date.now()){
   demSamples.delete(key);sampleBytes-=cached.data.byteLength
- }else if(cached){demSamples.delete(key);demSamples.set(key,cached);perfInc('dem','hits');perfInc('cache','demHits');return cached}
+ }else if(cached){demSamples.delete(key);demSamples.set(key,cached);perfInc('dem','hits');perfInc('cache','demHits');perfInc('cache','localBytes',cached.data.byteLength);return cached}
  if(signal.aborted)throw signal.reason||new DOMException('Aborted','AbortError');
  perfInc('dem','misses');perfInc('cache','demMisses');
  const p=demPriority(priority);

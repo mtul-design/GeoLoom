@@ -27,7 +27,8 @@ RUN = """async ([lng,z])=>{
   const m=map.style.tileManagers.satellite;
   if(!sharp&&m?.getRenderableIds().some(k=>{
    const t=m._inViewTiles.getTileById(k).tileID.canonical;
-   return t.z===8&&t.x===Math.floor(point.x*256)&&t.y===Math.floor(point.y*256)
+   // Detail +1 may already supply Z9. Require at least Z8 at this exact point.
+   return t.z>=8&&t.x===Math.floor(point.x*2**t.z)&&t.y===Math.floor(point.y*2**t.z)
   }))sharp=performance.now()
  }
  map.on('render',sample);
