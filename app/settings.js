@@ -110,7 +110,11 @@ function jumpToPreference(section){
  for(const btn of $('prefsNav').querySelectorAll('button')){
   const active=btn.getAttribute('aria-controls')===page.id;
   btn.setAttribute('aria-current',String(active));
-  if(active)$('prefsCategory').value=btn.dataset.section
+  btn.classList.toggle('active',active);
+  if(active){
+   if($('prefsCategory'))$('prefsCategory').value=btn.dataset.section;
+   $('prefsSummary').textContent=btn.textContent.trim()
+  }
  }
  $('prefsScroll').scrollTop=0
 }

@@ -16,6 +16,7 @@ def run():
             p.on('pageerror',lambda e: errors.append(str(e)))
             p.goto(f'http://127.0.0.1:{port}/index.html',wait_until='domcontentloaded')
             p.wait_for_function("typeof openSettings==='function' && typeof preferences==='object'")
+            p.evaluate('atlasReady')
             p.evaluate('openSettings()')
             defaults=p.evaluate('({base:preferences.base,mode:preferences.satelliteMode,osm:preferences.osmEnabled,terrain:preferences.terrain,contours:preferences.contours,ocean:preferences.oceanSurface,detail:options.detailFactor})')
             assert defaults==dict(base="satellite", mode="esri", osm=True,terrain=True, contours=True, ocean=False,detail="1"),defaults
@@ -55,6 +56,7 @@ def run():
             p.wait_for_function("typeof preferences==='object' && typeof updateState==='object'")
             assert p.evaluate("options.precision==='6' && preferences.base==='osm' && !preferences.terrain && updateState.status==='idle'")
             assert not calls,calls
+            p.evaluate('atlasReady')
             p.evaluate('''() => {openSettings();$('defaults').click()}''')
             assert p.evaluate("document.getElementById('detailFactor').value==='1' && document.getElementById('appearance').value==='dark'")
             p.evaluate("document.documentElement.dataset.theme='light';document.getElementById('appearance').value='light'")

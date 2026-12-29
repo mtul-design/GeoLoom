@@ -1,7 +1,7 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><title>GeoLoom · Атлас</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="ui.css?v=60">
-<link rel="stylesheet" href="editor.css?v=19"><link rel="stylesheet" href="palette.css?v=7"><link rel="stylesheet" href="analysis.css?v=4"><link rel="stylesheet" href="exchange.css?v=4"><link rel="stylesheet" href="scene.css?v=9"><link rel="stylesheet" href="route.css?v=7"><link rel="stylesheet" href="profile.css?v=5"><link rel="stylesheet" href="color-library.css?v=4"><link rel="stylesheet" href="map-export.css?v=12"><link rel="stylesheet" href="image-overlay.css?v=3"><link rel="stylesheet" href="layers-ui.css?v=12"><link rel="stylesheet" href="preferences.css?v=3"><link rel="icon" href="GeoLoom.ico">
+<link rel="stylesheet" href="editor.css?v=19"><link rel="stylesheet" href="palette.css?v=7"><link rel="stylesheet" href="analysis.css?v=4"><link rel="stylesheet" href="exchange.css?v=4"><link rel="stylesheet" href="scene.css?v=9"><link rel="stylesheet" href="route.css?v=7"><link rel="stylesheet" href="profile.css?v=5"><link rel="stylesheet" href="color-library.css?v=4"><link rel="stylesheet" href="map-export.css?v=12"><link rel="stylesheet" href="image-overlay.css?v=3"><link rel="stylesheet" href="layers-ui.css?v=12"><link rel="stylesheet" href="preferences.css?v=4"><link rel="icon" href="GeoLoom.ico">
 <script>try{document.documentElement.dataset.theme=localStorage.geoTheme==='light'?'light':'dark'}catch{}</script>
 <body class="fold" inert>
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -305,34 +305,38 @@
 <div id="status" role="status">Загрузка атласа…</div>
 <dialog id="options" aria-label="Настройки приложения">
 <form id="settingsForm">
-<div class="prefsTitle"><button type="button" id="closeOptions" title="Назад без сохранения" aria-label="Назад"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button><h2>Настройки</h2></div>
-<div class="prefsLayout"><div role="navigation" id="prefsNav" aria-label="Разделы настроек">
-<button type="button" data-section="generalPrefs" aria-controls="page-generalPrefs"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c5 0-2-7 4-7h2c6 0 3-11-6-11ZM7 12h1m1-4h1m4 0h1"/></svg>Интерфейс</button>
-<button type="button" data-section="scenePrefs" aria-controls="page-scenePrefs"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19 9 5l5 9 3-5 5 10ZM7 9l2 2 2-2"/></svg>Вид и атмосфера</button>
-<button type="button" data-section="controlPrefs" aria-controls="page-controlPrefs"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5l2-3h4l2 3h5v13H3zM16 13a4 4 0 1 0-8 0 4 4 0 0 0 8 0"/></svg>Камера</button>
-<button type="button" data-section="formatPrefs" aria-controls="page-formatPrefs"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15 15 3l6 6L9 21zM7 11l3 3m1-7 3 3"/></svg>Единицы измерения</button>
-<button type="button" data-section="networkPrefs" aria-controls="page-networkPrefs"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12l3-8h12l3 8v7H3zM3 12h18m-5 4h1"/></svg>Данные</button>
-<button type="button" data-section="aboutApp" aria-controls="page-aboutApp"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 5v6h-6M3 19v-6h6M4 9a8 8 0 0 1 16-1M4 16a8 8 0 0 0 16-1"/></svg>О приложении</button>
-</div><div id="prefsScroll"><div id="page-generalPrefs" class="prefsPage">
+<div class="lui-lib-head">
+ <div class="lui-title-wrap"><span class="lui-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg></span>
+ <div><h1>Настройки приложения</h1><p id="prefsSummary">Интерфейс</p></div></div>
+ <button class="lui-lib-close" type="button" id="closeOptions" title="Закрыть без сохранения" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+</div>
+<div class="lui-body"><div class="lui-side" role="navigation" id="prefsNav" aria-label="Разделы настроек"><div class="lui-side-label">Разделы</div>
+<button class="lui-cat" type="button" data-section="generalPrefs" aria-controls="page-generalPrefs"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c5 0-2-7 4-7h2c6 0 3-11-6-11ZM7 12h1m1-4h1m4 0h1"/></svg>Интерфейс</button>
+<button class="lui-cat" type="button" data-section="scenePrefs" aria-controls="page-scenePrefs"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19 9 5l5 9 3-5 5 10ZM7 9l2 2 2-2"/></svg>Вид и атмосфера</button>
+<button class="lui-cat" type="button" data-section="controlPrefs" aria-controls="page-controlPrefs"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5l2-3h4l2 3h5v13H3zM16 13a4 4 0 1 0-8 0 4 4 0 0 0 8 0"/></svg>Камера</button>
+<button class="lui-cat" type="button" data-section="formatPrefs" aria-controls="page-formatPrefs"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15 15 3l6 6L9 21zM7 11l3 3m1-7 3 3"/></svg>Единицы измерения</button>
+<button class="lui-cat" type="button" data-section="networkPrefs" aria-controls="page-networkPrefs"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12l3-8h12l3 8v7H3zM3 12h18m-5 4h1"/></svg>Данные</button>
+<button class="lui-cat" type="button" data-section="aboutApp" aria-controls="page-aboutApp"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 5v6h-6M3 19v-6h6M4 9a8 8 0 0 1 16-1M4 16a8 8 0 0 0 16-1"/></svg>О приложении</button>
+</div><div id="prefsScroll" class="lui-content"><div id="page-generalPrefs" class="prefsPage">
 <section id="generalPrefs"><h3 tabindex="-1">Запуск и оформление</h3><div class="prefsCard"><label>Тема<select id="appearance"><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
 <label>При запуске<select id="startup"><option value="world">Весь мир</option><option value="don">Бассейн Дона</option><option value="last">Последний вид</option></select></label>
-<label>Показывать масштаб<input type="checkbox" id="scaleVisible"></label>
-<label>Показывать координаты<input type="checkbox" id="coordsVisible"></label></div></section>
+<label>Показывать масштаб<span class="prefsSwitch"><input type="checkbox" id="scaleVisible"><span class="lui-slider" aria-hidden="true"></span></span></label>
+<label>Показывать координаты<span class="prefsSwitch"><input type="checkbox" id="coordsVisible"><span class="lui-slider" aria-hidden="true"></span></span></label></div></section>
 <section id="graphicsPrefs"><h3 tabindex="-1">Графика</h3><div class="prefsCard"><label>Качество графики<select id="graphicsQuality"><option value="low">Низкое</option><option value="medium">Среднее</option><option value="high">Высокое</option></select></label>
 <small><span id="qualityHint"></span></small>
 <div id="detailCtl" role="group" aria-label="Детализация карты и рельефа">
  <label for="detailFactor"><span>Детализация карты и рельефа</span><output id="detailValue" for="detailFactor">0</output></label>
  <input type="range" id="detailFactor" min="-2" max="2" step="0.25" value="1.75" aria-label="Коэффициент детализации">
 </div>
-<div class="rangeEnds">Быстрее<button type="button" id="detailReset">По умолчанию для качества</button>Чётче</div></div></section>
+<div class="rangeEnds">Быстрее<button type="button" id="detailReset">Сбросить детализацию</button>Чётче</div></div></section>
 <section id="colorsPrefs"><h3 tabindex="-1">Цвета и градиенты</h3><div class="prefsCard"><label><span>Библиотека градиентов и цветов</span><button type="button" id="openColorLibrary">Открыть…</button></label></div></section>
 </div>
 <div id="page-scenePrefs" class="prefsPage" hidden>
 <section id="scenePrefs"><h3 tabindex="-1">Вид</h3><div class="prefsCard"><small>Изменения вида сразу применяются к карте и сохраняются.</small>
-<label class="check-row" data-icon="mountain"><span>3D-рельеф</span><input id="terrainCheck" data-scene="terrain" type="checkbox"></label>
+<label class="check-row" data-icon="mountain"><span>3D-рельеф</span><span class="prefsSwitch"><input id="terrainCheck" data-scene="terrain" type="checkbox"><span class="lui-slider" aria-hidden="true"></span></span></label>
 <small id="terrainStatus" class="panel-note" data-scene-status="terrain" role="status" hidden></small>
-<label class="check-row" data-icon="river"><span>Поверхность океана</span><input id="oceanSurface" data-scene="ocean" type="checkbox" checked></label>
-<label class="check-row" data-icon="star"><span>Звёздное небо</span><input id="space" data-scene="space" type="checkbox" checked></label>
+<label class="check-row" data-icon="river"><span>Поверхность океана</span><span class="prefsSwitch"><input id="oceanSurface" data-scene="ocean" type="checkbox" checked><span class="lui-slider" aria-hidden="true"></span></span></label>
+<label class="check-row" data-icon="star"><span>Звёздное небо</span><span class="prefsSwitch"><input id="space" data-scene="space" type="checkbox" checked><span class="lui-slider" aria-hidden="true"></span></span></label>
 <label class="check-row"><span>Облака</span><select id="cloudMode" data-scene="cloud"><option value="off">Выкл.</option><option value="local">Встроенная текстура</option><option value="live">Спутник · онлайн</option></select></label>
 <small id="cloudStatus" class="panel-note" data-scene-status="cloud" role="status" hidden></small>
 <button type="button" id="resetScene" class="scene-reset" data-scene-action="reset">Сбросить вид</button></div></section>
@@ -341,7 +345,7 @@
 </div>
 <div id="page-controlPrefs" class="prefsPage" hidden>
 <section id="controlPrefs"><h3 tabindex="-1">Камера</h3><div class="prefsCard"><label>Скорость вращения<select id="sensitivity"><option value="0.5">Медленно</option><option value="1">Обычно</option><option value="1.75">Быстро</option></select></label>
-<label>Обратный наклон камеры<input type="checkbox" id="invert"></label></div></section>
+<label>Обратный наклон камеры<span class="prefsSwitch"><input type="checkbox" id="invert"><span class="lui-slider" aria-hidden="true"></span></span></label></div></section>
 </div>
 <div id="page-formatPrefs" class="prefsPage" hidden>
 <section id="formatPrefs"><h3 tabindex="-1">Единицы и форматы</h3><div class="prefsCard"><label>Формат координат<select id="notation"><option value="decimal">Десятичные градусы</option><option value="dms">Градусы, минуты, секунды</option></select></label>
@@ -365,7 +369,7 @@
 </div></div></section>
 </div>
 </div></div>
-<div class="actions"><button id="defaults" type="button">Сбросить настройки</button><button type="button" id="cancelSettings">Отмена</button><button class="on" type="submit">Сохранить</button></div>
+<div class="lui-foot"><button id="defaults" type="button" class="lui-btn">Сбросить настройки</button><button class="lui-btn" type="button" id="cancelSettings">Отмена</button><button class="lui-btn lui-primary" type="submit">Сохранить</button></div>
 </form></dialog>
 <dialog id="sourcesDialog"><div class="libtitle"><h2>Источники карт</h2><button id="closeSources" data-icon="cross" title="Закрыть"></button></div>
 <details><summary>Ночное небо · Deep Star Maps 2020</summary><p>NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC. Локальная галактическая панорама. Облачность онлайн · Matt Eason. Contains modified EUMETSAT data.</p></details><details><summary>Айси-Бей · Copernicus GLO-90</summary><p>Icy Bay terrain produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p><p>Лицензиар, участники программы Copernicus и поставщики данных не несут ответственности за Copernicus WorldDEM™-90.</p></details><details><summary>3D-рельеф · Mapzen / Mapterhorn / Copernicus GLO-30</summary><p>Основной источник — Mapzen Terrain Tiles (AWS Open Data), резервные — Mapterhorn (Terrarium WebP) и Copernicus DEM GLO-30 (Terrarium через OpenAerialMap). Рельеф используется для визуализации. Океан показан анимированной поверхностью воды на 0 м с волнами и бликами (маска воды — OSM ocean), без окраски глубин. Copernicus DEM GLO-30: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p><pre>* ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and
@@ -440,4 +444,4 @@
 <button data-action="center">В центр карты</button>
 <button data-action="zoom">Приблизить сюда</button>
 </div>
-<script src="vendor/maplibre-gl.js?v=9"></script><script src="logs.js?v=12"></script><script src="settings.js?v=39"></script><script src="atlas.js?v=44"></script><script src="menus.js?v=27"></script><script src="osm.js?v=37"></script><script src="project.js?v=13"></script><script src="geometry.js?v=7"></script><script src="catalog.js?v=6"></script><script src="library.js?v=62"></script><script src="features.js?v=8"></script><script src="import-tables.js?v=3"></script><script src="exchange.js?v=4"></script><script src="navigation.js?v=36"></script><script src="ui.js?v=43"></script><script src="color-library.js?v=5"></script><script src="analysis-core.js?v=7"></script><script src="analysis.js?v=8"></script><script src="scene.js?v=8"></script><script src="drawing.js?v=11"></script><script src="palette.js?v=11"></script><script src="properties.js?v=12"></script><script src="editor.js?v=22"></script><script src="vertices.js?v=8"></script><script src="terrain.js?v=51"></script><script src="profile.js?v=6"></script><script src="contours.js?v=40"></script><script src="atmosphere.js?v=33"></script><script src="sky.js?v=31"></script><script src="water.js?v=11"></script><script src="weather-core.js?v=4"></script><script src="weather.js?v=14"></script><script src="open-layers.js?v=7"></script><script src="imagery.js?v=83"></script><script src="layer-legends.js?v=6"></script><script src="layers-ui.js?v=13"></script><script src="route.js?v=14"></script><script src="export-projections.js?v=3"></script><script src="export-tiles.js?v=5"></script><script src="map-export.js?v=21"></script><script src="image-overlay.js?v=5"></script><script src="update.js?v=8"></script></body></html>
+<script src="vendor/maplibre-gl.js?v=9"></script><script src="logs.js?v=12"></script><script src="settings.js?v=40"></script><script src="atlas.js?v=44"></script><script src="menus.js?v=27"></script><script src="osm.js?v=37"></script><script src="project.js?v=13"></script><script src="geometry.js?v=7"></script><script src="catalog.js?v=6"></script><script src="library.js?v=62"></script><script src="features.js?v=8"></script><script src="import-tables.js?v=3"></script><script src="exchange.js?v=4"></script><script src="navigation.js?v=36"></script><script src="ui.js?v=43"></script><script src="color-library.js?v=5"></script><script src="analysis-core.js?v=7"></script><script src="analysis.js?v=8"></script><script src="scene.js?v=8"></script><script src="drawing.js?v=11"></script><script src="palette.js?v=11"></script><script src="properties.js?v=12"></script><script src="editor.js?v=22"></script><script src="vertices.js?v=8"></script><script src="terrain.js?v=51"></script><script src="profile.js?v=6"></script><script src="contours.js?v=40"></script><script src="atmosphere.js?v=33"></script><script src="sky.js?v=31"></script><script src="water.js?v=11"></script><script src="weather-core.js?v=4"></script><script src="weather.js?v=14"></script><script src="open-layers.js?v=7"></script><script src="imagery.js?v=83"></script><script src="layer-legends.js?v=6"></script><script src="layers-ui.js?v=13"></script><script src="route.js?v=14"></script><script src="export-projections.js?v=3"></script><script src="export-tiles.js?v=5"></script><script src="map-export.js?v=21"></script><script src="image-overlay.js?v=5"></script><script src="update.js?v=8"></script></body></html>
