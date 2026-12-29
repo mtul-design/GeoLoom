@@ -156,7 +156,7 @@ def run(pw, port):
         assert p.locator(sel).count() == 1, sel
     assert p.eval_on_selector_all('#mapExportFormat option', 'els => els.map(e => e.value)') == ['A3', 'A4', 'A5', 'Letter']
     assert p.eval_on_selector_all('#mapExportOrientation option', 'els => els.map(e => e.value)') == ['portrait', 'landscape']
-    assert p.eval_on_selector_all('#mapExportDpi option', 'els => els.map(e => e.value)') == ['150', '300']
+    assert p.eval_on_selector_all('#mapExportDpi option', 'els => els.map(e => e.value)') == ['72', '96', '120', '150', '200', '240', '300', '360', '450', '600', 'custom']
     assert 'Север сверху' in p.inner_text('#mapExportNorthNote')
     for sel in ('#mapExportClose', '#mapExportCancel', '#mapExportDownload', '#mapExportRefresh'):
         assert p.get_attribute(sel, 'type') == 'button', sel
@@ -283,6 +283,15 @@ def run(pw, port):
     p.select_option('#mapExportOrientation', 'landscape'); s2 = stats(p)
     assert s2['width'] > s2['height'] and s2['hash'] != s1['hash'], s2
     assert p.evaluate('MapExport.state().orientation') == 'landscape'
+    p.select_option('#mapExportDpi', '600')
+    assert p.evaluate('MapExport.state().dpi') == 600
+    p.select_option('#mapExportDpi', 'custom')
+    p.fill('#mapExportCustomDpi', '327')
+    assert '327 dpi' in p.inner_text('#mapExportMeta')
+    assert p.evaluate("JSON.parse(localStorage['geo.mapExport']).dpi") == 327
+    p.fill('#mapExportCustomDpi', '601')
+    p.locator('#mapExportCustomDpi').blur()
+    assert p.input_value('#mapExportCustomDpi') == '327'
     p.select_option('#mapExportDpi', '150')
     assert '150 dpi' in p.inner_text('#mapExportMeta') and p.evaluate('MapExport.state().dpi') == 150
     p.select_option('#mapExportDpi', '300')
@@ -612,6 +621,10 @@ def run(pw, port):
     with open(download.path(), 'rb') as fh:
         data = fh.read()
     assert png_size(data) == (2480, 1754)
+    from PIL import Image
+    with Image.open(download.path()) as image:
+        assert all(abs(n - 150) < .02 for n in image.info['dpi'])
+        image.verify()
     # settings changed during encoding cannot rename an already rendered file
     with p.expect_download(timeout=30000) as delayed:
         p.evaluate("""() => { $('mapExportDownload').click(); $('mapExportFormat').value='Letter'; $('mapExportFormat').dispatchEvent(new Event('change')); }""")
@@ -736,7 +749,12 @@ def run(pw, port):
         tiles = p.evaluate('MapExport.snapshotInfo().tiles')
         assert tiles and tiles['z'] == z and 0 < tiles['loaded'] <= 120, tiles
         assert p.evaluate("!map.getSource('geoloom-export-detail')")
-    # Keep the production tile queue and use perf.Recorder's mock network.
+    # Give z17 a distinct colour so a successful fetch without compositing fails.
+    import io
+    patch = io.BytesIO()
+    Image.new('RGB', (256, 256), (255, 0, 255)).save(patch, 'PNG')
+    p.route('**/tile/17/**', lambda r: r.fulfill(
+        body=patch.getvalue(), content_type='image/png', headers={'Access-Control-Allow-Origin': '*'}))
     p.evaluate("""() => {
         const original = readTile;
         window.detailRequests = [];
@@ -757,6 +775,23 @@ def run(pw, port):
     assert shot['zoom'] == 14 and shot['width'] > before[0], shot
     assert p.evaluate('[map.getCanvas().width, map.getCanvas().height]') == before
     assert p.evaluate("!map.getSource('geoloom-export-detail')")
+    magenta = p.evaluate("""async () => {
+        function count(image) {
+            const c = document.createElement('canvas'); c.width = c.height = 64;
+            const ctx = c.getContext('2d'); ctx.drawImage(image, 0, 0, 64, 64);
+            const d = ctx.getImageData(0, 0, 64, 64).data;
+            let n = 0;
+            for (let i=0; i<d.length; i+=4)
+                if (d[i] > d[i+1]+60 && d[i+2] > d[i+1]+60) n++;
+            return n;
+        }
+        const png = await createImageBitmap(await MapExport.exportBlob());
+        return [count(mapExportPreview), count(mapExportDetail), count(png)];
+    }""")
+    assert min(magenta) > 500, magenta
+    original = p.evaluate('Math.max(mapExportPreview.width, mapExportPreview.height)')
+    p.click('#mapExportZoomIn')
+    assert p.evaluate('Math.max(mapExportPreview.width, mapExportPreview.height)') > original
     p.evaluate('MapExport.close()')
 
     assert not errors, errors

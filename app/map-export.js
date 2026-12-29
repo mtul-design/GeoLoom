@@ -1,6 +1,11 @@
 'use strict';
 // Paper map export: live MapLibre capture + compact composition studio + real PNG export.
 (() => {
+  const DPI_PRESETS = [72, 96, 120, 150, 200, 240, 300, 360, 450, 600];
+  function validDpi(value, fallback = 300) {
+    const n = Number(value);
+    return Number.isInteger(n) && n >= 72 && n <= 600 ? n : fallback;
+  }
   const PAPER = { A3: [297, 420], A4: [210, 297], A5: [148, 210], Letter: [215.9, 279.4] };
   const STORE_KEY = 'geo.mapExport';
   const MAX_TEXT = 120;
@@ -288,7 +293,7 @@
       style, camera: pick(get('camera'), ['top', 'tilt'], def.camera),
       format: pick(get('format'), Object.keys(PAPER), def.format),
       orientation: pick(get('orientation'), ['portrait', 'landscape'], def.orientation),
-      dpi: pick(Number(get('dpi')), [150, 300], def.dpi),
+      dpi: validDpi(get('dpi')),
       title: cleanText(get('title')), subtitle: cleanText(get('subtitle')), author: cleanText(get('author')),
       paper, mapTint: num(get('mapTint'), 0, 0, 100),
       overflow: bool(get('overflow'), false), overflowOffset: num(get('overflowOffset'), 10, 0, 25)
@@ -504,6 +509,7 @@
     const name = ExportTiles.provider(z) === 'hd' ? 'Esri World Imagery' : 'EOX Sentinel-2';
     const label = info ? `${info.name} · z${info.z} · ${info.loaded}/${info.total}` : 'Локальный снимок';
     dom.tileBadge.textContent = label;
+    $('#mapExportDetailView').hidden = !snapshot?.tiles;
     $('#mapExportPrintLOD').disabled = !available;
     const size = info?.width ? ' · ' + info.width + ' × ' + info.height + ' px' : '';
     $('#mapExportTileStatus').textContent = error || (!kind ? 'Выберите спутниковую подложку на карте.'
@@ -513,6 +519,18 @@
       : `${name} · для всего кадра до z${tileLimit}. Выше z14 используется Esri.`);
     if (info && !error) dom.loadingText.textContent = label;
     return available && tilesEnabled ? z : null;
+  }
+  function drawDetail(point) {
+    if (!snapshot?.tiles || !renderCtx?.place) return;
+    const { F, place, projected } = renderCtx;
+    const image = projected?.image || snapshot.canvas;
+    const x = point?.x ?? F.x + F.w / 2, y = point?.y ?? F.y + F.h / 2;
+    if (x < F.x || y < F.y || x > F.x + F.w || y > F.y + F.h) return;
+    const c = $('#mapExportDetail'), ctx = c.getContext('2d');
+    const left = Math.round((x - place.dx) / place.dw * image.width - c.width / 2);
+    const top = Math.round((y - place.dy) / place.dh * image.height - c.height / 2);
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.drawImage(image, left, top, c.width, c.height, 0, 0, c.width, c.height);
   }
   function queueTiles() {
     stopTiles();
@@ -2150,11 +2168,15 @@
             <select id="mapExportFormat"><option value="A3">A3 · 297×420</option><option value="A4">A4 · 210×297</option><option value="A5">A5 · 148×210</option><option value="Letter">Letter · 216×279</option></select>
           </div>
           <div class="mx-field"><label for="mapExportDpi">DPI</label>
-            <select id="mapExportDpi"><option value="150">150</option><option value="300">300</option></select>
+            <select id="mapExportDpi">${DPI_PRESETS.map(n => `<option value="${n}">${n}</option>`).join('')}<option value="custom">Свой</option></select>
           </div>
           <div class="mx-field"><label for="mapExportOrientation">Ориентация</label>
             <select id="mapExportOrientation"><option value="portrait">Книжная</option><option value="landscape">Альбомная</option></select>
           </div>
+        </div>
+        <div class="mx-field" id="mapExportDpiWrap" hidden>
+          <label for="mapExportCustomDpi">Свой DPI · целое число от 72 до 600</label>
+          <input type="number" id="mapExportCustomDpi" min="72" max="600" step="1">
         </div>
         <div class="mx-field">
           <span class="field-head"><span>Поля карты, мм</span><span class="hint-inline">с любой стороны</span></span>
@@ -2231,6 +2253,10 @@
           <button type="button" id="mapExportPrintLOD">Подобрать для PNG</button>
           <progress id="mapExportTileProgress" value="0" max="1" aria-label="Загрузка тайлов"></progress>
           <p id="mapExportTileStatus" class="hint" role="status"></p>
+          <div id="mapExportDetailView" hidden>
+            <p class="hint">Фрагмент снимка 1:1 · наведите курсор на карту</p>
+            <canvas id="mapExportDetail" width="216" height="132" aria-label="Детали загруженной карты"></canvas>
+          </div>
           <p class="hint">Для чёткого снимка выберите формат листа и DPI, затем нажмите «Подобрать для PNG». Границы карты сохраняются. До 1 024 тайлов и 24 Мп на снимок. Выше z14 загружается Esri.</p>
         </div>
         <div id="mapExportGridPane" class="mx-map-pane" hidden>
@@ -2503,7 +2529,9 @@
   }
   function render() {
     if (!dom || !dom.dialog.open) return;
-    const dims = pageDims(), ratio = dims.w / dims.h, long = 1500;
+    const dims = pageDims(), ratio = dims.w / dims.h;
+    // Redraw from the captured raster instead of magnifying the fit preview.
+    const long = snapshot?.tiles ? Math.round(1500 * sheetZoom) : 1500;
     let cw, ch; if (ratio >= 1) { cw = long; ch = Math.max(1, Math.round(long / ratio)); } else { ch = long; cw = Math.max(1, Math.round(long * ratio)); }
     const c = dom.preview;
     if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
@@ -2511,6 +2539,7 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cw, ch);
     ctx.setTransform(cw / dims.w, 0, 0, ch / dims.h, 0, 0);
     const lay = drawPage(ctx, dims.w, dims.h, { preview: true });
+    drawDetail();
     if (state.show.grid) drawSnapGrid(ctx, dims.w, dims.h);
     if (dom.projectionHint) {
       const p = renderCtx.projected?.params;
@@ -2637,7 +2666,9 @@
   }
   function syncSheetUI() {
     const f = $('#mapExportFormat'), d = $('#mapExportDpi'), o = $('#mapExportOrientation'); if (!f) return;
-    f.value = state.format; d.value = String(state.dpi); o.value = state.orientation;
+    f.value = state.format; d.value = DPI_PRESETS.includes(state.dpi) ? String(state.dpi) : 'custom';
+    $('#mapExportDpiWrap').hidden = d.value !== 'custom';
+    $('#mapExportCustomDpi').value = state.dpi; o.value = state.orientation;
     $('#mapExportMarginTop').value = String(Math.round(state.margins.t)); $('#mapExportMarginRight').value = String(Math.round(state.margins.r)); $('#mapExportMarginBottom').value = String(Math.round(state.margins.b)); $('#mapExportMarginLeft').value = String(Math.round(state.margins.l));
     syncMapSummary(); syncFrameUI();
   }
@@ -2929,6 +2960,7 @@
     $('#mapExportZoomIn').disabled = sheetZoom >= 3;
     $('#mapExportZoomOut').disabled = sheetZoom <= 1;
     $('#mapExportZoomFit').textContent = Math.round(sheetZoom * 100) + '%';
+    if (snapshot?.tiles && k !== 1) render();
     fitPan();
   }
   function bindPointer() {
@@ -2963,6 +2995,7 @@
         panX = e.clientX - panning.x; panY = e.clientY - panning.y; fitPan(); return;
       }
       const p = toMm(e);
+      if (snapshot?.tiles && !$('#mapExportTilesPane').hidden) drawDetail(p);
       if (dragging) {
         const d = dragging, F = layout.F, W = viewDims.w, H = viewDims.h, b = d.orig;
         let nx = clampAxis(b.x + (p.x - d.start.x), b.w, W), ny = clampAxis(b.y + (p.y - d.start.y), b.h, H);
@@ -3045,7 +3078,18 @@
     // лист и положение карты
     on('#mapExportFormat', 'change', () => { state.format = pick($('#mapExportFormat').value, Object.keys(PAPER), 'A4'); clampMarginsForPage(); saveState(); syncSheetUI(); render(); syncObjectUI(); });
     on('#mapExportOrientation', 'change', () => { state.orientation = pick($('#mapExportOrientation').value, ['portrait', 'landscape'], 'portrait'); clampMarginsForPage(); saveState(); syncSheetUI(); render(); syncObjectUI(); });
-    on('#mapExportDpi', 'change', () => { state.dpi = pick(Number($('#mapExportDpi').value), [150, 300], 300); saveState(); updateMeta(); });
+    on('#mapExportDpi', 'change', () => {
+      const value = $('#mapExportDpi').value, input = $('#mapExportCustomDpi');
+      $('#mapExportDpiWrap').hidden = value !== 'custom';
+      if (value === 'custom') { input.value = state.dpi; input.focus(); input.select(); return; }
+      state.dpi = validDpi(value); saveState(); updateMeta();
+    });
+    on('#mapExportCustomDpi', 'input', () => {
+      const input = $('#mapExportCustomDpi');
+      if (!input.value || !input.validity.valid) return;
+      state.dpi = validDpi(input.value, state.dpi); saveState(); updateMeta();
+    });
+    on('#mapExportCustomDpi', 'change', () => { $('#mapExportCustomDpi').value = state.dpi; });
     for (const [side, sel] of [['t', '#mapExportMarginTop'], ['r', '#mapExportMarginRight'], ['b', '#mapExportMarginBottom'], ['l', '#mapExportMarginLeft']]) {
       on(sel, 'change', () => {
         const input = $(sel), dims = pageDims(), horizontal = side === 'l' || side === 'r', opp = side === 'l' ? state.margins.r : side === 'r' ? state.margins.l : side === 't' ? state.margins.b : state.margins.t;
@@ -3222,8 +3266,34 @@
     dom.preview.width = 0; dom.preview.height = 0;
     if (!exportBusy) syncStatus('Готово', false);
   }
+  // Canvas encoders may write 96 dpi. Replace pHYs before IDAT without
+  // copying the compressed image data into a second large buffer.
+  async function pngDensity(blob, dpi) {
+    const chunk = new Uint8Array(21), view = new DataView(chunk.buffer);
+    view.setUint32(0, 9);
+    view.setUint32(4, 0x70485973); // pHYs
+    const ppm = Math.round(dpi / .0254);
+    view.setUint32(8, ppm); view.setUint32(12, ppm); chunk[16] = 1;
+    let crc = 0xffffffff;
+    for (const byte of chunk.subarray(4, 17)) {
+      crc ^= byte;
+      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+    }
+    view.setUint32(17, ~crc);
+    let offset = 33; // PNG signature and IHDR
+    while (offset + 12 <= blob.size) {
+      const header = new DataView(await blob.slice(offset, offset + 8).arrayBuffer());
+      const type = header.getUint32(4);
+      if (type === 0x70485973 || type === 0x49444154) {
+        const end = type === 0x70485973 ? offset + header.getUint32(0) + 12 : offset;
+        return new Blob([blob.slice(0, offset), chunk, blob.slice(end)], { type: 'image/png' });
+      }
+      offset += header.getUint32(0) + 12;
+    }
+    throw new Error('Некорректный PNG');
+  }
   async function exportBlob() {
-    const frame = snapshot;
+    const frame = snapshot, dpi = state.dpi;
     if (!frame || frame.token !== viewSeq) throw new Error('Дождитесь снимка карты или обновите вид');
     const dims = pageDims(), p = pxDims(), canvas = document.createElement('canvas');
     canvas.width = p.w; canvas.height = p.h;
@@ -3232,7 +3302,7 @@
     drawPage(ctx, dims.w, dims.h, { preview: false, snap: frame });
     return await new Promise((resolve, reject) => {
       try {
-        canvas.toBlob(blob => { if (frame.token !== viewSeq) reject(new Error('Вид изменился')); else if (blob) resolve(blob); else reject(new Error('Не удалось сформировать PNG')); }, 'image/png');
+        canvas.toBlob(blob => { if (frame.token !== viewSeq) reject(new Error('Вид изменился')); else if (blob) resolve(pngDensity(blob, dpi)); else reject(new Error('Не удалось сформировать PNG')); }, 'image/png');
       } catch (err) { reject(err); }
     });
   }
