@@ -5,7 +5,7 @@ const providers={
  attribution:'<a href="https://www.esri.com/">Esri World Imagery</a> · Esri, Maxar, Earthstar Geographics, and the GIS User Community · водная маска © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',exportAllowed:false},
  night:{maxzoom:8,url:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_CityLights_2012/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
  attribution:'VIIRS 2012 · NASA Earth Observatory / NOAA via NASA GIBS',exportAllowed:false},
- worldcover:{minzoom:0,maxzoom:15,url:'worldcover://{z}/{x}/{y}',
+ worldcover:{minzoom:0,maxzoom:15,tileSize:512,url:'worldcover://{z}/{x}/{y}',
  attribution:'<a href="https://esa-worldcover.org/">ESA WorldCover project 2021</a> / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · CC BY 4.0 · Terrascope / VITO Remote Sensing',exportAllowed:false}
 };
 // Open raster layers are declared in open-layers.js. Every one is an ordinary
@@ -37,7 +37,7 @@ maplibregl.addProtocol('worldcover',async({url},controller)=>{
  if(!m)throw Error('Некорректный адрес WorldCover');
  const [,zs,xs,ys]=m,z=+zs,x=+xs,y=+ys,n=2**z,C=40075016.68557849;
  const bbox=[(x/n-.5)*C,(.5-(y+1)/n)*C,((x+1)/n-.5)*C,(.5-y/n)*C].map(v=>v.toFixed(2)).join(',');
- const query=new URLSearchParams({SERVICE:'WMS',VERSION:'1.1.1',REQUEST:'GetMap',LAYERS:'esa-worldcover-map-10m-2021-v2_map',STYLES:'',FORMAT:'image/png',TRANSPARENT:'true',WIDTH:'256',HEIGHT:'256',SRS:'EPSG:3857',BBOX:bbox});
+ const query=new URLSearchParams({SERVICE:'WMS',VERSION:'1.1.1',REQUEST:'GetMap',LAYERS:'esa-worldcover-map-10m-2021-v2_map',STYLES:'',FORMAT:'image/png',TRANSPARENT:'true',WIDTH:'512',HEIGHT:'512',SRS:'EPSG:3857',BBOX:bbox});
  const res=await fetch('https://mapproxy.terrascope.be/mapproxy/service?'+query,{signal:controller.signal});
  if(!res.ok)throw Error('WorldCover HTTP '+res.status);
  return {data:await res.arrayBuffer()}
@@ -272,11 +272,16 @@ function sentinelUrl(z,x,y){
 // Quantized quadtree rings around the camera: finest tiles near the nadir,
 // discrete coarser rings toward the horizon, one level coarser while panning.
 let ringMoving=false,ringZoom=false;
+function detailShift(){return typeof detailFactor==='function'?detailFactor():0}
+// Full extra LOD in the focus/near field; taper the bonus toward the horizon
+// where tiles are minified and extra levels add little visible detail.
+function scaledDetail(scale){const d=detailShift();return d>0?d*Math.max(0,1-Math.max(0,scale-1)*.45):d}
 function viewLod(zoom,distance,height,centerDistance,fov){
  const preset=graphicsPreset();
  const tilt=centerDistance>0?Math.max(-1,Math.min(1,height/centerDistance)):1;
  const rho=centerDistance>0?distance/centerDistance:0;
  const scale=centerDistance>0?Math.hypot(distance,height)/centerDistance:1;
+ const detail=scaledDetail(scale),bias=(preset.lodBias||0)+detail;
  const pitch=Math.acos(tilt),sinP=Math.sin(pitch),half=(fov||.6435)/2;
  const minScale=tilt/Math.max(.2,Math.cos(Math.max(0,pitch-half)));
  let off=0;
@@ -291,23 +296,24 @@ function viewLod(zoom,distance,height,centerDistance,fov){
  // Keep the centre ring sharp during a gesture so its detail starts loading
  // before the camera stops; only outer rings drop one extra level.
  if(ringMoving&&!ringZoom&&off<=0)off-=preset.ringMotion??1;
- // At high tilt the visible ground area grows sharply; keep the centre crisp
- // in the near ring and the rest one level coarser (two on far zoom-out).
- const tiltDrop=tilt<.62?(zoom<12?2:1):0;
- const base=Math.min(Math.round(zoom+(preset.lodBias||0)),preset.maxLevel??Infinity)-tiltDrop;
+ // No blanket tilt drop: the focus ring keeps full detail at any pitch and
+ // the distance rings above thin out only the horizon.
+ const maxLevel=(preset.maxLevel??16)+Math.max(0,detail);
+ const base=Math.min(Math.round(zoom+bias),maxLevel);
  const level=base+off;
  // Preserve strict preset ordering for diagnostics; MapLibre still rounds to level.
- return level+(preset.lodBias||0)*.01
+ return level+bias*.01
 }
 function esriLod(zoom,distance,height,centerDistance,fov){
  const level=viewLod(zoom,distance,height,centerDistance,fov);
  if(centerDistance<=0)return level;
+ const bias=(graphicsPreset().lodBias||0)+detailShift();
  // Distance is measured to the nearest edge of a quadtree node. Allow
  // the parent of the focus tile to subdivide even at oblique angles.
  const focus=Math.sqrt(Math.max(0,centerDistance**2-height**2));
  if(zoom<12&&height<.62*centerDistance&&zoom>=7){
   const delta=(distance-focus)/centerDistance;
-  const target=Math.round(zoom+graphicsPreset().lodBias);
+  const target=Math.round(zoom+bias);
   if(delta>=-.70&&delta<=.12)return target;
   if(delta<=.24)return target-1
  }
@@ -324,18 +330,26 @@ map.on('moveend',()=>{
  if(ringUpdateFrame)return;
  ringUpdateFrame=requestAnimationFrame(()=>{ringUpdateFrame=0;map._update(true);map.triggerRepaint()})
 });
-// Smooth distance-based level for terrain DEM tiles.
+// Smooth distance-based level for terrain DEM tiles: the focus keeps the
+// requested zoom, near tiles can gain one level, the horizon thins smoothly.
 function detailLod(zoom,distance,height,centerDistance){
- const scale=Math.hypot(distance,height)/centerDistance;
- const tilt=height/centerDistance;
- const grazing=Math.max(0,1-tilt/.65),preset=graphicsPreset();
- return zoom+Math.min(1,-Math.log2(scale))-grazing*Math.min(2.5,scale*2.7)*preset.lodDrop+preset.lodBias
+ const preset=graphicsPreset();
+ const scale=Math.max(.05,centerDistance>0?Math.hypot(distance,height)/centerDistance:1);
+ const far=Math.max(0,Math.log2(scale));
+ return zoom+Math.min(1,-Math.log2(scale))-far*(preset.lodDrop??.55)*.5+(preset.lodBias||0)+scaledDetail(scale)
+}
+function hdTileSize(){
+ const base=graphicsPreset().restTileSize;
+ // Esri serves 256px tiles. High's +1.75 boost would pick z17 (573 tiles at
+ // z13.7, ~5 samples per screen pixel). Use a 512 grid only when the boost
+ // still leaves at least native DPR2 sampling, trimming one invisible level.
+ return detailShift()>=1.5?Math.max(512,base):base
 }
 function imageryResolution(size){
  if(!map.style?._loaded)return;
  for(const id of ['overview','satellite','hd']){
   const source=map.getSource(id);
-  if(source)source.tileSize=graphicsPreset().restTileSize
+  if(source)source.tileSize=id==='hd'?hdTileSize():graphicsPreset().restTileSize
  }
 }
 // Keep the target resolution stable across the gesture boundary.
@@ -558,9 +572,9 @@ async function warmNearby(target=null,allowMoving=false){
  const seen=new Set(),ancestors=[],border=[];
  let candidates=[];
  if(target){
-  const preset=graphicsPreset(),maxz=Math.min(preset.maxLevel??16,providers[id].maxzoom);
+  const preset=graphicsPreset(),detail=detailShift(),maxz=Math.min((preset.maxLevel??16)+Math.max(0,detail),providers[id].maxzoom);
   const tileZoom=(target.zoomAhead??map.getZoom())+Math.log2(512/preset.restTileSize);
-  const z=Math.max(minzoom,Math.min(maxz,Math.round(tileZoom+(preset.lodBias||0))));
+  const z=Math.max(minzoom,Math.min(maxz,Math.round(tileZoom+(preset.lodBias||0)+detail)));
   const n=2**z,tx=((Math.floor(target.x*n)%n)+n)%n,ty=Math.max(0,Math.min(n-1,Math.floor(target.y*n)));
   const predicted=[];
   const add=(zz,col,row,kind)=>{
@@ -868,8 +882,8 @@ map.on('zoom',()=>{
  const direction=Math.sign(zoom-previous);
  if(zoom===previous)return;
  if(document.hidden||connectionsConstrained()){stopForecast();return}
- const preset=graphicsPreset(),tileZoom=zoom+Math.log2(512/(ringZoom?preset.zoomTileSize:preset.restTileSize));
- const z=Math.min(preset.maxLevel,providers[id].maxzoom,Math.round(tileZoom+preset.lodBias)+direction);
+ const preset=graphicsPreset(),detail=detailShift(),maxLevel=(preset.maxLevel??16)+Math.max(0,detail),tileZoom=zoom+Math.log2(512/(ringZoom?preset.zoomTileSize:preset.restTileSize));
+ const z=Math.min(maxLevel,providers[id].maxzoom,Math.round(tileZoom+preset.lodBias+detail)+direction);
  if(id==='satellite'&&z<ONLINE_MIN_ZOOM)return;
  if(z<1)return;
  const n=2**z,p=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
@@ -1010,7 +1024,28 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
 cacheInit();
 const ESRI_ALTITUDE=100000,ESRI_PREWARM_ALTITUDE=130000;
 const OVERVIEW_MAX_ZOOM=6,ONLINE_MIN_ZOOM=OVERVIEW_MAX_ZOOM+1;
-function desiredSatellite(){
+// Raster layers below a fully opaque, full-coverage raster (opacity >= 99.5%)
+// cannot contribute to the frame. Keep them unmounted so hidden 256/512px
+// pyramids do not load, consume GPU memory and invalidate terrain textures.
+function paperRasterAlpha(id){
+ return typeof paperAlpha==='function'?paperAlpha(id):(OPEN_RASTERS[id]?.opacity??100)
+}
+function rasterCoverState(){
+ const stack=[{id:'night',on:!!preferences.night,opacity:Number(preferences.nightOpacity??65)/100,opaque:false},
+  {id:'worldcover',on:!!preferences.worldcover,opacity:Number(preferences.worldcoverOpacity??60)/100,opaque:false}];
+ for(const id of paperLayers)if(preferences[id])stack.push({id,on:true,opacity:paperRasterAlpha(id)/100,opaque:OPEN_RASTERS[id]?.opaque===true});
+ let top=stack.length-1;
+ while(top>=0&&!(stack[top].opaque&&stack[top].opacity>=.995))top--;
+ const covered=new Set();
+ for(let i=0;i<top;i++)if(stack[i].on)covered.add(stack[i].id);
+ // Base satellite layers are always below paper overlays.
+ const baseCovered=top>=0;
+ const topId=top>=0?stack[top].id:null;
+ return {covered,baseCovered,topId,key:(baseCovered?'B':'b')+':'+topId+':'+[...covered].sort().join(',')}
+}
+let lastRasterCoverKey='';
+function rasterCoverageChanged(){return map.style?._loaded&&rasterCoverState().key!==lastRasterCoverKey}
+function baseRasterId(){
  const base=preferences.base,zoom=map.getZoom();
  if(base!=='satellite')return null;
  const mode=satelliteMode();
@@ -1020,6 +1055,10 @@ function desiredSatellite(){
   if(Number.isFinite(alt)?alt<=ESRI_ALTITUDE:zoom>=9)return 'hd'
  }
  return zoom>OVERVIEW_MAX_ZOOM?'satellite':null
+}
+function desiredSatellite(){
+ if(rasterCoverState().baseCovered)return null;
+ return baseRasterId()
 }
 let retireOldSource=null;
 function cancelRetire(remove){
@@ -1161,7 +1200,7 @@ function raster(id,active){
   const sat=id==='satellite'||id==='hd';
   const preset=graphicsPreset();
   const coarse=map.isMoving()&&!sat;
-  const tileSize=sat?(coarse?preset.zoomTileSize:preset.restTileSize):(config.tileSize||256);
+  const tileSize=id==='hd'?hdTileSize():(sat?(coarse?preset.zoomTileSize:preset.restTileSize):(config.tileSize||256));
   map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':id==='hd'?'hd://{z}/{x}/{y}':config.url],maxzoom:config.maxzoom,tileSize,attribution:config.attribution});
   configureRasterLod(id);
   // Zoom changes recreate the base tiles while overlays stay mounted.
@@ -1172,15 +1211,17 @@ function raster(id,active){
  if(config.paper)map.setPaintProperty(id,'raster-opacity',paperAlpha(id)/100)
 }
 function syncRasterOverlays(){
+ const covered=rasterCoverState().covered;
  for(const id of paperLayers){
-  const on=!!preferences[id];
-  const input=$(id);if(input)input.checked=on;
+  const wanted=!!preferences[id],on=wanted&&!covered.has(id);
+  const input=$(id);if(input)input.checked=wanted;
   raster(id,on);
   if(on)map.setPaintProperty(id,'raster-opacity',paperAlpha(id)/100)
  }
 }
 function applyImagery(){
  const id=preferences.base,night=!!preferences.night,wc=!!preferences.worldcover,sat=id==='satellite',paper=paperLayers.some(key=>preferences[key]);
+ const cover=rasterCoverState();lastRasterCoverKey=cover.key;
  const vectorsOn=typeof OPEN_VECTORS!=='undefined'&&Object.keys(OPEN_VECTORS).some(key=>preferences[key]);
  document.body.classList.toggle('onlineMap',sat||paper||usesOSM()||!!preferences.water||night||wc||vectorsOn||!!preferences.terrain);
  $('night').checked=night;
@@ -1195,7 +1236,7 @@ function applyImagery(){
  if(sub)sub.textContent=mode==='sentinel'?'Sentinel-2 · EOX 2016':satelliteModeLabels[mode];
  show(['overview'],sat&&mode!=='esri');
  // Keep a single world tile behind the detail layer across camera jumps.
- if(sat&&mode==='esri'){
+ if(sat&&mode==='esri'&&!cover.baseCovered){
   if(!map.getSource('hdBase')){
    map.addSource('hdBase',{type:'raster',tiles:['hd://{z}/{x}/{y}'],tileSize:256,maxzoom:0,attribution:providers.hd.attribution});
    map.addLayer({id:'hdBase',source:'hdBase',type:'raster',paint:{'raster-fade-duration':0}},'overview')
@@ -1212,13 +1253,14 @@ function applyImagery(){
  show(['land'],!sat);
  if(!sat)loadNaturalEarth('land').catch(()=>{});
  map.setPaintProperty('sea','background-color',sat?'#020617':'#28556f');
- satelliteDetail();syncRasterOverlays();raster('night',night);raster('worldcover',wc);
+ satelliteDetail();syncRasterOverlays();raster('night',night&&!cover.covered.has('night'));raster('worldcover',wc&&!cover.covered.has('worldcover'));
  map.setPaintProperty('rivers','line-opacity',sat?['interpolate',['linear'],['zoom'],7,1,9,0]:1);
  map.setPaintProperty('lakes','fill-opacity',sat?['interpolate',['linear'],['zoom'],4,1,6,0]:(night ? .18 : 1));
  map.setPaintProperty('cities','text-color',['match',['get','kind'],'water',sat||night?'#b9e2ff':'#1f5f8f','relief',sat||night?'#ffe2b5':'#6f5a45','land',sat||night?'#cdeec6':'#3f6b4a',sat||night?'#ffffff':'#152b36']);
  map.setPaintProperty('cities','text-halo-color',sat||night?'#102136':'#f1f3e7');
  map.setPaintProperty('borders','line-color',sat||night?'#f7f5de':'#493b45');
- syncTerrain();syncOSM();syncContours();if(typeof syncOpenVectorLayers==='function')syncOpenVectorLayers();level()
+ syncTerrain();syncOSM();syncContours();if(typeof syncOpenVectorLayers==='function')syncOpenVectorLayers();level();
+ if(typeof normalizeDrapeOrder==='function')normalizeDrapeOrder()
 }
 for(const id of Object.keys(baseNames))$(id).onclick=()=>{preferences.base=id;applyLayers()};
 $('night').onchange=()=>{preferences.night=$('night').checked;applyLayers()};
@@ -1247,6 +1289,7 @@ const atlasReady=Promise.all([mapReady,loadLibrary()]).then(()=>{
  syncTheme();
  applySettings();
  applyLayers();
+ if(typeof normalizeDrapeOrder==='function')normalizeDrapeOrder();
  atlasInitialized=true;
  document.body.inert=false;
  const kickNaturalEarth=()=>requestAnimationFrame(()=>setTimeout(startNaturalEarth,0));

@@ -148,6 +148,10 @@ nav i{margin:0 4px;border-color:var(--rule)}
 .zoom button:hover{background:var(--surface);color:var(--water);border-color:color-mix(in srgb,var(--water) 35%,var(--border))}
 #north{border-radius:50%;margin-bottom:4px}
 #plus{border-radius:12px 12px 6px 6px}#minus{border-radius:6px 6px 12px 12px}
+#detailCtl{margin:4px 0 2px}
+#detailCtl label{margin:0;min-height:0}
+#detailValue{font:600 11px var(--mono);color:var(--water);font-variant-numeric:tabular-nums}
+#detailFactor{display:block;width:100%;margin:6px 0 0;accent-color:var(--water);cursor:pointer}
 
 aside{top:66px;left:var(--gap);width:min(352px,calc(100vw - 24px));max-height:calc(100vh - 122px);padding:0;gap:0;border-radius:18px;overflow:hidden;border:1px solid var(--panel-border);box-shadow:var(--panel-shadow);display:flex;flex-direction:column}
 .lib-head{display:grid;gap:10px;padding:14px 14px 12px;border-bottom:1px solid var(--rule);background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 93%,var(--water) 7%),var(--surface))}

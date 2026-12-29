@@ -25,7 +25,7 @@ test('native source links are allowed exactly and require user initiation',()=>{
  const host=fs.readFileSync(require.resolve('../desktop/Program.cs'),'utf8');
  const openLinks=[...src('open-layers').matchAll(/url:'(https:\/\/[^']+)'/g)].map(match=>match[1]);
  const libraryLinks=[...src('layers-ui').matchAll(/url: '(https:\/\/[^']+)'/g)].map(match=>match[1]);
- assert.equal(openLinks.length,14);
+ assert.equal(openLinks.length,17);
  for(const url of new Set([...openLinks,...libraryLinks]))assert.ok(host.includes('"'+url+'"'),url);
  assert.match(host,/e\.IsUserInitiated && \(sources\.Contains\(e\.Uri\)/)
 });

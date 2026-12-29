@@ -165,13 +165,13 @@ def satellite_osm_overlay(pw, url):
         options={'airQuality': 0}, viewport=(1280, 720))
     page.evaluate('atlasReady')
     page.evaluate("map.jumpTo({center:[40.2,43.75],zoom:11.2,pitch:0,bearing:0})")
-    page.wait_for_function("map.getLayer('satellite') && map.getLayer('mapterhorn-imagery') && osmLayers.length > 0", timeout=8000)
+    page.wait_for_function("map.getLayer('mapterhorn-imagery') && osmLayers.length > 0", timeout=8000)
     state = page.evaluate("""() => {
       const order = map.getLayersOrder();
       const ids = g => osmLayers.filter(l => l.group === g).map(l => l.id);
       const lakes = ids('showLakes'), rivers = ids('showRivers'), city = ids('city');
       return {
-        style: osmStyle, order, lakes, rivers, city,
+        style: osmStyle, order, lakes, rivers, city, satellite: !!map.getLayer('satellite'),
         visible: [...lakes, ...rivers, ...city].every(id => map.getLayoutProperty(id, 'visibility') === 'visible'),
         lakeFill: lakes.length ? map.getPaintProperty(lakes[0], 'fill-color') : null,
         riverColor: rivers.length ? map.getPaintProperty(rivers[0], 'line-color') : null,
@@ -185,13 +185,21 @@ def satellite_osm_overlay(pw, url):
       };
     }""")
     assert state['style'].startswith('satellite'), state
+    assert not state['satellite'], state
     assert len(state['lakes']) == 1 and len(state['rivers']) == 1 and len(state['city']) == 1, state
     assert state['visible'], state
     assert state['lakeFill'] == '#aad4e5' and state['riverColor'] == '#84bdd7', state
     assert state['cityText'] == '#fff' and state['cityHalo'] == '#17232f', state
     ix = state['indexes']
-    assert -1 < ix['sat'] < ix['overlay'] < ix['neLakes'] < ix['neRivers'] < ix['lake'] < ix['river'] < ix['borders'], state
+    assert -1 < ix['overlay'] < ix['neLakes'] < ix['neRivers'] < ix['lake'] < ix['river'] < ix['borders'], state
     assert ix['borders'] < ix['city'] < ix['cities'], state
+    # A translucent overlay no longer covers the base, so Sentinel returns below it.
+    page.evaluate("preferences.paperOpacity={...(preferences.paperOpacity||{}),'mapterhorn-imagery':50}; applyLayers()")
+    page.wait_for_function("map.getLayer('satellite') && map.getLayer('mapterhorn-imagery')", timeout=5000)
+    order = page.evaluate("map.getLayersOrder()")
+    assert -1 < order.index('satellite') < order.index('mapterhorn-imagery'), order
+    page.evaluate("preferences.paperOpacity={...(preferences.paperOpacity||{}),'mapterhorn-imagery':100}; applyLayers()")
+    page.wait_for_function("!map.getLayer('satellite')", timeout=5000)
     page.evaluate("$('water').click()")
     hidden = page.evaluate("""() => osmLayers.filter(l => ['showLakes','showRivers'].includes(l.group))
         .every(l => map.getLayoutProperty(l.id, 'visibility') === 'none')""")
@@ -785,7 +793,7 @@ def ring_lod_flow(pw, url):
     browser = pw.chromium.launch(channel='msedge', headless=True)
     ctx, page, errors = perf.open_page(browser, url, perf.Recorder(),
         layers={'base': 'satellite', 'terrain': False, 'space': False, 'contours': False, 'satelliteMode': 'sentinel'},
-        options={'graphicsQuality': 'high', 'startup': 'don'}, viewport=(960, 540))
+        options={'graphicsQuality': 'high', 'startup': 'don', 'detailFactor': '0'}, viewport=(960, 540))
     page.evaluate('atlasReady')
     page.evaluate("map.jumpTo({center:[37.6,55.75],zoom:12.3,pitch:70,bearing:0})")
     lods = page.evaluate("""() => {
@@ -802,9 +810,9 @@ def ring_lod_flow(pw, url):
         topEdge: Math.round(viewLod(17, .3, 1, 1))
       };
     }""")
-    assert lods == {'centre': 14, 'mid': 12, 'horizon': 10, 'nadir': 10, 'flatCentre': 11, 'flatEdge': 11, 'topNear': 16, 'topEdge': 16}, lods
+    assert lods == {'centre': 15, 'mid': 13, 'horizon': 11, 'nadir': 11, 'flatCentre': 11, 'flatEdge': 11, 'topNear': 16, 'topEdge': 16}, lods
     page.evaluate("map.fire('movestart')")
-    assert page.evaluate('ringMoving && Math.round(viewLod(14.05,.906,.423,1))') == 14
+    assert page.evaluate('ringMoving && Math.round(viewLod(14.05,.906,.423,1))') == 15
     page.evaluate("map.fire('moveend')")
     page.wait_for_function('!ringMoving')
     page.wait_for_function('reserve.size > 0', timeout=10000)
@@ -972,6 +980,7 @@ def layer_hierarchy_flow(pw, url):
         'osmEnabled': True, 'city': True, 'line': True, 'water': True,
         'showRivers': True, 'showLakes': True,
         'worldcover': True, 'night': True, 'mapterhorn-imagery': True,
+        'paperOpacity': {'mapterhorn-imagery': 50},
     }
     ctx = browser.new_context(viewport={'width': 1280, 'height': 720})
     ctx.add_init_script(perf.seed_script(layers=layers))
@@ -1037,20 +1046,41 @@ def layer_hierarchy_flow(pw, url):
     op = dict(state['osmPriorities'])
     assert op['showLakes'] == pr['lakes'] and op['showRivers'] == pr['rivers'], (op, pr)
     assert pr['borders'] < op['buildings'] == op['roads'] == op['rail'] < op['city'] == op['names'] < pr['cities'], (op, pr)
-    sequence = [
-        'overview', 'satellite', 'water-surface',
-        'night', 'worldcover', 'mapterhorn-imagery', 'sunlight', 'contours', 'lakes', 'rivers',
-        osm['lake'], osm['river'], 'borders', osm['building'], osm['roads'][0], osm['roads'][1],
-        osm['rail'], osm['city'], osm['names'], 'cities', 'air-volume', 'editor-scene',
+    ground_sequence = [
+        'overview', 'satellite', 'night', 'worldcover', 'mapterhorn-imagery', 'sunlight',
+        'contours', 'lakes', 'rivers', osm['lake'], osm['river'], 'borders',
+        osm['building'], osm['roads'][0], osm['roads'][1], osm['rail'],
     ]
-    positions = [ix(id) for id in sequence]
-    assert positions == sorted(positions) and len(set(positions)) == len(positions), (sequence, positions, order)
+    live_sequence = ['water-surface', osm['city'], osm['names'], 'cities', 'air-volume', 'editor-scene']
+    positions = [ix(id) for id in ground_sequence + live_sequence]
+    assert positions == sorted(positions) and len(set(positions)) == len(positions), (ground_sequence, live_sequence, positions, order)
+    assert max(ix(id) for id in ground_sequence) < min(ix(id) for id in live_sequence), order
     assert order[-1] == 'editor-scene', order
-    unsorted = page.evaluate("""() => {
-      const order = map.getLayersOrder();
-      return order.filter((id, i) => i && layerPriority(order[i - 1]) > layerPriority(id));
-    }""")
-    assert not unsorted, unsorted
+
+    def check_drape_order():
+        return page.evaluate("""async () => {
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          map.triggerRepaint();
+          await new Promise(r => map.once('render', r));
+          const drape = new Set(['background','fill','line','raster','hillshade','color-relief']);
+          const order = map.getLayersOrder();
+          const isGround = id => drape.has(map.getLayer(id)?.type);
+          let live = false;
+          const bad = [];
+          for (const id of order) {
+            if (!isGround(id)) live = true;
+            else if (live) bad.push(id);
+          }
+          for (const group of [order.filter(isGround), order.filter(id => !isGround(id))]) {
+            for (let i = 1; i < group.length; i++) {
+              const a = layerPriority(group[i - 1]), b = layerPriority(group[i]);
+              if (a !== Infinity && b < a) bad.push([group[i - 1], group[i]]);
+            }
+          }
+          return {bad, stacks: map.painter?.renderToTexture?._stacks?.length ?? null, order};
+        }""")
+    drape = check_drape_order()
+    assert not drape['bad'] and drape['stacks'] == 1, drape
 
     # Forbidden layers are gone from the catalog and the project.
     removed = page.evaluate("""() => ({
@@ -1060,7 +1090,7 @@ def layer_hierarchy_flow(pw, url):
     assert removed == {'providers': [], 'inputs': []}, removed
 
     # A weather layer moved to top must return to its band under vectors and user objects.
-    weather = page.evaluate("""() => {
+    weather = page.evaluate("""async () => {
       preferences.weather = {model:'ifs025', step:'6', run:'', layers:{temp2m:true}};
       historyExpiry.set('ifs025', Date.now() + 60000);
       weatherAdded.set('temp2m', {key:'ifs025|6|test'});
@@ -1071,6 +1101,7 @@ def layer_hierarchy_flow(pw, url):
       const topBefore = moved[moved.length - 1] === 'ecmwf-temp2m';
       const before = layerBefore('ecmwf-temp2m');
       syncWeather();
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const order = map.getLayersOrder();
       return {
         topBefore, before, order,
@@ -1082,11 +1113,14 @@ def layer_hierarchy_flow(pw, url):
     assert 3 <= weather['priority'] <= 15, weather
     wix = weather['index']
     assert wix['worldcover'] < wix['sunlight'] < wix['ecmwf-temp2m'] < wix['contours'] < wix['lakes'], weather['order']
-    assert wix['ecmwf-temp2m'] < wix['cities'] < wix['air-volume'] < wix['editor-scene'], weather['order']
+    assert wix['ecmwf-temp2m'] < wix['water-surface'] < wix['cities'] < wix['air-volume'] < wix['editor-scene'], weather['order']
+    drape = check_drape_order()
+    assert not drape['bad'] and drape['stacks'] == 1, drape
 
-    # Esri base fallback stays under overview, detail under ocean/paper overlays.
-    esri = page.evaluate("""() => {
+    # Esri base fallback stays under overview and above the base layer.
+    esri = page.evaluate("""async () => {
       setSatelliteMode('esri');
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const order = map.getLayersOrder();
       return {
         hd: !!map.getLayer('hd'), base: !!map.getLayer('hdBase'), order,
@@ -1095,19 +1129,18 @@ def layer_hierarchy_flow(pw, url):
     }""")
     assert esri['hd'] and esri['base'], esri
     eix = esri['index']
-    assert eix['hdBase'] < eix['overview'] < eix['hd'] < eix['water-surface'] < eix['mapterhorn-imagery'], esri['order']
+    assert eix['hdBase'] < eix['overview'] < eix['hd'] < eix['mapterhorn-imagery'], esri['order']
+    assert eix['mapterhorn-imagery'] < eix['water-surface'] < eix['cities'] < eix['editor-scene'], esri['order']
     assert esri['order'][-1] == 'editor-scene', esri['order']
-    unsorted = page.evaluate("""() => {
-      const order = map.getLayersOrder();
-      return order.filter((id, i) => i && layerPriority(order[i - 1]) > layerPriority(id));
-    }""")
-    assert not unsorted, unsorted
+    drape = check_drape_order()
+    assert not drape['bad'] and drape['stacks'] == 1, drape
     # Rebuilding OSM layers on the street base clears old priorities and stays sorted.
-    street = page.evaluate("""() => {
+    street = page.evaluate("""async () => {
       $('osm').click();
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const order = map.getLayersOrder();
       return {
-        order, bad: order.filter((id, i) => i && layerPriority(order[i - 1]) > layerPriority(id)),
+        order,
         base: osmLayers.filter(l => l.group === 'base').length,
         overrides: layerPriorityOverrides.size, osms: osmLayers.length,
         water: osmLayers.filter(l => ['showLakes','showRivers'].includes(l.group))
@@ -1115,8 +1148,9 @@ def layer_hierarchy_flow(pw, url):
       };
     }""")
     assert street['base'] == 2 and street['overrides'] == street['osms'] and street['water'], street
-    assert not street['bad'], street['order']
     assert street['order'][-1] == 'editor-scene', street['order']
+    drape = check_drape_order()
+    assert not drape['bad'] and drape['stacks'] == 1, drape
     assert not errors, errors
     ctx.close()
     browser.close()
