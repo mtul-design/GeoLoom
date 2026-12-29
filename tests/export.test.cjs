@@ -14,7 +14,7 @@ function harness() {
     once: (e, fn) => events[e] = fn, off: e => delete events[e] };
   const dom = { dialog: { open: true, querySelectorAll: () => [] }, gridHint: {}, download: {}, refresh: {}, preview: canvas(), loading: {}, loadingText: {},
     status: { classList: { toggle() {} }, textContent: '' }, stage: { classList: { toggle() {} } }, meta: {}, resetLayout: {} };
-  const env = { domStub: dom, map, document: { createElement: canvas }, setTimeout, clearTimeout,
+  const env = { GeoLoomProj: require('../app/export-projections.js'), domStub: dom, map, document: { createElement: canvas }, setTimeout, clearTimeout,
     layerCatalog: { opentopo: ['OpenTopoMap'] }, localStorage: { getItem: () => '{"attribution":false}' } };
   const api = vm.runInNewContext(src.slice(0, src.lastIndexOf('  buildDom();')) + `
   dom=domStub;
@@ -73,4 +73,25 @@ test('frame and peer guides take priority over 5 mm dots', () => {
   }
   assert.equal(snap(65.8, false).v, 65.8);
   assert.equal(snap(34, false).guide, 33);
+});
+
+test('export projections match PROJ controls and round-trip across hemispheres', () => {
+  const {create, normLon} = require('../app/export-projections.js');
+  // PROJ WGS84 controls for (14.5 E, 43 N) with a sheet centred at (13 E, 42 N).
+  const controls = {
+    mercator: [1614132.6165, 5311971.8469], equirect: [124089.7553, 111319.4908],
+    lcc: [122025.2871, 111887.9518], albers: [122022.7285, 112415.6799],
+    stereo: [140988.1310, -5384119.5013], utm: [459245.7872, 4760936.0732],
+    gk: [3459229.4790, 4762841.2097]
+  };
+  for (const [mode, [x, y]] of Object.entries(controls)) {
+    const make = (lng, lat) => mode === 'gk' ? create('utm', lng, lat, 'gk') : create(mode, lng, lat);
+    const pt = make(13, 42).project(14.5, 43);
+    assert.ok(Math.hypot(pt.x - x, pt.y - y) < .05, mode);
+    for (const [lng, lat] of [[-68,-33], [179,62], [-3,0], [32,78]]) {
+      const proj = make(lng, lat), f = proj.project(lng + 1.5, lat + 1);
+      const g = proj.unproject(f.x, f.y);
+      assert.ok(Math.abs(normLon(g.lon - lng - 1.5)) < 1e-6 && Math.abs(g.lat - lat - 1) < 1e-6, mode);
+    }
+  }
 });

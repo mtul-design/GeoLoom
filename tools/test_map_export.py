@@ -326,8 +326,29 @@ def run(pw, port):
     # hide overflow in persisted state for later stable work
     p.uncheck('#mapExportOverflow')
 
-    # --- Map tab: grid modes/styles/format/steps/rotation + all-side labels ---
+    # Changing the projection must resample the snapshot, including the PNG.
     tab(p, 'map')
+    p.click('#mapExportProjectionTab')
+    projection_hashes = set()
+    png_native = p.evaluate(EXPORT_HASH_JS)
+    for mode in ('native', 'mercator', 'equirect', 'lcc', 'albers', 'stereo', 'utm'):
+        p.select_option('#mapExportProjection', mode)
+        assert p.evaluate('MapExport.state().projection') == mode
+        assert 'недоступна' not in p.inner_text('#mapExportProjectionHint')
+        assert p.evaluate('MapExport.labels().length') > 0, mode
+        frame = stats(p)
+        assert frame['variance'] > 150 and frame['hash'] not in projection_hashes, mode
+        projection_hashes.add(frame['hash'])
+        if mode == 'albers':
+            assert png_native != p.evaluate(EXPORT_HASH_JS)
+    p.select_option('#mapExportSystem', 'gk')
+    assert 'Зона' in p.inner_text('#mapExportProjectionHint')
+    assert p.evaluate("JSON.parse(localStorage.getItem('geo.mapExport')).projectionSystem") == 'gk'
+    p.select_option('#mapExportProjection', 'native')
+    assert p.is_hidden('#mapExportSystem')
+
+    # --- Map tab: grid modes/styles/format/steps/rotation + all-side labels ---
+    tab(p, 'map'); p.click('#mapExportGridTab')
     hgrid = stats(p)['hash']
     p.uncheck('#mapExportMapGrid')
     assert not p.evaluate('MapExport.labels()') and not p.evaluate('MapExport.legendModel().grid')
@@ -646,7 +667,7 @@ def run(pw, port):
     # A saved 10° step misses the entire Adriatic viewport. Keep it for wider views.
     p.evaluate("() => { map.jumpTo({center:[14.5,45.3], zoom:8, pitch:0, bearing:0}); }")
     p.evaluate('MapExport.open()'); wait_preview(p)
-    tab(p, 'map')
+    tab(p, 'map'); p.click('#mapExportGridTab')
     for axis in ('Lon', 'Lat'):
         sel = '#mapExportGridStep' + axis
         p.fill(sel, '10'); dispatch(p, sel)

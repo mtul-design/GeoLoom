@@ -214,7 +214,7 @@
   function defaultState() {
     const st = STYLES.clean;
     return {
-      style: 'clean', camera: 'top', format: 'A4', orientation: 'portrait', dpi: 300,
+      style: 'clean', camera: 'top', projection: 'native', projectionSystem: 'utm', format: 'A4', orientation: 'portrait', dpi: 300,
       title: '', subtitle: '', author: '', paper: null, mapTint: 0,
       margins: { t: 12, r: 12, b: 12, l: 12 },
       overflow: false, overflowOffset: 10, map: { x: 0, y: 0, scale: 1 },
@@ -278,6 +278,8 @@
     const st = STYLES[style];
     const paper = normHex(get('paper'));
     const out = {
+      projection: pick(get('projection'), Object.keys(GeoLoomProj.names), 'native'),
+      projectionSystem: pick(get('projectionSystem'), ['utm', 'gk'], 'utm'),
       style, camera: pick(get('camera'), ['top', 'tilt'], def.camera),
       format: pick(get('format'), Object.keys(PAPER), def.format),
       orientation: pick(get('orientation'), ['portrait', 'landscape'], def.orientation),
@@ -569,38 +571,8 @@
   }
 
   // ---------- projections for grid overlays (WGS84 UTM / GK / Mercator helpers) ----------
-  const WGS_A = 6378137, WGS_F = 1 / 298.257223563, WGS_E2 = WGS_F * (2 - WGS_F), WGS_E = Math.sqrt(WGS_E2);
-  const D2R = Math.PI / 180, R2D = 180 / Math.PI;
-  const normLon = lon => {
-    const v = Number(lon) % 360;
-    return v > 180 ? v - 360 : v < -180 ? v + 360 : v;
-  };
-  function zoneFor(lon, system = 'utm') { lon = normLon(lon); return system === 'gk' ? Math.floor(((lon + 360) % 360) / 6) + 1 : clamp(Math.floor((lon + 180) / 6) + 1, 1, 60); }
-  function utmConstants(zone, system) {
-    const gk = system === 'gk';
-    return { k0: gk ? 1 : 0.9996, lon0: gk ? zone * 6 - 3 : zone * 6 - 183, east0: gk ? zone * 1e6 + 500000 : 500000, north0: 0 };
-  }
-  function meridionalArc(phi) {
-    const e4 = WGS_E2 * WGS_E2, e6 = e4 * WGS_E2;
-    return WGS_A * ((1 - WGS_E2 / 4 - 3 * e4 / 64 - 5 * e6 / 256) * phi - (3 * WGS_E2 / 8 + 3 * e4 / 32 + 45 * e6 / 1024) * Math.sin(2 * phi) + (15 * e4 / 256 + 45 * e6 / 1024) * Math.sin(4 * phi) - (35 * e6 / 3072) * Math.sin(6 * phi));
-  }
-  function tmForward(lon, lat, zone, system) {
-    const c = utmConstants(zone, system), phi = (Number(lat) || 0) * D2R, sinp = Math.sin(phi), cosp = Math.cos(phi), tanp = Math.tan(phi);
-    const N = WGS_A / Math.sqrt(1 - WGS_E2 * sinp * sinp), T = tanp * tanp, C = (WGS_E2 / (1 - WGS_E2)) * cosp * cosp, Aa = normLon(lon - c.lon0) * D2R * cosp, ep2 = WGS_E2 / (1 - WGS_E2), M = meridionalArc(phi);
-    return {
-      x: c.k0 * N * (Aa + (1 - T + C) * Aa ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * Aa ** 5 / 120) + c.east0,
-      y: c.k0 * (M + N * tanp * (Aa * Aa / 2 + (5 - T + 9 * C + 4 * C * C) * Aa ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * Aa ** 6 / 720)) + c.north0
-    };
-  }
-  function tmInverse(x, y, zone, system) {
-    const c = utmConstants(zone, system), ep2 = WGS_E2 / (1 - WGS_E2), e1 = (1 - Math.sqrt(1 - WGS_E2)) / (1 + Math.sqrt(1 - WGS_E2));
-    const M = (y - c.north0) / c.k0, mu = M / (WGS_A * (1 - WGS_E2 / 4 - 3 * WGS_E2 * WGS_E2 / 64 - 5 * WGS_E2 ** 3 / 256));
-    const phi1 = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 * e1 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu) + (151 * e1 ** 3 / 96) * Math.sin(6 * mu) + (1097 * e1 ** 4 / 512) * Math.sin(8 * mu);
-    const s1 = Math.sin(phi1), c1 = Math.cos(phi1), C1 = ep2 * c1 * c1, T1 = Math.tan(phi1) ** 2, N1 = WGS_A / Math.sqrt(1 - WGS_E2 * s1 * s1), R1 = WGS_A * (1 - WGS_E2) / Math.pow(1 - WGS_E2 * s1 * s1, 1.5), D = (x - c.east0) / (N1 * c.k0);
-    const lat = phi1 - (N1 * Math.tan(phi1) / R1) * (D * D / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * ep2) * D ** 4 / 24 + (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * ep2 - 3 * C1 * C1) * D ** 6 / 720);
-    const lon = c.lon0 * D2R + (D - (1 + 2 * T1 + C1) * D ** 3 / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * ep2 + 24 * T1 * T1) * D ** 5 / 120) / c1;
-    return { lon: normLon(lon * R2D), lat: clamp(lat * R2D, -89.9999, 89.9999) };
-  }
+  const { normLon, zoneFor, utmConstants, tmForward, tmInverse } = GeoLoomProj;
+  const WGS_A = 6378137, D2R = Math.PI / 180, R2D = 180 / Math.PI;
   function formatGeoCoord(v, format, axis) {
     const val = Number(v) || 0, abs = Math.abs(val), f = ['dd', 'dms', 'ddm'].includes(format) ? format : 'dd';
     let core;
@@ -784,8 +756,10 @@
     const world = snap ? 512 * Math.pow(2, snap.zoom) : 1;
     const center = snap?.center || [0, 0], m0 = mercNorm(center[1]);
     const tr = snap?.transform;
+    const projected = GeoLoomProj.raster(snap, state.projection, state.projectionSystem);
     const pageToGeo = (x, y) => {
       if (!snap) return { lon: 0, lat: 0 };
+      if (projected) return { ...projected.geo((x - place.dx) / place.dw, (y - place.dy) / place.dh), surface: true };
       const sx = (x - place.dx) / place.dw * cssW, sy = (y - place.dy) / place.dh * cssH;
       if (tr) {
         const pt = new maplibregl.Point(sx, sy);
@@ -796,6 +770,10 @@
     };
     const geoToPage = (lon, lat) => {
       if (!snap) return { x: F.x, y: F.y };
+      if (projected) {
+        const pt = projected.xy(lon, lat);
+        return { x: place.dx + pt.x * place.dw, y: place.dy + pt.y * place.dh };
+      }
       if (tr) {
         const ll = new maplibregl.LngLat(normLon(lon), clamp(lat, -90, 90));
         if (tr.isLocationOccluded(ll)) return { x: NaN, y: NaN };
@@ -814,9 +792,17 @@
     const topoAvailable = !!snap && snap.camera === 'top';
     let rawDenom = 0;
     if (snap && snap.metersPerPixel > 0) rawDenom = (snap.metersPerPixel * crop.visibleWidthCss / F.w) * 1000;
+    let northAngle = 0;
+    if (projected) {
+      const x = F.x + F.w / 2, y = F.y + F.h / 2;
+      const g = pageToGeo(x, y), north = geoToPage(g.lon, g.lat + .00001);
+      northAngle = Math.atan2(north.x - x, y - north.y);
+      const left = pageToGeo(x - .5, y), right = pageToGeo(x + .5, y);
+      rawDenom = new maplibregl.LngLat(left.lon, left.lat).distanceTo(new maplibregl.LngLat(right.lon, right.lat)) * 1000;
+    }
     const manual = state.scaleCfg.manualDenom > 0, autoDenom = niceDenom(rawDenom);
     const denomInfo = { denom: manual ? state.scaleCfg.manualDenom : autoDenom, manual };
-    renderCtx = { ctx, W, H, F, st, snap, place, pageToGeo, geoToPage, crop, topoAvailable, denomInfo, autoDenom, world, cssW, cssH, labels: [] };
+    renderCtx = { ctx, W, H, F, st, snap, projected, northAngle, place, pageToGeo, geoToPage, crop, topoAvailable, denomInfo, autoDenom, world, cssW, cssH, labels: [] };
     if (topoAvailable) {
       const c = pageToGeo(F.x + F.w / 2, F.y + F.h / 2);
       renderDeclination = wmmDeclination(c.lat, c.lon, 0, GEO_YEAR);
@@ -827,6 +813,7 @@
       const { lon0 } = utmConstants(zoneFor(mid.lon, state.grid.mode), state.grid.mode);
       renderConvergence = Math.atan(Math.tan(normLon(mid.lon - lon0) * D2R) * Math.sin(mid.lat * D2R)) * R2D;
     }
+    if (projected) renderConvergence = -northAngle * R2D;
     return renderCtx;
   }
   function pageToGeo(x, y) { return renderCtx ? renderCtx.pageToGeo(x, y) : { lon: 0, lat: 0 }; }
@@ -1227,13 +1214,12 @@
     try {
       if (typeof GeoScene === 'undefined' || !GeoScene || typeof GeoScene.elevation !== 'function') return [];
       if (!snap || !crop || !snap.center || !Number.isFinite(snap.zoom)) return [];
-      const world = 512 * Math.pow(2, snap.zoom); if (!(world > 0) || !Number.isFinite(world)) return [];
-      const m0 = mercNorm(clamp(snap.center[1], -85.051129, 85.051129)), values = [];
+      const values = [], F = renderCtx.F;
       for (const fy of [.12, .38, .64, .9]) for (const fx of [.12, .5, .88]) {
         if (values.length >= 12) break;
         try {
-          const cssX = crop.mapX0 + (crop.mapX1 - crop.mapX0) * fx, cssY = crop.mapY0 + (crop.mapY1 - crop.mapY0) * fy;
-          const lng = snap.center[0] + (cssX - snap.cssW / 2) / world * 360, lat = mercLat(m0 + (cssY - snap.cssH / 2) / world);
+          const { lon: lng, lat, surface } = pageToGeo(F.x + fx * F.w, F.y + fy * F.h);
+          if (!surface) continue;
           if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
           const h = GeoScene.elevation([normLon(lng), clamp(lat, -85, 85)]);
           if (typeof h === 'number' && Number.isFinite(h) && h > -500 && h < 9000) values.push(h);
@@ -1865,7 +1851,7 @@
       const filter = mapFilterFor(st);
       if (filter !== 'none') c.filter = filter;
       c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-      c.drawImage(snap.canvas, place.dx, place.dy, place.dw, place.dh);
+      c.drawImage(renderCtx.projected?.image || snap.canvas, place.dx, place.dy, place.dw, place.dh);
       c.filter = 'none';
       const tint = clamp((state.mapTint || 0) / 100, 0, 1);
       if (tint > .01 && st.dark) {
@@ -1941,7 +1927,14 @@
       const box = objects[key]; if (!box) continue;
       if (key === 'legend') drawLegend(c, box, legendPlan, st);
       else if (key === 'scale') drawScale(c, box, st);
-      else if (key === 'north') drawNorth(c, box, st);
+      else if (key === 'north') {
+        c.save();
+        if (renderCtx.northAngle && !state.northCfg.diagram && objCfg('north').variant !== 'triad') {
+          const x = box.x + box.w / 2, y = box.y + box.h / 2;
+          c.translate(x, y); c.rotate(renderCtx.northAngle); c.translate(-x, -y);
+        }
+        drawNorth(c, box, st); c.restore();
+      }
       else if (key === 'title') drawTitle(c, box, titleInfo, st);
       else if (key === 'watermark') drawWatermark(c, box, st);
     }
@@ -2126,7 +2119,22 @@
       </div>
 
       <div class="mx-panel" id="mapExportPanelMap" role="tabpanel" aria-labelledby="mapExportTabMap" data-mx-panel="map" hidden>
-        <p class="hint">Север сверху. Пунктирные изогоны соединяют точки с одинаковым магнитным склонением.</p>
+        <div class="seg seg-wide" role="group" aria-label="Настройки карты">
+          <button type="button" id="mapExportProjectionTab" aria-controls="mapExportProjectionPane" aria-pressed="true">Проекция</button>
+          <button type="button" id="mapExportGridTab" aria-controls="mapExportGridPane" aria-pressed="false">Сетка</button>
+        </div>
+        <div id="mapExportProjectionPane" class="mx-map-pane">
+          <div class="mx-field"><label for="mapExportProjection">Картографическая проекция</label>
+            <select id="mapExportProjection">${Object.entries(GeoLoomProj.names).map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select>
+          </div>
+          <div class="mx-field" id="mapExportSystemWrap" hidden><label for="mapExportSystem">Система координат</label>
+            <select id="mapExportSystem"><option value="utm">UTM</option><option value="gk">Гаусс–Крюгер</option></select>
+          </div>
+          <p class="hint" id="mapExportProjectionHint" role="status"></p>
+          <p class="hint">Проекция применяется к снимку вместе с подписями карты. Охват подбирается по доступной области снимка.</p>
+        </div>
+        <div id="mapExportGridPane" class="mx-map-pane" hidden>
+        <p class="hint">Пунктирные изогоны соединяют точки с одинаковым магнитным склонением.</p>
         <label class="mx-check"><input type="checkbox" id="mapExportMapGrid"><span>Сетка и координаты</span></label>
         <label class="mx-check"><input type="checkbox" id="mapExportMag"><span>Изогоны WMM2025</span></label>
         <label class="mx-check"><input type="checkbox" id="mapExportMagMeridians"><span>Магнитные меридианы</span></label>
@@ -2154,6 +2162,7 @@
         <div class="mx-field" id="mapExportGridMeterStepWrap" hidden><label for="mapExportGridStepMeters">Шаг сетки, км</label><input type="number" id="mapExportGridStepMeters" min="1" max="500" step="1" value="50"></div>
         <div class="mx-field"><label class="field-head" for="mapExportGridRotation"><span>Поворот подписей</span><output id="mapExportGridRotationOut">0°</output></label><input type="range" id="mapExportGridRotation" min="-90" max="90" step="5" value="0"></div>
         <p class="hint">До 45° — все подписи, больше — только боковые. Шаг 0 — авто.</p>
+        </div>
       </div>
 
       <div class="mx-panel" id="mapExportPanelText" role="tabpanel" aria-labelledby="mapExportTabText" data-mx-panel="text" hidden>
@@ -2355,7 +2364,7 @@
     document.body.append(dialog);
     const q = sel => dialog.querySelector(sel);
     dom = {
-      dialog, gridHint: q('#mapExportGridHint'), preview: q('#mapExportPreview'), stage: q('#mapExportStage'), loading: q('#mapExportLoading'), loadingText: q('#mapExportLoadingText'),
+      dialog, projectionHint: q('#mapExportProjectionHint'), gridHint: q('#mapExportGridHint'), preview: q('#mapExportPreview'), stage: q('#mapExportStage'), loading: q('#mapExportLoading'), loadingText: q('#mapExportLoadingText'),
       status: q('#mapExportStatus'), meta: q('#mapExportMeta'), refresh: q('#mapExportRefresh'), download: q('#mapExportDownload'), cancel: q('#mapExportCancel'),
       close: q('#mapExportClose'), resetLayout: q('#mapExportResetLayout'), colorPop: q('#mapExportColorPop')
     };
@@ -2384,6 +2393,17 @@
     ctx.setTransform(cw / dims.w, 0, 0, ch / dims.h, 0, 0);
     const lay = drawPage(ctx, dims.w, dims.h, { preview: true });
     if (state.show.grid) drawSnapGrid(ctx, dims.w, dims.h);
+    if (dom.projectionHint) {
+      const p = renderCtx.projected?.params;
+      const fmt = v => +v.toFixed(3) + '°';
+      dom.projectionHint.textContent = state.camera !== 'top' ? 'Для смены проекции выберите «Сверху». Сейчас используется исходный вид.'
+        : state.projection === 'native' ? 'Сохранена проекция текущего вида MapLibre.'
+        : !snapshot ? 'Ожидание снимка…'
+        : !p ? 'Проекция недоступна для этого центра. Показан исходный вид.'
+        : p.zone ? `Зона ${p.zone} · осевой меридиан ${fmt(normLon(p.lon0))}`
+        : ['albers', 'lcc'].includes(state.projection) ? `Стандартные параллели ${fmt(p.lat1)} и ${fmt(p.lat2)}`
+        : state.projection === 'mercator' ? 'Широты до ±85,05°.' : `Стандартная параллель ${fmt(p.lat1)}`;
+    }
     dom.gridHint.textContent = !snapshot ? '' : snapshot.camera !== 'top'
       ? 'Для сеток и подписей выберите «Сверху».'
       : [renderCtx.gridHint, state.show.coordGrid && !renderCtx.labels.length && 'Нет подписей в кадре. Уменьшите шаг сетки.',
@@ -2408,7 +2428,7 @@
     if (sid === 'poster') { g.fillStyle = hexToRgba(st.accent, .82); g.beginPath(); g.arc(W, 0, H * .42, 0, Math.PI * 2); g.fill(); g.fillStyle = hexToRgba(st.accent2, .82); g.beginPath(); g.arc(0, H, H * .32, 0, Math.PI * 2); g.fill(); }
     g.save(); g.beginPath(); g.rect(pad, pad, mw, mh); g.clip();
     g.fillStyle = '#10252c'; g.fillRect(pad, pad, mw, mh);
-    const img = snapshot?.canvas;
+    const img = GeoLoomProj.raster(snapshot, state.projection, state.projectionSystem)?.image || snapshot?.canvas;
     if (img && img.width && img.height) {
       const k = Math.max(mw / img.width, mh / img.height);
       g.filter = mapFilterFor(st);
@@ -2512,6 +2532,12 @@
     $('#mapExportFrameGap').value = String(f.gap); $('#mapExportFrameGapOut').textContent = `${fmtOne(f.gap)} мм`;
     $('#mapExportFrameSummary').textContent = `${ln === 1 ? '1 линия' : ln === 2 ? '2 линии' : '3 линии'}${f.minute ? ' · минутная' : ''}`;
   }
+  function syncProjectionUI() {
+    $('#mapExportProjection').value = state.projection;
+    $('#mapExportSystem').value = state.projectionSystem;
+    $('#mapExportSystemWrap').hidden = state.projection !== 'utm';
+    $('#mapExportProjection').disabled = $('#mapExportSystem').disabled = state.camera !== 'top';
+  }
   function syncGridUI() {
     const g = state.grid; if (!$('#mapExportGridMode')) return;
     $('#mapExportGridMode').value = g.mode; $('#mapExportGridStyle').value = g.style; $('#mapExportGridFormat').value = g.format; $('#mapExportGridLabelPos').value = g.labels;
@@ -2537,7 +2563,7 @@
   function syncSegs() { $$('#mapExportCameraSeg button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.mxCamera === state.camera))); }
   function syncControls() {
     if (!dom) return;
-    syncTabs(); syncStyleUI(); syncSheetUI(); syncGridUI(); syncTextUI(); syncChips(); syncSegs(); updateMeta();
+    syncTabs(); syncStyleUI(); syncSheetUI(); syncProjectionUI(); syncGridUI(); syncTextUI(); syncChips(); syncSegs(); updateMeta();
     if (layout) syncObjectUI();
   }
 
@@ -2877,7 +2903,7 @@
     // камера / обновить / сброс
     $('#mapExportCameraSeg').addEventListener('click', e => {
       const btn = e.target.closest('button[data-mx-camera]'); if (!btn || state.camera === btn.dataset.mxCamera) return;
-      state.camera = btn.dataset.mxCamera; saveState(); syncSegs(); refreshView(true);
+      state.camera = btn.dataset.mxCamera; syncProjectionUI(); saveState(); syncSegs(); refreshView(true);
     });
     on('#mapExportRefresh', 'click', () => refreshView(true));
     on('#mapExportResetLayout', 'click', () => { state.positions = {}; state.scales = { title: 1, legend: 1, north: 1, scale: 1, watermark: 1 }; selected = null; hoverKey = null; guides = null; dragging = null; saveState(); render(); syncObjectUI(); });
@@ -2919,6 +2945,20 @@
     on('#mapExportFrameGap', 'input', () => { state.frame.gap = clamp(Number($('#mapExportFrameGap').value) || 1.5, .8, 5); $('#mapExportFrameGapOut').textContent = `${fmtOne(state.frame.gap)} мм`; render(); saveState(); });
 
     // сетка
+    for (const name of ['Projection', 'Grid']) {
+      on('#mapExport' + name + 'Tab', 'click', () => {
+        for (const pane of ['Projection', 'Grid']) {
+          $('#mapExport' + pane + 'Tab').setAttribute('aria-pressed', String(pane === name));
+          $('#mapExport' + pane + 'Pane').hidden = pane !== name;
+        }
+      });
+    }
+    for (const [id, key] of [['#mapExportProjection', 'projection'], ['#mapExportSystem', 'projectionSystem']]) {
+      on(id, 'change', () => {
+        state[key] = $(id).value;
+        syncProjectionUI(); commit(); refreshStyleTiles();
+      });
+    }
     on('#mapExportGridMode', 'change', () => { state.grid.mode = pick($('#mapExportGridMode').value, ['geo', 'rect', 'utm', 'gk'], 'geo'); saveState(); syncGridUI(); render(); });
     on('#mapExportGridStyle', 'change', () => { state.grid.style = pick($('#mapExportGridStyle').value, ['solid', 'dashed', 'cross'], 'solid'); saveState(); render(); });
     on('#mapExportGridFormat', 'change', () => { state.grid.format = pick($('#mapExportGridFormat').value, ['dd', 'dms', 'ddm'], 'dd'); saveState(); render(); });

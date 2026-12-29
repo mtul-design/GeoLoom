@@ -99,6 +99,7 @@
 #mapExportDialog .mx-tabs button:hover{color:var(--text)}
 #mapExportDialog .mx-tabs button[aria-selected="true"]{color:var(--text)}
 #mapExportDialog .mx-tabs button[aria-selected="true"]::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:2px;border-radius:2px 2px 0 0;background:var(--water)}
+#mapExportDialog .mx-map-pane{display:flex;flex-direction:column;gap:10px;min-width:0}
 #mapExportDialog .mx-panel{flex:1;min-height:0;overflow:auto;padding:8px 10px 10px;display:flex;flex-direction:column;gap:7px;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 45%,transparent) transparent}
 #mapExportDialog #mapExportPanelMap,#mapExportDialog #mapExportPanelText,#mapExportDialog #mapExportPanelObject{padding-top:7px}
 
