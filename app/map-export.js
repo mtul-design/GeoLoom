@@ -2531,6 +2531,16 @@
     colorPop = dom.colorPop;
     dialog.addEventListener('cancel', e => { if (!colorPop.hidden) { e.preventDefault(); closeColorPicker(false); } });
     dialog.addEventListener('close', onDialogClose);
+    dialog.addEventListener('toggle', event => {
+      const fold = event.target;
+      if (!fold.matches('details[open]') || !fold.offsetHeight) return;
+      const panel = fold.closest('.mx-panel');
+      if (!panel) return;
+      const scroller = getComputedStyle(panel).overflowY === 'visible' ? panel.closest('.mx-body') : panel;
+      const bounds = scroller.getBoundingClientRect(), box = fold.getBoundingClientRect();
+      const top = box.top - bounds.top - 8;
+      scroller.scrollTop += Math.min(top, Math.max(0, box.bottom - bounds.bottom + 8));
+    }, true);
     dialog.addEventListener('click', e => { if (e.target !== dialog) return; const r = dialog.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close(); });
     initStyleTiles(); initColorPicker(); bindEvents(); syncControls(); updateMeta(); render();
     return dom;

@@ -100,7 +100,12 @@
 #mapExportDialog .mx-tabs button[aria-selected="true"]{color:var(--text)}
 #mapExportDialog .mx-tabs button[aria-selected="true"]::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:2px;border-radius:2px 2px 0 0;background:var(--water)}
 #mapExportDialog .mx-map-pane{display:flex;flex-direction:column;gap:10px;min-width:0}
-#mapExportDialog .mx-panel{flex:1;min-height:0;overflow:auto;padding:8px 10px 10px;display:flex;flex-direction:column;gap:7px;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 45%,transparent) transparent}
+#mapExportDialog .mx-panel{flex:1;min-height:0;overflow:auto;padding:8px 10px 10px;display:flex;flex-direction:column;gap:7px;overscroll-behavior:contain}
+#mapExportDialog .mx-panel > *{flex-shrink:0}
+#mapExportDialog :is(.mx-panel,.mx-body)::-webkit-scrollbar{width:12px}
+#mapExportDialog :is(.mx-panel,.mx-body)::-webkit-scrollbar-track{background:var(--surface-2)}
+#mapExportDialog :is(.mx-panel,.mx-body)::-webkit-scrollbar-thumb{background:var(--muted);border:2px solid var(--surface-2);border-radius:8px}
+#mapExportDialog :is(.mx-panel,.mx-body)::-webkit-scrollbar-thumb:hover{background:var(--text)}
 #mapExportDialog #mapExportPanelMap,#mapExportDialog #mapExportPanelText,#mapExportDialog #mapExportPanelObject{padding-top:7px}
 
 #mapExportDialog .style-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}

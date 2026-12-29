@@ -315,7 +315,11 @@ def run(pw, port):
     assert fr['width'] == 1.1 and fr['inset'] == 2 and fr['gap'] == 2.2, fr
     assert 'минутная' in p.inner_text('#mapExportFrameSummary')
     # overflow + positioning fold
-    open_fold(p, '#mapExportPositionFold')
+    p.click('#mapExportPositionFold > summary')
+    p.wait_for_function('mapExportPanelSheet.scrollTop > 0 && mapExportPositionFold.getBoundingClientRect().bottom <= mapExportPanelSheet.getBoundingClientRect().bottom + 1')
+    assert p.evaluate('''() => [mapExportFrameFold, mapExportPositionFold].every(
+        fold => fold.open && fold.scrollHeight <= fold.clientHeight + 1)''')
+    assert p.evaluate('mapExportPanelSheet.scrollHeight > mapExportPanelSheet.clientHeight')
     p.check('#mapExportOverflow'); ov = stats(p)['hash']; assert p.evaluate('MapExport.state().overflow') is True
     set_range(p, '#mapExportOverflowOffset', 20)
     assert p.evaluate('MapExport.state().overflowOffset') == 20 and p.inner_text('#mapExportOverflowOffsetOut') == '20 мм'
