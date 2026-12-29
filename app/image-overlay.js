@@ -353,7 +353,7 @@
   // UI секции в панели «Карта и слои».
   function buildUi(){
     if(els)return;
-    const form=document.getElementById('layersForm');
+    const form=document.body;
     if(!form)return;
     let section=document.getElementById('imageOverlaySection');
     if(!section){
@@ -366,7 +366,7 @@
     section.hidden=true;
 
     const head=elem('h3','io-heading','Свои изображения');
-    const hint=elem('p','io-hint','Добавление: Файл → Импорт в ГИС… → Своё изображение на карту');
+    const hint=elem('p','io-hint','Перетащите файл сюда или вставьте из буфера · PNG, JPEG, WebP до 25 МБ');
     hint.id='imageOverlayHint';
     const file=elem('input','io-file');
     file.type='file';file.id='imageOverlayFile';file.hidden=true;file.tabIndex=-1;file.multiple=true;
@@ -420,7 +420,28 @@
     actions.append(fit,center);
     editor.append(cornersBox,opacityLabel,actions);
 
-    section.append(head,hint,file,status,list,editor);
+    const close=elem('button','io-btn','×'),pick=elem('button','io-btn io-add','＋ Добавить изображение');
+    close.type=pick.type='button';close.title='Закрыть';close.setAttribute('aria-label','Закрыть');
+    close.onclick=()=>{select(null);section.hidden=true};
+    pick.onclick=()=>file.click();
+    head.append(close);
+    section.append(head,pick,hint,file,status,list,editor);
+    section.tabIndex=-1;
+    section.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();close.click()}};
+    section.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='copy'};
+    section.ondrop=e=>{e.preventDefault();e.stopPropagation();for(const f of e.dataTransfer.files)addFile(f)};
+    section.onpaste=e=>{const f=e.clipboardData.files[0];if(f){e.preventDefault();addFile(f)}};
+    document.getElementById('imageObjects')?.addEventListener('click',()=>api.openImport());
+    head.onpointerdown=e=>{
+      if(e.button||e.target.closest('button'))return;
+      const r=section.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
+      head.setPointerCapture(e.pointerId);
+      head.onpointermove=ev=>{
+        section.style.left=clamp(ev.clientX-dx,0,Math.max(0,innerWidth-section.offsetWidth))+'px';
+        section.style.top=clamp(ev.clientY-dy,0,Math.max(0,innerHeight-section.offsetHeight))+'px'
+      };
+      head.onlostpointercapture=()=>head.onpointermove=null
+    };
     els={section,file,status,list,editor,corners:fields,opacity,opacityOut,fit,center};
 
     file.addEventListener('change',async()=>{
@@ -446,20 +467,11 @@
     fit.addEventListener('click',()=>{if(state.selectedId)fitToView(state.selectedId)});
     center.addEventListener('click',()=>{if(state.selectedId)centerOnMap(state.selectedId)});
 
-    const layers=document.getElementById('layers');
-    if(layers){
-      let wasHidden=layers.hidden;
-      const obs=new MutationObserver(()=>{
-        if(layers.hidden&&!wasHidden&&state.selectedId)select(null);
-        wasHidden=layers.hidden
-      });
-      obs.observe(layers,{attributes:true,attributeFilter:['hidden']})
-    }
   }
 
   function renderList(){
     if(!els)return;
-    els.section.hidden=state.records.length===0;
+    const count=document.getElementById('imageCount');if(count)count.textContent=state.records.length;
     const scroll=els.list.scrollTop;
     els.list.replaceChildren();
     if(!state.records.length){
@@ -514,7 +526,7 @@
   }
   function syncEditor(){
     if(!els)return;
-    els.section.hidden=state.records.length===0;
+    const count=document.getElementById('imageCount');if(count)count.textContent=state.records.length;
     const rec=selectedRecord();
     els.editor.hidden=!rec;
     if(rec)syncEditorValues(rec)
@@ -778,14 +790,24 @@
       ctx.drawImage(img,0,0,w,h);
       let dataUrl;
       try{
-        dataUrl=mime==='image/png'?canvas.toDataURL('image/png')
-          :mime==='image/webp'?canvas.toDataURL('image/webp',0.9)
-          :canvas.toDataURL('image/jpeg',0.88)
+        const quality=mime==='image/webp'?.9:.88;
+        if(canvas.toBlob&&typeof FileReader!=='undefined'){
+          const blob=await new Promise(resolve=>canvas.toBlob(resolve,mime,quality));
+          if(!blob)throw Error();
+          dataUrl=await new Promise((resolve,reject)=>{
+            const reader=new FileReader();
+            reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob)
+          })
+        }else dataUrl=canvas.toDataURL(mime,quality)
       }catch{notifyUser('Не удалось обработать изображение.');return null}
       if(typeof dataUrl!=='string'||!DATA_URL_RE.test(dataUrl)){notifyUser('Не удалось обработать изображение.');return null}
       if(dataUrl.length>MAX_DATA_URL){notifyUser('Изображение слишком большое после обработки (более 8 МБ).');return null}
       if(state.records.length>=MAX_FILES){notifyUser('Достигнут предел: не более 12 изображений.');return null}
-      const corners=viewCorners()||legacyFitCorners([0,0],1,w,h);
+      const m=getMap(),canvasEl=m?.getCanvas?.()||{},cx=canvasEl.clientWidth/2,cy=canvasEl.clientHeight/2;
+      const ratio=Math.min(cx*.95/w,cy*.95/h),dx=w*ratio/2,dy=h*ratio/2;
+      let corners;
+      try{corners=[[-dx,-dy],[dx,-dy],[dx,dy],[-dx,dy]].map(([x,y])=>m.unproject([cx+x,cy+y]).toArray())}catch{}
+      if(!corners||!validateCorners(corners).ok)corners=viewCorners()||legacyFitCorners([0,0],1,w,h);
       const check=validateCorners(corners);
       if(!check.ok){notifyUser(check.msg);return null}
       const rec={
@@ -984,6 +1006,14 @@
       pendingMapChanges.clear()
     });
     const container=m.getContainer();
+    container.addEventListener('dblclick',e=>{
+      if(!isMapTarget(e.target)||mapToolBusy())return;
+      const pt=localPoint(e);
+      const rec=state.records.slice().reverse().find(r=>r.opacity&&hitRecord(r,pt));
+      if(!rec)return;
+      e.preventDefault();e.stopImmediatePropagation();
+      select(rec.id);api.openImport()
+    },true);
     container.addEventListener('pointerdown',onPointerDownCapture,true);
     container.addEventListener('mousedown',onPointerDownCapture,true);
     container.addEventListener('pointermove',onHoverMove);
@@ -1060,7 +1090,7 @@
   api.openImport=function(){
     const file=els&&els.file;
     if(!file)return false;
-    try{file.value='';file.click();return true}catch{return false}
+    els.section.hidden=false;els.section.focus();return true
   };
   api.list=function(){return state.records.map(clone)};
   api.selected=function(){const r=selectedRecord();return r?clone(r):null};

@@ -1,6 +1,4 @@
-/* Секция «Свои изображения» в панели карты и слоёв */
-#layersForm #imageOverlaySection{padding:6px 0 4px;border-bottom:0;display:grid;gap:6px;min-width:0}
-#layersForm #imageOverlaySection[hidden],#imageOverlaySection [hidden]{display:none!important}
+#imageOverlaySection[hidden],#imageOverlaySection [hidden]{display:none!important}
 #imageOverlaySection .io-heading{margin:2px 3px;color:var(--muted);font-size:12px;font-weight:600}
 #imageOverlaySection .io-btn{min-height:32px;padding:0 10px;border:1px solid var(--rule);border-radius:8px;background:var(--surface);color:var(--text);font:500 12px var(--ui);display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;min-width:0}
 #imageOverlaySection .io-btn:hover{background:var(--bg);border-color:color-mix(in srgb,var(--water) 40%,var(--rule));color:var(--water)}
@@ -43,3 +41,11 @@
   #imageOverlaySection .io-btn,#imageOverlaySection .io-field input{min-height:28px;height:28px}
   #imageOverlaySection .io-list{max-height:112px}
 }
+
+#imageOverlaySection{position:fixed;top:88px;right:16px;width:min(368px,calc(100vw - 24px));max-height:calc(100dvh - 106px);overflow:auto;z-index:16;background:var(--glass);backdrop-filter:blur(4px);border:1px solid var(--panel-border);border-radius:var(--r-panel);box-shadow:var(--panel-shadow);padding:12px;display:grid;gap:10px;scrollbar-width:thin}
+#imageOverlaySection .io-heading{display:flex;align-items:center;justify-content:space-between;font-size:16px;color:var(--text);cursor:move;touch-action:none}
+#imageOverlaySection .io-add,.io-library{color:var(--water);border:1px dashed var(--water);background:var(--bg);min-height:40px}
+#imageOverlaySection .io-heading button{font-size:20px}
+.io-library{width:100%;margin:6px 0;min-height:32px;border:1px solid var(--rule)}
+.io-library span:last-child{margin-left:auto}
+.legendSw-star{display:inline-block;width:var(--sw-size);height:var(--sw-size);background:var(--sw-c);clip-path:polygon(50% 0,62% 35%,100% 38%,70% 60%,81% 100%,50% 76%,19% 100%,30% 60%,0 38%,38% 35%)}

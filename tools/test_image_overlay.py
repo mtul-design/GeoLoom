@@ -117,16 +117,18 @@ def run(pw, url):
         page.wait_for_function("!document.getElementById('layers').hidden")
         assert not page.locator('#imageOverlaySection').is_visible()
         assert page.locator('#imageOverlayAdd').count() == 0
-        assert page.locator('#imageOverlaySection h3').inner_text() == 'Свои изображения'
-        assert 'Файл → Импорт в ГИС… → Своё изображение на карту' in page.locator('#imageOverlayHint').inner_text()
+        assert page.locator('#imageOverlaySection h3').inner_text().startswith('Свои изображения')
+        assert 'Перетащите файл' in page.locator('#imageOverlayHint').inner_text()
         assert page.locator('#imageOverlayFile').get_attribute('accept') == 'image/png,image/jpeg,image/webp'
         assert page.locator('#imageOverlayFile').is_hidden()
 
-        # Программный импорт через ImageOverlay.openImport() открывает выбор файла.
-        _, bounds_c = bounds_corners(page)
+        page.evaluate("document.getElementById('layersBtn').click();ImageOverlay.openImport()")
+        bounds_c = page.evaluate('''()=>{
+            const {clientWidth:w,clientHeight:h}=map.getCanvas(), x=Math.min(w*.2375,h*.475), y=x/2;
+            return [[-x,-y],[x,-y],[x,y],[-x,y]].map(([a,b])=>map.unproject([w/2+a,h/2+b]).toArray())
+        }''')
         with page.expect_file_chooser() as fc:
-            opened = page.evaluate("ImageOverlay.openImport()")
-        assert opened is True
+            page.click('#imageOverlaySection .io-add')
         fc.value.set_files([payload('test.png', 'image/png', png)])
         page.wait_for_function(
             "ImageOverlay.list().length===1 && map.getSource('user-image-'+ImageOverlay.list()[0].id) &&"
@@ -371,8 +373,7 @@ def run(pw, url):
         assert page.evaluate("(id)=>map.getLayoutProperty('user-image-layer-'+id,'visibility')", rid) == 'none'
         assert coords_close(src_coords(page, rid), restored['corners'], 1e-12)
 
-        page.click('#layersBtn')
-        page.wait_for_function("!document.getElementById('layers').hidden")
+        page.evaluate('ImageOverlay.openImport()')
         assert page.locator('#imageOverlaySection').is_visible()
         page.wait_for_selector('#imageOverlayList .io-item')
         assert page.locator('#imageOverlayList .io-name').inner_text() == 'test.png'
@@ -404,7 +405,8 @@ def run(pw, url):
         page.wait_for_function(
             "(id)=>ImageOverlay.list().length===0 && !map.getLayer('user-image-layer-'+id) &&"
             " !map.getSource('user-image-'+id) && document.getElementById('imageOverlayEditor').hidden", arg=rid)
-        assert not page.locator('#imageOverlaySection').is_visible()
+        assert page.locator('#imageOverlaySection .io-add').is_visible()
+        page.click('.io-heading button')
         page.evaluate("ImageOverlay.flush()")
 
         # Отклонение SVG и поддельного PNG (скрытый input доступен программно).
@@ -594,8 +596,7 @@ def run(pw, url):
         })""", 'legacy1')
         assert stored and 'corners' in stored and 'center' not in stored and 'widthKm' not in stored, stored.keys()
         assert coords_close(stored['corners'], legacy['corners'], 1e-9)
-        page3.click('#layersBtn')
-        page3.wait_for_function("!document.getElementById('layers').hidden")
+        page3.evaluate('ImageOverlay.openImport()')
         assert page3.locator('#imageOverlaySection').is_visible()
         page3.wait_for_selector('#imageOverlayList .io-item')
         assert page3.locator('#imageOverlayList .io-name').inner_text() == 'legacy.png'

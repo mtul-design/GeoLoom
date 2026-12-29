@@ -3,6 +3,7 @@ const Palette=(()=>{
  const menu=$('shapeMenu'),trigger=$('shapes');
  const tabKey='geo.objects.tab',recentKey='geo.objects.customColors';
  const plane=[
+  ['image','Изображение','Загрузите PNG, JPEG или WebP и привяжите его к карте.'],
   ['pin','Точка','Поставьте метку щелчком или введите координаты.'],
   ['line','Линия','Укажите две точки для измерения расстояния.'],
   ['path','Путь','Добавляйте узлы. Нажмите Enter, чтобы закончить путь.'],
@@ -28,6 +29,7 @@ const Palette=(()=>{
   return '<path class="top" d="'+top+'"/><path class="front" d="'+front+'"/><path class="side" d="'+right+'"/>';
  }
  const drawings={
+  image:'<rect x="4" y="6" width="28" height="24" rx="3"/><circle cx="23" cy="13" r="3"/><path d="M5 26l9-10 7 8 4-4 6 6"/>',
   pin:'<path class="top" d="M18 32C15 28 7 20 7 14a11 11 0 0 1 22 0c0 6-8 14-11 18Z"/><circle cx="18" cy="14" r="4" class="joint"/>',
   line:'<path d="M6 28 30 8"/>'+dots([[6,28],[30,8]]),
   path:'<path d="M4 28 11 11 23 23 31 6"/>'+dots([[4,28],[11,11],[23,23],[31,6]]),
@@ -105,7 +107,7 @@ const Palette=(()=>{
    b.onpointerleave=b.onblur=()=>{
     if(!b.matches(':focus-visible,:hover'))help.textContent=guidance;
    };
-   b.onclick=()=>{close();choose(key)};
+   b.onclick=()=>{close();if(key==="image")ImageOverlay.openImport();else choose(key)};
   }
  }
  menu.onkeydown=e=>{

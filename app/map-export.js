@@ -580,7 +580,7 @@
     if (!dom?.tileBadge) return;
     const kind = ExportTiles.provider();
     const available = !!kind && tileLimit != null;
-    const max = kind ? providers.hd.maxzoom : 0;
+    const max = kind ? (kind === 'osm' ? 14 : providers.hd.maxzoom) : 0;
     const z = Math.min(max, state.tileZoom ?? printLevel);
     const input = $('#mapExportLOD');
     input.max = max; input.value = z; input.disabled = !available;
@@ -591,17 +591,17 @@
     if (!error) $('#mapExportTileConfirm').hidden = true;
     const meter = $('#mapExportTileProgress');
     meter.max = info?.total || 1; meter.value = info?.loaded || 0;
-    const name = ExportTiles.provider(z) === 'hd' ? 'Esri World Imagery' : 'EOX Sentinel-2';
+    const name = kind === 'osm' ? 'OpenStreetMap' : ExportTiles.provider(z) === 'hd' ? 'Esri World Imagery' : 'EOX Sentinel-2';
     const label = info ? `${info.name} · z${info.z} · ${info.loaded}/${info.total}` : 'Локальный снимок';
     dom.tileBadge.textContent = label;
     $('#mapExportDetailView').hidden = !snapshot?.tiles;
     $('#mapExportPrintLOD').disabled = !available;
     const volume = info?.bytes ? ' · ' + (info.bytes / 1048576).toFixed(1) + ' МиБ' : '';
     const size = info?.width ? ' · ' + info.width + ' × ' + info.height + ' px' : '';
-    $('#mapExportTileStatus').textContent = error || (!kind ? 'Выберите спутниковую подложку на карте.'
+    $('#mapExportTileStatus').textContent = error || (!kind ? 'Выберите «Улицы» или «Спутник».'
       : !available ? 'Не удалось определить доступные уровни тайлов.'
       : info ? label + size + volume + (info.cropped ? ' · по рамке' : '') + (info.heights != null ? ' · высоты z' + info.heights : '') + (info.z < info.requested ? ' · запрошен z' + info.requested + ', сохранён весь кадр' : '')
-      : `${name} · для всего кадра до z${tileLimit}. Выше z14 используется Esri.`);
+      : `${name} · для всего кадра до z${tileLimit}. ${kind === 'osm' ? 'Векторные тайлы видимой области.' : 'Выше z14 используется Esri.'}`);
     if (info && !error) dom.loadingText.textContent = label;
     return available && tilesEnabled ? z : null;
   }
@@ -673,10 +673,10 @@
       const footprint = footprintKey();
       let include = null;
       if (kind && map.getCanvas()?.clientWidth && map.getCanvas()?.clientHeight) {
-        const max = providers.hd.maxzoom;
+        const max = (kind === 'osm' ? 14 : providers.hd.maxzoom);
         printLevel = Math.min(max, ExportTiles.printZoom(map.getZoom(), map.getCanvas(), pxDims()));
         try {
-          if (map.getZoom() >= 2) {
+          if (kind !== 'osm' && map.getZoom() >= 2) {
             const {w,h} = pageDims(), frame = getFrame(w,h), canvas = map.getCanvas();
             const cssW = canvas.clientWidth, cssH = canvas.clientHeight;
             const source = {cssW, cssH, camera, center: mapCamera().center, transform: map.transform,
@@ -698,7 +698,7 @@
         button.dataset.count = String(estimate.total);
         button.textContent = 'Загрузить · ' + estimate.total + ' шт. · z' + estimate.z;
         tilesEnabled = false;
-        tileError = (include ? 'По рамке листа. ' : 'Весь вид карты. ') + 'В подсчёт входят только спутниковые тайлы. Высоты и изолинии загружаются отдельно. Около ' + Math.ceil(estimate.total * 40 / 1024) +
+        tileError = (include ? 'По рамке листа. ' : 'Весь вид карты. ') + 'Учитывается только подложка. Высоты и изолинии загружаются отдельно. Около ' + Math.ceil(estimate.total * 40 / 1024) +
           ' МиБ при 40 КиБ на тайл. Лимит 64 МиБ. Показан обычный снимок.';
       } else if (z != null) {
         const job = tileController = new AbortController();
@@ -877,7 +877,7 @@
           pushHeading(lid, ltitle);
           items.forEach((it, i) => {
             const sw = isObj(it.swatch) ? it.swatch : {};
-            const shape = ['fill', 'line', 'dash', 'dot', 'text'].includes(sw.shape) ? sw.shape : 'fill';
+            const shape = ['fill', 'line', 'dash', 'dot', 'star', 'text'].includes(sw.shape) ? sw.shape : 'fill';
             const row = { kind: 'symbol', id: lid + ':s' + i, shape, color: normHex(sw.color) || '#888888', width: clamp(Number(sw.width) || 1.2, .5, 6), size: clamp(Number(sw.size) || 6, 3, 18), ring: normHex(sw.ring) || '', label: cleanText(it.label || '') || 'Обозначение' };
             add(row); rows.push({ color: row.color, label: row.label, layerId: lid });
           });
@@ -1604,6 +1604,10 @@
         if (item.shape === 'fill') {
           c.fillStyle = item.color; roundRectPath(c, lx + .2, cy2 - 1.6, 5.8, 3.2, .45); c.fill();
           c.strokeStyle = hexToRgba(ink, .22); c.lineWidth = .16; roundRectPath(c, lx + .2, cy2 - 1.6, 5.8, 3.2, .45); c.stroke();
+        } else if(item.shape==='star'){
+          const radius=clamp(item.size*.23,1.1,3);
+          c.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,r=i%2?radius*.45:radius;c.lineTo(lx+3+r*Math.cos(a),cy2+r*Math.sin(a))}
+          c.closePath();c.fillStyle=item.color;c.fill();
         } else if (item.shape === 'dot') {
           const rr = clamp((item.size || 6) * .26, 1.1, 3.1);
           c.fillStyle = item.ring || hexToRgba(ink, .5); c.beginPath(); c.arc(lx + 3.0, cy2, rr + .7, 0, Math.PI * 2); c.fill();
@@ -2420,7 +2424,7 @@
             <p class="hint">Фрагмент снимка 1:1 · наведите курсор на карту</p>
             <canvas id="mapExportDetail" width="216" height="132" aria-label="Детали загруженной карты"></canvas>
           </div>
-          <p class="hint">Для чёткого снимка выберите формат листа и DPI, затем нажмите «Подобрать для PNG». Границы карты сохраняются. Свыше 128 тайлов — только после подтверждения. До 1 024 тайлов, 64 МиБ данных и 24 Мп на снимок. Новые тайлы экспорта не сохраняются в кэш. Выше z14 загружается Esri.</p>
+          <p class="hint">Для чёткого снимка выберите формат листа и DPI, затем нажмите «Подобрать для PNG». Границы карты сохраняются. Свыше 128 тайлов — только после подтверждения. До 1 024 тайлов, 64 МиБ данных и 24 Мп на снимок. Новые тайлы экспорта не сохраняются в кэш. Для «Улиц» доступны векторные тайлы до z14. Для спутника выше z14 используется Esri.</p>
         </div>
         <div id="mapExportGridPane" class="mx-map-pane" hidden>
         <p class="hint">Пунктирные изогоны соединяют точки с одинаковым магнитным склонением.</p>

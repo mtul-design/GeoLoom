@@ -244,11 +244,17 @@ function openAddVectorLayers(id){
    'circle-color':'#ffd27a','circle-opacity':.9,'circle-stroke-color':'#1a1d14','circle-stroke-width':.7
   }},layerBefore('open-airports'))
  }else if(id==='usgs-quakes'){
-  if(!map.getLayer('open-quakes'))map.addLayer({id:'open-quakes',type:'circle',source,layout:{visibility:'visible'},paint:{
-   'circle-radius':['interpolate',['linear'],['get','mag'],2.5,2.3,4.5,5,7,11],
-   'circle-color':['interpolate',['linear'],['get','depth'],0,'#ff6b5a',70,'#ffb347',300,'#6ab0ff'],
-   'circle-opacity':.82,'circle-stroke-color':'#ffffff','circle-stroke-width':1
-  }},layerBefore('open-quakes'))
+  for(const [key,color] of [['quake-star','#ff6b5a'],['quake-mid','#ffb347'],['quake-deep','#6ab0ff']])if(!map.hasImage(key)){
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
+   const ctx=canvas.getContext('2d');ctx.beginPath();
+   for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,r=i%2?13:29;ctx.lineTo(32+r*Math.cos(a),32+r*Math.sin(a))}
+   ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.stroke();
+   map.addImage(key,ctx.getImageData(0,0,64,64),{pixelRatio:2})
+  }
+  if(!map.getLayer('open-quakes'))map.addLayer({id:'open-quakes',type:'symbol',source,layout:{
+   'icon-image':['step',['get','depth'],'quake-star',70,'quake-mid',300,'quake-deep'],'icon-allow-overlap':true,'icon-ignore-placement':true,
+   'icon-size':['interpolate',['linear'],['get','mag'],2.5,.4,4.5,.65,7,1.05]
+  },paint:{'icon-opacity':.95}},layerBefore('open-quakes'))
  }
  orderLayer(id==='ourairports'?'open-airports':'open-quakes')
 }

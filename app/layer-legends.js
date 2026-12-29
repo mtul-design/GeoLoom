@@ -139,13 +139,13 @@ const LayerLegends=(()=>{
   worldpop:{type:'scale',caption:'Население, чел. на ячейку 1 км',stops:[[0,'#12052e'],[.35,'#31119a'],[.7,'#5416e8'],[1,'#7a3dff']],ticks:[['0',0],['672 315',1]],note:'Оценка WorldPop, 1 км. Чем ярче фиолетовый, тем больше людей; шкала сервиса.'},
   ourairports:{type:'symbols',items:[{label:'Аэропорт',swatch:{shape:'dot',color:'#ffd27a',ring:'#1a1d14',size:9}}],note:'Локальный срез 9 263 аэропортов (OurAirports).'},
   'usgs-quakes':{type:'symbols',items:[
-   {label:'Магнитуда 2,5',swatch:{shape:'dot',color:'#d7e0e8',size:5}},
-   {label:'Магнитуда 4,5',swatch:{shape:'dot',color:'#d7e0e8',size:9}},
-   {label:'Магнитуда 7,0',swatch:{shape:'dot',color:'#d7e0e8',size:15}},
-   {label:'Глубина 0–70 км',swatch:{shape:'dot',color:'#ff6b5a',size:8}},
-   {label:'Глубина 70–300 км',swatch:{shape:'dot',color:'#ffb347',size:8}},
-   {label:'Глубина > 300 км',swatch:{shape:'dot',color:'#6ab0ff',size:8}}
-  ],note:'M2.5+ за 7 дней по данным USGS: размер круга — магнитуда, цвет — глубина.'},
+   {label:'Магнитуда 2,5',swatch:{shape:'star',color:'#d7e0e8',size:5}},
+   {label:'Магнитуда 4,5',swatch:{shape:'star',color:'#d7e0e8',size:9}},
+   {label:'Магнитуда 7,0',swatch:{shape:'star',color:'#d7e0e8',size:15}},
+   {label:'Глубина 0–70 км',swatch:{shape:'star',color:'#ff6b5a',size:8}},
+   {label:'Глубина 70–300 км',swatch:{shape:'star',color:'#ffb347',size:8}},
+   {label:'Глубина > 300 км',swatch:{shape:'star',color:'#6ab0ff',size:8}}
+  ],note:'M2.5+ за 7 дней по данным USGS: размер звезды — магнитуда, цвет — глубина.'},
   globathy:{type:'classes',items:GLOBATHY.map(([color,label])=>({color,label})),note:'Оценка максимальной глубины Dmax_use_m. Это не батиметрическая съёмка.'},
   '3dlakes':{type:'classes',items:THREE_LAKES.map(([color,label])=>({color,label})),note:'Перепад высот кривой площадь–высота L1, метры; производный слой, не полная глубина.'}
  };
@@ -219,6 +219,7 @@ const LayerLegends=(()=>{
  }
  function spec(id){
   const l=layers.get(id);
+  if(l?.custom)return {type:'classes',items:l.legend};
   if(l&&l.user)return userSpec(l)||{type:'note',text:''};
   if(id==='worldcover')return worldcoverSpec();
   if((String(id).startsWith('temp')||String(id).startsWith('wind'))&&typeof WEATHER_LAYERS!=='undefined'&&WEATHER_LAYERS[id])return weatherSpec(id);
@@ -243,7 +244,7 @@ const LayerLegends=(()=>{
  }
  function symbolSwatch(s){
   const sw=s&&typeof s==='object'?s:{shape:'fill',color:'#888888'};
-  const shape=['fill','line','dash','dot','text'].includes(sw.shape)?sw.shape:'fill';
+  const shape=['fill','line','dash','dot','star','text'].includes(sw.shape)?sw.shape:'fill';
   if(shape==='text')return swatch('Aa');
   const ic=el('i','legendSw legendSw-'+shape);
   ic.setAttribute('aria-hidden','true');

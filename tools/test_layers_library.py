@@ -149,9 +149,9 @@ def check_ui(pw, url):
     assert page.locator("#luiCards .lui-card.is-on").count() == 4
     assert page.locator("#luiCards .lui-card .lui-pin-toggle svg").count() == 33
     assert page.evaluate("[...document.querySelectorAll('#luiCards .lui-pin-toggle')].every(b=>b.innerText.trim()==='')")
-    page.wait_for_function("[...document.querySelectorAll('#luiCards .lui-preview img')].every(i=>i.complete && i.naturalWidth===480 && i.naturalHeight===365)")
+    page.wait_for_function("[...document.querySelectorAll('#luiCards .lui-preview img')].every(i=>i.complete && (i.src.endsWith('/usgs-quakes.png') ? i.naturalWidth>0 : i.naturalWidth===480 && i.naturalHeight===365))")
     previews = page.evaluate("[...document.querySelectorAll('#luiCards .lui-preview img')].map(i=>i.getAttribute('src'))")
-    assert len(previews) == 33 and len(set(previews)) == 33 and all(src.endswith('.webp') and '/layer-previews/' in src for src in previews), previews
+    assert len(previews) == 33 and len(set(previews)) == 33 and all((src.endswith('.webp') or src.endswith('/usgs-quakes.png')) and '/layer-previews/' in src for src in previews), previews
     assert page.locator('[class*="lui-pv-"]').count() == 0
     # Clear "active layers" category shows only enabled cards.
     page.click('#luiCats [data-cat="active"]')

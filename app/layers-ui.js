@@ -100,6 +100,25 @@
  };
  for (const id of weatherLayerIds) BASE_META[id].group = 'weather';
 
+ function layerLicense(layer){
+  if(layer.custom)return layer.license;
+  if(layer.group==='weather')return 'ECMWF · CC BY 4.0';
+  return ({
+   satellite:'EOX 2016 · CC BY 4.0. Для World Imagery действуют условия Esri и поставщиков снимков',
+   osm:'© OpenStreetMap contributors · ODbL 1.0',osmOverlay:'© OpenStreetMap contributors · ODbL 1.0',
+   city:'GeoNames · CC BY 4.0, OpenStreetMap · ODbL 1.0',line:'Natural Earth · общественное достояние',
+   water:'OpenStreetMap · ODbL 1.0, Natural Earth · общественное достояние',
+   contours:'Условия исходных моделей высот Mapzen и Mapterhorn зависят от региона',
+   worldcover:'© ESA WorldCover Consortium 2021 · CC BY 4.0',
+   night:'Укажите NASA Earth Observatory и NOAA NGDC, условия NASA Earthdata',
+   opentopo:'Оформление CC BY-SA 3.0 · © OpenStreetMap contributors (ODbL), SRTM',
+   gebco:'GEBCO Grid · общественное достояние, укажите версию сетки. Не для навигации',
+   emodnet:'Укажите EMODnet Bathymetry и версию DTM. См. условия набора данных',
+   'jrc-gsw':'Укажите EC JRC/Google · Global Surface Water',
+   'nasa-gibs':'Укажите NASA EOSDIS GIBS и MODIS Terra · правила NASA Earthdata',
+   'mapterhorn-imagery':'Составная мозаика · лицензии и атрибуция по регионам у Mapterhorn'
+  })[layer.id] || (layer.attribution||'См. условия поставщика').replace(/<[^>]*>/g,'');
+ }
  const LAYERS = [];
  for (const id of ['satellite','osm','osmOverlay','city','line','water','contours','worldcover','night',...weatherLayerIds]) LAYERS.push({ id, ...BASE_META[id] });
  for (const [id, cfg] of Object.entries(OPEN_RASTERS)) LAYERS.push({ id, ...cfg });
@@ -174,7 +193,23 @@
    notify(on ? '«' + title + '» закреплён на панели' : '«' + title + '» откреплён от панели');
   }
  }
+ function editXYZ(id) {
+  CustomLayers.open(id,(previous,layer)=>{
+   if(previous){
+    LAYERS.splice(LAYERS.findIndex(l=>l.id===previous),1);
+    LAYER_BY_ID.delete(previous);
+    defaults.splice(defaults.indexOf(previous),1);
+   }
+   if(layer){
+    LAYERS.unshift(layer); LAYER_BY_ID.set(layer.id,layer); defaults.push(layer.id);
+    ui.category='maps'; ui.search=''; ui.onlyActive=false; ui.expanded.add(layer.id);
+   }
+   ui.quickSig='';
+   applyLayers(); syncLayersUI(); openLayerLibrary(ui.category);
+  });
+ }
  function openLayerDetails(id) {
+  if(LAYER_BY_ID.get(id)?.custom)return editXYZ(id);
   if (ui.library && ui.library.open) ui.library.close();
   layerDetails(id);
  }
@@ -405,7 +440,7 @@
     </div>
     <div class="lui-search-row">
       <label class="lui-search"><span class="sr-only">Поиск по слоям</span>${ICON.search}<input type="search" id="luiLibSearch" placeholder="Найти слой: геология, осадки, аэропорты…" autocomplete="off"><button class="lui-search-clear" id="luiClearSearch" type="button" title="Очистить поиск" aria-label="Очистить поиск" hidden>${ICON.close}</button><kbd class="lui-search-kbd" aria-hidden="true">/</kbd></label>
-      <label class="lui-filter-switch" title="Показать только включённые сейчас слои"><input type="checkbox" id="luiOnlyActive"><span class="lui-slider" aria-hidden="true"></span><span>Только включённые</span></label>
+      <button type="button" class="lui-btn" id="luiAddXYZ">＋ Свой слой</button><label class="lui-filter-switch" title="Показать только включённые сейчас слои"><input type="checkbox" id="luiOnlyActive"><span class="lui-slider" aria-hidden="true"></span><span>Только включённые</span></label>
     </div>
     <div class="lui-body">
       <div class="lui-side" aria-label="Категории слоёв"><div class="lui-side-label">Категории</div><div class="lui-cats" id="luiCats" role="tablist" aria-orientation="vertical" aria-label="Категории слоёв"></div></div>
@@ -456,7 +491,7 @@
   const more = `
     <div class="lui-block"><span class="lui-more-label">О слое</span><p>${esc(layer.details)}</p></div>
     ${raster ? `<label class="lui-opacity"><span>Непрозрачность <output data-op-output="${layer.id}">${alpha}%</output></span><input type="range" min="10" max="100" step="5" value="${alpha}" data-opacity="${layer.id}" aria-label="Непрозрачность слоя «${esc(layer.title)}»"></label>` : ''}
-    <div class="lui-more-row"><div class="lui-block"><span class="lui-more-label">Источник и лицензия</span><p>${esc(layer.source)} · <a href="${esc(layer.url)}" target="_blank" rel="noopener noreferrer">открыть источник ↗</a></p></div>${base ? '' : `<button class="lui-btn lui-small" type="button" data-action="settings" data-settings="${layer.id}">Настройки и легенда…</button>`}</div>`;
+    <div class="lui-more-row"><div class="lui-block"><span class="lui-more-label">Источник и лицензия</span><p>${esc(layer.source)} · ${esc(layerLicense(layer))} · <a href="${esc(layer.url)}" target="_blank" rel="noopener noreferrer">открыть источник ↗</a></p></div>${base ? '' : `<button class="lui-btn lui-small" type="button" data-action="settings" data-settings="${layer.id}">Настройки и легенда…</button>`}</div>`;
   return `<article class="lui-card ${pinned ? 'is-pinned' : ''} ${on ? 'is-on' : 'is-off'} ${expanded ? 'is-expanded' : ''}" data-id="${layer.id}">
     <div class="lui-main">
       <div class="lui-card-copy">
@@ -470,7 +505,7 @@
           <button class="lui-details-toggle" type="button" data-action="details" aria-expanded="${expanded}" aria-controls="lui-more-${layer.id}"><span>${expanded ? 'Свернуть' : 'Подробнее'}</span>${ICON.chevronDown}</button>
         </div>
       </div>
-      <div class="lui-preview" aria-hidden="true"><img src="data/layer-previews/${esc(layer.id)}.webp" alt="" width="480" height="365" decoding="async" draggable="false"></div>
+      <div class="lui-preview" aria-hidden="true"><img src="${esc(layer.custom ? layer.preview||'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E' : 'data/layer-previews/'+layer.id+(layer.id==='usgs-quakes'?'.png':'.webp'))}" alt="" width="480" height="365" decoding="async" draggable="false"></div>
     </div>
     <div class="lui-more" id="lui-more-${layer.id}" ${expanded ? '' : 'hidden'}>${more}</div>
   </article>`;
@@ -564,6 +599,7 @@
  function bindLibrary(dlg) {
   dlg.addEventListener('click', (e) => {
    if (e.target === dlg) { dlg.close(); return; }
+   if (e.target.closest('#luiAddXYZ')) return editXYZ();
    if (e.target.closest('#luiLibClose') || e.target.closest('#luiDone')) { dlg.close(); return; }
    if (e.target.closest('#luiClearSearch')) { e.preventDefault(); ui.search = ''; renderLibrary(); const s = $('#luiLibSearch', dlg); if (s) { s.value = ''; s.focus(); } return; }
    const legend = e.target.closest('[data-key-legend]');

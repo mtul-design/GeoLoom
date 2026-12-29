@@ -8,6 +8,7 @@
   const LIMIT = 1024, ID = 'geoloom-export-detail';
   const bases = ['overview', 'hdBase', 'satellite', 'hd'];
   function provider(requested = 0) {
+    if (preferences.base === 'osm') return 'osm';
     if (preferences.base !== 'satellite') return null;
     return requested > providers.satellite.maxzoom || satelliteMode() === 'esri' || desiredSatellite() === 'hd' ? 'hd' : 'satellite';
   }
@@ -112,9 +113,44 @@
   async function capture(map, requested, signal, progress, takeFrame, include = null) {
     const kind = provider(requested);
     if (!kind || map.getSource(ID) || map.getLayer(ID)) throw Error('Подложка недоступна');
-    const config = providers[kind], view = plan(map, requested, config.maxzoom, include);
+    const config = kind === 'osm' ? {maxzoom:14} : providers[kind], view = plan(map, requested, config.maxzoom, include);
     if (!view) throw Error('Слишком большой охват');
     const { z } = view;
+    if (kind === 'osm') {
+      const source = map.getSource('osm');
+      if (!source) throw Error('Слой улиц ещё не готов');
+      const nativeSize=source.tileSize, old = source.calculateTileZoom, end = Date.now()+25000;
+      const info = {name:'OpenStreetMap',z,requested,total:view.total,loaded:0};
+      const restore = boostBuffer(map,z+1);
+      let failed = false;
+      const onError = e => { if (e.sourceId === 'osm') failed = true; };
+      map.on('error',onError);
+      try {
+        progress(info);
+        // Low-pitch views use tileSize directly, tilted views use calculateTileZoom.
+        source.tileSize = 512 * 2 ** (Math.floor(map.getZoom()) - z);
+        source.calculateTileZoom = () => z;
+        map._update(true);
+        do {
+          signal.throwIfAborted();
+          if (failed || Date.now()>end) throw Error('Не удалось загрузить улицы');
+          await new Promise(resolve=>setTimeout(resolve,80));
+        } while (!map.isSourceLoaded('osm') || map._sourcesDirty);
+        signal.throwIfAborted();
+        const frame = await takeFrame();
+        if (!frame || failed) throw Error('Не удалось получить кадр улиц');
+        info.loaded = info.total;
+        frame.tiles = {...info,width:frame.width,height:frame.height};
+        return frame;
+      } finally {
+        map.off('error',onError);
+        source.tileSize=nativeSize;
+        if (old === undefined) delete source.calculateTileZoom;
+        else source.calculateTileZoom = old;
+        restore();
+        map._update(true);
+      }
+    }
     const name = kind === 'hd' ? 'Esri World Imagery' : 'EOX Sentinel-2';
     const layers = map.getStyle().layers;
     const index = layers.findLastIndex(layer => bases.includes(layer.id));
