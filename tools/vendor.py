@@ -329,3 +329,21 @@ def patch_river_banks(path):
         b';if(this.geoRiverIndices?.has(t)||this.geoRiverAreas?.has(f.properties.way_area))f.properties.kind="river";return f'))
 
 patch_river_banks(out/'maplibre-gl.js')
+
+def patch_horizon_tiles(path):
+    # tan(pitch) flips sign past the horizon. Unprojecting that screen point
+    # then selects tiles around a remote horizon instead of below the eye.
+    data = path.read_bytes()
+    old = b'o=e.screenPointToMercatorCoordinate(e.getCameraPoint())'
+    new = b"""o=e.isGlobeRendering&&e.pitch>=85?(()=>{
+      const [x,y,z]=e.cameraPosition;
+      return t.a9.fromLngLat([Math.atan2(x,z)*180/Math.PI,Math.atan2(y,Math.hypot(x,z))*180/Math.PI])
+    })():e.screenPointToMercatorCoordinate(e.getCameraPoint())"""
+    assert data.count(old) == 1
+    data = data.replace(old,b''.join(line.strip() for line in new.splitlines()))
+    # At exactly 90 degrees the default terrain LOD divides by zero.
+    old = b'g=Math.abs(s.z-o.z),v=Math.hypot(f,g)'
+    assert data.count(old) == 1
+    path.write_bytes(data.replace(old,b'g=Math.max(1e-10,Math.abs(s.z-o.z)),v=Math.hypot(f,g)'))
+
+patch_horizon_tiles(out/'maplibre-gl.js')

@@ -331,7 +331,7 @@ function updateTerrain(){
  if(!map.style?._loaded)return;
  const active=!!preferences.terrain&&map.getZoom()>=minTerrainZoom;
  if(active!==terrainActive){
-  terrainActive=active;demReady=false;demFailed=false;
+  manualHeight=null;terrainActive=active;demReady=false;demFailed=false;
   if(active){
    clearTimeout(terrainRetryTimer);terrainRetryTimer=0;
    addTerrainSource()
@@ -383,14 +383,24 @@ function cameraFloor(tr){
  if(!terrainActive||!map.terrain)return {elevation:0,clearance:0};
  const metersPerPixel=2*Math.PI*6371008.8*Math.cos(tr.center.lat*Math.PI/180)/tr.worldSize;
  const height=tr.cameraToCenterDistance*metersPerPixel*Math.cos(tr.pitchInRadians);
- const cam=tr.getCameraLngLat();
- const z=Math.min(activeDem().maxzoom,Math.floor(tr.zoom));
+ // The Mercator camera estimate can sample the opposite side of a cliff.
+ const [x,y,w]=tr.cameraPosition;
+ const cam=new maplibregl.LngLat(Math.atan2(x,w)*180/Math.PI,Math.atan2(y,Math.hypot(x,w))*180/Math.PI);
+ // MapLibre applies the terrain source zoom offset internally.
+ const z=Math.floor(tr.zoom);
  const ground=cam?map.terrain.getElevationForLngLatZoom(cam,z)||0:0;
  const target=map.terrain.getElevationForLngLatZoom(tr.center,z)||0;
- const clearance=ground+250-height;
+ const clearance=ground+10-height;
  return {elevation:Math.max(0,clearance,target-height*.5),clearance}
 }
-function globeElevation(tr){return cameraFloor(tr).elevation}
+// A screen-plane drag or orbit sets the reference height explicitly. Keep it
+// through delayed DEM updates, but still enforce clearance below the eye.
+let manualHeight=null;
+function globeElevation(tr){
+ const floor=cameraFloor(tr);
+ if(manualHeight===null)return floor.elevation;
+ return Math.max(manualHeight,floor.clearance)
+}
 // LMB panning keeps the reference elevation captured at drag start, so terrain
 // under the moving center cannot bob the camera or shift the grabbed point.
 let panElevation=null,panMoved=false,panSettle=null;
@@ -411,7 +421,7 @@ function finishPanMotion(){
 {
  const target=map.getCanvas();
  target.addEventListener('pointerdown',e=>{
-  if(e.button===0&&!e.ctrlKey&&!(typeof mapLocked!=='undefined'&&mapLocked)){
+  if(e.button===0&&!e.ctrlKey&&!e.shiftKey&&!(typeof mapLocked!=='undefined'&&mapLocked)){
    panElevation=map.transform.elevation;panMoved=false;panSettle=null
   }else cancelPanMotion()
  },true);
@@ -428,6 +438,7 @@ function finishPanMotion(){
  window.addEventListener('blur',()=>{if(panElevation!==null)finishPanMotion()});
 }
 map.on('dragstart',()=>{
+ manualHeight=null;
  if(panElevation===null)panElevation=map.transform.elevation;
  panMoved=true;panSettle=null
 });
@@ -436,6 +447,8 @@ map.on('moveend',()=>{if(!map.dragPan?.isActive?.())finishPanMotion()});
 // determined by the look solver, not by the terrain at the new target.
 map.transformCameraUpdate=tr=>{
  if(look)return {elevation:tr.elevation};
+ if(orbit&&manualHeight!==null)return {elevation:manualHeight};
+ if(manualHeight!==null&&tr.zoom<minTerrainZoom)manualHeight=null;
  if(panElevation!==null)return {elevation:panElevation};
  if(panSettle)return {elevation:panSettle.current};
  return {elevation:globeElevation(tr)}

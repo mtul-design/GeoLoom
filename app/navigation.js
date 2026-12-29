@@ -65,7 +65,7 @@ globeHelper.handleMapControlsPan=function(d,t,around){
 };
 const canvas=map.getCanvas(), mapContainer=map.getContainer(), menu=$('places'), pivot=$('pivot');
 let orbit=null,look=null,target=null,placeHeightSerial=0,placeHeightAbort=null;
-map.dragRotate.disable();
+map.dragRotate.disable();map.boxZoom.disable();
 let mapLocked=false;
 const lockBtn=$('lock');
 function setLocked(on){
@@ -79,7 +79,7 @@ function setLocked(on){
   map.boxZoom.disable();map.doubleClickZoom.disable();map.keyboard?.disable?.()
  }else{
   map.dragPan.enable();map.scrollZoom.enable();map.touchZoomRotate.enable();
-  map.boxZoom.enable();map.doubleClickZoom.enable();map.keyboard?.enable?.()
+  map.doubleClickZoom.enable();map.keyboard?.enable?.()
  }
 }
 lockBtn.onclick=()=>setLocked(!mapLocked);
@@ -161,6 +161,7 @@ function finishLook(){
  flushCameraInput();
  const state=look,pose=lookPose(state.angle);
  if(!pose.native&&state.turn!==state.toTurn){stopTurn();state.turn=state.toTurn;applyLook(state)}
+ if(manualHeight!==null)manualHeight=state.preview?.elevation??map.transform.elevation;
  if(state.preview){
   map.jumpTo(state.preview)
  }
@@ -186,10 +187,11 @@ function lookFrame(t){
 }
 // Angle 0..360: native down to the horizon at maxPitch, virtual sky
 // up to the zenith at 180°, then mirrored behind it back to the horizon.
+const nativeLookLimit=85;
 let turnFrame=null,skyLook=null;
 function stopTurn(){cancelAnimationFrame(turnFrame);turnFrame=null}
 function lookPose(angle){
- const a=Math.max(0,Math.min(360,angle)),max=map.getMaxPitch();
+ const a=Math.max(0,Math.min(360,angle)),max=nativeLookLimit;
  if(a<=max)return {native:true,pitch:a,elevation:a-90};
  if(a<180)return {native:false,pitch:max,elevation:a-90};
  if(a<=360-max)return {native:false,pitch:max,elevation:270-a};
@@ -214,7 +216,7 @@ function nativeSkyCamera(t=map.transform){
 }
 function lookSkyOrientation(){
  if(!skyLook)return null;
- const t=map.transform,max=map.getMaxPitch(),base=max-90;
+ const t=map.transform,max=nativeLookLimit,base=max-90;
  const f=Math.max(0,Math.min(1,(skyLook.viewEl-base)/(90-base)));
  const cam=nativeSkyCamera(t);
  if(!cam)return null;
@@ -309,7 +311,13 @@ function applyLook(state){
   // distance without subtracting nearly equal radii at street level.
   const base=orbitEarthRadius+elevation,vertical=base*Math.cos(pitch*rad);
   const gap=(radius-base)*(radius+base);
-  if(gap<=0)return;
+  if(gap<=0){
+   // Starting Ctrl+drag from below a pivot: choose a reference sphere
+   // along the native view ray without moving the eye.
+   const length=scale*Math.cos(t.center.lat*rad)/2**t.zoom;
+   elevation=Math.sqrt(radius*radius-(length*Math.sin(pitch*rad))**2)-length*Math.cos(pitch*rad)-orbitEarthRadius;
+   continue
+  }
   const length=gap/(Math.sqrt(vertical*vertical+gap)+vertical);
   const sin=length*Math.sin(pitch*rad)/radius,cos=Math.sqrt(1-sin*sin);
   const [x,y,z]=up.map((v,j)=>v*cos+dir[j]*sin);
@@ -320,7 +328,7 @@ function applyLook(state){
   const bounded=Math.max(pixels/2**map.getMaxZoom(),Math.min(scale/2**map.getMinZoom(),length));
   if(Math.abs(bounded-length)>.00001){
    const angle=Math.acos(Math.max(-1,Math.min(1,(gap/bounded-bounded)/(2*base))))/rad;
-   if((terrainActive&&length<bounded)||angle>map.getMaxPitch()+1e-6){
+   if((terrainActive&&length<bounded)||angle>nativeLookLimit+1e-6){
     // At max zoom a small latitude change can require more than 85°.
     // Over terrain also allow pitching back down by adjusting the
     // reference sphere to the available range along the requested ray.
@@ -328,14 +336,14 @@ function applyLook(state){
     elevation=Math.sqrt(radius*radius-side*side)-bounded*Math.cos(pitch*rad)-orbitEarthRadius;
     continue
    }
-   pitch=Math.min(map.getMaxPitch(),angle);continue
+   pitch=Math.min(nativeLookLimit,angle);continue
   }
   const [dx,dy,dz]=dir.map((v,j)=>v*cos-up[j]*sin);
   const bearing=Math.atan2(dx*z-dz*x,dy*h*h-y*(dx*x+dz*z))/rad;
   const center=new maplibregl.LngLat(lng,lat);
   // The target may be a mountainside. Re-solving the eye height from that
   // moving target can oscillate until the whole input frame is discarded.
-  const camera={center,zoom,bearing,pitch:pose.native?pitch:map.getMaxPitch(),elevation};
+  const camera={center,zoom,bearing,pitch:pose.native?pitch:nativeLookLimit,elevation};
   if(state===look&&terrainActive&&(look.preview||pitch>=78)&&zoom>=12)previewLook(camera);
   else{
    if(state.preview){
@@ -387,18 +395,38 @@ mapContainer.addEventListener('pointerdown',e=>{
 mapContainer.addEventListener('mousedown',e=>{
  if(e.ctrlKey&&e.button===0){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation()}
 },true);
-canvas.addEventListener('pointerdown',e=>{
- if(mapLocked||e.button!==1||orbit||look)return;
- e.preventDefault();map.stop();
- let p=xy(e),ll=surface(p);
- if(!ll){p=map.transform.centerPoint;ll=map.getCenter()}
- const h=map.terrain?map.queryTerrainElevation(ll)||0:0;
- orbit={id:e.pointerId,p,ll,h,dx:0,dy:0,depth:orbitDepth(map.transform,ll,h,p),x:e.clientX,y:e.clientY};
- canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';dot(p);
- if(e.isTrusted&&canvas.requestPointerLock){
+// Pick the visible DEM mesh, not a second intersection behind a ridge.
+// Reconstruct the pivot on the actual cursor ray to remove texel quantization.
+function orbitAnchor(t,p,length){
+ const ll=map.terrain?map.terrain.pointCoordinate(p)?.toLngLat():surface(p);
+ if(ll){
+  const h=map.queryTerrainElevation(ll)||0;
+  const depth=orbitDepth(t,ll,h,p);
+  if(Number.isFinite(depth)&&depth>0&&(!map.terrain||depth<length*8)){
+   const ray=t.getRayDirectionFromPixel(p),r=depth*Math.hypot(1,p.dist(t.centerPoint)/t.cameraToCenterDistance);
+   const [x,y,z]=Array.from(t.cameraPosition,(v,i)=>v*orbitEarthRadius+ray[i]*r);
+   return {p,ll:new maplibregl.LngLat(Math.atan2(x,z)*180/Math.PI,Math.atan2(y,Math.hypot(x,z))*180/Math.PI),
+    h:Math.hypot(x,y,z)-orbitEarthRadius,depth}
+  }
+ }
+ return {p:t.centerPoint,ll:t.center,h:t.elevation,depth:length}
+}
+mapContainer.addEventListener('pointerdown',e=>{
+ const plane=e.button===0&&e.shiftKey&&!e.ctrlKey;
+ if(mapLocked||(!plane&&e.button!==1)||orbit||look||e.target!==canvas)return;
+ e.preventDefault();e.stopPropagation();map.stop();cancelPanMotion();
+ const t=map.transform;
+ const length=2*Math.PI*orbitEarthRadius*Math.cos(t.center.lat*Math.PI/180)*t.cameraToCenterDistance/t.worldSize;
+ const anchor=plane?{p:t.centerPoint,ll:t.center,h:t.elevation,depth:length}:orbitAnchor(t,xy(e),length);
+ orbit={...anchor,initialDepth:anchor.depth,plane,length,id:e.pointerId,dx:0,dy:0,x:e.clientX,y:e.clientY};
+ canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';dot(plane?null:anchor.p);
+ if(!plane&&e.isTrusted&&canvas.requestPointerLock){
   try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
  }
-});
+},true);
+canvas.addEventListener('click',e=>{
+ if(e.shiftKey&&e.button===0){e.preventDefault();e.stopImmediatePropagation()}
+},true);
 // Apply the latest absolute look or accumulated relative orbit once per frame.
 let cameraFrame=null;
 function queueCameraInput(){
@@ -434,7 +462,7 @@ mapContainer.addEventListener('pointermove',e=>{
 });
 canvas.addEventListener('pointermove',e=>{
  if(!orbit||e.pointerId!==orbit.id)return;
- if(!(e.buttons&4)){finish();return}
+ if(!(e.buttons&(orbit.plane?1:4))){finish();return}
  const a=orbit,locked=document.pointerLockElement===canvas;
  const dx=locked?e.movementX:e.clientX-a.x,dy=locked?e.movementY:e.clientY-a.y;
  a.x=e.clientX;a.y=e.clientY;
@@ -442,74 +470,85 @@ canvas.addEventListener('pointermove',e=>{
  a.dx+=dx;a.dy+=dy;
  queueCameraInput()
 });
+// Express the fixed pivot in the camera frame. Its depth and the eye-to-centre
+// distance are independent, including when the view crosses the horizon.
 function rotateOrbit(a,dx,dy){
- const bearing=map.getBearing()+dx*.48*options.sensitivity;
- const pitch=Math.max(0,Math.min(map.getMaxPitch(),map.getPitch()-dy*.38*options.sensitivity*(options.invert?-1:1)));
- // Stop at the horizon instead of moving the grab point towards the center.
- function solve(angle){
-  const t=map.transform.clone(),p=a.p;
-  t.setBearing(bearing);t.setPitch(angle);
-  const R=orbitEarthRadius,rad=Math.PI/180,f=t.cameraToCenterDistance;
-  const sin=Math.sin(angle*rad),cos=Math.cos(angle*rad),b=bearing*rad;
-  const sx=(p.x-t.centerPoint.x)/f,sy=(t.centerPoint.y-p.y)/f;
-  const radius=R+a.h,rayScale=1+sx*sx+sy*sy;
-  const scale=2*Math.PI*R*f/t.tileSize;
-  let length=scale*Math.cos(t.center.lat*rad)/2**t.zoom;
-  let elevation=t.elevation,lastDiff=0;
-  for(let i=0;i<24;i++){
-   // Intersect the cursor ray with the sphere at the pivot's altitude.
-   // length is the camera-to-center distance, depth is along the view axis.
-   const base=R+elevation,down=cos-sy*sin;
-   const along=base*down+length;
-   const gap=(base-radius)*(base+radius)+length*(2*base*cos+length);
-   const disc=along*along-rayScale*gap;
-   if(disc<=0||along<=0)return null;
-   const depth=gap/(along+Math.sqrt(disc));
-   if(depth<=0)return null;
-   const right=sx*depth,up=sy*depth,offset=length-depth;
-   const forward=up*cos-offset*sin,vertical=base+offset*cos+up*sin;
-   const east=right*Math.cos(b)+forward*Math.sin(b);
-   const north=forward*Math.cos(b)-right*Math.sin(b);
+ const t=map.transform,rad=Math.PI/180,R=orbitEarthRadius,f=t.cameraToCenterDistance;
+ const db=a.plane?0:dx*.48*options.sensitivity;
+ const limit=map.terrain?179.9:nativeLookLimit;
+ const dp=a.plane?0:Math.max(0,Math.min(limit,t.pitch-dy*.38*options.sensitivity*(options.invert?-1:1)))-t.pitch;
+ const scale=2*Math.PI*R*f/t.tileSize;
+ const trial=t.clone();
+ trial.setMaxPitch(179.9);
+ function solve(fraction,tilt=dp,depth=a.depth){
+  const pitch=t.pitch+fraction*tilt,bearing=t.bearing+fraction*db,b=bearing*rad;
+  const sin=Math.sin(pitch*rad),cos=Math.cos(pitch*rad);
+  const p=a.plane?new maplibregl.Point(a.p.x+dx*fraction,a.p.y+dy*fraction):a.p;
+  const right=(p.x-t.centerPoint.x)*depth/f,up=(t.centerPoint.y-p.y)*depth/f;
+  const radius=R+a.h;
+  let length=a.length;
+  for(let i=0;i<5;i++){
+   const offset=length-depth,forward=up*cos-offset*sin;
+   const east=right*Math.cos(b)+forward*Math.sin(b),north=forward*Math.cos(b)-right*Math.sin(b);
+   const vertical=Math.sqrt(radius*radius-east*east-north*north);
    const dl=Math.asin(east/(radius*Math.cos(a.ll.lat*rad)));
    const lat=Math.atan2(Math.sin(a.ll.lat*rad),Math.cos(a.ll.lat*rad)*Math.cos(dl))-Math.atan2(north,vertical);
    if(!Number.isFinite(lat)||Math.abs(lat)>=poleLimit*rad)return null;
-   const pixels=scale*Math.cos(lat);
-   t.setCenter(new maplibregl.LngLat(a.ll.lng-dl/rad,lat/rad).wrap());
-   t.setZoom(Math.log2(pixels/length));
-   const actual=pixels/2**t.zoom,{elevation:next,clearance}=cameraFloor(t);
-   // At minimum ground clearance, changing zoom also moves the reference
-   // elevation. Allow the range to grow instead of forcing the camera down.
-   // Newton step for the ray intersection, with the reciprocal derivative
-   // d(length)/d(depth). Re-evaluate the terrain floor at the new center.
-   const step=(a.depth-depth)*Math.sqrt(disc)/(base*cos+length-depth);
-   let desired=length+step;
-   if(clearance>0&&clearance===next)desired=actual;
-   const bounded=Math.max(pixels/2**map.getMaxZoom(),Math.min(scale/2**map.getMinZoom(),desired));
-   if(!Number.isFinite(bounded))return null;
-   if(Math.abs(actual-length)>.001||Math.abs(bounded-length)>.001||Math.abs(next-elevation)>.005){
-    // Damp the floor elevation feedback on steep slopes to avoid oscillation.
-    const diff=next-elevation,damp=lastDiff&&Math.sign(diff)!==Math.sign(lastDiff)?.3:1;
-    elevation+=diff*damp;lastDiff=diff;
-    length=bounded;t.setElevation(elevation);continue
+   const pixels=scale*Math.cos(lat),bounded=Math.max(a.length,pixels/2**map.getMaxZoom());
+   if(Math.abs(length-bounded)>.001){length=bounded;continue}
+   const elevation=vertical-R-offset*cos-up*sin;
+   const center=new maplibregl.LngLat(a.ll.lng-dl/rad,lat/rad).wrap();
+   const zoom=Math.log2(pixels/length);
+   trial.setCenter(center);trial.setZoom(zoom);trial.setBearing(bearing);trial.setPitch(pitch);trial.setElevation(elevation);
+   if(map.terrain&&elevation<cameraFloor(trial).clearance-.001)return null;
+   return {center,zoom,bearing,pitch,elevation}
+  }
+ }
+ let next=solve(1),fraction=1;
+ // At the clearance limit a diagonal drag may still orbit sideways. Follow
+ // the slope by changing pitch only as much as the horizontal step requires.
+ if(!next&&db){
+  const down=-Math.min(t.pitch,Math.abs(db)+Math.max(0,-dp));
+  let low=down,high=dp;
+  next=solve(1,low);
+  if(next)for(let i=0;i<9;i++){
+   const mid=(low+high)/2,candidate=solve(1,mid);
+   if(candidate){low=mid;next=candidate}else high=mid
+  }
+  // An overhanging ridge can block both angles at the current radius.
+  // Slide a short distance along the same ray, keeping the cursor fixed.
+  if(!next){
+   const shift=Math.min(40,a.depth*Math.min(.03,Math.abs(db)*rad));
+   for(let step=1;step>=1/32&&!next;step/=2){
+    for(const delta of [-shift,shift]){
+     if(Math.abs(a.depth+delta-a.initialDepth)>a.initialDepth*.12)continue;
+     next=solve(step,dp,a.depth+delta);
+     if(!next)continue;
+     let blocked=0,free=delta;
+     for(let i=0;i<8;i++){
+      const mid=(blocked+free)/2,candidate=solve(step,dp,a.depth+mid);
+      if(candidate){free=mid;next=candidate}else blocked=mid
+     }
+     a.depth+=free;
+     break
+    }
    }
-   const q=t.locationToScreenPoint(a.ll,{getElevationForLngLatZoom:()=>a.h});
-   return q.dist(p)<1?t:null
-  }
-  return null
- }
- let t=solve(pitch);
- if(!t){
-  let low=map.getPitch(),high=pitch;
-  t=solve(low);
-  if(t)for(let i=0;i<8;i++){
-   const angle=(low+high)/2,candidate=solve(angle);
-   if(candidate){low=angle;t=candidate}else high=angle
   }
  }
- // The terrain floor or range limits can make the grabbed point unreachable:
- // keep rotating the current view instead of freezing the gesture.
- if(t)map.jumpTo({center:t.center,zoom:t.zoom,bearing,pitch:t.pitch});
- else map.jumpTo({bearing,pitch})
+ if(!next){
+  let low=0,high=1;
+  for(let i=0;i<10;i++){
+   const mid=(low+high)/2,candidate=solve(mid);
+   if(candidate){low=mid;next=candidate}else high=mid
+  }
+  fraction=low
+ }
+ if(!next)return;
+ if(a.plane)a.p=new maplibregl.Point(a.p.x+dx*fraction,a.p.y+dy*fraction);
+ if(next.pitch>nativeLookLimit&&map.getMaxPitch()===nativeLookLimit)map.setMaxPitch(179.9);
+ manualHeight=next.elevation;
+ map.jumpTo(next);
+ if(next.pitch<=nativeLookLimit&&map.getMaxPitch()>nativeLookLimit)map.setMaxPitch(nativeLookLimit)
 }
 for(const event of ['pointerup','pointercancel','lostpointercapture'])mapContainer.addEventListener(event,e=>{
  if(event==='lostpointercapture'&&document.pointerLockElement===mapContainer)return;
@@ -530,7 +569,7 @@ document.addEventListener('pointerdown',e=>{
  if(!skyLook||look)return;
  if(!(e.ctrlKey&&e.button===0&&mapContainer.contains(e.target)))clearSkyLook()
 },true);
-document.addEventListener('mouseup',e=>{if(e.button===1)finish();if(e.button===0)finishLook()});
+document.addEventListener('mouseup',e=>{if(e.button===1||e.button===0&&orbit?.plane)finish();if(e.button===0)finishLook()});
 for(const event of ['pointerdown','wheel','keydown','blur','resize'])window.addEventListener(event,stopTurn,true);
 window.addEventListener('wheel',()=>{if(skyLook&&!look)clearSkyLook()},true);
 window.addEventListener('blur',()=>{finish();finishLook();dismiss()});
