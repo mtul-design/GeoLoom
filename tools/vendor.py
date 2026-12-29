@@ -316,3 +316,16 @@ def patch_terrain_precision(path):
     path.write_bytes(data)
 
 patch_terrain_precision(out/'maplibre-gl.js')
+
+def patch_river_banks(path):
+    data = path.read_bytes()
+    source = pathlib.Path(__file__).with_name('shortbread-rivers.js').read_bytes()
+    helper = b''.join(line.strip() for line in source.splitlines() if not line.strip().startswith(b'//'))
+    old = b'class Vu{constructor(t,e){this.layers=t.readFields(Cu,{},e);}}'
+    feature = b'return new Mu(this._pbf,e,this.extent,this._keys,this._values)'
+    assert data.count(old) == data.count(feature) == 1
+    data = data.replace(old, helper + old[:-2] + b'geoRiverBanks(this.layers);}}')
+    path.write_bytes(data.replace(feature, b'const f=' + feature[7:] +
+        b';if(this.geoRiverIndices?.has(t)||this.geoRiverAreas?.has(f.properties.way_area))f.properties.kind="river";return f'))
+
+patch_river_banks(out/'maplibre-gl.js')

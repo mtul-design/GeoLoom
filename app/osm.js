@@ -26,6 +26,14 @@ function updateOpacity(){
  for(const {id,prop,factor} of osmLayers)if(prop)map.setPaintProperty(id,prop,value/100*factor)
 }
 $('osmTheme').onchange=()=>{preferences.osmTheme=$('osmTheme').value;applyLayers()};
+// A visibility change can reuse terrain textures rendered with the old water
+// filters. Invalidate once immediately and once after asynchronous tile updates.
+let waterVisibility='';
+function repaintWater(){
+ if(!map.terrain)return;
+ map.terrain.tileManager.freeRtt();
+ map.triggerRepaint()
+}
 function syncOSM(){
  const base=preferences.base,street=streetBase();
  const theme=preferences.osmTheme??'auto';
@@ -65,6 +73,15 @@ function syncOSM(){
    show([id],preferences.water&&showBox.checked&&enabled);
   }
   else show([id],group==='base'||osmEnabled()&&enabledOSM(group))
+ }
+ const visibility=[preferences.water,$('showLakes').checked,$('showRivers').checked,preferences.riverMode].join('/');
+ if(visibility!==waterVisibility){
+  waterVisibility=visibility;
+  map.off('idle',repaintWater);
+  if(map.terrain){
+   repaintWater();
+   map.once('idle',repaintWater)
+  }
  }
  updateOpacity()
 }
