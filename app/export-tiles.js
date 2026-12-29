@@ -1,0 +1,131 @@
+'use strict';
+// A single transient MapLibre raster below the existing overlays. No tile URL
+// or source ID is accepted from a document, form field or saved preference.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.ExportTiles = factory();
+})(globalThis, function () {
+  const LIMIT = 120, ID = 'geoloom-export-detail';
+  const bases = ['overview', 'hdBase', 'satellite', 'hd'];
+  function provider() {
+    if (preferences.base !== 'satellite') return null;
+    return satelliteMode() === 'esri' || desiredSatellite() === 'hd' ? 'hd' : 'satellite';
+  }
+  function options(zoom, z) {
+    return { tileSize: 512 * 2 ** Math.min(0, Math.floor(zoom) - z), maxzoom: z,
+      minzoom: 0, roundZoom: true, calculateTileZoom: () => z };
+  }
+  function plan(map, requested, max) {
+    const zoom = map.getZoom();
+    // Walk upwards to avoid enumerating millions of tiles for a global view.
+    let result = null;
+    for (let z = 0; z <= Math.min(requested, max); z++) {
+      const tiles = map.coveringTiles({ ...options(zoom, z), terrain: map.terrain });
+      if (!tiles.length || tiles.length > LIMIT || tiles.some(t => t.canonical.z !== z)) break;
+      result = { z, total: tiles.length };
+    }
+    return result;
+  }
+
+  async function load(kind, z, x, y, signal) {
+    const key = [z, x, y].join('/');
+    if (kind === 'satellite' && z <= OVERVIEW_MAX_ZOOM) {
+      const response = await fetch('data/sentinel/' + key + '.jpg', { signal });
+      if (!response.ok) throw Error('Нет локального тайла');
+      return response.arrayBuffer();
+    }
+    return readTile(key, signal, 'auto', kind === 'satellite');
+  }
+
+  function boostBuffer(map, z) {
+    const c = map.getCanvas(), w = c.clientWidth, h = c.clientHeight;
+    const native = c.width / w;
+    const ratio = Math.min(3, 4096 / Math.max(w, h), Math.sqrt(8000000 / (w * h)), 2 ** (z - map.getZoom() - 1));
+    if (!(ratio > native + .05) || !map._resizeCanvas || !map.painter?.resize) return () => {};
+    // Same drawing-buffer path as navigation.js, without synthetic move events.
+    const resize = r => { map._resizeCanvas(w, h, r); map.painter.resize(w, h, r); map.triggerRepaint(); };
+    resize(ratio);
+    return () => resize(native);
+  }
+
+  async function capture(map, requested, signal, progress, takeFrame) {
+    const kind = provider();
+    if (!kind || map.getSource(ID) || map.getLayer(ID)) throw Error('Подложка недоступна');
+    const config = providers[kind], view = plan(map, requested, config.maxzoom);
+    if (!view) throw Error('Слишком большой охват');
+    const { z } = view;
+    const name = kind === 'hd' ? 'Esri World Imagery' : 'EOX Sentinel-2';
+    const layers = map.getStyle().layers;
+    const index = layers.findLastIndex(layer => bases.includes(layer.id));
+    if (index < 0) throw Error('Нет спутниковой подложки');
+    const info = { name, z, requested, total: view.total, loaded: 0, failed: 0 };
+    progress(info);
+    const jobs = new Map(), controller = new AbortController();
+    const abort = () => controller.abort();
+    signal.throwIfAborted();
+    signal.addEventListener('abort', abort, { once: true });
+    const timer = setTimeout(abort, 30000);
+    const protocol = 'geoloomdetail';
+    let restore = () => {};
+    try {
+      maplibregl.addProtocol(protocol, async ({ url }) => {
+        const match = /^geoloomdetail:\/\/(\d+)\/(\d+)\/(\d+)$/.exec(url);
+        const x = Number(match?.[2]), y = Number(match?.[3]);
+        if (!match || +match[1] !== z || x >= 2 ** z || y >= 2 ** z || (!jobs.has(url) && jobs.size >= LIMIT)) {
+          info.failed++; return { data: BLANK_TILE.slice(0) };
+        }
+        if (!jobs.has(url)) {
+          const job = load(kind, z, x, y, controller.signal).then(data => {
+            if (!data.byteLength || data.byteLength > 4 * 1024 * 1024) throw Error('Некорректный тайл');
+            info.loaded++;
+            return data;
+          }).catch(() => { info.failed++; return BLANK_TILE; }).finally(() => {
+            if (!controller.signal.aborted) progress(info);
+          });
+          jobs.set(url, job);
+          info.total = Math.max(info.total, jobs.size);
+        }
+        return { data: (await jobs.get(url)).slice(0) };
+      });
+      const opts = options(map.getZoom(), z);
+      map.addSource(ID, { type: 'raster', tiles: [protocol + '://{z}/{x}/{y}'],
+        tileSize: opts.tileSize, maxzoom: z, attribution: config.attribution });
+      map.getSource(ID).calculateTileZoom = opts.calculateTileZoom;
+      map.addLayer({ id: ID, source: ID, type: 'raster', paint: { 'raster-fade-duration': 0 } }, layers[index+1]?.id);
+      await new Promise((resolve, reject) => {
+        const finish = err => {
+          map.off('render', check); map.off('error', error);
+          controller.signal.removeEventListener('abort', cancel);
+          if (err) reject(err); else resolve();
+        };
+        const cancel = () => finish(Error('Загрузка прервана'));
+        const error = e => { if (e.sourceId === ID) finish(Error('Ошибка тайла')); };
+        const check = () => {
+          if (info.failed) return finish(Error('Загружены не все тайлы'));
+          if (jobs.size && info.loaded === jobs.size && map.isSourceLoaded(ID)) finish();
+        };
+        controller.signal.addEventListener('abort', cancel, { once: true });
+        map.on('error', error); map.on('render', check); map.triggerRepaint();
+      });
+      controller.signal.throwIfAborted();
+      restore = boostBuffer(map, z);
+      const frame = await takeFrame();
+      if (!frame || info.failed || !map.isSourceLoaded(ID)) throw Error('Не удалось получить кадр');
+      info.total = info.loaded;
+      frame.tiles = info;
+      return frame;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', abort);
+      abort();
+      try {
+        if (map.getLayer(ID)) map.removeLayer(ID);
+        if (map.getSource(ID)) map.removeSource(ID);
+      } finally {
+        maplibregl.removeProtocol(protocol);
+        restore();
+      }
+    }
+  }
+  return { provider, plan, capture };
+});

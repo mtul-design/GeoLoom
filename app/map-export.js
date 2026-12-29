@@ -214,7 +214,7 @@
   function defaultState() {
     const st = STYLES.clean;
     return {
-      style: 'clean', camera: 'top', projection: 'native', projectionSystem: 'utm', format: 'A4', orientation: 'portrait', dpi: 300,
+      style: 'clean', camera: 'top', tileZoom: null, projection: 'native', projectionSystem: 'utm', format: 'A4', orientation: 'portrait', dpi: 300,
       title: '', subtitle: '', author: '', paper: null, mapTint: 0,
       margins: { t: 12, r: 12, b: 12, l: 12 },
       overflow: false, overflowOffset: 10, map: { x: 0, y: 0, scale: 1 },
@@ -278,6 +278,7 @@
     const st = STYLES[style];
     const paper = normHex(get('paper'));
     const out = {
+      tileZoom: Number.isInteger(get('tileZoom')) ? clamp(get('tileZoom'), 0, 19) : null,
       projection: pick(get('projection'), Object.keys(GeoLoomProj.names), 'native'),
       projectionSystem: pick(get('projectionSystem'), ['utm', 'gk'], 'utm'),
       style, camera: pick(get('camera'), ['top', 'tilt'], def.camera),
@@ -471,8 +472,46 @@
       try { map.once('render', finish); timer = setTimeout(cancel, 900); map.triggerRepaint(); } catch { cancel(); }
     });
   }
+  let tilesEnabled = false, tileController = null, tileTimer = 0;
+  function stopTiles() {
+    clearTimeout(tileTimer); tileTimer = 0;
+    tileController?.abort(); tileController = null;
+  }
+  let tileLimit = null;
+  function tileUI(info, error = '') {
+    if (!dom?.tileBadge) return;
+    const kind = ExportTiles.provider();
+    const available = !!kind && state.camera === 'top' && tileLimit != null;
+    const max = tileLimit ?? 0;
+    const z = Math.min(max, state.tileZoom ?? Math.max(0, Math.ceil(map.getZoom()) + 2));
+    const input = $('#mapExportLOD');
+    input.max = max; input.value = z; input.disabled = !available;
+    $('#mapExportTilesOn').checked = tilesEnabled;
+    $('#mapExportTilesOn').disabled = !available;
+    $('#mapExportLODOut').textContent = 'z' + z;
+    const meter = $('#mapExportTileProgress');
+    meter.max = info?.total || 1; meter.value = info?.loaded || 0;
+    const name = kind === 'hd' ? 'Esri World Imagery' : 'EOX Sentinel-2';
+    const label = info ? `${info.name} · z${info.z} · ${info.loaded}/${info.total}` : 'Локальный снимок';
+    dom.tileBadge.textContent = label;
+    $('#mapExportTileStatus').textContent = error || (!kind ? 'Выберите спутниковую подложку на карте.'
+      : state.camera !== 'top' ? 'Для загрузки тайлов выберите «Сверху».'
+      : !available ? 'Не удалось определить доступные уровни тайлов.'
+      : info ? label + (info.z < info.requested ? ' · уровень ограничен охватом' : '')
+      : `${name} · до z${max}. Изменение уровня включит загрузку.`);
+    if (info && !error) dom.loadingText.textContent = label;
+    return available && tilesEnabled ? z : null;
+  }
+  function queueTiles() {
+    stopTiles();
+    viewSeq++; snapshot = null;
+    dom.download.disabled = true;
+    tileUI(); saveState();
+    tileTimer = setTimeout(() => refreshView(false), 280);
+  }
   async function refreshView(waitShort) {
     buildDom();
+    stopTiles();
     const token = ++viewSeq;
     snapshot = null; lastLegendModel = null;
     dom.download.disabled = true;
@@ -482,7 +521,7 @@
     const camera = state.camera === 'tilt' ? 'tilt' : 'top', reliefActive = terrainIsActive();
     const prevCapture = captureTail; let releaseCapture = () => {};
     captureTail = new Promise(resolve => { releaseCapture = resolve; });
-    let original = null, moved = false;
+    let original = null, moved = false, tileError = '';
     try {
       await prevCapture; if (token !== viewSeq) return;
       if (typeof map !== 'undefined' && map && typeof map.jumpTo === 'function') {
@@ -495,7 +534,32 @@
       if (token !== viewSeq) return;
       if (waitShort) await waitMapIdle(500);
       if (token !== viewSeq) return;
-      const snap = await captureMap({ camera, reliefActive });
+      const take = () => captureMap({ camera, reliefActive });
+      // Measure once with the capture camera, before restoring pitch and bearing.
+      const kind = ExportTiles.provider();
+      tileLimit = null;
+      if (kind && camera === 'top') {
+        const max = providers[kind].maxzoom;
+        try { tileLimit = ExportTiles.plan(map, max, max)?.z ?? null; }
+        catch { /* Ordinary capture remains available without tile coverage. */ }
+      }
+      const z = tileUI();
+      let snap;
+      if (z != null) {
+        const job = tileController = new AbortController();
+        try {
+          snap = await ExportTiles.capture(map, z, job.signal, info => {
+            if (token === viewSeq) tileUI(info);
+          }, take);
+        } catch {
+          if (token !== viewSeq) return;
+          tilesEnabled = false;
+          tileError = 'Не удалось загрузить все тайлы. Используется обычный снимок. Включите загрузку для повтора.';
+        } finally {
+          if (tileController === job) tileController = null;
+        }
+      }
+      if (!snap) snap = await take();
       if (token !== viewSeq) return;
       if (snap) snapshot = { ...snap, token };
     } finally {
@@ -504,6 +568,8 @@
       if (token === viewSeq && dom) {
         if (dom.loading) dom.loading.hidden = true; syncStatus(snapshot ? 'Готово' : 'Снимок недоступен', false); if (dom.refresh) dom.refresh.disabled = false;
         if (dom.download) dom.download.disabled = exportBusy || !snapshot;
+        tileUI(snapshot?.tiles, tileError);
+        if (tileError) syncStatus('Обычный снимок', false);
         refreshStyleTiles();
         render(); syncObjectUI(); saveState();
       }
@@ -2006,6 +2072,7 @@
         </div>
       </div>
       <div class="mx-stage" id="mapExportStage">
+        <span class="mx-tile-badge" id="mapExportTileBadge">Локальный снимок</span>
         <div class="mx-zoom" role="group" aria-label="Масштаб листа в редакторе">
           <button type="button" id="mapExportZoomIn" aria-label="Приблизить лист" title="Приблизить лист">+</button>
           <button type="button" id="mapExportZoomFit" aria-label="Вписать лист" title="Вписать лист">100%</button>
@@ -2121,6 +2188,7 @@
       <div class="mx-panel" id="mapExportPanelMap" role="tabpanel" aria-labelledby="mapExportTabMap" data-mx-panel="map" hidden>
         <div class="seg seg-wide" role="group" aria-label="Настройки карты">
           <button type="button" id="mapExportProjectionTab" aria-controls="mapExportProjectionPane" aria-pressed="true">Проекция</button>
+          <button type="button" id="mapExportTilesTab" aria-controls="mapExportTilesPane" aria-pressed="false">Тайлы</button>
           <button type="button" id="mapExportGridTab" aria-controls="mapExportGridPane" aria-pressed="false">Сетка</button>
         </div>
         <div id="mapExportProjectionPane" class="mx-map-pane">
@@ -2132,6 +2200,16 @@
           </div>
           <p class="hint" id="mapExportProjectionHint" role="status"></p>
           <p class="hint">Проекция применяется к снимку вместе с подписями карты. Охват подбирается по доступной области снимка.</p>
+        </div>
+        <div id="mapExportTilesPane" class="mx-map-pane" hidden>
+          <label class="mx-check"><input id="mapExportTilesOn" type="checkbox"><span>Загружать реальные тайлы</span></label>
+          <div class="mx-field">
+            <label class="field-head" for="mapExportLOD"><span>Детализация (LOD), зум тайлов</span><output id="mapExportLODOut">Авто</output></label>
+            <input id="mapExportLOD" type="range" min="0" max="19" step="1">
+          </div>
+          <progress id="mapExportTileProgress" value="0" max="1" aria-label="Загрузка тайлов"></progress>
+          <p id="mapExportTileStatus" class="hint" role="status"></p>
+          <p class="hint">Чем выше уровень, тем мельче видимые детали. До 120 тайлов на вид. Слой и подписи сохраняют положение. Для сетевых источников нужен интернет.</p>
         </div>
         <div id="mapExportGridPane" class="mx-map-pane" hidden>
         <p class="hint">Пунктирные изогоны соединяют точки с одинаковым магнитным склонением.</p>
@@ -2364,7 +2442,7 @@
     document.body.append(dialog);
     const q = sel => dialog.querySelector(sel);
     dom = {
-      dialog, projectionHint: q('#mapExportProjectionHint'), gridHint: q('#mapExportGridHint'), preview: q('#mapExportPreview'), stage: q('#mapExportStage'), loading: q('#mapExportLoading'), loadingText: q('#mapExportLoadingText'),
+      dialog, tileBadge: q('#mapExportTileBadge'), projectionHint: q('#mapExportProjectionHint'), gridHint: q('#mapExportGridHint'), preview: q('#mapExportPreview'), stage: q('#mapExportStage'), loading: q('#mapExportLoading'), loadingText: q('#mapExportLoadingText'),
       status: q('#mapExportStatus'), meta: q('#mapExportMeta'), refresh: q('#mapExportRefresh'), download: q('#mapExportDownload'), cancel: q('#mapExportCancel'),
       close: q('#mapExportClose'), resetLayout: q('#mapExportResetLayout'), colorPop: q('#mapExportColorPop')
     };
@@ -2945,9 +3023,9 @@
     on('#mapExportFrameGap', 'input', () => { state.frame.gap = clamp(Number($('#mapExportFrameGap').value) || 1.5, .8, 5); $('#mapExportFrameGapOut').textContent = `${fmtOne(state.frame.gap)} мм`; render(); saveState(); });
 
     // сетка
-    for (const name of ['Projection', 'Grid']) {
+    for (const name of ['Projection', 'Tiles', 'Grid']) {
       on('#mapExport' + name + 'Tab', 'click', () => {
-        for (const pane of ['Projection', 'Grid']) {
+        for (const pane of ['Projection', 'Tiles', 'Grid']) {
           $('#mapExport' + pane + 'Tab').setAttribute('aria-pressed', String(pane === name));
           $('#mapExport' + pane + 'Pane').hidden = pane !== name;
         }
@@ -3052,7 +3130,13 @@
     // закрытие / скачивание
     dom.close.addEventListener('click', () => close());
     dom.cancel.addEventListener('click', () => close());
-    dom.refresh.addEventListener('click', () => refreshView(true));
+    on('#mapExportTilesOn', 'change', () => {
+      tilesEnabled = $('#mapExportTilesOn').checked; queueTiles();
+    });
+    on('#mapExportLOD', 'input', () => {
+      state.tileZoom = Number($('#mapExportLOD').value);
+      tilesEnabled = true; queueTiles();
+    });
     dom.download.addEventListener('click', () => downloadPng());
     window.addEventListener('resize', () => { positionColorPop(); });
     bindPointer();
@@ -3061,6 +3145,7 @@
   // ---------- export / dialog lifecycle ----------
   function onDialogClose() {
     if (dom && dom.dialog.open) return;
+    stopTiles(); tilesEnabled = false;
     viewSeq++; snapshot = null; selected = null; hoverKey = null; dragging = null; guides = null; layout = null; viewDims = null; renderCtx = null;
     lastComposition = { labels: [], topo: null, legend: null, grid: false, gridLabel: 'Координатная сетка', elevation: null }; lastLegendModel = null; lastLegendAll = [];
     if (cancelCapture) { cancelCapture(); cancelCapture = null; }
@@ -3112,7 +3197,7 @@
   function snapshotInfo() {
     if (!snapshot) return { width: 0, height: 0, ready: false, blankRatio: 1, bearing: 0, northUp: true, camera: null, pitch: null, reliefActive: false, center: null };
     return {
-      width: snapshot.canvas.width, height: snapshot.canvas.height, ready: true, blankRatio: snapshot.empty, credits: snapshot.credits, metersPerPixel: snapshot.metersPerPixel,
+      tiles: snapshot.tiles ? { ...snapshot.tiles } : null, width: snapshot.canvas.width, height: snapshot.canvas.height, ready: true, blankRatio: snapshot.empty, credits: snapshot.credits, metersPerPixel: snapshot.metersPerPixel,
       cssWidth: snapshot.cssW, cssHeight: snapshot.cssH, dpr: snapshot.dpr, zoom: snapshot.zoom, center: snapshot.center ? [...snapshot.center] : null,
       bearing: 0, pitch: snapshot.pitch || 0, camera: snapshot.camera || 'top', reliefActive: !!snapshot.reliefActive, northUp: true
     };
@@ -3136,7 +3221,7 @@
   function close() {
     if (!dom || !dom.dialog) return;
     if (dom.dialog.open) {
-      snapshot = null; viewSeq++; dom.download.disabled = true;
+      stopTiles(); snapshot = null; viewSeq++; dom.download.disabled = true;
       try { dom.dialog.close(); } catch { dom.dialog.removeAttribute('open'); onDialogClose(); }
     }
   }

@@ -713,6 +713,22 @@ def run(pw, port):
     assert st['mapShiftX'] == 25 and st['mapShiftY'] == -15 and st['mapScale'] == 1.4, st
     p.evaluate('MapExport.close()')
 
+    # Exercise local satellite tiles at two levels without network access.
+    p.evaluate("map.jumpTo({center:[12,43], zoom:4, pitch:0})")
+    p.evaluate("MapExport.open()")
+    wait_preview(p)
+    limit = p.eval_on_selector('#mapExportLOD', 'el => Number(el.max)')
+    assert 2 <= limit < 12, limit
+    for z in (2, 3):
+        p.eval_on_selector('#mapExportLOD', """(el, z) => {
+            el.value = z; el.dispatchEvent(new Event('input'));
+        }""", z)
+        wait_preview(p)
+        tiles = p.evaluate('MapExport.snapshotInfo().tiles')
+        assert tiles and tiles['z'] == z and 0 < tiles['loaded'] <= 120, tiles
+        assert p.evaluate("!map.getSource('geoloom-export-detail')")
+    p.evaluate('MapExport.close()')
+
     assert not errors, errors
     ctx.close(); browser.close()
     print('map export OK', flush=True)

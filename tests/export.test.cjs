@@ -14,7 +14,7 @@ function harness() {
     once: (e, fn) => events[e] = fn, off: e => delete events[e] };
   const dom = { dialog: { open: true, querySelectorAll: () => [] }, gridHint: {}, download: {}, refresh: {}, preview: canvas(), loading: {}, loadingText: {},
     status: { classList: { toggle() {} }, textContent: '' }, stage: { classList: { toggle() {} } }, meta: {}, resetLayout: {} };
-  const env = { GeoLoomProj: require('../app/export-projections.js'), domStub: dom, map, document: { createElement: canvas }, setTimeout, clearTimeout,
+  const env = { ExportTiles: { provider: () => null }, GeoLoomProj: require('../app/export-projections.js'), domStub: dom, map, document: { createElement: canvas }, setTimeout, clearTimeout,
     layerCatalog: { opentopo: ['OpenTopoMap'] }, localStorage: { getItem: () => '{"attribution":false}' } };
   const api = vm.runInNewContext(src.slice(0, src.lastIndexOf('  buildDom();')) + `
   dom=domStub;
@@ -94,4 +94,16 @@ test('export projections match PROJ controls and round-trip across hemispheres',
       assert.ok(Math.abs(normLon(g.lon - lng - 1.5)) < 1e-6 && Math.abs(g.lat - lat - 1) < 1e-6, mode);
     }
   }
+});
+
+test('LOD respects coverage, requested zoom and provider cap', () => {
+  const { plan } = require('../app/export-tiles.js');
+  const map = { getZoom: () => 4, coveringTiles({ maxzoom: z }) {
+    assert.ok(z <= 4);
+    return Array(z === 4 ? 121 : 120).fill({ canonical: { z } });
+  }};
+  assert.deepEqual(plan(map, 19, 19), { z: 3, total: 120 });
+  assert.equal(plan(map, 2, 19).z, 2);
+  assert.equal(plan(map, 19, 1).z, 1);
+  assert.equal(plan({ ...map, coveringTiles: () => [] }, 19, 19), null);
 });
