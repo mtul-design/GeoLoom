@@ -710,74 +710,54 @@ def update_flow(pw, url):
     browser = pw.chromium.launch(channel='msedge', headless=True)
     ctx = browser.new_context(viewport={'width': 960, 'height': 540}, device_scale_factor=1)
     ctx.add_init_script(perf.seed_script(layers={'space': False, 'base': 'satellite', 'terrain': False, 'contours': False}))
-    ctx.add_init_script("window.__geoLoomAppInfo={version:'1.0.3',fullVersion:'1.0.3+test',revision:'test',repo:'mtul-design/GeoLoom',host:true,canInstall:true};")
+    ctx.add_init_script("""
+        window.__geoLoomAppInfo={version:'1.0.3',revision:'abc12345',build:11,updateChannel:'Stable',host:true,canInstall:true};
+        window.__commands=[];
+        const bus=new EventTarget();
+        window.chrome.webview=bus;
+        bus.postMessage=m=>{if(m.type==='update'&&m.action!=='started')window.__commands.push(m)};
+        window.__reply=(status,message,available=true)=>bus.dispatchEvent(new MessageEvent('message',{data:{
+          type:'update',status,message,received:500,speed:123456,
+          latest:available?{Version:'9.9.9',Build:12,Size:1000,Tag:'v9.9.9',Notes:'Исправления <b>тест</b>'}:null
+        }}));
+    """)
     rec = perf.Recorder()
-    api = {'tag': 'v9.9.9', 'status': 200, 'calls': 0}
-
-    def handler(route, request):
-        if 'api.github.com/repos/mtul-design/GeoLoom/releases/latest' in request.url:
-            api['calls'] += 1
-            if api['status'] != 200:
-                route.fulfill(status=api['status'], content_type='application/json', headers={'Access-Control-Allow-Origin': '*'},
-                              body=json.dumps({'message': 'API rate limit exceeded'}))
-                return
-            tag = api['tag']
-            version = tag.lstrip('v')
-            base = f'https://github.com/mtul-design/GeoLoom/releases/download/{tag}/'
-            body = json.dumps({
-                'tag_name': tag, 'name': 'GeoLoom ' + version, 'html_url': f'https://github.com/mtul-design/GeoLoom/releases/tag/{tag}',
-                'published_at': '2026-12-25T12:00:00Z', 'body': 'Новая версия: исправления и журнал событий.',
-                'assets': [
-                    {'name': f'GeoLoom-Setup-{version}.exe', 'size': 1000, 'browser_download_url': base + f'GeoLoom-Setup-{version}.exe'},
-                    {'name': f'GeoLoom-Setup-{version}.sha256', 'size': 80, 'browser_download_url': base + f'GeoLoom-Setup-{version}.sha256'}
-                ]
-            })
-            route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=body)
-        else:
-            rec.handle(route, request)
-
-    ctx.route('**/*', handler)
+    ctx.route('**/*', rec.handle)
     page = ctx.new_page()
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto(url, wait_until='domcontentloaded')
-    page.wait_for_function("typeof updateState !== 'undefined' && updateState.status === 'available'", timeout=30000)
-    page.evaluate("() => openSettings()")
-    state = page.evaluate("""() => ({
-      status: updateState.status, latest: updateState.latest && updateState.latest.version, calls: 0,
-      version: $('appVersion').textContent, info: $('appVersionMeta').textContent,
-      updateText: $('updateStatus').textContent, panelHidden: $('updatePanel').hidden,
-      notes: $('updateNotes').textContent, href: $('updateReleaseLink').href,
-      installDisabled: $('updateInstall').disabled, label: updateAboutLabel()
-    })""")
-    assert api['calls'] == 1 and state['status'] == 'available' and state['latest'] == '9.9.9', (api, state)
-    assert state['version'] == '1.0.3' and '1.0.3+test' in state['info'] and '9.9.9' in state['updateText'], state
-    assert not state['panelHidden'] and 'исправления' in state['notes'] and state['href'].endswith('/releases/tag/v9.9.9'), state
-    assert not state['installDisabled'] and '1.0.3' in state['label'] and '9.9.9' in state['label'], state
-    page.evaluate("""() => {
-      window.chrome = {webview: {postMessage: m => { window.__posted = m; }}};
-      $('updateInstall').click();
-    }""")
-    posted = page.evaluate("({posted: window.__posted, status: updateState.status, text: $('updateStatus').textContent})")
-    assert posted['posted']['type'] == 'updateInstall' and posted['posted']['version'] == '9.9.9', posted
-    assert posted['posted']['installerUrl'].startswith('https://github.com/mtul-design/GeoLoom/releases/download/v9.9.9/'), posted
-    assert posted['status'] == 'downloading' and 'Скачивание' in posted['text'], posted
-    page.evaluate("window.__geoLoomUpdateState({state:'error',message:'SHA-256 не совпадает'})")
-    err_state = page.evaluate("({status: updateState.status, text: $('logsText').textContent})")
-    assert err_state['status'] == 'error' and 'SHA-256' in page.evaluate("$('updateStatus').textContent"), err_state
-    page.evaluate("() => checkForUpdates(true)")
-    page.wait_for_function("updateState.status === 'available'", timeout=15000)
-    assert api['calls'] == 2
-    api['tag'] = 'v1.0.3'
-    page.evaluate("() => checkForUpdates(true)")
-    page.wait_for_function("updateState.status === 'current'", timeout=15000)
-    cur = page.evaluate("({status: updateState.status, text: $('updateStatus').textContent, panelHidden: $('updatePanel').hidden, logs: logEntries.filter(e => e.category === 'update').length})")
-    assert cur['status'] == 'current' and 'последняя версия' in cur['text'] and cur['panelHidden'] and cur['logs'] >= 3, cur
-    api['status'] = 403
-    page.evaluate("() => checkForUpdates(true)")
-    page.wait_for_function("updateState.status === 'error'", timeout=15000)
-    err2 = page.evaluate("({status: updateState.status, text: $('updateStatus').textContent, disabled: $('updateCheck').disabled})")
-    assert err2['status'] == 'error' and 'лимит' in err2['text'] and not err2['disabled'], err2
+    page.wait_for_function("window.__commands.length>0")
+    assert page.evaluate('__commands[0]') == {'type': 'update', 'action': 'check'}
+    page.evaluate("() => {openSettings('updateCheck'); __reply('available','Доступно обновление')}")
+    assert page.locator('#appVersion').text_content() == '1.0.3'
+    meta = page.locator('#appVersionMeta').text_content()
+    assert 'abc12345' in meta and 'Stable' in meta and '11' in meta
+    assert '9.9.9' in page.locator('#updateTitle').text_content()
+    assert page.locator('#updateNotes').text_content() == 'Исправления <b>тест</b>'
+    assert not page.locator('#updateNotes b').count()
+    assert page.locator('#updateReleaseLink').get_attribute('href').endswith('/releases/tag/v9.9.9')
+    assert 'доступно' in page.evaluate('updateAboutLabel()')
+    install = page.locator('#updateInstall')
+    install.click()
+    assert page.evaluate('__commands.at(-1)') == {'type':'update', 'action':'download'}
+    page.evaluate("__reply('downloading','Загрузка')")
+    assert '50%' in page.locator('#updateStatus').text_content()
+    page.get_by_role('button',name='Отменить загрузку').click()
+    assert page.evaluate('__commands.at(-1).action') == 'cancel'
+    page.evaluate("__reply('error','SHA-256 не совпадает')")
+    assert 'SHA-256' in page.locator('#updateStatus').text_content()
+    install.click()
+    page.evaluate("__reply('ready','Проверено')")
+    page.get_by_role('button',name='Установить позже').click()
+    assert page.evaluate('__commands.at(-1).action') == 'download'
+    install.click()
+    assert page.evaluate('__commands.at(-1)') == {'type':'update', 'action':'install'}
+    page.locator('#updateCheck').click()
+    page.evaluate("__reply('current','Новых версий нет',false)")
+    assert page.locator('#updatePanel').is_hidden()
+    page.evaluate("__reply('error','GitHub недоступен',false)")
+    assert page.locator('#updateCheck').is_enabled()
     assert not errors, errors
     browser.close()
 

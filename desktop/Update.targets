@@ -1,0 +1,18 @@
+<Project>
+  <PropertyGroup>
+    <UpdateChannel Condition="'$(UpdateChannel)' == ''">Stable</UpdateChannel>
+    <BuildNumber Condition="'$(BuildNumber)' == ''">$([System.DateTime]::UtcNow.ToString('yyyyMMddHHmmss'))</BuildNumber>
+    <BuildDate Condition="'$(BuildDate)' == ''">$([System.DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))</BuildDate>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../updates/*.cs" />
+    <AssemblyMetadata Include="UpdateChannel" Value="$(UpdateChannel)" />
+    <AssemblyMetadata Include="BuildNumber" Value="$(BuildNumber)" />
+    <AssemblyMetadata Include="BuildDate" Value="$(BuildDate)" />
+    <AssemblyMetadata Include="UpdatePublicKey" Value="$(UpdatePublicKey)" />
+  </ItemGroup>
+  <Target Name="ValidateUpdateBuild" BeforeTargets="CoreCompile">
+    <Error Condition="'$(UpdateChannel)' != 'Stable' and '$(UpdateChannel)' != 'Beta' and '$(UpdateChannel)' != 'Development'" Text="Invalid UpdateChannel" />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(BuildNumber)', '^[1-9][0-9]{0,14}$'))" Text="Invalid BuildNumber" />
+  </Target>
+</Project>

@@ -1,10 +1,13 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [string]$Version = '1.0.8',
     [string]$DotnetPath = '',
     [string]$MakensisPath = '',
     [string]$BootstrapperPath = '',
     [string]$SourceRevision = '',
+    [string]$BuildNumber = [DateTime]::UtcNow.ToString('yyyyMMddHHmmss'),
+    [string]$BuildDate = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'),
+    [string]$UpdatePublicKey = '',
     [string]$Configuration = 'Release'
 )
 
@@ -44,19 +47,7 @@ if ($LASTEXITCODE -ne 0 -or -not ($sdks -match '(?m)^10\.')) {
 }
 
 $makensis = Resolve-CommandPath $MakensisPath 'makensis.exe'
-if (-not $makensis) {
-    $nsisRoot = Join-Path $toolsDir 'nsis-3.11'
-    $makensis = Join-Path $nsisRoot 'makensis.exe'
-    if (-not (Test-Path -LiteralPath $makensis)) {
-        $nsisZip = Join-Path $toolsDir 'nsis-3.11.zip'
-        if (-not (Test-Path -LiteralPath $nsisZip)) {
-            Write-Host 'Скачивание NSIS 3.11...'
-            Invoke-WebRequest -Uri 'https://downloads.sourceforge.net/project/nsis/NSIS%203/3.11/nsis-3.11.zip' -OutFile $nsisZip -UseBasicParsing
-        }
-        Expand-Archive -LiteralPath $nsisZip -DestinationPath $toolsDir -Force
-    }
-    if (-not (Test-Path -LiteralPath $makensis)) { throw 'Не найден makensis.exe после распаковки NSIS' }
-}
+if (-not $makensis) { throw "Install trusted NSIS 3.11 or pass -MakensisPath." }
 
 $nsisBootstrapper = Join-Path $toolsDir 'MicrosoftEdgeWebview2Setup.exe'
 $sourceBootstrapper = $BootstrapperPath
@@ -93,7 +84,7 @@ $sourceRevision = $sourceRevision.ToLowerInvariant()
 if (Test-Path -LiteralPath $publishDir) { Remove-Item -LiteralPath $publishDir -Recurse -Force }
 Write-Host "Публикация self-contained win-x64 (.NET 10), ревизия $sourceRevision..."
 & $dotnet publish (Join-Path $scriptDir 'GeoLoom.csproj') -c $Configuration -r win-x64 --self-contained true `
-    "-p:Version=$Version" "-p:SourceRevisionId=$sourceRevision" "-p:DebugType=None" "-p:DebugSymbols=false" -o $publishDir
+    "-p:Version=$Version" "-p:UpdateChannel=Stable" "-p:BuildNumber=$BuildNumber" "-p:BuildDate=$BuildDate" "-p:UpdatePublicKey=$UpdatePublicKey" "-p:SourceRevisionId=$sourceRevision" "-p:DebugType=None" "-p:DebugSymbols=false" -o $publishDir
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish завершился с кодом $LASTEXITCODE" }
 $publishedVersion = (Get-Item -LiteralPath (Join-Path $publishDir 'GeoLoom.exe')).VersionInfo.ProductVersion
 if ($publishedVersion -notlike "*+$sourceRevision*") {
