@@ -224,7 +224,7 @@
     const st = STYLES.clean;
     return {
       style: 'clean', camera: 'top', tileZoom: null, projection: 'native', projectionSystem: 'utm', format: 'A4', orientation: 'portrait', dpi: 300,
-      title: '', subtitle: '', author: '', paper: null, mapTint: 0,
+      placeNames: true, title: '', subtitle: '', author: '', paper: null, mapTint: 0,
       margins: { t: 12, r: 12, b: 12, l: 12 },
       overflow: false, overflowOffset: 10, map: { x: 0, y: 0, scale: 1 },
       show: { frame: true, title: true, legend: true, scale: true, north: true, grid: false, mag: false, meridians: false, coordGrid: true },
@@ -294,6 +294,7 @@
       format: pick(get('format'), Object.keys(PAPER), def.format),
       orientation: pick(get('orientation'), ['portrait', 'landscape'], def.orientation),
       dpi: validDpi(get('dpi')),
+      placeNames: bool(get('placeNames'), true),
       title: cleanText(get('title')), subtitle: cleanText(get('subtitle')), author: cleanText(get('author')),
       paper, mapTint: num(get('mapTint'), 0, 0, 100),
       overflow: bool(get('overflow'), false), overflowOffset: num(get('overflowOffset'), 10, 0, 25)
@@ -476,6 +477,40 @@
       return restore;
     } catch (error) { restore(); throw error; }
   }
+  // Share the normal Shortbread source when available. Export can also
+  // request place names independently of the roads/buildings overlay.
+  function exportNames(enabled) {
+    if (!map.getLayer('cities') || !map.getLayoutProperty) return () => {};
+    const id = 'geoloom-export-places';
+    const original = new Map();
+    const visible = (layer, show) => {
+      const old = map.getLayoutProperty(layer, 'visibility');
+      if ((old !== 'none') === show) return;
+      original.set(layer, old);
+      map.setLayoutProperty(layer, 'visibility', show ? 'visible' : 'none');
+    };
+    const restore = () => {
+      if (map.getLayer(id)) map.removeLayer(id);
+      if (map.getSource(id)) map.removeSource(id);
+      for (const [layer, old] of original) if (map.getLayer(layer)) map.setLayoutProperty(layer, 'visibility', old ?? 'visible');
+    };
+    try {
+      visible('cities', enabled);
+      const cities = osmLayers.filter(l => l.group === 'city' && map.getLayer(l.id));
+      for (const l of cities) visible(l.id, enabled);
+      if (enabled && !cities.length && map.getZoom() >= 7) {
+        const source = map.getSource('osm') ? 'osm' : id;
+        if (source === id) map.addSource(id, osmVectorSource());
+        map.addLayer({ id, source, type: 'symbol', 'source-layer': 'place_labels',
+          layout: { 'text-field': ['coalesce', ['get','name:ru'], ['get','name']],
+            'text-font': ['Arial Regular'], 'text-size': 13, 'text-padding': 6 },
+          paint: { 'text-color': '#ffffff', 'text-halo-color': '#142434', 'text-halo-width': 1.6 }
+        }, 'cities');
+      }
+      return restore;
+    } catch (error) { restore(); throw error; }
+  }
+
   async function applyHeightDetail(z, include) {
     const dem = activeDem();
     const level = ExportTiles.plan(map, z, dem.maxzoom, null, 32)?.z ?? 0;
@@ -602,13 +637,14 @@
     const camera = state.camera === 'tilt' ? 'tilt' : 'top', reliefActive = camera === 'tilt';
     const prevCapture = captureTail; let releaseCapture = () => {};
     captureTail = new Promise(resolve => { releaseCapture = resolve; });
-    let original = null, moved = false, tileError = '', restoreSurface = () => {};
+    let original = null, moved = false, tileError = '', restoreSurface = () => {}, restoreNames = () => {};
     try {
       await prevCapture; if (token !== viewSeq) return;
       if (typeof map !== 'undefined' && map && typeof map.jumpTo === 'function') {
         try {
           original = mapCamera();
           restoreSurface = exportSurface(camera);
+          restoreNames = exportNames(state.placeNames);
           const targetPitch = camera === 'top' ? 0 : (original.pitch >= 15 ? Math.min(original.pitch, 55) : 40);
           if (Math.abs(original.bearing) > 1e-6 || Math.abs(original.pitch - targetPitch) > 1e-6) { map.jumpTo({ center: original.center, zoom: original.zoom, pitch: targetPitch, bearing: 0 }); moved = true; }
         } catch {
@@ -620,7 +656,14 @@
       if (token !== viewSeq) return;
       if (waitShort) await waitMapIdle(500);
       if (token !== viewSeq) return;
-      const take = () => captureMap({ camera, reliefActive });
+      const take = async () => {
+        if (state.placeNames && typeof loadNaturalEarth === 'function') {
+          await Promise.race([loadNaturalEarth('cities').catch(() => null), new Promise(r => setTimeout(r, 2000))]);
+          await waitMapIdle(2500);
+        }
+        if (token !== viewSeq) return null;
+        return captureMap({ camera, reliefActive });
+      };
       // Measure once with the capture camera, before restoring pitch and bearing.
       const kind = ExportTiles.provider();
       tileLimit = null;
@@ -683,6 +726,7 @@
       }
       if (snap) snapshot = { ...snap, token };
     } finally {
+      try { restoreNames(); } catch (err) { console.warn('Не удалось восстановить подписи', err); }
       try { restoreSurface(); } catch (err) { console.warn('Не удалось восстановить рельеф', err); }
       if (typeof exportContourPlan !== 'undefined' && exportContourPlan) {
         exportContourPlan = null; scheduleContours(0);
@@ -2406,6 +2450,8 @@
       </div>
 
       <div class="mx-panel" id="mapExportPanelText" role="tabpanel" aria-labelledby="mapExportTabText" data-mx-panel="text" hidden>
+        <label class="mx-check"><input id="mapExportPlaceNames" type="checkbox" checked><span>Города и географические названия</span></label>
+        <p class="hint">GeoNames и OpenStreetMap. Набор названий зависит от масштаба и покрытия.</p>
         <div class="mx-field"><label for="mapExportTitle">Заголовок</label><input type="text" id="mapExportTitle" maxlength="120" autocomplete="off" placeholder="Например: Окрестности озера"></div>
         <div class="mx-field"><label for="mapExportSubtitle">Подзаголовок</label><input type="text" id="mapExportSubtitle" maxlength="120" autocomplete="off" placeholder="Краткое описание или район"></div>
         <div class="mx-field"><label for="mapExportAuthor">Автор и дата</label><input type="text" id="mapExportAuthor" maxlength="120" autocomplete="off" placeholder="Имя · дата"></div>
@@ -2818,6 +2864,7 @@
   }
   function syncTextUI() {
     if (!$('#mapExportTitle')) return;
+    $('#mapExportPlaceNames').checked = state.placeNames;
     $('#mapExportTitle').value = state.title; $('#mapExportSubtitle').value = state.subtitle; $('#mapExportAuthor').value = state.author;
     $('#mapExportCoordGridToggle').checked = state.show.coordGrid !== false;
     $('#mapExportCoordFont').value = String(state.coordFont); $('#mapExportCoordFontOut').textContent = `${fmtOne(state.coordFont)} мм`;
@@ -3266,6 +3313,9 @@
     on('#mapExportGridRotation', 'input', () => { state.grid.rotation = clamp(Number($('#mapExportGridRotation').value) || 0, -90, 90); $('#mapExportGridRotationOut').textContent = `${Math.round(state.grid.rotation)}°`; render(); saveState(); });
 
     // подписи и координаты
+    on('#mapExportPlaceNames', 'change', () => {
+      state.placeNames = $('#mapExportPlaceNames').checked; saveState(); refreshView(true);
+    });
     for (const [key, sel] of [['title', '#mapExportTitle'], ['subtitle', '#mapExportSubtitle'], ['author', '#mapExportAuthor']]) on(sel, 'input', () => { state[key] = $(sel).value.slice(0, MAX_TEXT); saveState(); render(); if (selected === 'title') syncObjectUI(); });
     for (const [id, key] of [['#mapExportCoordGridToggle', 'coordGrid'], ['#mapExportMapGrid', 'coordGrid'],
       ['#mapExportMagMeridians', 'meridians'], ['#mapExportMag', 'mag'], ['#mapExportObjNorthMag', 'mag']]) {

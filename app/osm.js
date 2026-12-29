@@ -72,10 +72,13 @@ function refreshOSM(){
  syncOSM()
 }
 // Only request Shortbread tiles for the current view through the browser cache.
-function buildOSM(street,dark,contrast,waterOnly=false){
- if(!map.getSource('osm'))map.addSource('osm',{type:'vector',
+function osmVectorSource(){
+ return {type:'vector',
   tiles:['https://vector.openstreetmap.org/shortbread_v1/{z}/{x}/{y}.mvt'],maxzoom:14,
-  attribution:'<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>'});
+  attribution:'<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>'};
+}
+function buildOSM(street,dark,contrast,waterOnly=false){
+ if(!map.getSource('osm'))map.addSource('osm',osmVectorSource());
  function add(group,source,type,minzoom,paint,extra={},factor=1){
   const id='osm-'+group+'-'+osmLayers.length;
   const isWater=['showRivers','showLakes','riverLabels','lakeLabels'].includes(group);

@@ -144,6 +144,28 @@ def run(pw, port):
     p.locator('#mapExportDialog[open]').wait_for(state='visible')
     wait_preview(p)
 
+    # Export labels are independent of source-layer visibility in the main map.
+    p.evaluate('MapExport.close()')
+    p.evaluate("""() => {
+        map.jumpTo({center:[37.617,55.75],zoom:8,pitch:0});
+        map.setLayoutProperty('cities','visibility','none');
+    }""")
+    p.evaluate('MapExport.open()')
+    wait_preview(p)
+    tab(p, 'text')
+    assert p.is_checked('#mapExportPlaceNames')
+    assert 'GeoNames' in p.evaluate('MapExport.snapshotInfo().credits')
+    with_names = p.evaluate(EXPORT_HASH_JS)['hash']
+    p.uncheck('#mapExportPlaceNames')
+    wait_preview(p)
+    assert 'GeoNames' not in p.evaluate('MapExport.snapshotInfo().credits')
+    assert p.evaluate(EXPORT_HASH_JS)['hash'] != with_names
+    p.check('#mapExportPlaceNames')
+    wait_preview(p)
+    assert p.evaluate("map.getLayoutProperty('cities','visibility') === 'none' && !map.getSource('geoloom-export-places')")
+    p.evaluate("map.setLayoutProperty('cities','visibility','visible')")
+    tab(p, 'style')
+
     # --- shell / compact studio ---
     assert p.evaluate("document.getElementById('mapExportDialog').tagName") == 'DIALOG'
     assert p.evaluate("new Set([...document.querySelectorAll('#mapExportDialog [id]')].map(e => e.id)).size === document.querySelectorAll('#mapExportDialog [id]').length"), 'duplicate ids in export dialog'
