@@ -79,6 +79,12 @@ def open_fold(page, sel):
     page.wait_for_timeout(20)
 
 
+def pick_color(page, selector, color):
+    page.click(selector)
+    page.fill('#mapExportColorHex', color)
+    page.click('#mapExportColorApply')
+
+
 def set_camera(page, mode, timeout=15000):
     page.click(f'#mapExportCameraSeg [data-mx-camera="{mode}"]')
     page.wait_for_function(
@@ -330,7 +336,7 @@ def run(pw, port):
     p.select_option('#mapExportFrameLines', '2'); assert p.evaluate('MapExport.state().frame.lines') == 2
     p.check('#mapExportFrameMinute'); assert p.evaluate('MapExport.state().frame.minute') is True
     p.check('#mapExportFrameCorners'); p.check('#mapExportFrameLabelsAll'); p.check('#mapExportFrameNeighbors')
-    p.select_option('#mapExportFrameColor', '#1d2d44'); p.fill('#mapExportFrameNomenclature', 'N-37-144')
+    pick_color(p, '#mapExportFrameColor', '#1d2d44'); p.fill('#mapExportFrameNomenclature', 'N-37-144')
     set_range(p, '#mapExportFrameWidth', 1.1); set_range(p, '#mapExportFrameInset', 2); set_range(p, '#mapExportFrameGap', 2.2)
     fr = p.evaluate('MapExport.state().frame')
     assert fr['corners'] and fr['labels'] == 'all' and fr['neighbors'] and fr['color'] == '#1d2d44' and fr['nomenclature'] == 'N-37-144', fr
@@ -419,10 +425,17 @@ def run(pw, port):
     p.select_option('#mapExportGridStyle', 'dashed'); assert stats(p)['hash'] != h_cross
     p.select_option('#mapExportGridStyle', 'solid')
     original = stats(p)['hash']
-    p.fill('#mx-lineColor', '#ff0055')
+    g = p.evaluate('MapExport.state().grid')
+    assert (g['stepLon'], g['stepLat']) == (30, 30)
+    assert (g['rotation'], g['opacity'], g['outline'], g['customText'], g['textColor'], g['haloWidth']) == (-90, 28, False, True, '#000000', 0)
+    p.click('#mx-haloColor')
+    p.fill('#mapExportColorHex', '#445566')
+    p.click('#mapExportColorCancel')
+    assert p.evaluate('MapExport.state().grid.haloColor') == '#081218'
+    pick_color(p, '#mx-lineColor', '#ff0055')
     lines = stats(p)['hash']
     assert lines != original
-    p.fill('#mx-textColor', '#00ff88')
+    pick_color(p, '#mx-textColor', '#00ff88')
     assert stats(p)['hash'] != lines
     assert p.evaluate("JSON.parse(localStorage['geo.mapExport']).grid.customText")
     p.click('#mx-resetPaint')

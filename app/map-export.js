@@ -128,9 +128,10 @@
     return round ? Math.round(c * 10) / 10 : c;
   }
   function num2(v, def, a, b) { const n = Number(v); return Number.isFinite(n) ? round2(clamp(n, a, b)) : def; }
+  const gridLayoutDefaults = {stepLon: 30, stepLat: 30, rotation: -90};
   const gridPaint = {
-    lineColor: '#ffffff', lineWidth: .34, opacity: 86, outline: true,
-    textColor: '#ffffff', haloColor: '#081218', haloWidth: 0, customText: false
+    lineColor: '#ffffff', lineWidth: .34, opacity: 28, outline: false,
+    textColor: '#000000', haloColor: '#081218', haloWidth: 0, customText: true
   };
   function normHex(v) {
     const s = String(v == null ? '' : v).trim();
@@ -229,7 +230,7 @@
       overflow: false, overflowOffset: 10, map: { x: 0, y: 0, scale: 1 },
       show: { frame: true, title: true, legend: true, scale: true, north: true, grid: false, mag: false, meridians: false, coordGrid: true },
       frame: { lines: 1, minute: false, subdivisions: true, corners: false, labels: 'top-left', neighbors: false, nomenclature: '', width: .5, color: '', inset: 0, gap: 1.5 },
-      grid: { ...gridPaint, mode: 'geo', stepLon: 0, stepLat: 0, stepMeters: 50, style: 'solid', format: 'dd', rotation: 0, labels: 'top-left' },
+      grid: { ...gridPaint, ...gridLayoutDefaults, mode: 'geo', stepMeters: 50, style: 'solid', format: 'dd', labels: 'top-left' },
       coordFont: 3.2, coordFontFamily: 'auto', coordWeight: 600, coordPlace: 'inside', coordOffsetX: 0, coordOffsetY: 0,
       scaleCfg: { numeric: true, named: false, linear: true, transverse: false, units: ['km'], manualDenom: 0 },
       northCfg: { trueN: true, magnetic: true, gridN: false, diagram: false },
@@ -324,15 +325,15 @@
     const gr = isObj(get('grid')) ? get('grid') : {};
     out.grid = {
       lineColor: normHex(gr.lineColor) || gridPaint.lineColor,
-      lineWidth: num(gr.lineWidth, .34, .05, 2, false), opacity: num(gr.opacity, 86, 0, 100),
-      outline: bool(gr.outline, true), customText: bool(gr.customText, false),
+      lineWidth: num(gr.lineWidth, .34, .05, 2, false), opacity: num(gr.opacity, gridPaint.opacity, 0, 100),
+      outline: bool(gr.outline, gridPaint.outline), customText: bool(gr.customText, gridPaint.customText),
       textColor: normHex(gr.textColor) || gridPaint.textColor,
       haloColor: normHex(gr.haloColor) || gridPaint.haloColor,
       haloWidth: num(gr.haloWidth, 0, 0, 2, false),
-      mode: pick(gr.mode, ['geo', 'rect', 'utm', 'gk'], 'geo'), stepLon: num(gr.stepLon, 0, 0, 30), stepLat: num(gr.stepLat, 0, 0, 30),
+      mode: pick(gr.mode, ['geo', 'rect', 'utm', 'gk'], 'geo'), stepLon: num(gr.stepLon, def.grid.stepLon, 0, 30), stepLat: num(gr.stepLat, def.grid.stepLat, 0, 30),
       stepMeters: clamp(Math.round(num(gr.stepMeters, 50, 1, 500, false)), 1, 500),
       style: pick(gr.style, ['solid', 'dashed', 'cross'], 'solid'), format: pick(gr.format, ['dd', 'dms', 'ddm'], 'dd'),
-      rotation: clamp(Math.round(num(gr.rotation, 0, -90, 90, false) / 5) * 5, -90, 90), labels: gr.labels === 'all' ? 'all' : 'top-left'
+      rotation: clamp(Math.round(num(gr.rotation, def.grid.rotation, -90, 90, false) / 5) * 5, -90, 90), labels: gr.labels === 'all' ? 'all' : 'top-left'
     };
     out.coordFont = num(get('coordFont'), 3.2, 1.2, 5);
     out.coordFontFamily = pick(get('coordFontFamily'), ['auto', 'sans', 'serif', 'mono', 'cond'], 'auto');
@@ -2225,6 +2226,21 @@
   // ---------- dialog template ----------
   const svgIcon = { frame: '<rect x="4" y="4" width="16" height="16" rx="1"/><rect x="7.5" y="7.5" width="9" height="9" rx=".5" opacity=".55"/>', title: '<path d="M5 7h14M12 7v12M8.5 19h7"/>', legend: '<rect x="4" y="5" width="5" height="5" rx=".7"/><path d="M12 6.5h8M12 9h6"/><rect x="4" y="14" width="5" height="5" rx=".7"/><path d="M12 15.5h8M12 18h5"/>', scale: '<path d="M3 9.5h18v5H3zM7 9.5v3M11 9.5v2M15 9.5v3M19 9.5v2"/>', north: '<path d="M12 3l3.8 18-3.8-3-3.8 3L12 3Z"/><path d="M12 3v15" opacity=".45"/>', grid: '<path d="M4 9h16M4 15h16M9 4v16M15 4v16"/>', watermark: '<rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 12h8M8 15h5"/><circle cx="16.5" cy="9.5" r="1.2"/>' };
   const iconSvg = (name, vb = '0 0 24 24') => `<svg viewBox="${vb}" aria-hidden="true">${svgIcon[name] || ''}</svg>`;
+  const mapColors = {
+    frameColor: 'Цвет рамки', lineColor: 'Цвет линии', textColor: 'Текст', haloColor: 'Ореол'
+  };
+  function colorButton(key) {
+    const id = key === 'frameColor' ? 'mapExportFrameColor' : 'mx-' + key;
+    return `<button type="button" class="color-trigger" id="${id}" data-map-color="${key}" aria-haspopup="dialog" aria-expanded="false">
+      <span class="color-chip"></span><span class="color-meta"><small>${mapColors[key]}</small><b></b></span>
+      <span class="color-caret" aria-hidden="true">▾</span></button>`;
+  }
+  function syncMapColor(key) {
+    const btn = $(`[data-map-color="${key}"]`);
+    const value = pickerTargetInitialHex(key);
+    btn.querySelector('.color-chip').style.background = value;
+    btn.querySelector('b').textContent = key === 'frameColor' && !state.frame.color ? 'По стилю' : value.toUpperCase();
+  }
   const TEMPLATE = `
 <dialog id="mapExportDialog" aria-labelledby="mapExportHeading">
   <div class="mx-head">
@@ -2331,9 +2347,7 @@
               <div class="mx-field"><label for="mapExportFrameLines">Линии рамки</label>
                 <select id="mapExportFrameLines"><option value="1">Одинарная</option><option value="2">Двойная</option><option value="3">Тройная</option></select>
               </div>
-              <div class="mx-field"><label for="mapExportFrameColor">Цвет рамки</label>
-                <select id="mapExportFrameColor"><option value="">Как в стиле</option><option value="#111111">Чёрный</option><option value="#1d2d44">Тёмно-синий</option><option value="#9e3d2f">Красно-коричневый</option><option value="#2864a5">Синий</option><option value="#ffffff">Белый</option></select>
-              </div>
+              ${colorButton('frameColor')}
             </div>
             <div class="obj-toggles">
               <label class="mx-check"><input type="checkbox" id="mapExportFrameMinute"><span>Минутная ч/б (Генштаб)</span></label>
@@ -2429,8 +2443,8 @@
         <p class="hint">До 45° — все подписи, больше — только боковые. Шаг 0 — авто.</p>
         <fieldset class="mx-grid-paint"><legend>Стиль линий</legend>
           <div class="grid-2">
-            <label>Цвет линии<input type="color" id="mx-lineColor"></label>
-            <label>Толщина, мм<input type="number" id="mx-lineWidth" min="0.05" max="2" step="0.01"></label>
+            ${colorButton('lineColor')}
+            <div class="mx-field"><label for="mx-lineWidth">Толщина, мм</label><input type="number" id="mx-lineWidth" min="0.05" max="2" step="0.01"></div>
           </div>
           <label class="field-head" for="mx-opacity">Непрозрачность<output id="mx-opacityOut"></output></label>
           <input type="range" id="mx-opacity" min="0" max="100">
@@ -2439,8 +2453,8 @@
         <fieldset class="mx-grid-paint"><legend>Стиль подписей</legend>
           <label class="mx-check"><input type="checkbox" id="mx-customText">Свои цвета вместо автоматических</label>
           <div class="grid-2">
-            <label>Текст<input type="color" id="mx-textColor"></label>
-            <label>Ореол<input type="color" id="mx-haloColor"></label>
+            ${colorButton('textColor')}
+            ${colorButton('haloColor')}
           </div>
           <label class="field-head" for="mx-haloWidth">Ширина ореола<output id="mx-haloWidthOut"></output></label>
           <input type="range" id="mx-haloWidth" min="0" max="2" step="0.05">
@@ -2831,7 +2845,7 @@
   }
   function syncFrameUI() {
     const f = state.frame, ln = clamp(Math.round(Number(f.lines) || 1), 1, 3); if (!$('#mapExportFrameLines')) return;
-    $('#mapExportFrameLines').value = String(ln); $('#mapExportFrameColor').value = f.color || '';
+    $('#mapExportFrameLines').value = String(ln); syncMapColor('frameColor');
     $('#mapExportFrameMinute').checked = !!f.minute; $('#mapExportFrameSubdiv').checked = f.subdivisions !== false; $('#mapExportFrameCorners').checked = !!f.corners;
     $('#mapExportFrameLabelsAll').checked = f.labels === 'all'; $('#mapExportFrameNeighbors').checked = !!f.neighbors; $('#mapExportFrameNomenclature').value = f.nomenclature || '';
     $('#mapExportFrameWidth').value = String(f.width); $('#mapExportFrameWidthOut').textContent = `${fmtOne(f.width)} мм`;
@@ -2847,6 +2861,7 @@
   }
   function syncGridPaint() {
     for (const key of Object.keys(gridPaint)) {
+      if (mapColors[key]) { syncMapColor(key); continue; }
       const input = $('#mx-' + key);
       if (input.type === 'checkbox') input.checked = state.grid[key];
       else input.value = state.grid[key];
@@ -2918,6 +2933,8 @@
     }
   }
   function pickerTargetValue(target = pickerTarget, owner = pickerOwner) {
+    if (target === 'frameColor') return state.frame.color;
+    if (mapColors[target]) return state.grid[target];
     if (target === 'paper') return state.paper || '';
     if (!owner) return '';
     const cfg = objCfg(owner); return target === 'ink' ? (cfg.ink || '') : (cfg.accentColor || '');
@@ -2925,7 +2942,7 @@
   function pickerTargetInitialHex(target = pickerTarget, owner = pickerOwner) {
     const cur = normHex(pickerTargetValue(target, owner)); if (cur) return cur;
     const st = STYLES[state.style];
-    if (target === 'ink') return normHex(st.ink) || '#14232c'; if (target === 'accent') return normHex(st.accent) || '#1d6f8b';
+    if (target === 'frameColor' || target === 'ink') return normHex(st.ink) || '#14232c'; if (target === 'accent') return normHex(st.accent) || '#1d6f8b';
     return normHex(effectivePaper()) || '#ffffff';
   }
   function paintPicker() {
@@ -2942,10 +2959,19 @@
   function setPickerDraftFromHsv(h, s, v) { pickerDraft.h = ((h % 360) + 360) % 360; pickerDraft.s = clamp(s, 0, 1); pickerDraft.v = clamp(v, 0, 1); const rgb = hsvToRgb(pickerDraft.h, pickerDraft.s, pickerDraft.v); pickerDraft.hex = rgbToHex(rgb.r, rgb.g, rgb.b); paintPicker(); }
   function setPickerTargetValue(target, owner, raw) {
     const norm = normHex(raw); if (!norm) return;
+    if (mapColors[target]) {
+      if (target === 'frameColor') state.frame.color = norm;
+      else {
+        state.grid[target] = norm;
+        if (target !== 'lineColor') state.grid.customText = true;
+        $('#mx-customText').checked = state.grid.customText;
+      }
+      syncMapColor(target); return;
+    }
     if (target === 'paper') { const def = normHex(STYLES[state.style].paper); state.paper = norm === def ? null : norm; syncPaperUI(); }
     else if (owner) { const cfg = objCfg(owner); if (target === 'ink') cfg.ink = norm; else if (target === 'accent') cfg.accentColor = norm; }
   }
-  function applyPickerPreview() { const norm = normHex(pickerDraft.hex); if (!norm) return; setPickerTargetValue(pickerTarget, pickerOwner, norm); render(); if (pickerTarget !== 'paper') syncObjectUI(); }
+  function applyPickerPreview() { const norm = normHex(pickerDraft.hex); if (!norm) return; setPickerTargetValue(pickerTarget, pickerOwner, norm); render(); if (pickerOwner) syncObjectUI(); }
   function positionColorPop() {
     if (!colorPop || colorPop.hidden) return; const anchor = pickerAnchor || $('#mapExportPaperPick'); if (!anchor) return;
     const r = anchor.getBoundingClientRect(), w = colorPop.offsetWidth || 322, h = colorPop.offsetHeight || 360, gap = 10;
@@ -2954,14 +2980,16 @@
     colorPop.style.left = `${Math.round(left)}px`; colorPop.style.top = `${Math.round(top)}px`;
   }
   function openColorPicker(target = 'paper', anchor = null) {
-    if (!colorPop) return; if (!colorPop.hidden) hideColorPickerSilent();
-    pickerTarget = target; pickerAnchor = anchor || $('#mapExportPaperPick'); pickerOwner = target === 'paper' ? null : selected;
-    pickerOriginal = target === 'paper' ? state.paper : pickerTargetValue(target, pickerOwner);
+    if (!colorPop) return; if (!colorPop.hidden) closeColorPicker(false);
+    pickerTarget = target; pickerAnchor = anchor || $('#mapExportPaperPick'); pickerOwner = target === 'ink' || target === 'accent' ? selected : null;
+    pickerOriginal = mapColors[target] ? {color: pickerTargetValue(target), customText: state.grid.customText}
+      : target === 'paper' ? state.paper : pickerTargetValue(target, pickerOwner);
     const cur = pickerTargetInitialHex(target, pickerOwner);
     pickerExpanded = target === 'paper' ? !COLOR_PRESETS.includes(cur) : true;
     $('#mapExportColorMore').setAttribute('aria-expanded', String(pickerExpanded)); $('#mapExportColorHsv').hidden = !pickerExpanded;
     $('#mapExportColorAuto').hidden = target === 'paper';
-    $('#mapExportColorTitle').textContent = target === 'paper' ? 'Цвет бумаги' : target === 'ink' ? 'Цвет текста / знака' : 'Цвет акцента';
+    $('#mapExportColorAuto').textContent = mapColors[target] && target !== 'frameColor' ? 'Сбросить цвет' : 'Как в стиле';
+    $('#mapExportColorTitle').textContent = mapColors[target] || (target === 'paper' ? 'Цвет бумаги' : target === 'ink' ? 'Цвет текста / знака' : 'Цвет акцента');
     setPickerDraftFromColor(cur); colorPop.hidden = false; if (pickerAnchor && pickerAnchor.setAttribute) pickerAnchor.setAttribute('aria-expanded', 'true'); positionColorPop();
   }
   function hideColorPickerSilent() {
@@ -2975,6 +3003,11 @@
     const target = pickerTarget, owner = pickerOwner, anchor = pickerAnchor || $('#mapExportPaperPick'), orig = pickerOriginal, draft = normHex(pickerDraft.hex);
     colorPop.hidden = true; if (anchor && anchor.setAttribute) anchor.setAttribute('aria-expanded', 'false'); const pp = $('#mapExportPaperPick'); if (pp) pp.setAttribute('aria-expanded', 'false');
     if (commit) { setPickerTargetValue(target, owner, draft); saveState(); }
+    else if (mapColors[target]) {
+      if (target === 'frameColor') state.frame.color = orig.color;
+      else { state.grid[target] = orig.color; state.grid.customText = orig.customText; syncGridPaint(); }
+      syncMapColor(target);
+    }
     else if (target === 'paper') { state.paper = orig; syncPaperUI(); }
     else if (owner) { const cfg = objCfg(owner); if (target === 'ink') cfg.ink = orig || ''; else cfg.accentColor = orig || ''; }
     pickerOriginal = null; pickerOwner = null; pickerTarget = 'paper'; pickerAnchor = null;
@@ -2982,6 +3015,12 @@
     if (document.activeElement && colorPop.contains(document.activeElement) && anchor && anchor.focus) anchor.focus();
   }
   function applyPickerAuto() {
+    if (mapColors[pickerTarget]) {
+      const key = pickerTarget, anchor = pickerAnchor;
+      if (key === 'frameColor') state.frame.color = '';
+      else setPickerTargetValue(key, null, gridPaint[key]);
+      syncMapColor(key); hideColorPickerSilent(); saveState(); render(); anchor.focus(); return;
+    }
     if (pickerTarget === 'paper' || !pickerOwner) return; const target = pickerTarget, owner = pickerOwner, anchor = pickerAnchor, cfg = objCfg(owner);
     if (target === 'ink') cfg.ink = ''; else cfg.accentColor = ''; hideColorPickerSilent(); saveState(); render(); syncObjectUI();
     if (anchor && anchor.focus) anchor.focus();
@@ -3022,9 +3061,9 @@
     const avail = {}; for (const k of OBJ_KEYS) avail[k] = !!(layout && layout.objects && layout.objects[k]);
     $$('#mapExportObjectPick [data-mx-select]').forEach(btn => { const k = btn.dataset.mxSelect; btn.disabled = !avail[k]; btn.setAttribute('aria-pressed', String(selected === k)); });
     if (selected && !avail[selected]) selected = null;
-    if (!selected) { if (!colorPop.hidden && pickerTarget !== 'paper') hideColorPickerSilent(); $('#mapExportObjectEmpty').hidden = false; $('#mapExportObjectProps').hidden = true; return; }
+    if (!selected) { if (!colorPop.hidden && pickerOwner) hideColorPickerSilent(); $('#mapExportObjectEmpty').hidden = false; $('#mapExportObjectProps').hidden = true; return; }
     const key = selected, b = layout.objects[key], cfg = objCfg(key);
-    if (!colorPop.hidden && pickerTarget !== 'paper' && pickerOwner !== key) hideColorPickerSilent();
+    if (!colorPop.hidden && pickerOwner && pickerOwner !== key) hideColorPickerSilent();
     $('#mapExportObjectEmpty').hidden = true; $('#mapExportObjectProps').hidden = false; $('#mapExportObjName').textContent = OBJ_LABELS[key] || key;
     $('#mapExportObjMeta').textContent = `${fmtOne(b.w)} × ${fmtOne(b.h)} мм`;
     $$('.obj-specific').forEach(el => { el.hidden = el.dataset.mxObjOnly !== key; });
@@ -3215,9 +3254,9 @@
     const endSv = e => { if (!svDragging) return; svDragging = false; try { if (e && sv.hasPointerCapture(e.pointerId)) sv.releasePointerCapture(e.pointerId); } catch {} };
     sv.addEventListener('pointerup', endSv); sv.addEventListener('pointercancel', endSv);
     on('#mapExportColorHue', 'input', () => { setPickerDraftFromHsv(Number($('#mapExportColorHue').value) || 0, pickerDraft.s, pickerDraft.v); applyPickerPreview(); });
-    document.addEventListener('click', e => {
+    document.addEventListener('pointerdown', e => {
       if (!colorPop || colorPop.hidden) return;
-      if (!e.target.closest('#mapExportColorPop') && !e.target.closest('#mapExportPaperPick') && !e.target.closest('.obj-color-more')) closeColorPicker(false);
+      if (!e.target.closest('#mapExportColorPop') && !e.target.closest('.color-trigger') && !e.target.closest('.obj-color-more')) closeColorPicker(false);
     });
 
     // камера / обновить / сброс
@@ -3264,7 +3303,10 @@
 
     // рамка
     on('#mapExportFrameLines', 'change', () => { state.frame.lines = clamp(Math.round(Number($('#mapExportFrameLines').value) || 1), 1, 3); saveState(); syncFrameUI(); render(); });
-    on('#mapExportFrameColor', 'change', () => { state.frame.color = normHex($('#mapExportFrameColor').value) || ''; saveState(); render(); });
+    for (const btn of $$('[data-map-color]')) btn.addEventListener('click', () => {
+      if (!colorPop.hidden && pickerAnchor === btn) closeColorPicker(false);
+      else openColorPicker(btn.dataset.mapColor, btn);
+    });
     on('#mapExportFrameMinute', 'change', () => { state.frame.minute = $('#mapExportFrameMinute').checked; saveState(); syncFrameUI(); render(); });
     on('#mapExportFrameSubdiv', 'change', () => { state.frame.subdivisions = $('#mapExportFrameSubdiv').checked; saveState(); render(); });
     on('#mapExportFrameCorners', 'change', () => { state.frame.corners = $('#mapExportFrameCorners').checked; saveState(); render(); });
@@ -3292,17 +3334,17 @@
     }
     on('#mapExportGridMode', 'change', () => { state.grid.mode = pick($('#mapExportGridMode').value, ['geo', 'rect', 'utm', 'gk'], 'geo'); saveState(); syncGridUI(); render(); });
     for (const key of Object.keys(gridPaint)) {
+      if (mapColors[key]) continue;
       const id = '#mx-' + key, input = $(id);
       on(id, input.type === 'number' ? 'change' : 'input', () => {
         if (input.type === 'checkbox') state.grid[key] = input.checked;
-        else if (input.type === 'color') state.grid[key] = input.value;
         else state.grid[key] = num(input.value, gridPaint[key], +input.min, +input.max, false);
-        if (['textColor', 'haloColor', 'haloWidth'].includes(key)) state.grid.customText = true;
+        if (key === 'haloWidth') state.grid.customText = true;
         syncGridPaint(); saveState(); render();
       });
     }
     on('#mx-resetPaint', 'click', () => {
-      Object.assign(state.grid, gridPaint); syncGridPaint(); saveState(); render();
+      Object.assign(state.grid, gridPaint, gridLayoutDefaults); syncGridUI(); saveState(); render();
     });
     on('#mapExportGridStyle', 'change', () => { state.grid.style = pick($('#mapExportGridStyle').value, ['solid', 'dashed', 'cross'], 'solid'); saveState(); render(); });
     on('#mapExportGridFormat', 'change', () => { state.grid.format = pick($('#mapExportGridFormat').value, ['dd', 'dms', 'ddm'], 'dd'); saveState(); render(); });
@@ -3428,7 +3470,7 @@
     lastComposition = { labels: [], topo: null, legend: null, grid: false, gridLabel: 'Координатная сетка', elevation: null }; lastLegendModel = null; lastLegendAll = [];
     if (cancelCapture) { cancelCapture(); cancelCapture = null; }
     if (!dom) return;
-    hideColorPickerSilent(); dom.loading.hidden = true; dom.refresh.disabled = false; dom.download.disabled = true;
+    closeColorPicker(false); dom.loading.hidden = true; dom.refresh.disabled = false; dom.download.disabled = true;
     zoomSheet(1);
     dom.preview.width = 0; dom.preview.height = 0;
     if (!exportBusy) syncStatus('Готово', false);

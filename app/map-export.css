@@ -157,7 +157,7 @@
 #mapExportDialog .obj-toggles{display:flex;flex-wrap:wrap;gap:1px 8px}
 #mapExportDialog .margins-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 #mapExportDialog .margins-grid label{display:grid;gap:3px;min-width:0;font-size:9px;line-height:1.1;color:var(--muted)}
-#mapExportDialog .margins-grid input,#mapExportDialog .xy-row input[type="number"],#mapExportDialog .obj-specific input[type="number"],#mapExportDialog #mapExportScaleManualDenom,#mapExportDialog #mapExportProjNumber{
+#mapExportDialog .mx-field input[type="number"],#mapExportDialog .margins-grid input,#mapExportDialog .xy-row input[type="number"],#mapExportDialog .obj-specific input[type="number"],#mapExportDialog #mapExportScaleManualDenom,#mapExportDialog #mapExportProjNumber{
   width:100%;height:28px;min-width:0;padding:0 7px;border:1px solid var(--rule);border-radius:7px;background:var(--bg);color:var(--text);font:500 10.5px/1 var(--mono);-moz-appearance:textfield;
 }
 #mapExportDialog .margins-grid input{padding:0 3px;text-align:center;font-size:10px}
@@ -303,5 +303,7 @@
 
 .mx-grid-paint { display:grid; gap:8px; min-width:0; margin:10px 0; padding:10px; border:1px solid #8794a555; border-radius:8px }
 .mx-grid-paint legend { padding:0 5px; font-weight:600 }
-.mx-grid-paint input[type=color] { display:block; width:100%; height:30px; padding:2px; cursor:pointer }
+#mapExportDialog [data-map-color] { min-width:0; align-self:end; gap:5px; padding:0 6px }
+#mapExportDialog [data-map-color] .color-meta small { white-space:nowrap; font-size:9px }
+#mapExportDialog .mx-grid-paint { border-color:var(--rule); background:var(--surface-2) }
 .mx-grid-paint input[type=range] { width:100%; margin:0 }
