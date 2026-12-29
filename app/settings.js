@@ -34,7 +34,7 @@ function terrainTextureSize(){
 }
 var detailPreset;
 function graphicsPreset(){return detailPreset||graphicsPresets[options.graphicsQuality]||graphicsPresets.medium}
-const DETAIL_MIN=-2,DETAIL_MAX=2,DETAIL_STEP=.25;
+const DETAIL_MIN=-4,DETAIL_MAX=4,DETAIL_STEP=.25;
 function normalizeDetailFactor(value){
  const n=Number(value);
  return Number.isFinite(n)?Math.round(Math.max(DETAIL_MIN,Math.min(DETAIL_MAX,n))/DETAIL_STEP)*DETAIL_STEP:0

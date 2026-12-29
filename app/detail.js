@@ -1,6 +1,6 @@
 // Keep overrides separate so switching graphics presets restores their defaults.
 const detailControls={
- detailFactor:['Карта и рельеф',-2,2],
+ detailFactor:['Карта и рельеф',DETAIL_MIN,DETAIL_MAX],
  terrainMesh:['Сетка рельефа',16,48],
  textureLevel:['Текстуры рельефа',0,1,['256 px','512 px']],
  distance:['Дальность детализации',70,140],
@@ -74,7 +74,18 @@ function setupDetail(){
   label.innerHTML=`<span>${name}</span><output></output><input type="range" id="detail-${key}" aria-label="${name}" min="${min}" max="${max}">`;
   $('detailRows').append(label);
   const input=label.lastElementChild;
-  if(key==="detailFactor")input.step=DETAIL_STEP;
+  if(key==='detailFactor'){
+   input.step=DETAIL_STEP;
+   const scale=document.createElement('span');
+   scale.className='detailScale';
+   scale.setAttribute('aria-hidden','true');
+   for(let i=DETAIL_MIN;i<=DETAIL_MAX;i++){
+    const tick=document.createElement('span');
+    tick.textContent=formatDetailFactor(i);
+    scale.append(tick)
+   }
+   label.append(scale)
+  }
   input.oninput=()=>{
    if(key==='cacheLimit'||key==='detailFactor')options[key]=input.value;
    else detailOverrides[key]=input.valueAsNumber;

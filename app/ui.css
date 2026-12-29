@@ -849,12 +849,14 @@ aside#library{overflow:hidden}
 #mapRecovery{position:fixed;z-index:10000;top:64px;left:50%;transform:translateX(-50%);padding:10px 16px;background:#192923;color:white;border-radius:8px;box-shadow:0 4px 20px #0005}
 #mapRecovery button{margin-left:8px;padding:5px 10px;cursor:pointer}
 
-#detailPanel{position:fixed;right:76px;top:96px;z-index:1;width:min(278px,100vw - 12px);max-height:calc(100vh - 12px);overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--rule);border-radius:var(--r-panel);box-shadow:var(--shadow);font-size:13px}
+#detailPanel{position:fixed;right:76px;top:96px;z-index:1;width:min(524px,100vw - 12px);max-height:calc(100vh - 12px);overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--rule);border-radius:var(--r-panel);box-shadow:var(--shadow);font-size:13px}
 #detailGrip,.detailBottom{display:flex;align-items:center;justify-content:space-between;padding:5px 8px 5px 15px}
 #detailGrip{position:sticky;top:0;background:var(--surface);cursor:move;touch-action:none;user-select:none;font-size:15px}
 #detailGrip button{font-size:20px}
 #detailRows{border-block:1px solid var(--rule);padding:6px 0}
 #detailRows label{display:grid;grid-template-columns:1fr auto;padding:3px 15px}
+#detailRows .detailScale{grid-column:1/-1;display:flex;justify-content:space-between;margin:0 8px;font:11px var(--mono);color:var(--muted)}
+#detailRows .detailScale span{width:0;display:flex;justify-content:center}
 #detailRows output,.detailBottom button{color:var(--water);font-weight:500}
 #detailRows input{grid-column:1/-1;width:100%;margin:0;padding:0;min-height:20px;cursor:pointer;accent-color:var(--water)}
 #detailBody small,#detailStats{font-size:12px;color:var(--muted)}

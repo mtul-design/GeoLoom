@@ -15,6 +15,13 @@ with sync_playwright() as pw:
     page.click('#hideLayers')
     assert page.locator('#detailPanel').bounding_box()['y'] >= 90
     assert page.locator('#detailRows input').count() == 7
+    slider = page.locator('#detail-detailFactor')
+    assert slider.bounding_box()['width'] >= 480
+    for value in [-4, -3.75, 0, 3.75, 4]:
+        slider.fill(str(value))
+        assert page.evaluate('detailShift()') == value
+        assert float(page.locator('#detailFactor').input_value()) == value
+    assert page.evaluate('normalizeDetailFactor(-5)===-4 && normalizeDetailFactor(5)===4')
     page.evaluate("map.jumpTo({center:[40,50],zoom:10,pitch:45});true")
     page.wait_for_function('!!map.terrain')
     for key, value in dict(detailFactor=0.5, terrainMesh=48, textureLevel=0, distance=125,
