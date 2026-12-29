@@ -226,7 +226,7 @@
     return out;
   }
 
-  function raster(snap, id, system) {
+  function raster(snap, id, system, geometryOnly = false) {
     if (!snap || snap.camera !== 'top' || id === 'native' || !snap.transform) return null;
     const key = id + system;
     if (snap.projected?.key === key) return snap.projected;
@@ -273,6 +273,7 @@
       const pt = project(lng, phi);
       return { x: .5 + localX(pt.x) / scale / cssW, y: .5 - (pt.y - origin.y) / scale / cssH };
     };
+    if (geometryOnly) return { geo, xy };
     const image = resample(canvas, locate);
     snap.projected = { key, image, geo, xy, params, metersPerPixel: scale / units };
     return snap.projected;

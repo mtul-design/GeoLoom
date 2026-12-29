@@ -79,7 +79,7 @@ def open_fold(page, sel):
     page.wait_for_timeout(20)
 
 
-def set_camera(page, mode):
+def set_camera(page, mode, timeout=15000):
     page.click(f'#mapExportCameraSeg [data-mx-camera="{mode}"]')
     page.wait_for_function(
         """(mode) => {
@@ -88,7 +88,7 @@ def set_camera(page, mode):
           return l && l.hidden && info.ready && info.camera === mode;
         }""",
         arg=mode,
-        timeout=15000,
+        timeout=timeout,
     )
     page.wait_for_timeout(80)
 
@@ -252,7 +252,7 @@ def run(pw, port):
     set_camera(p, 'tilt')
     assert stats(p)['hash'] != top_hash, 'tilt camera must change preview'
     info = p.evaluate('MapExport.snapshotInfo()')
-    assert info['camera'] == 'tilt' and info['bearing'] == 0 and abs(info['pitch'] - 38) < 0.75, info
+    assert info['camera'] == 'tilt' and info['reliefActive'] and info['bearing'] == 0 and abs(info['pitch'] - 38) < 0.75, info
     legend = p.evaluate('MapExport.legendModel()')
     assert legend['topoActive'] is False and legend['elevation'] is None and legend['labels'] == [], legend
     assert not p.evaluate('MapExport.labels()')
@@ -263,9 +263,9 @@ def run(pw, port):
     p.evaluate('preferences.terrain = true')
     p.evaluate('MapExport.open()'); wait_preview(p)
     info = p.evaluate('MapExport.snapshotInfo()')
-    assert info['camera'] == 'top' and info['bearing'] == 0 and info['reliefActive'] is True, info
+    assert info['camera'] == 'top' and info['bearing'] == 0 and info['reliefActive'] is False, info
     legend = p.evaluate('MapExport.legendModel()')
-    assert not legend['topoActive'] and legend['elevation'] is None, legend
+    assert legend['topoActive'], legend
     assert legend['grid'] and legend['labels'] and p.evaluate('MapExport.labels()'), legend
     assert 'Координатная сетка' in [row['label'] for row in legend['entries']]
     p.evaluate('preferences.terrain = false')
@@ -778,7 +778,10 @@ def run(pw, port):
     p.wait_for_function('MapExport.snapshotInfo().ready', timeout=90000)
     shot = p.evaluate('MapExport.snapshotInfo()')
     assert shot['tiles'] and shot['tiles']['z'] == 17, shot
-    assert shot['tiles']['loaded'] > 120 and p.evaluate('detailRequests.length') > 120
+    assert shot['tiles']['cropped']
+    requested = p.evaluate('new Set(detailRequests).size')
+    assert 128 < requested == shot['tiles']['loaded'] < p.evaluate('ExportTiles.plan(map,17,17).total')
+    assert requested == int(p.get_attribute('#mapExportTileConfirm', 'data-count'))
     assert shot['zoom'] == 14 and shot['width'] > before[0], shot
     assert p.evaluate('[map.getCanvas().width, map.getCanvas().height]') == before
     assert p.evaluate("!map.getSource('geoloom-export-detail')")
@@ -799,6 +802,20 @@ def run(pw, port):
     original = p.evaluate('Math.max(mapExportPreview.width, mapExportPreview.height)')
     p.click('#mapExportZoomIn')
     assert p.evaluate('Math.max(mapExportPreview.width, mapExportPreview.height)') > original
+    # Changing the footprint must invalidate the old detail image.
+    p.eval_on_selector('#mapExportMapScale', """el => {
+        el.value = 3; el.dispatchEvent(new Event('input'));
+    }""")
+    wait_preview(p)
+    smaller = p.evaluate('MapExport.snapshotInfo().tiles')
+    assert smaller and 0 < smaller['loaded'] < requested, smaller
+    p.evaluate("preferences.contours=true; syncContours()")
+    set_camera(p, 'tilt', timeout=130000)
+    relief = p.evaluate('MapExport.snapshotInfo()')
+    assert relief['reliefActive'] and relief['pitch'] > 0 and relief['tiles'], relief
+    assert 0 < relief['tiles']['heights'] <= 12, relief
+    assert p.evaluate("!map.getTerrain() && !map.getSource('geoloom-export-dem') && !exportContourPlan")
+    assert p.evaluate("map.getPitch() === 0 && !preferences.terrain")
     p.evaluate('MapExport.close()')
 
     assert not errors, errors

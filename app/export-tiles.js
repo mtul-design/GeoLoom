@@ -20,14 +20,54 @@
     const ratio = Math.max(page.w / canvas.clientWidth, page.h / canvas.clientHeight, 1);
     return Math.max(0, Math.ceil(zoom + 1 + Math.log2(ratio)));
   }
-  function plan(map, requested, max) {
+  // Convert the printed frame to a perimeter in XYZ coordinates. For each
+  // tile row clip boundary segments to that strip, including partial tiles.
+  function frameFilter(map, frame, place, projection) {
+    const canvas = map.getCanvas(), origin = map.getCenter().lng / 360 + .5;
+    const ring = [], steps = 64;
+    let west = Infinity, east = -Infinity;
+    for (let edge = 0; edge < 4; edge++) for (let i = 0; i < steps; i++) {
+      const t = i / steps;
+      const u = (frame.x + [t,1,1-t,0][edge] * frame.w - place.dx) / place.dw;
+      const v = (frame.y + [0,t,1,1-t][edge] * frame.h - place.dy) / place.dh;
+      const point = new maplibregl.Point(u * canvas.clientWidth, v * canvas.clientHeight);
+      if (!projection && !map.transform.isPointOnMapSurface(point)) return null;
+      const ll = projection ? projection.geo(u,v) : map.unproject(point);
+      if (!ll || Math.abs(ll.lat) > 84) return null;
+      const m = maplibregl.MercatorCoordinate.fromLngLat([ll.lng ?? ll.lon, ll.lat]);
+      const x = m.x + Math.round(origin - m.x);
+      west = Math.min(west, x); east = Math.max(east, x);
+      ring.push({x, y: m.y});
+    }
+    if (east - west > .45) return null;
+    const rows = new Map();
+    return (z, x, y) => {
+      const n = 2 ** z, key = z + '/' + y;
+      if (!rows.has(key)) {
+        let left = Infinity, right = -Infinity;
+        for (let i = 0; i < ring.length; i++) {
+          const a = ring[i], b = ring[(i+1) % ring.length];
+          if (Math.min(a.y,b.y)*n > y+1 || Math.max(a.y,b.y)*n < y) continue;
+          const at = row => a.x + (b.x-a.x) * Math.max(0, Math.min(1, (row/n-a.y)/(b.y-a.y)));
+          const l = a.y === b.y ? a.x : at(y), r = a.y === b.y ? b.x : at(y+1);
+          left = Math.min(left,l,r); right = Math.max(right,l,r);
+        }
+        rows.set(key, [left*n, right*n]);
+      }
+      const [l,r] = rows.get(key);
+      return [x, x-n, x+n].some(a => a < r && a+1 > l);
+    };
+  }
+  function plan(map, requested, max, include = null, limit = LIMIT) {
     const zoom = map.getZoom();
     // Walk upwards to avoid enumerating millions of tiles for a global view.
     let result = null;
     for (let z = 0; z <= Math.min(requested, max); z++) {
       const tiles = map.coveringTiles({ ...options(zoom, z), terrain: map.terrain });
-      if (!tiles.length || tiles.length > LIMIT || tiles.some(t => t.canonical.z !== z)) break;
-      result = { z, total: tiles.length };
+      if (!tiles.length || tiles.length > (include ? 4096 : limit) || tiles.some(t => t.canonical.z !== z)) break;
+      const total = include ? tiles.filter(({canonical: t}) => include(z, t.x, t.y)).length : tiles.length;
+      if (!total || total > limit) break;
+      result = { z, total };
     }
     return result;
   }
@@ -69,10 +109,10 @@
     return () => resize(native);
   }
 
-  async function capture(map, requested, signal, progress, takeFrame) {
+  async function capture(map, requested, signal, progress, takeFrame, include = null) {
     const kind = provider(requested);
     if (!kind || map.getSource(ID) || map.getLayer(ID)) throw Error('Подложка недоступна');
-    const config = providers[kind], view = plan(map, requested, config.maxzoom);
+    const config = providers[kind], view = plan(map, requested, config.maxzoom, include);
     if (!view) throw Error('Слишком большой охват');
     const { z } = view;
     const name = kind === 'hd' ? 'Esri World Imagery' : 'EOX Sentinel-2';
@@ -92,6 +132,7 @@
       maplibregl.addProtocol(protocol, async ({ url }) => {
         const match = /^geoloomdetail:\/\/(\d+)\/(\d+)\/(\d+)$/.exec(url);
         const x = Number(match?.[2]), y = Number(match?.[3]);
+        if (match && include && !include(z, x, y)) return { data: BLANK_TILE.slice(0) };
         if (!match || +match[1] !== z || x >= 2 ** z || y >= 2 ** z || (!jobs.has(url) && jobs.size >= LIMIT)) {
           info.failed++; return { data: BLANK_TILE.slice(0) };
         }
@@ -154,5 +195,5 @@
       }
     }
   }
-  return { provider, plan, capture, printZoom };
+  return { provider, plan, capture, printZoom, frameFilter };
 });

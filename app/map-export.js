@@ -452,7 +452,52 @@
     return blank / 1024;
   }
   function mapCamera() { const c = map.getCenter(); return { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }; }
-  function terrainIsActive() { try { if (typeof map !== 'undefined' && map && map.terrain) return true; if (typeof preferences !== 'undefined' && preferences && preferences.terrain) return true; } catch {} return false; }
+  // The export camera has its own terrain source and never writes scene preferences.
+  function exportSurface(camera) {
+    const previous = map.getTerrain?.(), previousMesh = map.terrain?.meshSize;
+    const id = 'geoloom-export-dem';
+    if (!map.setTerrain || (!previous && camera === 'top')) return () => {};
+    const restore = () => {
+      if (map.getTerrain()?.source === id) map.setTerrain(null);
+      if (map.getSource(id)) map.removeSource(id);
+      if (previous && map.getSource(previous.source)) {
+        map.setTerrain(previous);
+        map.terrain.meshSize = previousMesh;
+      } else map.transform.setElevation(0);
+    };
+    try {
+      if (previous) { map.setTerrain(null); map.transform.setElevation(0); }
+      if (camera === 'tilt') {
+        const dem = activeDem();
+        map.addSource(id, { type: 'raster-dem', tileSize: dem.tileSize, encoding: 'terrarium',
+          maxzoom: dem.maxzoom, tiles: ['dem://{z}/{x}/{y}'], attribution: dem.attribution });
+        map.setTerrain({ source: id, exaggeration: 1 });
+      }
+      return restore;
+    } catch (error) { restore(); throw error; }
+  }
+  async function applyHeightDetail(z, include) {
+    const dem = activeDem();
+    const level = ExportTiles.plan(map, z, dem.maxzoom, null, 32)?.z ?? 0;
+    if (map.terrain) {
+      // The DEM source manager is separate from the draped texture grid.
+      const manager = map.terrain.tileManager.tileManager;
+      manager.tileSize = 512 * 2 ** (Math.floor(map.getZoom()) - level);
+      map.terrain.meshSize = z >= 14 ? 128 : z >= 10 ? 64 : 32;
+      map._update();
+    }
+    if (contourActive && map.getZoom() >= CONTOUR_MIN_ZOOM) {
+      const tiles = map.coveringTiles({tileSize: 512, minzoom: 0, maxzoom: level,
+        calculateTileZoom: () => level, terrain: map.terrain})
+        .map(t => t.canonical).filter(t => !include || include(t.z, t.x, t.y))
+        .map(t => [t.z, t.x, t.y]);
+      exportContourPlan = {tiles, interval: contourInterval(map.getZoom()), step: contourStep(z)};
+      clearTimeout(contourTimer);
+      await updateContours();
+    }
+    await waitMapIdle(3500);
+    return level;
+  }
   function centerScale(w, h) {
     try { const dx = Math.min(8, w / 10), left = map.unproject([w / 2 - dx, h / 2]), right = map.unproject([w / 2 + dx, h / 2]); const v = left.distanceTo(right) / (2 * dx); return Number.isFinite(v) && v > 0 ? v : null; } catch { return null; }
   }
@@ -496,7 +541,7 @@
   function tileUI(info, error = '') {
     if (!dom?.tileBadge) return;
     const kind = ExportTiles.provider();
-    const available = !!kind && state.camera === 'top' && tileLimit != null;
+    const available = !!kind && tileLimit != null;
     const max = kind ? providers.hd.maxzoom : 0;
     const z = Math.min(max, state.tileZoom ?? printLevel);
     const input = $('#mapExportLOD');
@@ -516,9 +561,8 @@
     const volume = info?.bytes ? ' · ' + (info.bytes / 1048576).toFixed(1) + ' МиБ' : '';
     const size = info?.width ? ' · ' + info.width + ' × ' + info.height + ' px' : '';
     $('#mapExportTileStatus').textContent = error || (!kind ? 'Выберите спутниковую подложку на карте.'
-      : state.camera !== 'top' ? 'Для загрузки тайлов выберите «Сверху».'
       : !available ? 'Не удалось определить доступные уровни тайлов.'
-      : info ? label + size + volume + (info.z < info.requested ? ' · запрошен z' + info.requested + ', сохранён весь кадр' : '')
+      : info ? label + size + volume + (info.cropped ? ' · по рамке' : '') + (info.heights != null ? ' · высоты z' + info.heights : '') + (info.z < info.requested ? ' · запрошен z' + info.requested + ', сохранён весь кадр' : '')
       : `${name} · для всего кадра до z${tileLimit}. Выше z14 используется Esri.`);
     if (info && !error) dom.loadingText.textContent = label;
     return available && tilesEnabled ? z : null;
@@ -535,6 +579,10 @@
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.drawImage(image, left, top, c.width, c.height, 0, 0, c.width, c.height);
   }
+  function footprintKey() {
+    return JSON.stringify([state.format, state.orientation, state.margins, state.map, state.projection, state.projectionSystem]);
+  }
+  let plannedFootprint = '';
   function queueTiles() {
     stopTiles();
     viewSeq++; snapshot = null;
@@ -551,17 +599,22 @@
     if (dom) { syncStatus('Захват вида…', true); if (dom.loading) dom.loading.hidden = false; if (dom.loadingText) dom.loadingText.textContent = 'Захват вида…'; if (dom.refresh) dom.refresh.disabled = true; }
     render();
     if (cancelCapture) cancelCapture();
-    const camera = state.camera === 'tilt' ? 'tilt' : 'top', reliefActive = terrainIsActive();
+    const camera = state.camera === 'tilt' ? 'tilt' : 'top', reliefActive = camera === 'tilt';
     const prevCapture = captureTail; let releaseCapture = () => {};
     captureTail = new Promise(resolve => { releaseCapture = resolve; });
-    let original = null, moved = false, tileError = '';
+    let original = null, moved = false, tileError = '', restoreSurface = () => {};
     try {
       await prevCapture; if (token !== viewSeq) return;
       if (typeof map !== 'undefined' && map && typeof map.jumpTo === 'function') {
         try {
-          original = mapCamera(); const targetPitch = camera === 'top' ? 0 : original.pitch;
+          original = mapCamera();
+          restoreSurface = exportSurface(camera);
+          const targetPitch = camera === 'top' ? 0 : (original.pitch >= 15 ? Math.min(original.pitch, 55) : 40);
           if (Math.abs(original.bearing) > 1e-6 || Math.abs(original.pitch - targetPitch) > 1e-6) { map.jumpTo({ center: original.center, zoom: original.zoom, pitch: targetPitch, bearing: 0 }); moved = true; }
-        } catch { original = null; moved = false; }
+        } catch {
+          tileError = 'Не удалось настроить вид карты. Повторите захват.';
+          return;
+        }
       }
       if (moved) await waitMapIdle(900);
       if (token !== viewSeq) return;
@@ -571,29 +624,49 @@
       // Measure once with the capture camera, before restoring pitch and bearing.
       const kind = ExportTiles.provider();
       tileLimit = null;
-      if (kind && camera === 'top' && map.getCanvas()?.clientWidth && map.getCanvas()?.clientHeight) {
+      const footprint = footprintKey();
+      let include = null;
+      if (kind && map.getCanvas()?.clientWidth && map.getCanvas()?.clientHeight) {
         const max = providers.hd.maxzoom;
         printLevel = Math.min(max, ExportTiles.printZoom(map.getZoom(), map.getCanvas(), pxDims()));
-        try { tileLimit = ExportTiles.plan(map, max, max)?.z ?? null; }
+        try {
+          if (map.getZoom() >= 2) {
+            const {w,h} = pageDims(), frame = getFrame(w,h), canvas = map.getCanvas();
+            const cssW = canvas.clientWidth, cssH = canvas.clientHeight;
+            const source = {cssW, cssH, camera, center: mapCamera().center, transform: map.transform,
+              canvas, metersPerPixel: centerScale(cssW, cssH)};
+            const projected = GeoLoomProj.raster(source, state.projection, state.projectionSystem, true);
+            include = ExportTiles.frameFilter(map, frame, computePlacement(frame, source), projected);
+          }
+          tileLimit = ExportTiles.plan(map, max, max, include)?.z ?? null;
+        }
         catch { /* Ordinary capture remains available without tile coverage. */ }
       }
       const z = tileUI();
       let snap;
-      const estimate = z == null ? null : ExportTiles.plan(map, z, tileLimit);
+      const estimate = z == null ? null : ExportTiles.plan(map, z, tileLimit, include);
       if (estimate && estimate.total > Math.max(128, approvedCount)) {
         const button = $('#mapExportTileConfirm');
+        plannedFootprint = footprint;
         button.hidden = false;
         button.dataset.count = String(estimate.total);
-        button.textContent = 'Загрузить ' + estimate.total + ' тайлов · z' + estimate.z;
+        button.textContent = 'Загрузить · ' + estimate.total + ' шт. · z' + estimate.z;
         tilesEnabled = false;
-        tileError = 'Загрузка не начата. Около ' + Math.ceil(estimate.total * 40 / 1024) +
+        tileError = (include ? 'По рамке листа. ' : 'Весь вид карты. ') + 'Только спутниковая подложка, без высот и изолиний. Около ' + Math.ceil(estimate.total * 40 / 1024) +
           ' МиБ при 40 КиБ на тайл. Лимит 64 МиБ. Показан обычный снимок.';
       } else if (z != null) {
         const job = tileController = new AbortController();
         try {
+          $('#mapExportTileStop').hidden = false;
+          const heights = map.terrain || (contourActive && map.getZoom() >= CONTOUR_MIN_ZOOM)
+            ? await applyHeightDetail(estimate.z, include) : null;
+          if (token !== viewSeq) return;
           snap = await ExportTiles.capture(map, z, job.signal, info => {
             if (token === viewSeq) tileUI(info);
-          }, take);
+          }, take, include);
+          snap.tiles.heights = heights;
+          snap.tiles.cropped = !!include;
+          if (include) plannedFootprint = footprint;
         } catch (err) {
           if (token !== viewSeq) return;
           tilesEnabled = false;
@@ -605,15 +678,22 @@
       }
       if (!snap) snap = await take();
       if (token !== viewSeq) return;
+      if (include && z != null && footprint !== footprintKey()) {
+        tilesEnabled = true; queueTiles(); return;
+      }
       if (snap) snapshot = { ...snap, token };
     } finally {
+      try { restoreSurface(); } catch (err) { console.warn('Не удалось восстановить рельеф', err); }
+      if (typeof exportContourPlan !== 'undefined' && exportContourPlan) {
+        exportContourPlan = null; scheduleContours(0);
+      }
       if (moved && original && typeof map !== 'undefined' && map) { try { map.jumpTo({ center: original.center, zoom: original.zoom, pitch: original.pitch, bearing: original.bearing }); } catch {} }
       releaseCapture();
       if (token === viewSeq && dom) {
         if (dom.loading) dom.loading.hidden = true; syncStatus(snapshot ? 'Готово' : 'Снимок недоступен', false); if (dom.refresh) dom.refresh.disabled = false;
         if (dom.download) dom.download.disabled = exportBusy || !snapshot;
         tileUI(snapshot?.tiles, tileError);
-        if (tileError) syncStatus('Обычный снимок', false);
+        if (tileError) syncStatus(snapshot ? 'Обычный снимок' : 'Снимок недоступен', false);
         refreshStyleTiles();
         render(); syncObjectUI(); saveState();
       }
@@ -2113,8 +2193,8 @@
       <div class="mx-toolbar">
         <div class="mx-toolbar-left">
           <div class="seg seg-small" id="mapExportCameraSeg" role="group" aria-label="Вид камеры" title="Экспорт всегда ориентирован на север">
-            <button type="button" data-mx-camera="top" aria-pressed="true">Сверху</button>
-            <button type="button" data-mx-camera="tilt" aria-pressed="false">С ракурса</button>
+            <button type="button" data-mx-camera="top" aria-pressed="true">2D</button>
+            <button type="button" data-mx-camera="tilt" aria-pressed="false">3D-рельеф</button>
           </div>
           <span class="mx-north-pill" id="mapExportNorthNote">Север сверху</span>
         </div>
@@ -2554,6 +2634,12 @@
   }
   function render() {
     if (!dom || !dom.dialog.open) return;
+    if (plannedFootprint && plannedFootprint !== footprintKey() && snapshot) {
+      plannedFootprint = '';
+      if (snapshot?.tiles?.cropped || !$('#mapExportTileConfirm').hidden) {
+        tilesEnabled = true; queueTiles(); return;
+      }
+    }
     const dims = pageDims(), ratio = dims.w / dims.h;
     // Redraw from the captured raster instead of magnifying the fit preview.
     const long = snapshot?.tiles ? Math.round(1500 * sheetZoom) : 1500;
@@ -2569,7 +2655,7 @@
     if (dom.projectionHint) {
       const p = renderCtx.projected?.params;
       const fmt = v => +v.toFixed(3) + '°';
-      dom.projectionHint.textContent = state.camera !== 'top' ? 'Для смены проекции выберите «Сверху». Сейчас используется исходный вид.'
+      dom.projectionHint.textContent = state.camera !== 'top' ? 'Для смены проекции выберите «2D». Сейчас используется исходный вид.'
         : state.projection === 'native' ? 'Сохранена проекция текущего вида MapLibre.'
         : !snapshot ? 'Ожидание снимка…'
         : !p ? 'Проекция недоступна для этого центра. Показан исходный вид.'
@@ -2578,7 +2664,7 @@
         : state.projection === 'mercator' ? 'Широты до ±85,05°.' : `Стандартная параллель ${fmt(p.lat1)}`;
     }
     dom.gridHint.textContent = !snapshot ? '' : snapshot.camera !== 'top'
-      ? 'Для сеток и подписей выберите «Сверху».'
+      ? 'Для сеток и подписей выберите «2D».'
       : [renderCtx.gridHint, state.show.coordGrid && !renderCtx.labels.length && 'Нет подписей в кадре. Уменьшите шаг сетки.',
         snapshot.reliefActive && 'Линии рассчитаны без поправки на высоту рельефа.'].filter(Boolean).join(' ');
     const z = Array.isArray(state.zOrder) && state.zOrder.length ? state.zOrder : DEFAULT_Z;
@@ -3287,7 +3373,7 @@
   // ---------- export / dialog lifecycle ----------
   function onDialogClose() {
     if (dom && dom.dialog.open) return;
-    stopTiles(); tilesEnabled = false;
+    stopTiles(); tilesEnabled = false; plannedFootprint = '';
     viewSeq++; snapshot = null; selected = null; hoverKey = null; dragging = null; guides = null; layout = null; viewDims = null; renderCtx = null;
     lastComposition = { labels: [], topo: null, legend: null, grid: false, gridLabel: 'Координатная сетка', elevation: null }; lastLegendModel = null; lastLegendAll = [];
     if (cancelCapture) { cancelCapture(); cancelCapture = null; }

@@ -235,7 +235,9 @@ function contourCacheSet(key,entry){
   contourCache.delete(first);contourCacheBytes-=oldEntry.bytes
  }
 }
+let exportContourPlan = null;
 function contourTiles(){
+ if(exportContourPlan)return exportContourPlan;
  const zoom=map.getZoom();
  if(zoom<CONTOUR_MIN_ZOOM)return null;
  const demZ=Math.min(12,Math.max(6,Math.floor(zoom)-1)),n=2**demZ;

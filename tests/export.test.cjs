@@ -115,3 +115,19 @@ test('print detail covers both page axes with 256px XYZ tiles', () => {
   assert.equal(printZoom(14, view, {w: 2480, h: 3508}), 17);
   assert.equal(printZoom(14, view, {w: 800, h: 600}), 15);
 });
+
+test('frame filter follows oblique sheet edges and wraps at the date line', () => {
+  const env = {maplibregl: {
+    Point: class { constructor(x, y) { this.x = x; this.y = y; } },
+    MercatorCoordinate: { fromLngLat: ([lng, lat]) => ({x: lng / 360 + .5, y: lat}) }
+  }};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../app/export-tiles.js'), 'utf8'), env);
+  const map = {getCanvas: () => ({clientWidth: 100, clientHeight: 100}), getCenter: () => ({lng: 180})};
+  const frame = {x: 0, y: 0, w: 1, h: 1}, place = {dx: 0, dy: 0, dw: 1, dh: 1};
+  const include = env.ExportTiles.frameFilter(map, frame, place, {
+    geo: (u,v) => ({lon: 180 + (u - .5) * (1 + v) * 36, lat: .4 + v * .2})
+  });
+  assert.ok(include(6, 63, 26) && include(6, 0, 26));
+  assert.ok(!include(6, 5, 26) && include(6, 5, 37));
+  assert.ok(!include(6, 63, 40) && !include(6, 32, 32));
+});
