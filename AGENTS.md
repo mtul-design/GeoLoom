@@ -2,8 +2,8 @@
 
 ## Рабочая версия GeoLoom
 
-- Новые задачи по умолчанию выполняй для Desktop Vulkan. Рабочая копия `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\artifacts\worktrees\desktop-vulkan`, базовая ветка `feature/desktop-vulkan-layer-tools`.
-- Обычная версия без Vulkan сохранена для отката. Не переноси в неё новые изменения без отдельного поручения.
+- **Основная локальная сборка GeoLoom 1.0.8-rc.1** · Код `60b4026` объединяет экспорт и слои `c41feea` с оптимизацией `ae43adb`. Рабочая ветка `main`, каталог `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization`.
+- Ярлык **GeoLoom** на рабочем столе открывает `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\GeoLoom\GeoLoom.exe`. Сборка использует ANGLE D3D11 и прежний профиль RC1 `%LOCALAPPDATA%\GeoLoom\UnifiedRC1`. Ключ `--safe` включает автоматический выбор графики, `--vulkan` запускает экспериментальный режим.
 - Перед работой сверь ветку, состояние Git и [бэклог версий](docs/BACKLOG.md). Там указаны текущая сборка, ярлык, профили и резервный запуск.
 
 **Использование скилла ADE (Autonomous Development Engineer) обязательно для всех задач в этом проекте.** Правило действует во всех подкаталогах.

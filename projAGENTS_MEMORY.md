@@ -3,7 +3,7 @@
 ## Project overview
 
 - GeoLoom — настольный атлас Windows: глобус и подложки EOX Sentinel-2 2016, Esri World Imagery и OpenStreetMap, 3D-рельеф Mapzen/Mapterhorn с плоским морем и видимостью глубин, звёздное небо и атмосферные слои, библиотека меток/путей GeoJSON.
-- Основная линия разработки — Desktop Vulkan .4; актуальная рабочая копия `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\artifacts\worktrees\tilt-detail`, ветка `feature/tilt-detail` (в ней оптимизации прокрутки/наклона и перенос ползунка детализации в настройки). Обычная 1.0.7 остаётся резервной. `.4` теперь по умолчанию запускается через ANGLE D3D11, `--vulkan` оставлен для эксперимента. Текущие пути и ревизии в [бэклоге](docs/BACKLOG.md).
+- **Основная локальная сборка GeoLoom 1.0.8-rc.1** · Код `60b4026` объединяет экспорт и слои `c41feea` с оптимизацией `ae43adb`. Рабочая ветка `main`, каталог `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization`. Ярлык **GeoLoom** на рабочем столе открывает `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\GeoLoom\GeoLoom.exe`. Сборка использует ANGLE D3D11 и прежний профиль RC1 `%LOCALAPPDATA%\GeoLoom\UnifiedRC1`. Ключ `--safe` включает автоматический выбор графики, `--vulkan` запускает экспериментальный режим.
 
 ## Stack
 

@@ -1,5 +1,7 @@
 # GeoLoom · настольный атлас
 
+Ярлык **GeoLoom** на рабочем столе открывает `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\GeoLoom\GeoLoom.exe`. Сборка использует ANGLE D3D11 и прежний профиль RC1 `%LOCALAPPDATA%\GeoLoom\UnifiedRC1`. Ключ `--safe` включает автоматический выбор графики, `--vulkan` запускает экспериментальный режим.
+
 Установка выполняется готовым установщиком `GeoLoom-Setup-<версия>.exe` из [GitHub Releases](https://github.com/mtul-design/GeoLoom/releases/latest); .NET и WebView2 Runtime отдельно ставить не нужно. Это приложение Windows на .NET 10 (self-contained) и WebView2. При локальной сборке запускайте `GeoLoom.exe` из опубликованной папки целиком. Данные профиля находятся в `%LOCALAPPDATA%/GeoLoom/Desktop`.
 
 ## Что умеет приложение
