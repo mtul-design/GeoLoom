@@ -487,13 +487,13 @@
     clearTimeout(tileTimer); tileTimer = 0;
     tileController?.abort(); tileController = null;
   }
-  let tileLimit = null;
+  let tileLimit = null, printLevel = 0;
   function tileUI(info, error = '') {
     if (!dom?.tileBadge) return;
     const kind = ExportTiles.provider();
     const available = !!kind && state.camera === 'top' && tileLimit != null;
-    const max = tileLimit ?? 0;
-    const z = Math.min(max, state.tileZoom ?? Math.max(0, Math.ceil(map.getZoom()) + 2));
+    const max = kind ? providers.hd.maxzoom : 0;
+    const z = Math.min(max, state.tileZoom ?? printLevel);
     const input = $('#mapExportLOD');
     input.max = max; input.value = z; input.disabled = !available;
     $('#mapExportTilesOn').checked = tilesEnabled;
@@ -501,14 +501,16 @@
     $('#mapExportLODOut').textContent = 'z' + z;
     const meter = $('#mapExportTileProgress');
     meter.max = info?.total || 1; meter.value = info?.loaded || 0;
-    const name = kind === 'hd' ? 'Esri World Imagery' : 'EOX Sentinel-2';
+    const name = ExportTiles.provider(z) === 'hd' ? 'Esri World Imagery' : 'EOX Sentinel-2';
     const label = info ? `${info.name} · z${info.z} · ${info.loaded}/${info.total}` : 'Локальный снимок';
     dom.tileBadge.textContent = label;
+    $('#mapExportPrintLOD').disabled = !available;
+    const size = info?.width ? ' · ' + info.width + ' × ' + info.height + ' px' : '';
     $('#mapExportTileStatus').textContent = error || (!kind ? 'Выберите спутниковую подложку на карте.'
       : state.camera !== 'top' ? 'Для загрузки тайлов выберите «Сверху».'
       : !available ? 'Не удалось определить доступные уровни тайлов.'
-      : info ? label + (info.z < info.requested ? ' · уровень ограничен охватом' : '')
-      : `${name} · до z${max}. Изменение уровня включит загрузку.`);
+      : info ? label + size + (info.z < info.requested ? ' · запрошен z' + info.requested + ', сохранён весь кадр' : '')
+      : `${name} · для всего кадра до z${tileLimit}. Выше z14 используется Esri.`);
     if (info && !error) dom.loadingText.textContent = label;
     return available && tilesEnabled ? z : null;
   }
@@ -548,8 +550,9 @@
       // Measure once with the capture camera, before restoring pitch and bearing.
       const kind = ExportTiles.provider();
       tileLimit = null;
-      if (kind && camera === 'top') {
-        const max = providers[kind].maxzoom;
+      if (kind && camera === 'top' && map.getCanvas()?.clientWidth && map.getCanvas()?.clientHeight) {
+        const max = providers.hd.maxzoom;
+        printLevel = Math.min(max, ExportTiles.printZoom(map.getZoom(), map.getCanvas(), pxDims()));
         try { tileLimit = ExportTiles.plan(map, max, max)?.z ?? null; }
         catch { /* Ordinary capture remains available without tile coverage. */ }
       }
@@ -2225,9 +2228,10 @@
             <label class="field-head" for="mapExportLOD"><span>Детализация (LOD), зум тайлов</span><output id="mapExportLODOut">Авто</output></label>
             <input id="mapExportLOD" type="range" min="0" max="19" step="1">
           </div>
+          <button type="button" id="mapExportPrintLOD">Подобрать для PNG</button>
           <progress id="mapExportTileProgress" value="0" max="1" aria-label="Загрузка тайлов"></progress>
           <p id="mapExportTileStatus" class="hint" role="status"></p>
-          <p class="hint">Чем выше уровень, тем мельче видимые детали. До 120 тайлов на вид. Слой и подписи сохраняют положение. Для сетевых источников нужен интернет.</p>
+          <p class="hint">Для чёткого снимка выберите формат листа и DPI, затем нажмите «Подобрать для PNG». Границы карты сохраняются. До 1 024 тайлов и 24 Мп на снимок. Выше z14 загружается Esri.</p>
         </div>
         <div id="mapExportGridPane" class="mx-map-pane" hidden>
         <p class="hint">Пунктирные изогоны соединяют точки с одинаковым магнитным склонением.</p>
@@ -3192,6 +3196,9 @@
     dom.cancel.addEventListener('click', () => close());
     on('#mapExportTilesOn', 'change', () => {
       tilesEnabled = $('#mapExportTilesOn').checked; queueTiles();
+    });
+    on('#mapExportPrintLOD', 'click', () => {
+      state.tileZoom = null; tilesEnabled = true; queueTiles();
     });
     on('#mapExportLOD', 'input', () => {
       state.tileZoom = Number($('#mapExportLOD').value);

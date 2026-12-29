@@ -5,15 +5,20 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.ExportTiles = factory();
 })(globalThis, function () {
-  const LIMIT = 120, ID = 'geoloom-export-detail';
+  const LIMIT = 1024, ID = 'geoloom-export-detail';
   const bases = ['overview', 'hdBase', 'satellite', 'hd'];
-  function provider() {
+  function provider(requested = 0) {
     if (preferences.base !== 'satellite') return null;
-    return satelliteMode() === 'esri' || desiredSatellite() === 'hd' ? 'hd' : 'satellite';
+    return requested > providers.satellite.maxzoom || satelliteMode() === 'esri' || desiredSatellite() === 'hd' ? 'hd' : 'satellite';
   }
   function options(zoom, z) {
     return { tileSize: 512 * 2 ** Math.min(0, Math.floor(zoom) - z), maxzoom: z,
       minzoom: 0, roundZoom: true, calculateTileZoom: () => z };
+  }
+  function printZoom(zoom, canvas, page) {
+    // A 256 px XYZ tile covers 512 CSS pixels at the same MapLibre zoom.
+    const ratio = Math.max(page.w / canvas.clientWidth, page.h / canvas.clientHeight, 1);
+    return Math.max(0, Math.ceil(zoom + 1 + Math.log2(ratio)));
   }
   function plan(map, requested, max) {
     const zoom = map.getZoom();
@@ -40,7 +45,7 @@
   function boostBuffer(map, z) {
     const c = map.getCanvas(), w = c.clientWidth, h = c.clientHeight;
     const native = c.width / w;
-    const ratio = Math.min(3, 4096 / Math.max(w, h), Math.sqrt(8000000 / (w * h)), 2 ** (z - map.getZoom() - 1));
+    const ratio = Math.min(8192 / Math.max(w, h), Math.sqrt(24000000 / (w * h)), 2 ** (z - map.getZoom() - 1));
     if (!(ratio > native + .05) || !map._resizeCanvas || !map.painter?.resize) return () => {};
     // Same drawing-buffer path as navigation.js, without synthetic move events.
     const resize = r => { map._resizeCanvas(w, h, r); map.painter.resize(w, h, r); map.triggerRepaint(); };
@@ -49,7 +54,7 @@
   }
 
   async function capture(map, requested, signal, progress, takeFrame) {
-    const kind = provider();
+    const kind = provider(requested);
     if (!kind || map.getSource(ID) || map.getLayer(ID)) throw Error('Подложка недоступна');
     const config = providers[kind], view = plan(map, requested, config.maxzoom);
     if (!view) throw Error('Слишком большой охват');
@@ -64,7 +69,7 @@
     const abort = () => controller.abort();
     signal.throwIfAborted();
     signal.addEventListener('abort', abort, { once: true });
-    const timer = setTimeout(abort, 30000);
+    const timer = setTimeout(abort, 120000);
     const protocol = 'geoloomdetail';
     let restore = () => {};
     try {
@@ -76,7 +81,7 @@
         }
         if (!jobs.has(url)) {
           const job = load(kind, z, x, y, controller.signal).then(data => {
-            if (!data.byteLength || data.byteLength > 4 * 1024 * 1024) throw Error('Некорректный тайл');
+            if (!data.byteLength || data.byteLength === BLANK_TILE.byteLength || data.byteLength > 4 * 1024 * 1024) throw Error('Некорректный тайл');
             info.loaded++;
             return data;
           }).catch(() => { info.failed++; return BLANK_TILE; }).finally(() => {
@@ -112,7 +117,7 @@
       const frame = await takeFrame();
       if (!frame || info.failed || !map.isSourceLoaded(ID)) throw Error('Не удалось получить кадр');
       info.total = info.loaded;
-      frame.tiles = info;
+      frame.tiles = { ...info, width: frame.width, height: frame.height };
       return frame;
     } finally {
       clearTimeout(timer);
@@ -127,5 +132,5 @@
       }
     }
   }
-  return { provider, plan, capture };
+  return { provider, plan, capture, printZoom };
 });

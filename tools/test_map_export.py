@@ -727,7 +727,7 @@ def run(pw, port):
     p.evaluate("MapExport.open()")
     wait_preview(p)
     limit = p.eval_on_selector('#mapExportLOD', 'el => Number(el.max)')
-    assert 2 <= limit < 12, limit
+    assert limit == 19, limit
     for z in (2, 3):
         p.eval_on_selector('#mapExportLOD', """(el, z) => {
             el.value = z; el.dispatchEvent(new Event('input'));
@@ -736,6 +736,27 @@ def run(pw, port):
         tiles = p.evaluate('MapExport.snapshotInfo().tiles')
         assert tiles and tiles['z'] == z and 0 < tiles['loaded'] <= 120, tiles
         assert p.evaluate("!map.getSource('geoloom-export-detail')")
+    # Keep the production tile queue and use perf.Recorder's mock network.
+    p.evaluate("""() => {
+        const original = readTile;
+        window.detailRequests = [];
+        readTile = (...args) => {
+            if (!args[3] && args[0].startsWith('17/')) detailRequests.push(args[0]);
+            return original(...args);
+        };
+        map.jumpTo({center:[12,43], zoom:14, pitch:0});
+    }""")
+    before = p.evaluate('[map.getCanvas().width, map.getCanvas().height]')
+    p.eval_on_selector('#mapExportLOD', """el => {
+        el.value = 17; el.dispatchEvent(new Event('input'));
+    }""")
+    p.wait_for_function('MapExport.snapshotInfo().ready', timeout=90000)
+    shot = p.evaluate('MapExport.snapshotInfo()')
+    assert shot['tiles'] and shot['tiles']['z'] == 17, shot
+    assert shot['tiles']['loaded'] > 120 and p.evaluate('detailRequests.length') > 120
+    assert shot['zoom'] == 14 and shot['width'] > before[0], shot
+    assert p.evaluate('[map.getCanvas().width, map.getCanvas().height]') == before
+    assert p.evaluate("!map.getSource('geoloom-export-detail')")
     p.evaluate('MapExport.close()')
 
     assert not errors, errors

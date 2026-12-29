@@ -100,10 +100,18 @@ test('LOD respects coverage, requested zoom and provider cap', () => {
   const { plan } = require('../app/export-tiles.js');
   const map = { getZoom: () => 4, coveringTiles({ maxzoom: z }) {
     assert.ok(z <= 4);
-    return Array(z === 4 ? 121 : 120).fill({ canonical: { z } });
+    return Array(z === 4 ? 1025 : 1024).fill({ canonical: { z } });
   }};
-  assert.deepEqual(plan(map, 19, 19), { z: 3, total: 120 });
+  assert.deepEqual(plan(map, 19, 19), { z: 3, total: 1024 });
   assert.equal(plan(map, 2, 19).z, 2);
   assert.equal(plan(map, 19, 1).z, 1);
   assert.equal(plan({ ...map, coveringTiles: () => [] }, 19, 19), null);
+});
+
+test('print detail covers both page axes with 256px XYZ tiles', () => {
+  const { printZoom } = require('../app/export-tiles.js');
+  const view = { clientWidth: 1600, clientHeight: 900 };
+  assert.equal(printZoom(14, view, {w: 3508, h: 2480}), 17);
+  assert.equal(printZoom(14, view, {w: 2480, h: 3508}), 17);
+  assert.equal(printZoom(14, view, {w: 800, h: 600}), 15);
 });
