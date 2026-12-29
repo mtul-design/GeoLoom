@@ -860,8 +860,11 @@ def ocean_and_place_height_flow(pw, url):
     assert page.evaluate("preferences.oceanSurface===true && [...document.querySelectorAll('[data-scene=\"ocean\"]')].every(e=>e.checked)")
     page.evaluate('preferences.oceanSurface=false; applyLayers()')
     assert page.evaluate("[...document.querySelectorAll('[data-scene=\"ocean\"]')].every(e=>!e.checked)")
+    page.evaluate('preferences.oceanSurface=true; applyLayers()')
     page.locator('#viewScene [data-scene-action="reset"]').click()
-    assert page.evaluate("preferences.oceanSurface===true && [...document.querySelectorAll('[data-scene=\"ocean\"]')].every(e=>e.checked)")
+    assert page.evaluate('''preferences.oceanSurface===false && preferences.terrain===true &&
+        preferences.space===true && preferences.cloudMode==='local' &&
+        [...document.querySelectorAll('[data-scene="ocean"]')].every(e=>!e.checked)''')
     page.keyboard.press('Escape')
     page.evaluate("map.jumpTo({center:[40.2,50.7],zoom:9,pitch:0,bearing:0})")
     page.wait_for_timeout(250)

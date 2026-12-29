@@ -1,6 +1,6 @@
 # GeoLoom
 
-**Основная локальная сборка GeoLoom 1.0.8-rc.1** · Код `60b4026` объединяет экспорт и слои `c41feea` с оптимизацией `ae43adb`. Рабочая ветка `main`, каталог `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization`.
+**GeoLoom 1.0.8-rc.2** · Настройки и обновления в `feature/settings-updates`. [Инструкция](docs/README.md). · Код `60b4026` объединяет экспорт и слои `c41feea` с оптимизацией `ae43adb`. Рабочая ветка `main`, каталог `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization`.
 
 Ярлык **GeoLoom** на рабочем столе открывает `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\GeoLoom\GeoLoom.exe`. Сборка использует ANGLE D3D11 и прежний профиль RC1 `%LOCALAPPDATA%\GeoLoom\UnifiedRC1`. Ключ `--safe` включает автоматический выбор графики, `--vulkan` запускает экспериментальный режим. [Версии и откат](docs/BACKLOG.md) · [Инструкции Desktop](docs/DESKTOP.md).
 
@@ -29,7 +29,7 @@
 Для сборки нужен Windows x64 и .NET 10 SDK; NuGet должен быть доступен при первой сборке. Подготовленные карты, шрифты и MapLibre уже включены в `app/`.
 
 ```powershell
-dotnet publish desktop/GeoLoom.csproj -c Release -r win-x64 --self-contained true -p:Version=1.0.8-rc.1 -o GeoLoom
+dotnet publish desktop/GeoLoom.csproj -c Release -r win-x64 --self-contained true -o GeoLoom
 .\GeoLoom\GeoLoom.exe
 ```
 

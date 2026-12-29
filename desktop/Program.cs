@@ -119,31 +119,33 @@ internal static class Program
         void PostUpdateState(string state, string message) {
             try { if (!form.IsDisposed) form.BeginInvoke(new Action(() => SendUpdateState(state, message))); } catch { }
         }
-        static bool IsAllowedAssetUrl(string url) {
-            return Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == "https" && u.Host == "github.com"
-                && u.AbsolutePath.StartsWith("/mtul-design/GeoLoom/releases/download/", StringComparison.Ordinal);
-        }
+        bool installingUpdate = false;
         async Task InstallUpdate(string version, string installerUrl, string checksumUrl, string releaseUrl) {
             try {
-                if (!IsAllowedAssetUrl(installerUrl) || !IsAllowedAssetUrl(checksumUrl))
-                    throw new InvalidOperationException("Недопустимый адрес файла обновления");
-                string safeVersion = Regex.Replace(version ?? "", "[^0-9A-Za-z._-]", "_");
-                if (safeVersion.Length == 0) safeVersion = "update";
-                PostUpdateState("downloading", "Скачивание установщика…");
-                HostLog("info", "Скачивание обновления", new { version, installerUrl, checksumUrl, releaseUrl });
+                string safeVersion = version;
+                PostUpdateState("downloading", "Загрузка данных выпуска…");
                 using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
                 http.DefaultRequestHeaders.UserAgent.ParseAdd("GeoLoom/" + appVersion);
+                using var release = JsonDocument.Parse(await http.GetStringAsync("https://api.github.com/repos/mtul-design/GeoLoom/releases/latest"));
+                var info = release.RootElement;
+                if (info.GetProperty("draft").GetBoolean() || info.GetProperty("prerelease").GetBoolean() ||
+                    info.GetProperty("html_url").GetString() != releaseUrl ||
+                    !info.GetProperty("assets").EnumerateArray().Any(a=>a.GetProperty("browser_download_url").GetString()==installerUrl) ||
+                    !info.GetProperty("assets").EnumerateArray().Any(a=>a.GetProperty("browser_download_url").GetString()==checksumUrl))
+                    throw new InvalidOperationException("Состав выпуска изменился. Проверьте обновления ещё раз.");
+                PostUpdateState("downloading", "Скачивание установщика…");
+                HostLog("info", "Скачивание обновления", new { version, installerUrl, checksumUrl, releaseUrl });
                 string shaText = await http.GetStringAsync(checksumUrl);
                 var match = Regex.Match(shaText, @"[0-9a-fA-F]{64}");
                 if (!match.Success) throw new InvalidOperationException("В файле .sha256 не найдена контрольная сумма");
                 string expected = match.Value.ToLowerInvariant();
-                string tempDir = Path.Combine(Path.GetTempPath(), "GeoLoom-Update");
+                string tempDir = Path.Combine(Path.GetTempPath(), "GeoLoom-Update", Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(tempDir);
                 string tempFile = Path.Combine(tempDir, "GeoLoom-Setup-" + safeVersion + ".exe");
                 PostUpdateState("downloading", "Загрузка установщика и проверка SHA-256…");
                 using (var resp = await http.GetAsync(installerUrl, HttpCompletionOption.ResponseHeadersRead)) {
                     if (!resp.IsSuccessStatusCode) throw new InvalidOperationException("HTTP " + (int)resp.StatusCode + " при загрузке установщика");
-                    if (resp.Content.Headers.ContentLength is > 300L * 1024 * 1024) throw new InvalidOperationException("Установщик слишком большой");
+                    if (resp.Content.Headers.ContentLength is > 1024L * 1024 * 1024) throw new InvalidOperationException("Установщик слишком большой");
                     await using var fs = File.Create(tempFile);
                     await using var stream = await resp.Content.ReadAsStreamAsync();
                     var buffer = new byte[81920];
@@ -151,7 +153,7 @@ internal static class Program
                     int read;
                     while ((read = await stream.ReadAsync(buffer, 0, buffer.Length)) > 0) {
                         total += read;
-                        if (total > 300L * 1024 * 1024) throw new InvalidOperationException("Установщик слишком большой");
+                        if (total > 1024L * 1024 * 1024) throw new InvalidOperationException("Установщик слишком большой");
                         await fs.WriteAsync(buffer, 0, read);
                     }
                 }
@@ -165,10 +167,17 @@ internal static class Program
                 long bytes = new FileInfo(tempFile).Length;
                 HostLog("info", "Обновление скачано и проверено", new { version, file = tempFile, sha256 = actual, bytes });
                 PostUpdateState("installing", "Устанавливаем GeoLoom " + version + "… Приложение закроется и перезапустится.");
-                string targetExe = Environment.ProcessPath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "GeoLoom", "GeoLoom.exe");
-                string ps = "$ErrorActionPreference='SilentlyContinue'; Wait-Process -Id " + Environment.ProcessId
-                    + " -ErrorAction SilentlyContinue; Start-Process -FilePath '" + tempFile.Replace("'", "''") + "' -ArgumentList '/S' -Wait; Start-Process -FilePath '"
-                    + targetExe.Replace("'", "''") + "'";
+                string targetExe = Environment.ProcessPath!;
+                string targetDir = Path.GetDirectoryName(targetExe)!;
+                // NSIS requires /D= as the last unquoted argument, including when the path contains spaces.
+                static string Quote(string value) => "'" + value.Replace("'", "''") + "'";
+                string ps = "$ErrorActionPreference='Stop'; Wait-Process -Id " + Environment.ProcessId
+                    + " -ErrorAction SilentlyContinue; $file=" + Quote(tempFile) + "; $exe=" + Quote(targetExe)
+                    + "; try { if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne " + Quote(actual)
+                    + ") { throw 'SHA-256' }; $setup=Start-Process -FilePath $file -ArgumentList "
+                    + Quote("/S /D=" + targetDir) + " -PassThru -Wait; if ($setup.ExitCode -ne 0) {throw $setup.ExitCode} }"
+                    + " catch { Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.MessageBox]::Show('Обновление не установлено. Закройте другие окна GeoLoom и повторите проверку.', 'GeoLoom') };"
+                    + " if (Test-Path -LiteralPath $exe) { Start-Process -FilePath $exe -WorkingDirectory " + Quote(targetDir) + " }";
                 string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(ps));
                 Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand " + encoded) {
                     UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden
@@ -178,12 +187,13 @@ internal static class Program
                 try { form.BeginInvoke(new Action(() => form.Close())); } catch { }
             } catch (Exception ex) {
                 HostLog("error", "Ошибка установки обновления", new { message = ex.Message });
+                installingUpdate=false;
                 PostUpdateState("error", ex.Message);
             }
         }
         Application.ThreadException += (_, e) => HostLog("error", "Необработанная ошибка интерфейса", new { message = e.Exception.Message, stack = e.Exception.StackTrace });
         AppDomain.CurrentDomain.UnhandledException += (_, e) => HostLog("error", "Необработанное исключение", new { message = (e.ExceptionObject as Exception)?.Message ?? String.Empty });
-        HostLog("info", "Запуск приложения", new { qa, version = appFullVersion, channel = "desktop-vulkan", framework = Environment.Version.ToString() });
+        HostLog("info", "Запуск приложения", new { qa, version = appFullVersion, channel = "desktop", framework = Environment.Version.ToString() });
         void SetLowMemory(bool want) {
             if (core == null || lowMemory == want) return;
             lowMemory = want;
@@ -249,10 +259,10 @@ internal static class Program
                 };
                 if(qa) samples.Start();
                 // The public installer targets the stable desktop installation.
-                bool canInstall = false;
+                bool canInstall = !qa && Environment.ProcessPath != null;
                 string hostInfoScript = "window.__geoLoomAppInfo=" + JsonSerializer.Serialize(new {
                     version = appVersion, fullVersion = appFullVersion, revision = appFullVersion.Contains('+') ? appFullVersion.Split('+')[1] : "",
-                    channel = "desktop-vulkan", profile, backend, qaQuality = args.Contains("--low") ? "low" : args.Contains("--medium") ? "medium" : "high",
+                    channel = "desktop", profile, backend, qaQuality = args.Contains("--low") ? "low" : args.Contains("--medium") ? "medium" : "high",
                     repo = "mtul-design/GeoLoom", host = true, terrainTest, canInstall, sessionArchive = true, cacheBudgetMB = budget
                 }) + ";";
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(hostLoggerScript + "\n" + hostInfoScript);
@@ -402,8 +412,26 @@ internal static class Program
                             string installerUrl=data.RootElement.TryGetProperty("installerUrl",out var iu)&&iu.ValueKind==JsonValueKind.String?iu.GetString():"";
                             string checksumUrl=data.RootElement.TryGetProperty("checksumUrl",out var cu)&&cu.ValueKind==JsonValueKind.String?cu.GetString():"";
                             string releaseUrl=data.RootElement.TryGetProperty("releaseUrl",out var ru)&&ru.ValueKind==JsonValueKind.String?ru.GetString():"";
-                            HostLog("info", "Получен запрос установки обновления", new { version, installerUrl, checksumUrl, releaseUrl });
-                            _ = Task.Run(()=>InstallUpdate(version,installerUrl,checksumUrl,releaseUrl));
+                            if(installingUpdate)return;
+                            string tag = releaseUrl.EndsWith("/v"+version,StringComparison.Ordinal) ? "v"+version : version;
+                            const string root = "https://github.com/mtul-design/GeoLoom/releases/";
+                            string asset = root+"download/"+tag+"/GeoLoom-Setup-"+version;
+                            if (!Regex.IsMatch(version, @"^\d+\.\d+\.\d+\z") ||
+                                !Version.TryParse(version, out var next) || !Version.TryParse(appVersion.Split('-')[0], out var current) ||
+                                next < current || (next == current && !appVersion.Contains('-')) ||
+                                releaseUrl != root+"tag/"+tag || installerUrl != asset+".exe" || checksumUrl != asset+".sha256") {
+                                SendUpdateState("error","Недопустимая версия или адрес установки."); return;
+                            }
+                            if(Process.GetProcessesByName("GeoLoom").Length>1){
+                                SendUpdateState("error","Закройте остальные окна GeoLoom и повторите проверку.");return;
+                            }
+                            installingUpdate=true;
+                            if(MessageBox.Show(form,"Сохраните изменения перед установкой. GeoLoom "+version+
+                                " заменит текущую сборку и обновит ярлыки Windows. После проверки SHA-256 приложение перезапустится. Продолжить?",
+                                "Обновление GeoLoom",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){
+                                installingUpdate=false;SendUpdateState("available","");return;
+                            }
+                            await InstallUpdate(version,installerUrl,checksumUrl,releaseUrl);
                             return;
                         }
                     } catch(Exception){ HostLog("warn","Некорректное сообщение страницы"); }

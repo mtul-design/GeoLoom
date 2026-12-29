@@ -82,7 +82,7 @@ const rowCache=new WeakMap();
 function rowMetrics(r){
  const ms=r.kind==='pin'?rowMeasurements(r):[];
  const measSig=ms.map(m=>m.typeId+':'+m.value).join('|');
- const key=measSig+'|'+(typeOf(r.typeId)?.name||'')+'|'+(options.units||'metric')+'|'+(options.notation||'decimal');
+ const key=measSig+'|'+(typeOf(r.typeId)?.name||'')+'|'+(options.units||'metric')+'|'+(options.notation||'decimal')+'|'+options.precision;
  const cached=rowCache.get(r);
  if(cached&&cached.key===key)return cached;
  const kind=kindLabel(r),m={key,kind,sub:'',search:'',extra:''};
@@ -834,8 +834,19 @@ window.addEventListener('keydown',e=>{
  if(libView==='organizer'){e.preventDefault();e.stopImmediatePropagation();closeOrganizer();return}
 },true);
 const toggles={city:['cities'],line:['borders']};
-let preferences={};
-try{Object.assign(preferences,JSON.parse(localStorage[layerKey]))}catch{}
+const defaultScene={terrain:true,space:true,cloudMode:'local',oceanSurface:false};
+function defaultLayerSettings(){
+ return {...defaultScene,base:'satellite',satelliteMode:'esri',modeVersion:2,osmEnabled:true,contours:true,
+  city:true,line:true,water:true,mine:true,fontSize:'12',
+  pinned:['satellite','osm','osmOverlay','city','line','water','contours','opentopo','worldcover','night',
+   'temp2m','temp850','temp500','temp250','wind10m','wind850','wind250'],
+  weather:{model:'ifs025',step:'6',run:'',layers:{temp2m:false,temp850:false,temp500:false,temp250:false,wind10m:false,wind850:false,wind250:false}}}
+}
+let preferences=defaultLayerSettings();
+try{
+ const stored=JSON.parse(localStorage.getItem(layerKey));
+ if(stored&&typeof stored==='object'&&!Array.isArray(stored))preferences=stored
+}catch{}
 if(!['sentinel','esri','both'].includes(preferences.satelliteMode))preferences.satelliteMode='sentinel';
 preferences.modeVersion=2;
 // Older versions stored city label size in application settings.

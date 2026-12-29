@@ -1,4 +1,4 @@
-const defaultOptions={cacheLimit:'500',airQuality:'2',visibilityKm:'50',graphicsQuality:'medium',detailFactor:'0',startup:'last',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true};
+const defaultOptions={cacheLimit:'500',airQuality:'2',visibilityKm:'50',graphicsQuality:'medium',detailFactor:'1',precision:'4',updateFrequency:'daily',startup:'last',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true};
 // Graphics presets control LOD detail, terrain mesh subdivisions, sky resolution and raster tile LOD.
 const graphicsPresets={
  low:{lodBias:-.45,lodDrop:1.45,ringNearRho:.14,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:24,skyDpr:1,zoomTileSize:512,restTileSize:512,reserveBytes:8*1024*1024,hdReserveBytes:12*1024*1024,detailFactor:0},
@@ -10,7 +10,7 @@ try{const saved=JSON.parse(localStorage.geoOptions||'{}');savedOptions=saved;
  for(const k of Object.keys(defaultOptions))if(Object.hasOwn(saved,k))options[k]=saved[k]}catch(error){
  if(typeof logIssue==='function')logIssue('storage','Настройки приложения повреждены: '+error.message,error,{key:'geoOptions'})
 }
-if(!Object.hasOwn(savedOptions,'detailFactor'))options.detailFactor=String(graphicsPreset().detailFactor||0);
+if(Object.hasOwn(savedOptions,'graphicsQuality')&&!Object.hasOwn(savedOptions,'detailFactor'))options.detailFactor=String(graphicsPreset().detailFactor||0);
 // Preserve the previous layer preference until the first settings save.
 try{
  const legacy=JSON.parse(localStorage['geo.layers']||'{}').airQuality;
@@ -90,13 +90,37 @@ function sexagesimal(p){
 function rememberView(){
  try{localStorage.geoView=JSON.stringify({center:map.getCenter().wrap().toArray(),zoom:map.getZoom(),pitch:map.getPitch(),bearing:map.getBearing()})}catch{}
 }
+function decimalCoordinates(p,precision){
+ const digits=['2','4','6'].includes(precision)?Number(precision):4;
+ return p[1].toFixed(digits)+'°, '+p[0].toFixed(digits)+'°'
+}
+function refreshSettingsHints(){
+ const dms=$('notation').value==='dms',sample=[37.617312,55.755826];
+ $('precisionRow').hidden=dms;
+ $('coordSample').textContent=dms?sexagesimal(sample):decimalCoordinates(sample,$('precision').value);
+ $('qualityHint').textContent={
+  low:'Меньше нагрузка на видеокарту. Подходит для ноутбуков.',
+  medium:'Баланс плавности и чёткости карты.',
+  high:'Более чёткий рельеф. Загружается больше данных.'
+ }[$('graphicsQuality').value]
+}
+function jumpToPreference(section){
+ const page=section.closest('.prefsPage');
+ for(const item of document.querySelectorAll('#prefsScroll .prefsPage'))item.hidden=item!==page;
+ for(const btn of $('prefsNav').querySelectorAll('button')){
+  const active=btn.getAttribute('aria-controls')===page.id;
+  btn.setAttribute('aria-current',String(active));
+  if(active)$('prefsCategory').value=btn.dataset.section
+ }
+ $('prefsScroll').scrollTop=0
+}
 function fillSettings(data,theme){
  $('appearance').value=theme;
  for(const k of Object.keys(defaultOptions)){
   const el=$(k);if(!el)continue;el[el.type==='checkbox'?'checked':'value']=data[k]
  }
  syncDetailControl(Number(data.detailFactor));
- showCacheLimit()
+ showCacheLimit();refreshSettingsHints()
 }
 function applyGraphics(){
  if(typeof map==='undefined'||!map?.style?._loaded)return;
@@ -133,10 +157,23 @@ function openSettings(focusId){
   'В браузере лимит действует на локальные снимки и погоду. Общий сетевой кэш доступен в приложении Windows.';
  if(typeof updateCacheStatus==='function')updateCacheStatus();
  $('options').showModal();
- if(focusId)$(focusId).focus()
+ jumpToPreference($('generalPrefs'));
+ if(focusId){const el=$(focusId);jumpToPreference(el.closest('section'));el.focus()}
 }
 function setupSettings(){
  setupDetailControl();
+ const category=document.createElement('select');
+ category.id='prefsCategory';
+ category.setAttribute('aria-label','Раздел настроек');
+ for(const btn of $('prefsNav').querySelectorAll('button')){
+  category.add(new Option(btn.textContent.trim(),btn.dataset.section));
+  btn.onclick=()=>jumpToPreference($(btn.dataset.section))
+ }
+ category.onchange=()=>jumpToPreference($(category.value));
+ $('prefsNav').append(category);
+ $('settingsForm').addEventListener('change',refreshSettingsHints);
+ $('detailReset').onclick=()=>syncDetailControl(detailDefault());
+ $('cancelSettings').onclick=()=>$('options').close();
  $('cacheLimit').oninput=showCacheLimit;
  $('closeOptions').onclick=()=>{syncDetailControl();$('options').close()};
  $('options').addEventListener('close',()=>syncDetailControl());

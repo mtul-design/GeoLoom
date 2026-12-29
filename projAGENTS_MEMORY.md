@@ -1,5 +1,7 @@
 # Project agent memory
 
+**RC2 · 29 декабря 2026.** Ветка `feature/settings-updates` добавляет окно настроек, персональные значения по умолчанию и проверку стабильных выпусков. [Порядок работы](README.md). Профиль `UnifiedRC1` сохранён.
+
 ## Project overview
 
 - GeoLoom — настольный атлас Windows: глобус и подложки EOX Sentinel-2 2016, Esri World Imagery и OpenStreetMap, 3D-рельеф Mapzen/Mapterhorn с плоским морем и видимостью глубин, звёздное небо и атмосферные слои, библиотека меток/путей GeoJSON.

@@ -421,7 +421,7 @@ function findPlaces(text){
 }
 function goDon(){map.flyTo({center:[40.2,50.7],zoom:5.35,duration:1450,pitch:0,bearing:0})}
 $('plus').onclick=()=>map.zoomIn();$('minus').onclick=()=>map.zoomOut();$('north').onclick=()=>map.resetNorthPitch();
-function format(p){if(options.notation==='dms')return sexagesimal(p);return p[1].toFixed(4)+'°, '+p[0].toFixed(4)+'°'}
+function format(p){if(options.notation==='dms')return sexagesimal(p);return decimalCoordinates(p,options.precision)}
 function fmtAlt(m){
  if(!Number.isFinite(m))return '—';
  if(Math.abs(m)>=10000)return (m/1000).toLocaleString('ru-RU',{maximumFractionDigits:1})+' км';

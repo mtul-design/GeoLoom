@@ -101,8 +101,9 @@
 #layers #sourcesBtn:hover{text-decoration:underline;background:transparent}
 
 /* ---------- Library ---------- */
-#layerLibrary.lui-library{width:min(1400px,calc(100vw - 32px));height:min(900px,calc(100dvh - 32px));max-width:none;max-height:none;padding:0;border:0;background:transparent;color:var(--text);overflow:visible;border-radius:22px;margin:auto;box-shadow:none}
-#layerLibrary.lui-library::backdrop{background:rgba(3,9,6,.58);backdrop-filter:blur(6px) saturate(.85)}
+#layerLibrary.lui-library,dialog#options{width:min(1400px,calc(100vw - 32px));height:min(900px,calc(100dvh - 32px));border-radius:22px}
+#layerLibrary.lui-library{max-width:none;max-height:none;padding:0;border:0;background:transparent;color:var(--text);overflow:visible;border-radius:22px;margin:auto;box-shadow:none}
+#layerLibrary.lui-library::backdrop,dialog#options::backdrop{background:rgba(3,9,6,.58);backdrop-filter:blur(6px) saturate(.85)}
 .lui-shell{width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--surface);border:1px solid var(--panel-border);border-radius:22px;box-shadow:var(--panel-shadow);animation:luiLibIn .22s cubic-bezier(.2,.7,.2,1)}
 @keyframes luiLibIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
 .lui-lib-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 16px 9px 22px}
@@ -213,7 +214,7 @@
 
 
 @media(max-width:920px){
- #layerLibrary.lui-library{width:calc(100vw - 12px);height:calc(100dvh - 12px);border-radius:16px}
+ #layerLibrary.lui-library,dialog#options{width:calc(100vw - 12px);height:calc(100dvh - 12px);border-radius:16px}
  .lui-shell{border-radius:16px}
  .lui-lib-head{padding:11px 8px 7px 12px;gap:8px}
  .lui-mark{width:34px;height:34px;border-radius:10px}

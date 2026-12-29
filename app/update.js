@@ -2,7 +2,10 @@
 // Update check against GitHub Releases and installer handoff to the desktop host.
 const UPDATE_REPO='mtul-design/GeoLoom';
 const experimentalChannel=window.__geoLoomAppInfo?.channel==='desktop-vulkan';
-const UPDATE_FALLBACK_VERSION='1.0.7';
+const UPDATE_LAST='geo.update.lastSuccess';
+function lastCheck(){try{return Number(localStorage.getItem(UPDATE_LAST))||0}catch{return 0}}
+function installBusy(){return ['downloading','verifying','installing'].includes(updateState.status)}
+const UPDATE_FALLBACK_VERSION='1.0.8-rc.2';
 let updateInfo=window.__geoLoomAppInfo||null;
 let updateState={status:'idle',current:updateInfo?.version||UPDATE_FALLBACK_VERSION,latest:null,release:null,error:'',message:'',install:null};
 let updateChecking=false;
@@ -10,15 +13,22 @@ let updateChecking=false;
 function updateVersion(){return String(updateInfo?.version||updateInfo?.fullVersion?.split('+')[0]||UPDATE_FALLBACK_VERSION).replace(/^v/i,'')}
 function updateFullVersion(){return updateInfo?.fullVersion||updateVersion()}
 function compareVersions(a,b){
- const pa=String(a||'').replace(/^v/i,'').split('-')[0].split('.').map(n=>parseInt(n,10)||0);
- const pb=String(b||'').replace(/^v/i,'').split('-')[0].split('.').map(n=>parseInt(n,10)||0);
- for(let i=0;i<Math.max(pa.length,pb.length);i++){
-  const d=(pa[i]||0)-(pb[i]||0);if(d)return d>0?1:-1
+ const parse=v=>String(v).replace(/^v/i,'').split('+')[0].split(/-(.*)/);
+ const [x,xpre]=parse(a),[y,ypre]=parse(b);
+ for(const [left,right,pre] of [[x,y,false],[xpre,ypre,true]]){
+  if(left===right)continue;
+  if(left===undefined||right===undefined)return left===undefined?1:-1;
+  const l=left.split('.'),r=right.split('.');
+  for(let i=0;i<Math.max(l.length,r.length);i++){
+   if(l[i]===r[i])continue;
+   if(i>=l.length||i>=r.length)return i>=l.length?-1:1;
+   const ln=/^\d+$/.test(l[i]),rn=/^\d+$/.test(r[i]);
+   if(pre&&ln!==rn)return ln?-1:1;
+   if(ln&&rn){if(+l[i]!==+r[i])return +l[i]>+r[i]?1:-1}
+   else return l[i]>r[i]?1:-1
+  }
  }
  return 0
-}
-function updateSafeUrl(url){
- try{const u=new URL(url);return u.protocol==='https:'&&((u.hostname==='github.com'&&u.pathname.startsWith('/'+UPDATE_REPO+'/releases/'))||u.hostname==='api.github.com')}catch{return false}
 }
 function updateAboutLabel(){
  const cur=updateVersion();
@@ -39,14 +49,16 @@ function updateRender(){
  if(!st)return;
  const setStatus=(text,isError)=>{st.textContent=text;st.classList.toggle('error',!!isError)};
  if(experimentalChannel){
-  if(meta)meta.textContent+=' · экспериментальный канал · профиль '+updateInfo.profile;
-  setStatus('Desktop Vulkan обновляется отдельной сборкой. Установщик стабильной версии не применяется.');
-  if(panel)panel.hidden=true;
-  const check=document.getElementById('updateCheck');
-  if(check)check.hidden=true;
+  if(meta)meta.textContent+=' · '+updateInfo.profile;
+  setStatus('Для экспериментальной версии используется отдельный канал.');
+  document.getElementById('updateCheck').hidden=true;
   return
  }
+ const last=document.getElementById('updateLast');
+ if(last)last.textContent=lastCheck()?'Последняя успешная проверка · '+new Date(lastCheck()).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'}):'';
+ if(meta&&updateInfo?.host)meta.textContent='Сборка '+ver+(updateInfo.revision?'+'+updateInfo.revision.slice(0,8):'')+(updateInfo.backend?' · '+updateInfo.backend:'');
  const latest=updateState.latest;
+ document.querySelector('#prefsNav [data-section="aboutApp"]')?.classList.toggle('hasUpdate',updateState.status==='available');
  if(updateState.status==='checking'){
   setStatus('Проверка обновлений на GitHub…');
  }else if(updateState.status==='available'&&latest){
@@ -55,7 +67,7 @@ function updateRender(){
   const newer=compareVersions(ver,latest.version)>0;
   setStatus(newer?'Установлена '+ver+' · последний релиз на GitHub: '+latest.version:'Установлена последняя версия: '+ver);
  }else if(updateState.status==='error'){
-  setStatus('Не удалось проверить обновления'+(updateState.error?': '+updateState.error:''),true);
+  setStatus((updateState.install?'Не удалось установить обновление':'Не удалось проверить обновления')+(updateState.error?': '+updateState.error:''),true);
  }else if(updateState.status==='installing'){
   setStatus(updateState.message||'Установка обновления…',false);
  }else if(updateState.status==='downloading'){
@@ -65,34 +77,52 @@ function updateRender(){
  }else if(updateState.status==='ready'){
   setStatus(updateState.message||'Установщик готов',false);
  }else if(updateState.status==='idle'){
-  setStatus('Проверка обновлений ещё не выполнялась.');
+  setStatus(lastCheck()?'Проверить наличие новой версии можно вручную.':'Проверка обновлений ещё не выполнялась.');
  }
- const showPanel=updateState.status==='available'&&latest;
+ const showPanel=(updateState.status==='available'||updateState.status==='error')&&latest&&compareVersions(latest.version,ver)>0;
  if(panel)panel.hidden=!showPanel;
  if(showPanel&&latest){
   if(title)title.textContent='GeoLoom '+latest.version;
-  if(notes)notes.textContent=updateReleaseNotes(latest.notes);
+  if(notes)notes.textContent=updateReleaseNotes(latest.notes)+(!latest.installer||!latest.checksum?'\nДля установки не хватает файла выпуска или контрольной суммы. Откройте страницу выпуска.':'');
   if(link){
-   link.href=updateSafeUrl(latest.html_url)?latest.html_url:'https://github.com/'+UPDATE_REPO+'/releases';
+   link.href=latest.html_url;
    link.textContent='Открыть релиз на GitHub';
   }
   if(installBtn){
-   const canAuto=updateInfo?.canInstall!==false&&!!(latest.installer&&latest.checksum);
+   const canAuto=updateInfo?.canInstall===true&&!!(latest.installer&&latest.checksum);
    installBtn.hidden=!canAuto;
    installBtn.disabled=!canAuto||updateChecking||updateState.status!=='available';
    installBtn.textContent=latest.installer?'Скачать и установить':'Установщик не приложен'
   }
  }
  const checkBtn=document.getElementById('updateCheck');
- if(checkBtn){checkBtn.disabled=updateChecking;checkBtn.textContent=updateChecking?'Проверка…':'Проверить обновления'}
- if(typeof logEvent==='function'&&updateState.status!=='idle'){/* events are logged at transitions */}
+ if(checkBtn){checkBtn.disabled=updateChecking||installBusy();checkBtn.textContent=updateChecking?'Проверка…':'Проверить обновления'}
+
 }
 function updateNotify(text,key){
  try{if(typeof notify==='function')notify(text,key||'update')}catch{}
 }
+function parseRelease(rel){
+  const tag=String(rel.tag_name||rel.name||'').trim();
+  const version=tag.replace(/^v/i,'');
+  if(!/^v?\d+\.\d+\.\d+$/.test(tag)||rel.draft||rel.prerelease)throw Error('ожидался стабильный выпуск GeoLoom');
+  const assets=Array.isArray(rel.assets)?rel.assets:[];
+  const releases='https://github.com/'+UPDATE_REPO+'/releases/';
+  const asset=ext=>{
+   const name='GeoLoom-Setup-'+version+'.'+ext;
+   return assets.find(a=>a?.name===name&&a.browser_download_url===releases+'download/'+tag+'/'+name)
+  };
+  const installer=asset('exe'),checksum=asset('sha256');
+  return {
+   version,tag,html_url:releases+'tag/'+tag,
+   published_at:rel.published_at||'',notes:rel.body||'',
+   installer:installer?{name:installer.name,url:installer.browser_download_url,size:installer.size||0}:null,
+   checksum:checksum?{name:checksum.name,url:checksum.browser_download_url,size:checksum.size||0}:null
+  };
+}
 async function checkForUpdates(manual=false){
- if(experimentalChannel||updateChecking)return updateState;
- updateChecking=true;updateState.status='checking';updateRender();
+ if(experimentalChannel||updateChecking||installBusy())return updateState;
+ updateState.install=null;updateState.latest=null;updateChecking=true;updateState.status='checking';updateRender();
  if(typeof logEvent==='function')logEvent('debug','update','Проверка обновлений GitHub',{current:updateVersion(),manual});
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
  try{
@@ -104,18 +134,12 @@ async function checkForUpdates(manual=false){
   if(res.status===403||res.status===429){throw Error('лимит запросов GitHub API исчерпан, попробуйте позже')}
   if(!res.ok)throw Error('GitHub API HTTP '+res.status);
   const rel=await res.json();
-  const tag=String(rel.tag_name||rel.name||'').trim();
-  const version=tag.replace(/^v/i,'');
-  if(!version)throw Error('в ответе GitHub нет тега версии');
-  const assets=Array.isArray(rel.assets)?rel.assets:[];
-  const installer=assets.find(a=>a&&/^GeoLoom-Setup-.*\.exe$/i.test(String(a.name||''))&&updateSafeUrl(a.browser_download_url));
-  const checksum=assets.find(a=>a&&a.name&&installer&&String(a.name)===String(installer.name).replace(/\.exe$/i,'.sha256')&&updateSafeUrl(a.browser_download_url));
-  const latest={
-   version,tag,html_url:updateSafeUrl(rel.html_url)?rel.html_url:'https://github.com/'+UPDATE_REPO+'/releases/tag/'+encodeURIComponent(tag),
-   published_at:rel.published_at||'',notes:rel.body||'',
-   installer:installer?{name:installer.name,url:installer.browser_download_url,size:installer.size||0}:null,
-   checksum:checksum?{name:checksum.name,url:checksum.browser_download_url,size:checksum.size||0}:null
-  };
+  const latest=parseRelease(rel);
+  try{
+   const assets=[latest.installer,latest.checksum].filter(Boolean).map(a=>({name:a.name,browser_download_url:a.url,size:a.size}));
+   localStorage.setItem('geo.update.release',JSON.stringify({tag_name:latest.tag,body:updateReleaseNotes(latest.notes),assets}));
+   localStorage.setItem(UPDATE_LAST,String(Date.now()))
+  }catch{}
   updateState.latest=latest;updateState.release=rel;updateState.error='';
   if(compareVersions(latest.version,updateVersion())>0){
    updateState.status='available';updateState.message='';
@@ -125,7 +149,7 @@ async function checkForUpdates(manual=false){
   }else{
    updateState.status='current';updateState.message='';
    if(typeof logEvent==='function')logEvent('info','update','Обновления не требуются',{current:updateVersion(),latest:latest.version});
-   if(manual)updateNotify('Установлена последняя версия GeoLoom '+updateVersion(),'update')
+   if(manual)updateNotify('Новых версий нет','update')
   }
  }catch(error){
   const msg=error?.name==='AbortError'?'истекло время ожидания GitHub API':(error?.message||String(error));
@@ -138,7 +162,7 @@ async function checkForUpdates(manual=false){
  return updateState
 }
 function updateInstall(){
- if(updateInfo?.canInstall===false)return;
+ if(updateInfo?.canInstall!==true)return;
  const latest=updateState.latest;
  if(!latest||updateState.status!=='available')return;
  if(!latest.installer||!latest.checksum){
@@ -149,7 +173,7 @@ function updateInstall(){
  const payload={type:'updateInstall',version:latest.version,installerUrl:latest.installer.url,checksumUrl:latest.checksum.url,releaseUrl:latest.html_url};
  if(typeof logEvent==='function')logEvent('info','update','Запрошена установка обновления',payload);
  if(window.chrome?.webview?.postMessage){
-  updateState.status='downloading';updateState.message='Скачивание установщика…';updateRender();
+  updateState.install=latest.version;updateState.status='downloading';updateState.message='Скачивание установщика…';updateRender();
   try{window.chrome.webview.postMessage(payload)}catch(error){
    updateState.status='error';updateState.error=error?.message||String(error);updateRender();
    if(typeof logIssue==='function')logIssue('update','Не удалось передать запрос установки: '+(error?.message||error),error,payload);updateRender()
@@ -181,7 +205,19 @@ function initUpdate(){
  if(install)install.addEventListener('click',updateInstall);
  updateRender();
  if(typeof logEvent==='function')logEvent('info','update','Версия приложения '+updateFullVersion(),{version:ver,host:!!updateInfo?.host});
- checkForUpdates(false);
+ const frequency=typeof options==='undefined'?'daily':options.updateFrequency;
+ const age=Date.now()-lastCheck();
+ if(experimentalChannel)return;
+ if(frequency!=='startup'&&age>=0&&age<86400000){
+  try{
+   const cached=parseRelease(JSON.parse(localStorage.getItem('geo.update.release')));
+   updateState.latest=cached;
+   updateState.status=compareVersions(cached.version,ver)>0?'available':'current';
+   updateRender();
+   return
+  }catch{/* A missing or invalid cache requires a fresh check. */}
+ }
+ if(frequency!=='manual')checkForUpdates(false);
 }
 if(typeof document!=='undefined'){
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initUpdate,{once:true});

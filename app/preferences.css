@@ -1,0 +1,80 @@
+/* Modal dimensions shared with the layer library. All colours are scoped to this dialog. */
+#options{
+ --bg:#f4f2ee;--surface:#fff;--raised:#f1eee9;--text:#28231f;--muted:#75695e;--rule:#eae5df;
+ --selected:#e8dfd4;--hot:#b64a00;--action:#b54908;--ink:#fff;
+ max-width:none;max-height:none;inset:0;margin:auto;padding:0;
+ background:var(--bg);color:var(--text);border:1px solid var(--panel-border);box-shadow:var(--panel-shadow);overflow:hidden;
+}
+:root[data-theme=dark] #options{
+ --bg:#100e0d;--surface:#1b1816;--raised:#26211e;--text:#faf7f4;--muted:#baaea4;--rule:#2c2622;
+ --selected:#302721;--hot:#ff984b;--action:#ff9e50;--ink:#201308;
+}
+
+#settingsForm{width:min(950px,95%);margin:auto;height:100%;padding:clamp(16px,4vh,44px) 0 18px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:18px;font:14px/1.5 var(--ui)}
+#options .prefsTitle{display:flex;align-items:center;gap:9px}
+#options h2{color:inherit;font:600 25px/1.25 var(--ui);letter-spacing:-.7px;margin:0}
+#options button{border-radius:11px;color:inherit;font-weight:500;min-height:36px}
+#options button:hover{background:var(--raised)}
+#options svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#options :focus-visible{outline:2px solid var(--hot);outline-offset:1px}
+#options #closeOptions:focus:not(:hover){outline:none}
+.prefsLayout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:32px;min-height:0}
+#prefsNav,#prefsScroll{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--selected) transparent;overscroll-behavior:contain;padding:4px}
+#prefsNav button{justify-content:flex-start;gap:12px;width:100%;margin-bottom:4px;padding:12px 14px;white-space:nowrap;font-size:13px;font-weight:500}
+#prefsNav svg{color:var(--muted)}
+#prefsNav [aria-current=true],#prefsNav [aria-current=true]:hover{background:var(--selected);font-weight:600}
+#prefsNav [aria-current=true] svg{color:var(--text)}
+#prefsNav [data-section=aboutApp].hasUpdate:after{content:"";width:7px;height:7px;border-radius:50%;background:var(--hot);margin-left:auto}
+#prefsScroll{padding-right:10px;overflow-x:hidden}
+#prefsScroll section{margin:0 0 18px}
+#prefsScroll section:last-child{margin:0}
+#prefsScroll h3{margin:0 0 6px 4px;border:0;padding:0;font:500 12px/1.5 var(--ui);color:var(--muted)}
+.prefsCard{padding:4px 16px;background:var(--surface);border-radius:18px}
+#prefsScroll label,.about-row{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;border-radius:0;margin:0;padding:6px 0;font-weight:500}
+#prefsScroll label+label{border-top:1px solid var(--rule)}
+#prefsScroll label:hover{background:none}
+#prefsScroll select{width:auto;max-width:60%;min-width:0;font-size:13px;font-weight:400;text-align:right;background:var(--surface);color:var(--muted);border:0;cursor:pointer;padding:6px 2px}
+#prefsScroll select:hover{color:var(--hot)}
+#prefsScroll input[type=checkbox]{appearance:none;display:block;position:relative;flex:none;width:36px;height:21px;border:0;border-radius:20px;background:color-mix(in srgb,var(--muted) 50%,var(--surface));cursor:pointer;margin:0}
+#prefsScroll input[type=checkbox]:checked{background:var(--action)}
+#prefsScroll input[type=checkbox]:after{content:"";position:absolute;inset:3px auto auto 3px;width:15px;height:15px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002}
+#prefsScroll input[type=checkbox]:checked:after{left:18px}
+#prefsScroll small{font-size:12px;line-height:1.5;margin:2px 0 9px;color:var(--muted);overflow-wrap:anywhere}
+#prefsScroll .prefsCard>small:first-child{padding-top:10px}
+#prefsScroll input[type=range]{accent-color:var(--hot);cursor:pointer}
+#prefsScroll output{color:var(--hot);font:500 13px var(--mono)}
+#options #detailCtl{margin:12px -4px 0;padding:4px 14px 8px;background:var(--raised);border-radius:14px}
+#detailCtl input{width:100%;margin:0}
+#prefsScroll #detailCtl label{min-height:38px}
+#detailCtl #detailValue{font-size:16px}
+.rangeEnds{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted);padding:0 6px}
+#prefsScroll button{color:var(--hot);font-size:13px;padding:6px 10px}
+#prefsScroll .actions{position:static;background:none}
+#prefsScroll #resetScene{width:auto;margin:4px 0}
+#prefsScroll .about-row{border-top:1px solid var(--rule);padding:14px 0;flex-wrap:wrap}
+#prefsScroll #updateCheck,#prefsScroll #logsOpen,#prefsScroll #clearCache{border-radius:24px;padding:8px 14px;background:var(--selected);color:var(--text);border:0}
+#prefsScroll #updateStatus.error{color:var(--danger)}
+#prefsScroll #updatePanel{overflow-wrap:anywhere;background:var(--raised);border:none;border-radius:12px}
+#settingsForm>.actions{position:static;background:none;display:flex;justify-content:flex-end;align-items:center;gap:10px;margin:0 10px 0 276px;padding:0}
+#settingsForm>.actions button{font-size:13px;padding:9px 16px;border-radius:24px}
+#options #defaults{margin-right:auto;color:var(--muted);padding-left:4px}
+#options button[type=submit]{background:var(--action);color:var(--ink);font-weight:600;padding-inline:22px}
+#options button[type=submit]:hover{filter:brightness(1.08)}
+#prefsNav select{display:none}
+@media(max-width:740px),(max-height:460px){
+ #settingsForm{padding:10px 0;gap:8px}
+ .prefsLayout{grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr);gap:6px}
+ #prefsNav{display:flex;gap:4px;scrollbar-width:none}
+ #prefsNav button{display:none}
+ #prefsNav select{display:block;width:100%;border-radius:10px;background:var(--selected);color:var(--text);padding:8px 12px;font-size:14px}
+ #prefsScroll{padding:4px}
+ #options h2{font-size:21px}
+ #settingsForm>.actions{margin:0 4px;gap:4px}
+ #settingsForm>.actions button,#options button[type=submit]{padding:6px 10px;font-size:12px}
+}
+@media(max-width:480px){
+ #prefsScroll label:has(select){flex-wrap:wrap;gap:2px}
+ #prefsScroll select{max-width:100%}
+ #options #defaults{max-width:90px}
+ #options #detailReset{font-size:11px;padding:4px}
+}
