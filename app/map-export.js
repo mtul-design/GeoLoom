@@ -1426,18 +1426,26 @@
   // ---------- mandatory full-width attribution footer ----------
   function layoutAttribution(c, F, text, st = STYLES.clean) {
     if (!text) return null;
-    const family = st.legend.bodyFont || SANS, padX = 2.6, padY = 1.5, w = F.w;
-    let size = 2.25, lines, lineH, h;
+    const family = st.legend.bodyFont || SANS, padX = 3.2, padY = 2, w = F.w;
+    let size = 1.85, lines, lineH, h;
     do {
-      c.font = fontStr(400, size, family); lines = wrapLines(c, text, w - padX * 2); lineH = size * 1.3; h = lines.length * lineH + padY * 2;
+      c.font = fontStr(500, size, family); lines = wrapLines(c, text, w - padX * 2); lineH = size * 1.3; h = lines.length * lineH + padY * 2;
       if (h < F.h * .26) break; size *= .9;
     } while (size > .1);
     return { lines, w, h, x: F.x, y: F.y + F.h - h, padX, padY, lineH, size, family };
   }
-  function drawAttribution(c, A, st = STYLES.clean) {
-    drawPanel(c, A.x, A.y, A.w, A.h, { fill: st.legend.bg, border: st.legend.border, bw: Math.min(st.legend.bw, .26), radius: Math.min(1.5, st.legend.radius) });
-    c.fillStyle = hexToRgba(st.ink, .82); c.font = fontStr(400, A.size, A.family); c.textAlign = 'left'; c.textBaseline = 'top';
-    let cy = A.y + A.padY; for (const line of A.lines) { c.fillText(line, A.x + A.padX, cy); cy += A.lineH; }
+  function drawAttribution(c, A) {
+    c.save();
+    c.font = fontStr(500, A.size, A.family);
+    c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    c.lineWidth = A.size * .4; c.strokeStyle = 'rgba(0,0,0,.84)'; c.fillStyle = '#fff';
+    let y = A.y + A.padY + A.lineH / 2;
+    for (const line of A.lines) {
+      c.strokeText(line, A.x + A.padX, y);
+      c.fillText(line, A.x + A.padX, y);
+      y += A.lineH;
+    }
+    c.restore();
   }
 
   // ---------- paper decor, base frame, coordinate frame ----------
@@ -1879,10 +1887,10 @@
     c.save();
     c.fillStyle = paper; c.fillRect(0, 0, W, H);
     drawPaperDecor(c, W, H, st, paper);
-    const baseF = getFrame(W, H);
-    const attrLay = layoutAttribution(c, baseF, snap ? snap.credits : '', st);
-    const F = { ...baseF };
-    if (attrLay) { F.h = Math.max(16, baseF.h - attrLay.h - 2); attrLay.y = baseF.y + baseF.h - attrLay.h; }
+    const F = getFrame(W, H);
+    const attrLay = layoutAttribution(c, F, snap ? snap.credits : '', st);
+    // Keep default objects clear of credits without changing the map crop.
+    const objectFrame = attrLay ? { ...F, h: F.h - attrLay.h } : F;
     setupRenderContext(c, W, H, F, st, snap);
     drawMap(c, W, H, st);
     const topo = renderCtx.topoAvailable && !snap.reliefActive ? topoModel(snap) : null;
@@ -1899,17 +1907,17 @@
     let baseLw = clamp(W * .23, 44, 62), baseLh = legendPlan.H * (baseLw / 62);
     const fitH = Math.min(1, (F.h * .68) / Math.max(1, baseLh)); baseLw *= fitH; baseLh *= fitH;
     const ls = state.scales.legend || 1, effLs = Math.min(ls, Math.max(.35, (F.h * .95) / Math.max(1, baseLh)));
-    const legendBox = placeBox('legend', baseLw * effLs, baseLh * effLs, F, W, H, st);
+    const legendBox = placeBox('legend', baseLw * effLs, baseLh * effLs, objectFrame, W, H, st);
     const nsDim = northBoxBase(), ns = state.scales.north || 1;
     const effNs = Math.min(ns, Math.max(.35, (F.h * .95) / Math.max(1, nsDim.h)));
-    const northBox = placeBox('north', nsDim.w * effNs, nsDim.h * effNs, F, W, H, st);
+    const northBox = placeBox('north', nsDim.w * effNs, nsDim.h * effNs, objectFrame, W, H, st);
     const scBaseH = scaleHeightFor(), ss = state.scales.scale || 1, effSs = Math.min(ss, Math.max(.35, (F.h * .95) / Math.max(1, scBaseH)));
-    const scaleBox = placeBox('scale', SCALE_BASE_W * effSs, scBaseH * effSs, F, W, H, st);
+    const scaleBox = placeBox('scale', SCALE_BASE_W * effSs, scBaseH * effSs, objectFrame, W, H, st);
     const titleMaxW = Math.min(st.title.maxW, Math.max(60, F.w - 12));
     const titleInfo = measureTitle(c, st, titleMaxW), ts = state.scales.title || 1;
     const effTs = titleInfo ? Math.min(ts, Math.max(.35, (F.h * .5) / Math.max(1, titleInfo.cardH))) : ts;
-    const titleBox = titleInfo ? placeBox('title', titleInfo.cardW * effTs, titleInfo.cardH * effTs, F, W, H, st) : null;
-    const ws = state.scales.watermark || 1, wmBox = placeBox('watermark', 34 * ws, 8.4 * ws, F, W, H, st);
+    const titleBox = titleInfo ? placeBox('title', titleInfo.cardW * effTs, titleInfo.cardH * effTs, objectFrame, W, H, st) : null;
+    const ws = state.scales.watermark || 1, wmBox = placeBox('watermark', 34 * ws, 8.4 * ws, objectFrame, W, H, st);
     // Leave room for the logo without moving manually placed objects.
     if (!state.positions.legend && !state.positions.watermark &&
         legendBox.x + legendBox.w > wmBox.x && legendBox.x < wmBox.x + wmBox.w &&
@@ -1923,7 +1931,7 @@
       scale: state.show.scale === false ? null : scaleBox,
       watermark: wmBox
     };
-    const lay = { st: base, paper, F, baseF, attrLay, mapRect: F, legendPlan, legendModel, titleInfo, objects, base: {
+    const lay = { st: base, paper, F, baseF: F, attrLay, mapRect: F, legendPlan, legendModel, titleInfo, objects, base: {
       title: titleInfo ? { w: titleInfo.cardW, h: titleInfo.cardH } : null,
       legend: { w: baseLw, h: baseLh }, north: { w: nsDim.w, h: nsDim.h }, scale: { w: SCALE_BASE_W, h: scBaseH }, watermark: { w: 34, h: 8.4 }
     } };
@@ -1937,7 +1945,7 @@
       else if (key === 'title') drawTitle(c, box, titleInfo, st);
       else if (key === 'watermark') drawWatermark(c, box, st);
     }
-    if (attrLay) drawAttribution(c, attrLay, st);
+    if (attrLay) drawAttribution(c, attrLay);
     c.restore();
     legendModel.labels = renderCtx.labels.slice();
     lastComposition = {
@@ -1960,6 +1968,17 @@
       }
     }
     c.restore();
+  }
+  const SNAP_MM = 5;
+  function drawSnapGrid(c, W, H) {
+    c.save();
+    c.fillStyle = 'rgba(112,168,255,.72)';
+    c.beginPath();
+    for (let y = 0; y <= H; y += SNAP_MM) for (let x = 0; x <= W; x += SNAP_MM) {
+      c.moveTo(x + .28, y);
+      c.arc(x, y, .28, 0, 2 * Math.PI);
+    }
+    c.fill(); c.restore();
   }
   function drawGuides(c, g, W, H) {
     if (!g) return; c.save(); c.strokeStyle = '#5aa7ff'; c.lineWidth = .3; c.setLineDash([1.6, 1.0]);
@@ -2013,7 +2032,7 @@
             <button type="button" class="chip icon-chip" data-mx-toggle="mag" aria-pressed="false" title="Магнитная сетка WMM2025: изогоны и стрелка" aria-label="Магнитная сетка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v8a5 5 0 0 0 10 0V4h-3.5v8a1.5 1.5 0 0 1-3 0V4H7Z"/><path d="M7 8h3.5M13.5 8H17" opacity=".55"/></svg></button>
           <button type="button" class="chip icon-chip" data-mx-toggle="grid" aria-pressed="false" title="Сетка 5 мм: показать и включить привязку" aria-label="Сетка 5 мм">${iconSvg('grid')}</button>
         </div>
-        <span class="mx-hint">Перетаскивайте объекты · привязка к сетке и краям</span>
+        <span class="mx-hint">Края и центры · Alt — без привязки</span>
       </div>
     </section>
 
@@ -2364,6 +2383,7 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cw, ch);
     ctx.setTransform(cw / dims.w, 0, 0, ch / dims.h, 0, 0);
     const lay = drawPage(ctx, dims.w, dims.h, { preview: true });
+    if (state.show.grid) drawSnapGrid(ctx, dims.w, dims.h);
     dom.gridHint.textContent = !snapshot ? '' : snapshot.camera !== 'top'
       ? 'Для сеток и подписей выберите «Сверху».'
       : [renderCtx.gridHint, state.show.coordGrid && !renderCtx.labels.length && 'Нет подписей в кадре. Уменьшите шаг сетки.',
@@ -2711,14 +2731,24 @@
     for (const key of hitOrder()) { const b = layout.objects[key]; if (!b) continue; if (p.x >= b.x - 1.3 && p.x <= b.x + b.w + 1.3 && p.y >= b.y - 1.3 && p.y <= b.y + b.h + 1.3) return key; }
     return null;
   }
-  function snapAxis(raw, ownSize, targets, gridOn) {
-    if (gridOn) return { v: Math.round(raw / 5) * 5, guide: null };
-    let best = null;
-    for (const t of targets) for (const off of [0, ownSize / 2, ownSize]) {
-      const delta = t - (raw + off);
-      if (Math.abs(delta) <= 1.35 && (!best || Math.abs(delta) < Math.abs(best.delta))) best = { delta, guide: t };
+  function snapAxis(raw, size, total, start, span, others, gridOn) {
+    let v = gridOn ? Math.round(raw / SNAP_MM) * SNAP_MM : raw;
+    let guide = null, distance = Infinity;
+    function consider(pos, line) {
+      const d = Math.abs(pos - raw);
+      if (pos >= 0 && pos + size <= total && d <= 2.2 && d < distance) {
+        v = pos; guide = line; distance = d;
+      }
     }
-    return best ? { v: raw + best.delta, guide: best.guide } : { v: raw, guide: null };
+    function align(origin, length) {
+      consider(origin, origin);
+      consider(origin + (length - size) / 2, origin + length / 2);
+      consider(origin + length - size, origin + length);
+    }
+    align(start, span);
+    align(0, total);
+    for (const [origin, length] of others) align(origin, length);
+    return { v: clampAxis(v, size, total), guide };
   }
   function beginDrag(key, p) {
     const b = layout && layout.objects[key]; if (!b || objCfg(key).locked) { dragging = null; return; }
@@ -2782,10 +2812,10 @@
         const d = dragging, F = layout.F, W = viewDims.w, H = viewDims.h, b = d.orig;
         let nx = clampAxis(b.x + (p.x - d.start.x), b.w, W), ny = clampAxis(b.y + (p.y - d.start.y), b.h, H);
         if (!e.altKey) {
-          const xT = [F.x, F.x + F.w / 2, F.x + F.w, W / 2], yT = [F.y, F.y + F.h / 2, F.y + F.h, H / 2];
-          for (const k of OBJ_KEYS) { if (k === d.key) continue; const o = layout.objects[k]; if (!o) continue; xT.push(o.x, o.x + o.w / 2, o.x + o.w); yT.push(o.y, o.y + o.h / 2, o.y + o.h); }
-          const sx = snapAxis(nx, b.w, xT, state.show.grid), sy = snapAxis(ny, b.h, yT, state.show.grid);
-          nx = clampAxis(sx.v, b.w, W); ny = clampAxis(sy.v, b.h, H); guides = { x: sx.guide, y: sy.guide };
+          const others = OBJ_KEYS.filter(k => k !== d.key && layout.objects[k]).map(k => layout.objects[k]);
+          const sx = snapAxis(nx, b.w, W, F.x, F.w, others.map(o => [o.x, o.w]), state.show.grid);
+          const sy = snapAxis(ny, b.h, H, F.y, F.h, others.map(o => [o.y, o.h]), state.show.grid);
+          nx = sx.v; ny = sy.v; guides = { x: sx.guide, y: sy.guide };
         } else guides = null;
         state.positions[d.key] = { x: nx / W, y: ny / H };
         $('#mapExportObjX').value = String(round1(nx)); $('#mapExportObjY').value = String(round1(ny));

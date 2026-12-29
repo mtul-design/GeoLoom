@@ -437,20 +437,19 @@ def run(pw, port):
     set_range(p, '#mapExportObjRadius', 5.5); assert p.evaluate('MapExport.state().radii.title') == 5.5
     set_range(p, '#mapExportObjScale', 150); dispatch(p, '#mapExportObjScale')
     assert p.evaluate('MapExport.state().scales.title') == 1.5, p.evaluate('MapExport.state().scales')
-    # drag on canvas with grid snap
+    # Dots belong to the editor only, even when the PNG is rendered while snapping.
+    grid_off = stats(p)['hash']
+    png_off = p.evaluate(EXPORT_HASH_JS)
     p.click('.mx-chips [data-mx-toggle="grid"]')
     assert p.evaluate('MapExport.state().show.grid') is True
-    box = p.evaluate("""() => { const r=document.getElementById('mapExportPreview').getBoundingClientRect(); const pos=MapExport.state().positions.title || null; const title=document.querySelector('#mapExportObjX').value; const ty=document.querySelector('#mapExportObjY').value; const dims={w:420,h:594}; const sx=r.left + (parseFloat(title)+10)/420*r.width, sy=r.top + (parseFloat(ty)+6)/594*r.height; return {x:sx,y:sy}; }""") if False else None
-    # take actual title box location from current X/Y and large enough hit (style scale)
+    assert stats(p)['hash'] != grid_off
+    assert p.evaluate(EXPORT_HASH_JS) == png_off
     xy = p.evaluate("() => ({ x: parseFloat(document.getElementById('mapExportObjX').value), y: parseFloat(document.getElementById('mapExportObjY').value) })")
-    dims = p.evaluate('({ w: MapExport.state().format === "A3" && MapExport.state().orientation === "landscape" ? 420 : 297, h: MapExport.state().format === "A3" && MapExport.state().orientation === "landscape" ? 297 : 420 })')
-    sx, sy = p.evaluate("""([x, y]) => { const r=document.getElementById('mapExportPreview').getBoundingClientRect(); const d=document.querySelector('#mapExportPreview'); return { sx:r.left + ((MapExport.state().format==='A3'&&MapExport.state().orientation==='landscape'?x/420:y/420))*r.width, sy:r.top + ((MapExport.state().format==='A3'&&MapExport.state().orientation==='landscape'?y/297:x/297))*r.height, r:{left:r.left,top:r.top,width:r.width,height:r.height} }; }""", [xy['x'], xy['y']]) if False else (0, 0)
-    # simpler: use JS to get page dimensions via projected X/Y: A3 landscape = 420x297
     pw_mm, ph_mm = 420.0, 297.0
     rect = p.evaluate("() => { const r=document.getElementById('mapExportPreview').getBoundingClientRect(); return {left:r.left, top:r.top, width:r.width, height:r.height}; }")
     click_x = rect['left'] + (xy['x'] + 18) / pw_mm * rect['width']
     click_y = rect['top'] + (xy['y'] + 10) / ph_mm * rect['height']
-    p.mouse.move(click_x, click_y); p.mouse.down(); p.mouse.move(click_x + 38, click_y + 27, steps=6); p.mouse.up(); p.wait_for_timeout(100)
+    p.mouse.move(click_x, click_y); p.mouse.down(); p.mouse.move(rect['left'] + 104 / pw_mm * rect['width'], rect['top'] + 86 / ph_mm * rect['height'], steps=6); p.mouse.up(); p.wait_for_timeout(100)
     moved = p.evaluate('MapExport.state().positions.title')
     assert moved and abs(moved['x'] * pw_mm - xy['x']) > 1, moved
     assert abs(round((moved['x'] * pw_mm) / 5) * 5 - moved['x'] * pw_mm) < 0.05, 'grid snap X must be multiple of 5 mm'

@@ -18,7 +18,7 @@ function harness() {
     layerCatalog: { opentopo: ['OpenTopoMap'] }, localStorage: { getItem: () => '{"attribution":false}' } };
   const api = vm.runInNewContext(src.slice(0, src.lastIndexOf('  buildDom();')) + `
   dom=domStub;
-  return {zoneFor,formatGeoCoord,normLon,refreshView,exportBlob,activeSources,baseLegendModel,attributionText,layoutAttribution,centerScale,fileName};
+  return {snapAxis,zoneFor,formatGeoCoord,normLon,refreshView,exportBlob,activeSources,baseLegendModel,attributionText,layoutAttribution,centerScale,fileName};
   })()`, env);
   return { api, env, ctx, dom, style, map, events, text };
 }
@@ -61,4 +61,16 @@ test('western GK zones and precise labels at high zoom', () => {
   assert.equal(api.zoneFor(33, 'gk'), 6);
   assert.equal(api.normLon(181), -179);
   assert.notEqual(api.formatGeoCoord(35.001, 'dd', 'lon'), api.formatGeoCoord(35.002, 'dd', 'lon'));
+});
+
+test('frame and peer guides take priority over 5 mm dots', () => {
+  const { api } = harness();
+  const snap = (x, grid = true) => api.snapAxis(x, 20, 210, 12, 180, [[33, 40]], grid);
+  for (const [raw, pos, guide] of [[11, 12, 12], [93, 92, 102], [171, 172, 192],
+    [34, 33, 33], [42, 43, 53], [54, 53, 73], [65.8, 65, null]]) {
+    assert.equal(snap(raw).v, pos);
+    assert.equal(snap(raw).guide, guide);
+  }
+  assert.equal(snap(65.8, false).v, 65.8);
+  assert.equal(snap(34, false).guide, 33);
 });
