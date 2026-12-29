@@ -30,8 +30,11 @@ internal static class Program
         }
         bool soak = terrainTest && args.Contains("--qa-soak");
         string backend = safe ? "Auto" : vulkan ? "Vulkan" : "D3D11";
+        // Keep the active RC workspace. Stable upgrades and fresh installs use Desktop.
+        string rootProfile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GeoLoom");
+        string userProfile = Directory.Exists(Path.Combine(rootProfile, "UnifiedRC1")) ? "UnifiedRC1" : "Desktop";
         string profile = soak ? "UnifiedRC1SoakTests" : d3d ? "UnifiedRC1D3DTests"
-            : terrainTest ? "UnifiedRC1TerrainTests" : qa ? "UnifiedRC1Tests" : "UnifiedRC1";
+            : terrainTest ? "UnifiedRC1TerrainTests" : qa ? "UnifiedRC1Tests" : userProfile;
         string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "GeoLoom", profile);
         string appFullVersion = Application.ProductVersion;

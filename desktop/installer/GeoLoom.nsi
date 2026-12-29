@@ -50,7 +50,7 @@ VIAddVersionKey "LegalCopyright" "Copyright © GeoLoom"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "GeoLoom установлен"
-!define MUI_FINISHPAGE_TEXT "GeoLoom ${APP_VERSION} установлен.$\r$\n$\r$\nЯрлыки добавлены в меню «Пуск» и на рабочий стол. Профиль пользователя хранится отдельно в %LOCALAPPDATA%\GeoLoom\Desktop и не удаляется при удалении программы."
+!define MUI_FINISHPAGE_TEXT "GeoLoom ${APP_VERSION} установлен.$\r$\n$\r$\nЯрлыки добавлены в меню «Пуск» и на рабочий стол. Профиль пользователя хранится отдельно в %LOCALAPPDATA%\GeoLoom и не удаляется при удалении программы."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Запустить GeoLoom"
 !define MUI_FINISHPAGE_LINK "GeoLoom на GitHub"
@@ -150,5 +150,5 @@ Section "Uninstall"
   !include "${PROJECT_DIR}\artifacts\uninstall-files.nsh"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
-  DetailPrint "Профиль пользователя сохранён в $LOCALAPPDATA\GeoLoom\Desktop"
+  DetailPrint "Профиль пользователя сохранён в $LOCALAPPDATA\GeoLoom"
 SectionEnd
