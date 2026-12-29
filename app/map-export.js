@@ -696,7 +696,7 @@
         button.dataset.count = String(estimate.total);
         button.textContent = 'Загрузить · ' + estimate.total + ' шт. · z' + estimate.z;
         tilesEnabled = false;
-        tileError = (include ? 'По рамке листа. ' : 'Весь вид карты. ') + 'Только спутниковая подложка, без высот и изолиний. Около ' + Math.ceil(estimate.total * 40 / 1024) +
+        tileError = (include ? 'По рамке листа. ' : 'Весь вид карты. ') + 'В подсчёт входят только спутниковые тайлы. Высоты и изолинии загружаются отдельно. Около ' + Math.ceil(estimate.total * 40 / 1024) +
           ' МиБ при 40 КиБ на тайл. Лимит 64 МиБ. Показан обычный снимок.';
       } else if (z != null) {
         const job = tileController = new AbortController();
@@ -2072,6 +2072,10 @@
   }
 
   // ---------- GeoLoom watermark ----------
+  const brandLogo = document.createElement('img');
+  brandLogo.alt = 'GeoLoom';
+  brandLogo.onload = () => { if (dom?.dialog?.open) render(); };
+  brandLogo.src = 'brand/geoloom.png';
   function drawWatermark(c, box, st) {
     if (!box) return;
     const O = objCfg('watermark'), k = box.w / 34, paper = effectivePaper(), radius = clamp(state.radii.watermark != null ? state.radii.watermark : 1.6, 0, Math.min(box.w, box.h) / 2);
@@ -2079,8 +2083,11 @@
     c.save(); drawPanel(c, box.x, box.y, box.w, box.h, { fill: bg, border, bw: .18, radius });
     c.translate(box.x, box.y); c.scale(k, k);
     const ls = clamp((Number(O.logoScale) || 100) / 100, .7, 1.4), s = 5.8 * ls, lx = 1.4, ly = (8.4 - s) / 2;
-    drawPanel(c, lx, ly, s, s, { fill: '#0d1a13', border: hexToRgba(ink, .4), bw: .18, radius: Math.min(1.28, s * .22) });
-    c.fillStyle = '#e8efe6'; c.font = fontStr(700, Math.min(3.4, s * .6), SANS); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('G', lx + s / 2, ly + s / 2 + .15);
+    if (brandLogo.naturalWidth) {
+      c.imageSmoothingEnabled = true;
+      c.imageSmoothingQuality = 'high';
+      c.drawImage(brandLogo, lx, ly, s, s);
+    }
     const wx = lx + s + .95; c.font = fontStr(600, 4.05, SANS); c.fillStyle = ink; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(fitText(c, 'GeoLoom', 34 - wx - .8), wx, 4.28);
     c.restore();
   }
@@ -3509,6 +3516,7 @@
     throw new Error('Некорректный PNG');
   }
   async function exportBlob() {
+    if (brandLogo.decode && !brandLogo.naturalWidth) await brandLogo.decode();
     const frame = snapshot, dpi = state.dpi;
     if (!frame || frame.token !== viewSeq) throw new Error('Дождитесь снимка карты или обновите вид');
     const dims = pageDims(), p = pxDims(), canvas = document.createElement('canvas');
