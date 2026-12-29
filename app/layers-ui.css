@@ -333,12 +333,20 @@
  .legendGrid{grid-template-columns:1fr}
 }
 
-dialog.xyz-editor{width:min(580px,94vw);max-height:90dvh;overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--rule);border-radius:var(--r-panel);padding:20px;box-shadow:var(--panel-shadow)}
+dialog.xyz-editor{width:960px;max-width:94vw;max-height:90dvh;overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--rule);border-radius:var(--r-panel);padding:20px;box-shadow:var(--panel-shadow)}
 .xyz-editor::backdrop{background:#0007;backdrop-filter:blur(4px)}
 .xyz-editor form,.xyz-editor label{display:grid;gap:6px;min-width:0}
-.xyz-editor form{gap:12px}
+.xyz-editor form{grid-template-columns:1.12fr 1fr;gap:14px}
+.xyz-editor form>:is(h2,output,div){grid-column:1/-1}
+.xyz-editor section{min-width:0;display:grid;align-content:start;gap:12px;padding:16px;border:1px solid var(--rule);border-radius:14px}
+.xyz-editor section>strong{font-size:14px;color:var(--text)}
+.xyz-editor small{color:var(--muted);line-height:1.4}
+.xyz-editor .xyz-cover{background:var(--bg);border:1px dashed var(--water);border-radius:10px;padding:12px;min-height:110px}
+.xyz-editor textarea{resize:vertical}
+.xyz-editor output:empty{display:none}
+@media(max-width:760px){.xyz-editor form{grid-template-columns:1fr}}
 .xyz-editor h2{margin:0;font-size:18px}
-.xyz-editor form>div{display:flex;gap:10px;align-items:center}
+.xyz-editor form>div,.xyz-editor section>div{display:flex;gap:10px;align-items:center}
 .xyz-editor label{flex:1;font-size:13px;color:var(--muted)}
 .xyz-editor :is(input,textarea,select){min-width:0;width:100%;padding:8px;color:var(--text);background:var(--bg);border:1px solid var(--rule);border-radius:8px;font:inherit}
 .xyz-editor img{border-radius:10px}

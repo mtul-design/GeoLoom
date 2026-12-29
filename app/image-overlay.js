@@ -428,8 +428,6 @@
     section.append(head,pick,hint,file,status,list,editor);
     section.tabIndex=-1;
     section.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();close.click()}};
-    section.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='copy'};
-    section.ondrop=e=>{e.preventDefault();e.stopPropagation();for(const f of e.dataTransfer.files)addFile(f)};
     section.onpaste=e=>{const f=e.clipboardData.files[0];if(f){e.preventDefault();addFile(f)}};
     document.getElementById('imageObjects')?.addEventListener('click',()=>api.openImport());
     head.onpointerdown=e=>{

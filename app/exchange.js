@@ -654,30 +654,50 @@ window.Exchange=(()=>{
  function openFile(file,csvOnly=false){openWizard(file,csvOnly)}
 
  // Global drag-and-drop of a file anywhere in the app.
- let dragDepth=0,dropOverlay=null;
- function overlay(){
-  if(dropOverlay)return dropOverlay;
-  dropOverlay=element('div',document.body,'','exDropOverlay');dropOverlay.id='importDropOverlay';dropOverlay.hidden=true;
-  element('strong',dropOverlay,'Отпустите файл для импорта');
-  element('span',dropOverlay,'GeoJSON, CSV/TSV, Excel XLSX, KML, GPX, Shapefile ZIP, GeoPackage','');
-  return dropOverlay
+ let dropOverlay,dropTimer;
+ const imageType=t=>/^image\/(png|jpeg|webp)$/i.test(t);
+ function clearDrop(){
+  clearTimeout(dropTimer);
+  if(dropOverlay)dropOverlay.hidden=true;
  }
- window.addEventListener('dragenter',e=>{
-  if(!e.dataTransfer?.types?.includes('Files'))return;
-  e.preventDefault();dragDepth++;overlay().hidden=false
- });
- window.addEventListener('dragover',e=>{
-  if(!e.dataTransfer?.types?.includes('Files'))return;
-  e.preventDefault();e.dataTransfer.dropEffect='copy'
- });
- window.addEventListener('dragleave',e=>{
-  if(!e.dataTransfer?.types?.includes('Files'))return;
-  dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)overlay().hidden=true
- });
+ function dragFiles(e){
+  const dt=e.dataTransfer;
+  if(!dt?.types.includes('Files'))return;
+  e.preventDefault();
+  dt.dropEffect='copy';
+  if(document.querySelector('dialog:modal'))return clearDrop();
+  if(!dropOverlay){
+   dropOverlay=element('div',document.body,'','exDropOverlay');
+   dropOverlay.id='importDropOverlay';
+   element('strong',dropOverlay,'Отпустите файл для импорта');
+   element('span',dropOverlay,'PNG, JPEG, WebP или ГИС-файл · Esc для отмены');
+  }
+  dropOverlay.firstChild.textContent=Array.from(dt.items).some(i=>imageType(i.type))
+   ?'Отпустите изображение, чтобы добавить на карту':'Отпустите файл для импорта';
+  dropOverlay.hidden=false;
+  clearTimeout(dropTimer);
+  dropTimer=setTimeout(clearDrop,1400);
+ }
+ window.addEventListener('dragenter',dragFiles);
+ window.addEventListener('dragover',dragFiles);
+ window.addEventListener('dragleave',e=>{if(!e.relatedTarget)clearDrop()});
+ // Capture cleanup also covers drops consumed by a child or an empty transfer.
+ for(const type of ['drop','dragend','blur','pagehide','pointerdown'])
+  window.addEventListener(type,clearDrop,true);
+ document.addEventListener('visibilitychange',clearDrop);
+ window.addEventListener('keydown',e=>{if(e.key==='Escape')clearDrop()},true);
  window.addEventListener('drop',e=>{
-  if(!e.dataTransfer?.files?.length)return;
-  e.preventDefault();dragDepth=0;overlay().hidden=true;
-  const file=e.dataTransfer.files[0];if(file)openWizard(file,false)
+  const files=Array.from(e.dataTransfer?.files||[]);
+  if(!files.length)return;
+  e.preventDefault();
+  if(document.querySelector('dialog:modal'))return;
+  const images=files.filter(f=>imageType(f.type)||/\.(png|jpe?g|webp)$/i.test(f.name));
+  if(images.length){
+   ImageOverlay.openImport();
+   for(const file of images)ImageOverlay.addFile(file);
+  }
+  const gis=files.find(f=>!images.includes(f));
+  if(gis)openWizard(gis,false)
  });
  return {open,save,openFile}
 })();

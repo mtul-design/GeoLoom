@@ -12,13 +12,35 @@ with sync_playwright() as pw:
     wait_ready(page)
     page.evaluate("document.getElementById('imageObjects').click()")
     page.wait_for_selector("#imageOverlaySection")
+    drag=page.evaluate_handle("""async()=>{
+      const transfer=new DataTransfer();
+      const blob=await (await fetch('data/layer-previews/usgs-quakes.png')).blob();
+      transfer.items.add(new File([blob],'test.png',{type:'image/png'}));
+      return transfer
+    }""")
+    def drop_at(selector):
+        for event in ('dragenter','dragover','drop'):
+            page.dispatch_event(selector,event,{'dataTransfer':drag})
+        assert page.is_hidden('#importDropOverlay')
+    page.dispatch_event('#map','dragenter',{'dataTransfer':drag})
+    assert page.is_visible('#importDropOverlay')
+    page.keyboard.press('Escape')
+    assert page.is_hidden('#importDropOverlay')
+    drop_at('#imageOverlaySection')
+    page.wait_for_function('ImageOverlay.list().length===1')
+    page.click(".io-heading button")
+    drop_at('#map')
+    page.wait_for_function('ImageOverlay.list().length===2')
     page.click(".io-heading button")
     page.click("#layersBtn")
     page.click("#moreLayersBtn")
     page.click("#luiAddXYZ")
     for field, value in dict(title="Test",source="Test",license="CC0",urlTemplate="https://example.org/{z}/{x}/{y}.png",legendText="#ff2200 Test").items():
         page.fill(".xyz-editor [name="+field+"]",value)
-    page.set_input_files(".xyz-editor [name=photo]",APP/"data/layer-previews/usgs-quakes.png")
+    box=page.locator('.xyz-editor').bounding_box()
+    print(box,flush=True)
+    assert box['width']>box['height']
+    drop_at('.xyz-cover')
     page.wait_for_selector(".xyz-editor img")
     page.click(".xyz-editor [type=submit]")
     page.wait_for_selector('.lui-card[data-id^="custom-"]')

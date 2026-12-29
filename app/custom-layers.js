@@ -36,6 +36,7 @@ window.CustomLayers = (() => {
   dlg.className='xyz-editor';
   dlg.innerHTML=`<form>
    <h2>Свой слой · XYZ</h2>
+   <section><strong>Источник и отображение</strong>
    <label>Название<input name="title" maxlength="80" required placeholder="Например, веломаршруты"></label>
    <label>Адрес тайлов<input name="urlTemplate" required placeholder="https://example.org/{z}/{x}/{y}.png"></label>
    <small>Нужен сервер с поддержкой CORS. Адрес хранится локально. Не вставляйте секретные ключи.</small>
@@ -45,10 +46,11 @@ window.CustomLayers = (() => {
    <label>Описание<textarea name="desc" maxlength="1200"></textarea></label>
    <div><label>Автор или источник<input name="source" required maxlength="160"></label>
     <label>Лицензия<input name="license" required maxlength="160" placeholder="Из условий поставщика"></label></div>
-   <div><img hidden alt="Обложка слоя" width="116"><label>Обложка · файл или Ctrl+V<input name="photo" type="file" accept="image/png,image/jpeg,image/webp"></label></div>
+   </section><section><strong>Карточка слоя</strong>
+   <div class="xyz-cover"><img hidden alt="Обложка слоя" width="116"><label>Перетащите обложку или нажмите Ctrl+V<input name="photo" type="file" accept="image/png,image/jpeg,image/webp"></label></div>
    <label>Легенда · цвет и название в каждой строке<textarea name="legendText" rows="3" placeholder="#3388ff Вода&#10;#58ac68 Лес"></textarea></label>
    <label>Загрузить легенду из TXT<input name="legendFile" type="file" accept=".txt"></label>
-   <output role="alert"></output>
+   </section><output role="alert"></output>
    <div><button type="button" data-remove>Удалить</button><button type="button" data-close>Отмена</button><button type="submit">Сохранить</button></div>
   </form>`;
   (document.querySelector('#layerLibrary[open]')||document.body).append(dlg);
@@ -71,6 +73,11 @@ window.CustomLayers = (() => {
     bmp.close();preview=c.toDataURL('image/webp',.84);img.src=preview;img.hidden=false;err.textContent='';
    }catch(e){err.textContent=e.message}finally{submit.disabled=false}
   }
+  dlg.ondrop=e=>{
+   e.preventDefault();e.stopPropagation();
+   const file=e.dataTransfer.files[0];
+   if(file)photo(file);
+  };
   f.photo.onchange=()=>photo(f.photo.files[0]);
   dlg.onpaste=e=>{if(e.clipboardData.files.length){e.preventDefault();photo(e.clipboardData.files[0])}};
   f.legendFile.onchange=async()=>{
