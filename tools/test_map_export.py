@@ -769,6 +769,9 @@ def run(pw, port):
         el.value = 17; el.dispatchEvent(new Event('input'));
     }""")
     p.wait_for_function('MapExport.snapshotInfo().ready', timeout=90000)
+    assert p.evaluate('!mapExportTileConfirm.hidden && detailRequests.length === 0')
+    p.evaluate('mapExportTileConfirm.click()')
+    p.wait_for_function('MapExport.snapshotInfo().ready', timeout=90000)
     shot = p.evaluate('MapExport.snapshotInfo()')
     assert shot['tiles'] and shot['tiles']['z'] == 17, shot
     assert shot['tiles']['loaded'] > 120 and p.evaluate('detailRequests.length') > 120

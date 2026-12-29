@@ -747,7 +747,7 @@ function drainTiles(){
   perfInc('queue',job.priority,-1);perfInc('queue','started');
   perfMax('queue','maxActive',activeTiles);
   perfStats.queue.waitTotalMs+=started-job.enqueuedAt;perfInc('queue','waitSamples');
-  fetch(job.url,{signal:job.signal,priority:job.priority}).then(res=>{
+  fetch(job.url,{signal:job.signal,priority:job.priority,cache:job.transient?'no-store':'default'}).then(res=>{
    if(!res.ok)throw Error('Imagery HTTP '+res.status);
    return res.arrayBuffer()
   }).then(buf=>{
@@ -767,7 +767,7 @@ function queueTile(url,key,signal,priority,owner){
  const rank=p==='low'?Infinity:p==='high'?-1:distance;
  return new Promise((resolve,reject)=>{
   const job={url,key,signal,priority:p,rank,resolve,reject,started:false,abortCounted:false};
-  if(owner)owner.request=job;
+  if(owner){owner.request=job;job.transient=owner.transient}
   job.countAbort=()=>{if(!job.abortCounted){job.abortCounted=true;perfInc('queue','aborted')}};
   job.cancel=()=>{
    const i=tileQueue.indexOf(job);
@@ -813,10 +813,10 @@ async function readTile(key,signal,priority,eox,origin,meta){
   const [z,x,y]=key.split('/');
   const url=eox?sentinelUrl(z,x,y):providers.hd.url.replace('{z}',z).replace('{y}',y).replace('{x}',x);
   const controller=new AbortController(),epoch=cacheEpoch;
-  job={controller,users:0};
+  job={controller,users:0,transient:origin==='export'};
   pending.set(key,job);
   job.promise=queueTile(url,key,controller.signal,priority,job).then(buf=>{
-   if(!eox&&epoch===cacheEpoch&&!controller.signal.aborted&&buf.byteLength&&buf.byteLength<=256*1024)reservePut('hd',key,buf,origin&&!job.shared?origin:undefined);
+   if(!job.transient&&!eox&&epoch===cacheEpoch&&!controller.signal.aborted&&buf.byteLength&&buf.byteLength<=256*1024)reservePut('hd',key,buf,origin&&!job.shared?origin:undefined);
    return buf
   }).finally(()=>{if(pending.get(key)===job)pending.delete(key)})
  }

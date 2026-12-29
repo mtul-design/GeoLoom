@@ -503,7 +503,9 @@
     input.max = max; input.value = z; input.disabled = !available;
     $('#mapExportTilesOn').checked = tilesEnabled;
     $('#mapExportTilesOn').disabled = !available;
-    $('#mapExportLODOut').textContent = 'z' + z;
+    $('#mapExportLODOut').textContent = available && z > tileLimit ? 'z' + z + ' → z' + tileLimit : 'z' + z;
+    $('#mapExportTileStop').hidden = !tileController;
+    if (!error) $('#mapExportTileConfirm').hidden = true;
     const meter = $('#mapExportTileProgress');
     meter.max = info?.total || 1; meter.value = info?.loaded || 0;
     const name = ExportTiles.provider(z) === 'hd' ? 'Esri World Imagery' : 'EOX Sentinel-2';
@@ -511,11 +513,12 @@
     dom.tileBadge.textContent = label;
     $('#mapExportDetailView').hidden = !snapshot?.tiles;
     $('#mapExportPrintLOD').disabled = !available;
+    const volume = info?.bytes ? ' · ' + (info.bytes / 1048576).toFixed(1) + ' МиБ' : '';
     const size = info?.width ? ' · ' + info.width + ' × ' + info.height + ' px' : '';
     $('#mapExportTileStatus').textContent = error || (!kind ? 'Выберите спутниковую подложку на карте.'
       : state.camera !== 'top' ? 'Для загрузки тайлов выберите «Сверху».'
       : !available ? 'Не удалось определить доступные уровни тайлов.'
-      : info ? label + size + (info.z < info.requested ? ' · запрошен z' + info.requested + ', сохранён весь кадр' : '')
+      : info ? label + size + volume + (info.z < info.requested ? ' · запрошен z' + info.requested + ', сохранён весь кадр' : '')
       : `${name} · для всего кадра до z${tileLimit}. Выше z14 используется Esri.`);
     if (info && !error) dom.loadingText.textContent = label;
     return available && tilesEnabled ? z : null;
@@ -539,7 +542,7 @@
     tileUI(); saveState();
     tileTimer = setTimeout(() => refreshView(false), 280);
   }
-  async function refreshView(waitShort) {
+  async function refreshView(waitShort, approvedCount = 0) {
     buildDom();
     stopTiles();
     const token = ++viewSeq;
@@ -576,16 +579,26 @@
       }
       const z = tileUI();
       let snap;
-      if (z != null) {
+      const estimate = z == null ? null : ExportTiles.plan(map, z, tileLimit);
+      if (estimate && estimate.total > Math.max(128, approvedCount)) {
+        const button = $('#mapExportTileConfirm');
+        button.hidden = false;
+        button.dataset.count = String(estimate.total);
+        button.textContent = 'Загрузить ' + estimate.total + ' тайлов · z' + estimate.z;
+        tilesEnabled = false;
+        tileError = 'Загрузка не начата. Около ' + Math.ceil(estimate.total * 40 / 1024) +
+          ' МиБ при 40 КиБ на тайл. Лимит 64 МиБ. Показан обычный снимок.';
+      } else if (z != null) {
         const job = tileController = new AbortController();
         try {
           snap = await ExportTiles.capture(map, z, job.signal, info => {
             if (token === viewSeq) tileUI(info);
           }, take);
-        } catch {
+        } catch (err) {
           if (token !== viewSeq) return;
           tilesEnabled = false;
-          tileError = 'Не удалось загрузить все тайлы. Используется обычный снимок. Включите загрузку для повтора.';
+          tileError = err instanceof RangeError ? 'Превышен лимит 64 МиБ. Выберите меньший уровень.' :
+            job.signal.aborted ? 'Загрузка остановлена. Показан обычный снимок.' : 'Не удалось загрузить все тайлы. Используется обычный снимок. Включите загрузку для повтора.';
         } finally {
           if (tileController === job) tileController = null;
         }
@@ -2251,13 +2264,15 @@
             <input id="mapExportLOD" type="range" min="0" max="19" step="1">
           </div>
           <button type="button" id="mapExportPrintLOD">Подобрать для PNG</button>
+          <button type="button" id="mapExportTileConfirm" hidden>Подтвердить загрузку</button>
+          <button type="button" id="mapExportTileStop" hidden>Остановить загрузку</button>
           <progress id="mapExportTileProgress" value="0" max="1" aria-label="Загрузка тайлов"></progress>
           <p id="mapExportTileStatus" class="hint" role="status"></p>
           <div id="mapExportDetailView" hidden>
             <p class="hint">Фрагмент снимка 1:1 · наведите курсор на карту</p>
             <canvas id="mapExportDetail" width="216" height="132" aria-label="Детали загруженной карты"></canvas>
           </div>
-          <p class="hint">Для чёткого снимка выберите формат листа и DPI, затем нажмите «Подобрать для PNG». Границы карты сохраняются. До 1 024 тайлов и 24 Мп на снимок. Выше z14 загружается Esri.</p>
+          <p class="hint">Для чёткого снимка выберите формат листа и DPI, затем нажмите «Подобрать для PNG». Границы карты сохраняются. Свыше 128 тайлов — только после подтверждения. До 1 024 тайлов, 64 МиБ данных и 24 Мп на снимок. Новые тайлы экспорта не сохраняются в кэш. Выше z14 загружается Esri.</p>
         </div>
         <div id="mapExportGridPane" class="mx-map-pane" hidden>
         <p class="hint">Пунктирные изогоны соединяют точки с одинаковым магнитным склонением.</p>
@@ -3241,6 +3256,12 @@
     on('#mapExportTilesOn', 'change', () => {
       tilesEnabled = $('#mapExportTilesOn').checked; queueTiles();
     });
+    on('#mapExportTileConfirm', 'click', () => {
+      const button = $('#mapExportTileConfirm');
+      button.hidden = true; tilesEnabled = true;
+      refreshView(false, Number(button.dataset.count));
+    });
+    on('#mapExportTileStop', 'click', () => tileController?.abort());
     on('#mapExportPrintLOD', 'click', () => {
       state.tileZoom = null; tilesEnabled = true; queueTiles();
     });

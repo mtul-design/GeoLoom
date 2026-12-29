@@ -35,11 +35,27 @@
   async function load(kind, z, x, y, signal) {
     const key = [z, x, y].join('/');
     if (kind === 'satellite' && z <= OVERVIEW_MAX_ZOOM) {
-      const response = await fetch('data/sentinel/' + key + '.jpg', { signal });
+      const response = await fetch('data/sentinel/' + key + '.jpg', { signal, cache: 'no-store' });
       if (!response.ok) throw Error('Нет локального тайла');
       return response.arrayBuffer();
     }
-    return readTile(key, signal, 'auto', kind === 'satellite');
+    return readTile(key, signal, 'auto', kind === 'satellite', 'export');
+  }
+
+  // The terrain renderer drapes satellite imagery into fixed-size textures.
+  // Subdivide only its render grid, leaving the underlying DEM source alone.
+  function refineTerrain(map, z) {
+    const grid = map.terrain?.tileManager;
+    if (!grid?.freeRtt || !map._update || !grid.tileSize) return () => {};
+    const previous = grid.tileSize;
+    const texture = previous * map.terrain.qualityFactor;
+    if (!(texture > 0)) return () => {};
+    const level = z - Math.log2(texture / 256);
+    const size = Math.max(32, 512 * 2 ** (Math.floor(map.getZoom()) - level));
+    if (size >= previous) return () => {};
+    const apply = value => { grid.tileSize = value; grid.freeRtt(); map._update(); };
+    apply(size);
+    return () => apply(previous);
   }
 
   function boostBuffer(map, z) {
@@ -63,7 +79,7 @@
     const layers = map.getStyle().layers;
     const index = layers.findLastIndex(layer => bases.includes(layer.id));
     if (index < 0) throw Error('Нет спутниковой подложки');
-    const info = { name, z, requested, total: view.total, loaded: 0, failed: 0 };
+    const info = { name, z, requested, total: view.total, loaded: 0, failed: 0, bytes: 0 };
     progress(info);
     const jobs = new Map(), controller = new AbortController();
     const abort = () => controller.abort();
@@ -71,7 +87,7 @@
     signal.addEventListener('abort', abort, { once: true });
     const timer = setTimeout(abort, 120000);
     const protocol = 'geoloomdetail';
-    let restore = () => {};
+    let restore = () => {}, restoreTerrainGrid = () => {};
     try {
       maplibregl.addProtocol(protocol, async ({ url }) => {
         const match = /^geoloomdetail:\/\/(\d+)\/(\d+)\/(\d+)$/.exec(url);
@@ -82,6 +98,11 @@
         if (!jobs.has(url)) {
           const job = load(kind, z, x, y, controller.signal).then(data => {
             if (!data.byteLength || data.byteLength === BLANK_TILE.byteLength || data.byteLength > 4 * 1024 * 1024) throw Error('Некорректный тайл');
+            info.bytes += data.byteLength;
+            if (info.bytes > 64 * 1024 * 1024) {
+              controller.abort(new RangeError('Лимит тайлов 64 МиБ'));
+              throw controller.signal.reason;
+            }
             info.loaded++;
             return data;
           }).catch(() => { info.failed++; return BLANK_TILE; }).finally(() => {
@@ -96,6 +117,7 @@
       map.addSource(ID, { type: 'raster', tiles: [protocol + '://{z}/{x}/{y}'],
         tileSize: opts.tileSize, maxzoom: z, attribution: config.attribution });
       map.getSource(ID).calculateTileZoom = opts.calculateTileZoom;
+      restoreTerrainGrid = refineTerrain(map, z);
       map.addLayer({ id: ID, source: ID, type: 'raster', paint: { 'raster-fade-duration': 0 } }, layers[index+1]?.id);
       await new Promise((resolve, reject) => {
         const finish = err => {
@@ -103,7 +125,7 @@
           controller.signal.removeEventListener('abort', cancel);
           if (err) reject(err); else resolve();
         };
-        const cancel = () => finish(Error('Загрузка прервана'));
+        const cancel = () => finish(controller.signal.reason);
         const error = e => { if (e.sourceId === ID) finish(Error('Ошибка тайла')); };
         const check = () => {
           if (info.failed) return finish(Error('Загружены не все тайлы'));
@@ -128,7 +150,7 @@
         if (map.getSource(ID)) map.removeSource(ID);
       } finally {
         maplibregl.removeProtocol(protocol);
-        restore();
+        try { restoreTerrainGrid(); } finally { restore(); }
       }
     }
   }
