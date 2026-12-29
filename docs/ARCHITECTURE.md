@@ -95,14 +95,15 @@ GPU не отключается (`--disable-gpu` запрещён); WebGPU по�
 
 | Данные | Источник | Реализация |
 |---|---|---|
-| EOX Sentinel-2 2016 z7–14 | `tiles.maps.eox.at` | `sentinel://` + EOX-кэш (Esri-движок остался только для диагностических проверок) |
+| EOX Sentinel-2 2016 z7–14 | `tiles.maps.eox.at` | `sentinel://` + EOX-кэш |
+| Esri World Imagery z0–19 | `server.arcgisonline.com` | `hd://` + `hdReserve`; в High при `detailFactor ≥ 1.5` сетка 512 px |
 | OSM Shortbread v1 | `vector.openstreetmap.org` | `osm.js`, векторный источник |
 | OpenTopoMap | `tile.opentopomap.org` | `imagery.js` raster provider |
 | Mapterhorn Imagery, NASA GIBS MODIS | `tiles.mapterhorn.com`, `gibs.earthdata.nasa.gov` | `imagery.js` raster providers (XYZ/ WMTS) |
 | GEBCO, EMODnet, SoilGrids, DWD ICON WMS; ETOPO и WorldPop ImageServer; Köppen tiles | `wms.gebco.net`, `ows.emodnet-bathymetry.eu`, `maps.isric.org`, `maps.dwd.de`, `gis.ngdc.noaa.gov`, `worldpop.arcgis.com`, `tiles.arcgis.com` | `open-layers.js` + `{bbox-epsg-3857}` / XYZ raster providers |
 | JRC Global Surface Water; Macrostrat | `storage.googleapis.com/global-surface-water`, `tiles.macrostrat.org` | протоколы `gsw://`, `macrostrat://` (404→прозрачный тайл) |
 | OurAirports; USGS Earthquakes | `data/airports.json`; `earthquake.usgs.gov` | `open-layers.js`, GeoJSON-слои `open-airports`, `open-quakes` |
-| ESA WorldCover 2021 | `mapproxy.terrascope.be` | `worldcover://` WMS |
+| ESA WorldCover 2021 | `mapproxy.terrascope.be` | `worldcover://` WMS, тайлы 512×512 (`tileSize: 512`) |
 | Рельеф | Mapzen → Mapterhorn → Copernicus GLO-30 | `terrain.js`, `dem://` |
 | Маршруты | FOSSGIS OSRM (`routing.openstreetmap.de`) и Transitous/MOTIS (`api.transitous.org`) | `route.js`: GET `/route/v1/driving/...` для машины/велосипеда/пешком и GET `/api/v6/plan` по парам точек для общественного транспорта; при отказе не-пешего участка — пеший fallback OSRM для этого участка/пары, при недоступности пешего — прямой отрезок между точками и прямые перемычки к точкам; сегменты с `walk` рисуются пунктирным слоем `route-line-walk` (`line-dasharray: [1.4, 1.6]`, `line-cap: butt`, без тёмной подложки); собственные пешие перемычки/прямые обходы строятся с учётом DEM (`terrainWalkingPath`: A* по локальной сетке до ~1600 узлов, мягкий порог уклона 12%, при отсутствии DEM — прямая); точки маршрута имеют роли start/mid/finish с цветами и анимациями, FLIP-анимацию строк при перестановке и историю undo/redo (`Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y`); цвет/прозрачность линии (`geo.routeColor`/`geo.routeOpacity`) задаются `Palette.color(button,row,{preview,apply})`, применяются к `route-line` и `route-line-walk` и сохраняются в объект-путь; профиль `offroad` («Без тропинок и дорог») не обращается к роутерам, а строит каждый участок через `terrainWalkingPath` по DEM (A* с порогом уклона 12% и высотным штрафом за подъём выше базовой линии, чтобы идти долинами, а не через перевалы; сглаживание не пропускает дуги выше своих концов) |
 | Профиль высоты и уклонов | DEM Mapzen → Mapterhorn → Copernicus GLO-30 (существующие тайлы) | `profile.js`: `fetchDemTile` вдоль линии; экспорт PNG/SVG/HTML формируется локально |
@@ -156,7 +157,7 @@ GPU не отключается (`--disable-gpu` запрещён); WebGPU по�
 
 Desktop проверяет значение 100–2048 МБ и хранит его в cache-limit-mb.txt внутри своего профиля. При запуске WebView2 получает 75% бюджета через --disk-cache-size. Это целевой размер HTTP-кэша всех источников с учётом правил сервера. Остальное занимает общий LRU снимков Sentinel и полей погоды в IndexedDB. Служебные записи и память графического движка учитываются отдельно. Команда очистки вызывает DiskCache в WebView2 и очищает хранилища тайлов, не удаляя весь профиль. Сообщения принимает только локальная страница приложения. В тестах браузера без оболочки управляемая часть получает полный лимит.
 
-Пресеты низкого, среднего и высокого качества используют текстуры рельефа 256, 512 и 1024 пикселя соответственно. При изменении настроек и первом создании рельефа размер определяется одной функцией terrainTextureSize().
+Пресеты низкого качества используют текстуры рельефа 256 пикселей, среднего и высокого — 512. При изменении настроек и первом создании рельефа размер определяется одной функцией terrainTextureSize().
 
 ### Производительность прокрутки и наклона (29.12.2026)
 

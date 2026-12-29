@@ -1,8 +1,10 @@
 # GeoLoom
 
-**Основная линия разработки — Desktop Vulkan**, ветка `feature/desktop-vulkan-layer-tools`. Обычная 1.0.7 сохранена для отката. [Версии, запуск и бэклог](docs/BACKLOG.md) · [Инструкции Desktop](docs/DESKTOP.md) · [Измерения Vulkan](docs/PERFORMANCE_VULKAN.md).
+**Текущая рабочая сборка — GeoLoom Desktop 1.0.7-vulkan.4** (ветка `feature/tilt-detail`, коммит `0a313fd`). Обычная 1.0.7 сохранена для отката. [Версии, запуск и бэклог](docs/BACKLOG.md) · [Инструкции Desktop](docs/DESKTOP.md) · [Измерения и производительность](docs/PERFORMANCE_VULKAN.md).
 
 Настольный атлас для Windows на MapLibre GL JS и WebView2. Обзорная подложка EOX Sentinel-2 2016 (z0–6) предустановлена в приложении; при приближении «Спутник» и «Гибрид» догружают Sentinel-2 и Esri World Imagery. Светлая и тёмная карты используют OpenStreetMap. Можно включить 3D-рельеф, ночные огни, звёздное небо и Луну, сохранить метки, линии, фигуры и пути, перенести их через GeoJSON.
+
+В сборке `.4` обычный запуск использует ANGLE Direct3D 11 (`--vulkan` — эксперимент, `--safe` — автоматический выбор драйвера), ползунок детализации находится в «Настройки приложения → Графика» (High `+1.75`), а высокодетальные слои оптимизированы: Esri HD при High не запрашивает избыточный z17, WorldCover загружается WMS-тайлами 512×512. Подробности и матрица слоёв — в [PROGRESS](docs/PROGRESS.md) и [PERFORMANCE_VULKAN](docs/PERFORMANCE_VULKAN.md).
 
 ## Установка обычной версии на Windows
 
@@ -36,7 +38,7 @@ powershell -ExecutionPolicy Bypass -File desktop/build-installer.ps1 -Version 1.
 gh release create v1.0.0 artifacts/GeoLoom-Setup-1.0.0.exe --title "GeoLoom 1.0.0" --notes "Установщик GeoLoom 1.0.0"
 ```
 
-Запуск `.\GeoLoom\GeoLoom.exe --qa` проверяет мышь, темы, поиск, библиотеку, слои и переход к Дону. Успешный сценарий заканчивается заголовком «Atlas QA Don». Тестовый профиль отдельный, его данные перезаписываются при проверке.
+Запуск `.\GeoLoom\GeoLoom.exe --qa` проверяет мышь, темы, поиск, библиотеку, слои и переход к Дону. Успешный сценарий заканчивается заголовком «Atlas QA Don». Для проверки конкретного графического API используйте `--qa-d3d11` (заголовок «Atlas QA D3D11 OK») или `--qa-vulkan`. Тестовый профиль отдельный, его данные перезаписываются при проверке.
 
 ## Структура репозитория
 
