@@ -307,6 +307,7 @@ function viewLod(zoom,distance,height,centerDistance,fov){
  // Preserve strict preset ordering for diagnostics; MapLibre still rounds to level.
  return level+(preset.lodBias||0)*.01
 }
+function presetMotionSharp(){return graphicsPreset().ringMotion===0}
 function esriLod(zoom,distance,height,centerDistance,fov){
  const level=viewLod(zoom,distance,height,centerDistance,fov);
  if(centerDistance<=0)return level;
@@ -319,7 +320,7 @@ function esriLod(zoom,distance,height,centerDistance,fov){
   if(delta>=-.70&&delta<=.12)return target;
   if(delta<=.24)return target-1
  }
- if(!ringZoom)return level;
+ if(!ringZoom||presetMotionSharp())return level;
  // Keep the full resolution in the focus ring and limit peripheral traffic.
  return distance>focus+.24*centerDistance?level-1:level
 }
@@ -445,7 +446,8 @@ function tileDistance(z,x,y){
  return Math.hypot(Math.min(dx,n-dx),p.y*n-y-.5)
 }
 function drainTiles(){
- const limit=ringZoom&&frameMs>45?16:24;
+ const capacity=graphicsPreset().requests;
+ const limit=Math.min(capacity-2,ringZoom&&frameMs>45?16:Infinity);
  while(activeTiles<limit+2&&tileQueue.length){
   let best=0;
   for(let i=1;i<tileQueue.length;i++)if(tileQueue[i].rank<tileQueue[best].rank)best=i;
@@ -806,7 +808,7 @@ function raster(id,active){
   if(id==='ggc250')map.getSource(id).calculateTileZoom=viewLod;
   if(id==='satellite')map.getSource(id).calculateTileZoom=(zoom,d,h,c,fov)=>{
    const level=viewLod(zoom,d,h,c,fov);
-   if(!ringZoom)return level;
+   if(!ringZoom||presetMotionSharp())return level;
    const fast=Math.abs(zoomSpeed)>2;
    return (fast||frameMs>35)&&d>c*(fast?.32:1)?level-1:level
   };

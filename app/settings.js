@@ -28,9 +28,9 @@ function showCacheLimit(){
  $('cacheLimit').setAttribute('aria-valuetext',label)
 }
 function terrainTextureSize(){
- return options.graphicsQuality==='high'?1024:options.graphicsQuality==='low'?256:512
+ return graphicsPreset().texture
 }
-function graphicsPreset(){return graphicsPresets[options.graphicsQuality]||graphicsPresets.medium}
+function graphicsPreset(){return detailPreset}
 function initialCamera(home){
  if(options.startup==='don')return {center:[40.2,50.7],zoom:5.35};
  if(options.startup==='last')try{
@@ -91,11 +91,13 @@ function openSettings(focusId){
  if(focusId)$(focusId).focus()
 }
 function setupSettings(){
+ setupDetail();
  $('cacheLimit').oninput=showCacheLimit;
  $('closeOptions').onclick=()=>$('options').close();
  $('defaults').onclick=()=>{fillSettings(defaultOptions,'dark');if(typeof logEvent==='function')logEvent('info','settings','Сброшены значения настроек по умолчанию')};
  $('settingsForm').onsubmit=e=>{
   e.preventDefault();
+  const previousQuality=options.graphicsQuality;
   for(const key of Object.keys(defaultOptions)){
    const el=$(key);options[key]=el.type==='checkbox'?el.checked:el.value
   }
@@ -104,6 +106,7 @@ function setupSettings(){
    if(typeof logIssue==='function')logIssue('storage','Не удалось сохранить настройки: '+error.message,error,{key:'geoOptions'});
    notify('Не удалось сохранить настройки на диске')
   }
+  syncDetail(previousQuality!==options.graphicsQuality);
   applyCacheLimit();rememberView();syncTheme();applySettings();applyLayers();$('options').close()
  };
  let saveTimer;
