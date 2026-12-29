@@ -1,8 +1,10 @@
 // Keep overrides separate so switching graphics presets restores their defaults.
+// Preserve the saved 256/512 indices. Each terrain pool allocates 40–48 RGBA tiles.
+const terrainTextureSizes=[256,512,640,768,896,1024];
 const detailControls={
  detailFactor:['Карта и рельеф',DETAIL_MIN,DETAIL_MAX],
  terrainMesh:['Сетка рельефа',16,48],
- textureLevel:['Текстуры рельефа',0,1,['256 px','512 px']],
+ textureLevel:['Текстуры рельефа',0,terrainTextureSizes.length-1,terrainTextureSizes.map(size=>size+' px')],
  distance:['Дальность детализации',70,140],
  motion:['При движении',0,1,['Экономно','Чётко']],
  requests:['Запросы снимков, до',4,26],
@@ -21,7 +23,7 @@ function buildDetailPreset(){
  const quality=options.graphicsQuality;
  const base=graphicsPresets[quality]||graphicsPresets.medium;
  const p={...base,textureLevel:quality==='low'?0:1,distance:100,motion:0,requests:26,...detailOverrides};
- p.texture=256*2**p.textureLevel;
+ p.texture=terrainTextureSizes[p.textureLevel];
  p.ringDrops=base.ringDrops.map(v=>1+(v-1)*p.distance/100);
  p.lodDrop=base.lodDrop*100/p.distance;
  p.ringMotion=1-p.motion;
@@ -86,7 +88,15 @@ function setupDetail(){
    }
    label.append(scale)
   }
+  if(key==='textureLevel')label.title='Размер текстуры одного тайла. Чем выше разрешение, тем больше расход видеопамяти.';
   input.oninput=()=>{
+   // Preview the size while dragging without rebuilding the entire terrain pool.
+   if(key==='textureLevel'){
+    const value=detailControls.textureLevel[3][input.valueAsNumber];
+    input.previousElementSibling.textContent=value;
+    input.setAttribute('aria-valuetext',value);
+    return
+   }
    if(key==='cacheLimit'||key==='detailFactor')options[key]=input.value;
    else detailOverrides[key]=input.valueAsNumber;
    syncDetail();
@@ -96,6 +106,10 @@ function setupDetail(){
    }
   };
   input.onchange=()=>{
+   if(key==='textureLevel'){
+    detailOverrides.textureLevel=input.valueAsNumber;
+    syncDetail()
+   }
    if(key==='cacheLimit'||key==='detailFactor')saveOptions();
    if(key==='cacheLimit')applyCacheLimit();else update()
   }

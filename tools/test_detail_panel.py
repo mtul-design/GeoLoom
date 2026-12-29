@@ -31,9 +31,16 @@ with sync_playwright() as pw:
         map.getSource('heightmap').geoLoomRttSize===256 &&
         detailShift()===0.5""")
     assert page.evaluate('graphicsPreset().ringDrops[1]===2.25 && graphicsPreset().ringMotion===0')
+    texture = page.locator('#detail-textureLevel')
+    for index, size in enumerate([256, 512, 640, 768, 896, 1024]):
+        texture.fill(str(index))
+        page.wait_for_function('size => map.painter.renderToTexture._rttSize === size', arg=size)
+        assert texture.get_attribute('aria-valuetext') == f'{size} px'
+        page.evaluate('() => new Promise(resolve => map.once("render", () => resolve(true)) && map.triggerRepaint())')
     page.reload()
     perf.wait_ready_idle(page)
     assert page.evaluate('detailShift()===0.5 && graphicsPreset().requests===12 && options.cacheLimit==="750" && map.terrain.meshSize===48')
+    assert page.evaluate('map.painter.renderToTexture._rttSize === 1024')
     page.click('#detailGrip button')
     assert page.is_hidden('#detailBody')
     page.locator('#detailGrip strong').drag_to(page.locator('#map'), target_position=dict(x=500,y=180))
@@ -41,6 +48,7 @@ with sync_playwright() as pw:
     page.click('#detailGrip button')
     page.click('.detailBottom button')
     assert page.evaluate('graphicsPreset().requests===26 && options.cacheLimit==="500" && map.terrain.meshSize===36')
+    assert page.evaluate('map.painter.renderToTexture._rttSize === 512')
     assert not errors, errors
     browser.close()
 srv.shutdown()
