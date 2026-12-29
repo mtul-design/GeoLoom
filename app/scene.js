@@ -270,7 +270,7 @@ const GeoScene=(()=>{
   if(r&&drawable(r))next.push(r);
   // Editor snapshots are immutable. Compare identity and order only on edits.
   if(next.length!==items.length||next.some((v,i)=>v!==items[i])){
-   items=next;uploaded=-1;grounded=items.some(v=>v.baseMode!=='sea')
+   items=next;obstacles=items.filter(v=>v.threeD);uploaded=-1;grounded=items.some(v=>v.baseMode!=='sea')
   }
   map.triggerRepaint()
  }
@@ -488,5 +488,23 @@ const GeoScene=(()=>{
    e.preventDefault();e.stopImmediatePropagation();finish(false)
   },true)
  }
- return {setup,update,hit,elevation,ready,projectionRevision,dragging:()=>!!drag};
+ let obstacles=[];
+ const limits=new WeakMap();
+ function obstacleHeight(ll,margin){
+  let top=-Infinity;
+  for(const r of obstacles){
+   let box=limits.get(r);
+   if(!box){
+    const center=Geo.center(r),pts=mesh(r).pts;
+    let radius=0,z=-Infinity;
+    for(const [x,y,h] of pts){radius=Math.max(radius,Math.hypot(x,y));z=Math.max(z,h)}
+    box={center,radius,z:z+Geo.pivot(r)};limits.set(r,box)
+   }
+   if(ll.distanceTo(box.center)>box.radius+margin)continue;
+   const base=ground(r,box.center);
+   if(base!==null)top=Math.max(top,base+box.z+margin)
+  }
+  return top
+ }
+ return {obstacleHeight,hasObstacles:()=>obstacles.length>0,setup,update,hit,elevation,ready,projectionRevision,dragging:()=>!!drag};
 })();

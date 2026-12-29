@@ -161,7 +161,7 @@ function finishLook(){
  flushCameraInput();
  const state=look,pose=lookPose(state.angle);
  if(!pose.native&&state.turn!==state.toTurn){stopTurn();state.turn=state.toTurn;applyLook(state)}
- if(manualHeight!==null)manualHeight=state.preview?.elevation??map.transform.elevation;
+ if(terrainActive)manualHeight=state.preview?.elevation??map.transform.elevation;
  if(state.preview){
   map.jumpTo(state.preview)
  }
@@ -500,7 +500,7 @@ function rotateOrbit(a,dx,dy){
    const center=new maplibregl.LngLat(a.ll.lng-dl/rad,lat/rad).wrap();
    const zoom=Math.log2(pixels/length);
    trial.setCenter(center);trial.setZoom(zoom);trial.setBearing(bearing);trial.setPitch(pitch);trial.setElevation(elevation);
-   if(map.terrain&&elevation<cameraFloor(trial).clearance-.001)return null;
+   if(!a.plane&&(map.terrain||GeoScene.hasObstacles())&&elevation<cameraFloor(trial).clearance-.001)return null;
    return {center,zoom,bearing,pitch,elevation}
   }
  }
@@ -576,7 +576,27 @@ window.addEventListener('blur',()=>{finish();finishLook();dismiss()});
 window.addEventListener('resize',()=>{finish();finishLook();dismiss();if(skyLook)styleLookCanvas()});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(orbit||look)e.stopImmediatePropagation();finish();finishLook();clearSkyLook();dismiss()}});
 canvas.addEventListener('auxclick',e=>e.preventDefault());
-canvas.addEventListener('wheel',e=>{if(orbit||look){e.preventDefault();e.stopPropagation()}else dismiss()},{passive:false});
+// Preserve MapLibre's cursor anchoring and normalized wheel/trackpad inertia.
+canvas.addEventListener('wheel',e=>{
+ if(orbit||look){e.preventDefault();e.stopPropagation();return}
+ if(mapLocked)return;
+ dismiss();cancelPanMotion();
+ let factor=1;
+ if(map.terrain&&e.deltaY<0){
+  const t=map.transform,p=xy(e),ll=map.terrain.pointCoordinate(p)?.toLngLat();
+  if(ll){
+   const h=GeoScene.elevation(ll.toArray());
+   if(h!==null){
+    const range=orbitDepth(t,ll,h,p)*Math.hypot(1,p.dist(t.centerPoint)/t.cameraToCenterDistance);
+    const free=Math.max(0,range-cameraMargin);
+    factor=free/(free+180)
+   }
+  }
+ }
+ const rate=factor*Math.max(.1,Math.min(3,options.sensitivity||1));
+ map.scrollZoom.setWheelZoomRate(rate/450);
+ map.scrollZoom.setZoomRate(rate/100)
+},{passive:false,capture:true});
 map.on('movestart',()=>{dismiss();if(skyLook&&!look)clearSkyLook()});
 canvas.addEventListener('contextmenu',e=>{
  e.preventDefault();e.stopPropagation();

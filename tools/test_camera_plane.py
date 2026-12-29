@@ -34,7 +34,8 @@ def run(pw,port):
     p.mouse.move(480,270)
     p.keyboard.down('Shift')
     p.mouse.down()
-    p.mouse.move(530,360,steps=6)
+    # Raise the eye far enough to pick the upper plateau with the 70 m guard.
+    p.mouse.move(530,555,steps=12)
     p.mouse.up()
     p.keyboard.up('Shift')
     p.wait_for_timeout(400)
@@ -73,7 +74,7 @@ def run(pw,port):
         const ll=[Math.atan2(x,z)*180/Math.PI,Math.atan2(y,Math.hypot(x,z))*180/Math.PI];
         return (Math.hypot(x,y,z)-1)*6371008.8-map.queryTerrainElevation(ll)}""")
     print('clearance',clearance,state()[:4],flush=True)
-    assert 9.95<=clearance<=11 and 90<state()[0]<180
+    assert 69.95<=clearance and 90<state()[0]<180
     p.mouse.move(480,270)
     p.mouse.down(button='middle')
     p.mouse.move(480,430,steps=12)

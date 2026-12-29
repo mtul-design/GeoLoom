@@ -268,7 +268,7 @@ function handleTerrainError(e){
   if(!terrainActive||!map.style?._loaded)return;
   clearTimeout(terrainRetryTimer);
   removeSunlight();
-  map.setTerrain(null);map.transform.setElevation(0);
+  map.setTerrain(null);
   if(map.getSource('heightmap'))map.removeSource('heightmap');
   terrainActive=false;demReady=false;
   const delay=[5000,15000,30000][Math.min(terrainRetryStep++,2)];
@@ -354,7 +354,7 @@ function updateTerrain(){
  if(!map.style?._loaded)return;
  const active=!!preferences.terrain&&map.getZoom()>=minTerrainZoom;
  if(active!==terrainActive){
-  manualHeight=null;terrainActive=active;demReady=false;demFailed=false;
+  cancelPanMotion();manualHeight=null;terrainActive=active;demReady=false;demFailed=false;
   if(active){
    clearTimeout(terrainRetryTimer);terrainRetryTimer=0;
    addTerrainSource()
@@ -401,96 +401,112 @@ window.addEventListener('online',()=>{
   updateTerrain()
  }
 });
-// Keep the sea-level reference until the camera or its target would be buried.
-function cameraFloor(tr){
- if(!terrainActive||!map.terrain)return {elevation:0,clearance:0};
- const metersPerPixel=2*Math.PI*6371008.8*Math.cos(tr.center.lat*Math.PI/180)/tr.worldSize;
- const height=tr.cameraToCenterDistance*metersPerPixel*Math.cos(tr.pitchInRadians);
- // The Mercator camera estimate can sample the opposite side of a cliff.
- const [x,y,w]=tr.cameraPosition;
- const cam=new maplibregl.LngLat(Math.atan2(x,w)*180/Math.PI,Math.atan2(y,Math.hypot(x,w))*180/Math.PI);
- // MapLibre applies the terrain source zoom offset internally.
- const z=Math.floor(tr.zoom);
- const ground=cam?map.terrain.getElevationForLngLatZoom(cam,z)||0:0;
- const target=map.terrain.getElevationForLngLatZoom(tr.center,z)||0;
- const clearance=ground+10-height;
- return {elevation:Math.max(0,clearance,target-height*.5),clearance}
-}
-// A screen-plane drag or orbit sets the reference height explicitly. Keep it
-// through delayed DEM updates, but still enforce clearance below the eye.
-let manualHeight=null;
-function globeElevation(tr){
- const floor=cameraFloor(tr);
- if(manualHeight===null)return floor.elevation;
- return Math.max(manualHeight,floor.clearance)
-}
-// LMB panning keeps the reference elevation captured at drag start, so terrain
-// under the moving center cannot bob the camera or shift the grabbed point.
-let panElevation=null,panMoved=false,panSettle=null;
+// MapLibre 5.15 estimates collisions in Mercator even for the globe. Its
+// pitch/zoom correction runs before transformCameraUpdate and moves the eye.
+const nativeCollision=map._elevateCameraIfInsideTerrain.bind(map);
+map._elevateCameraIfInsideTerrain=t=>terrainActive?{}:nativeCollision(t);
+const cameraMargin=70;
+let manualHeight=null,panElevation=null,panSettle=null;
+const flight={last:null,time:0,speed:0,ground:null};
 function cancelPanMotion(){
- panMoved=false;panElevation=null;panSettle=null
+ panElevation=null;panSettle=null;flight.speed=0;flight.last=null
 }
-function finishPanMotion(){
- if(panElevation===null)return;
- const from=panElevation;
- panElevation=null;panMoved=false;
- const target=globeElevation(map.transform);
- if(Math.abs(target-from)>.5){
-  panSettle={from,to:target,current:from,start:performance.now(),duration:220};
-  map.transform.setElevation(from);
-  map.triggerRepaint()
- }else map.transform.setElevation(target)
+function eyePoint(tr){
+ const [x,y,z]=tr.cameraPosition;
+ return new maplibregl.LngLat(Math.atan2(x,z)*180/Math.PI,Math.atan2(y,Math.hypot(x,z))*180/Math.PI)
 }
-{
- const target=map.getCanvas();
- target.addEventListener('pointerdown',e=>{
-  if(e.button===0&&!e.ctrlKey&&!e.shiftKey&&!(typeof mapLocked!=='undefined'&&mapLocked)){
-   panElevation=map.transform.elevation;panMoved=false;panSettle=null
-  }else cancelPanMotion()
- },true);
- const release=()=>{
-  if(!panMoved&&panElevation!==null){panElevation=null;map.triggerRepaint()}
- };
- window.addEventListener('pointerup',release,true);
- window.addEventListener('pointercancel',release,true);
- window.addEventListener('wheel',()=>{if(panElevation!==null||panSettle)cancelPanMotion()},true);
- window.addEventListener('keydown',e=>{
-  if(!panElevation&&!panSettle)return;
-  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-','_','PageUp','PageDown'].includes(e.key))cancelPanMotion()
- },true);
- window.addEventListener('blur',()=>{if(panElevation!==null)finishPanMotion()});
+function nearbyPoint(ll,e,n){
+ const a=n*180/(Math.PI*orbitEarthRadius);
+ return new maplibregl.LngLat(ll.lng+e*180/(Math.PI*orbitEarthRadius*Math.max(.00001,Math.cos(ll.lat*Math.PI/180))),
+  Math.max(-90,Math.min(90,ll.lat+a))).wrap()
+}
+function cameraFloor(tr,previous=null,dt=0){
+ const ll=eyePoint(tr),height=(Math.hypot(...tr.cameraPosition)-1)*orbitEarthRadius;
+ const sample=p=>terrainActive&&map.terrain?GeoScene.elevation(p.toArray()):0;
+ const ground=sample(ll);
+ let safe=(ground??flight.ground??0)+cameraMargin;
+ // Test the footprint of a 70 m sphere, including steep lateral faces.
+ if(map.terrain&&height<12000){
+  for(let i=0;i<16;i++){
+   const a=i*Math.PI/8;
+   for(const r of [35,70]){
+    const h=sample(nearbyPoint(ll,r*Math.sin(a),r*Math.cos(a)));
+    if(h!==null)safe=Math.max(safe,h+Math.sqrt(cameraMargin**2-r*r))
+   }
+  }
+ }
+ safe=Math.max(safe,GeoScene.obstacleHeight(ll,cameraMargin));
+ let ahead=safe;
+ if(previous&&dt>0&&map.terrain){
+  const k=Math.PI*orbitEarthRadius/180;
+  const e=((ll.lng-previous.lng+540)%360-180)*k*Math.cos(ll.lat*Math.PI/180),n=(ll.lat-previous.lat)*k;
+  const d=Math.hypot(e,n);
+  if(d>.01&&d<2000){
+   const f=Math.min(450/d,.65/dt);
+   for(const part of [.25,.5,1]){
+    const p=nearbyPoint(ll,e*f*part,n*f*part),h=sample(p);
+    if(h!==null)ahead=Math.max(ahead,h+cameraMargin,GeoScene.obstacleHeight(p,cameraMargin))
+   }
+  }
+ }
+ return {ll,height,safe,ahead,ground,clearance:tr.elevation+safe-height}
+}
+// Changing only the target elevation translates along the target normal.
+// Rotate the target back by the angular error so the eye rises radially.
+function verticalPose(t,height){
+ const R=orbitEarthRadius,rad=Math.PI/180,r=R+height;
+ const distance=2*Math.PI*R*Math.cos(t.center.lat*rad)*t.cameraToCenterDistance/t.worldSize;
+ const side=distance*Math.sin(t.pitchInRadians),vertical=distance*Math.cos(t.pitchInRadians);
+ const current=R*Math.hypot(...t.cameraPosition);
+ const angle=Math.asin(side/r)-Math.asin(side/current);
+ const a=t.center.lat*rad,b=t.bearingInRadians;
+ const lat=Math.asin(Math.max(-1,Math.min(1,Math.sin(a)*Math.cos(angle)+Math.cos(a)*Math.sin(angle)*Math.cos(b))));
+ const dl=Math.atan2(Math.sin(b)*Math.sin(angle)*Math.cos(a),Math.cos(angle)-Math.sin(a)*Math.sin(lat));
+ const center=new maplibregl.LngLat(t.center.lng+dl/rad,lat/rad).wrap();
+ const turn=2*Math.atan2(Math.sin(dl/2)*Math.sin((a+lat)/2),Math.cos(dl/2)*Math.cos((a-lat)/2));
+ return {center,bearing:t.bearing+turn/rad,zoom:t.zoom+Math.log2(Math.cos(lat)/Math.cos(a)),
+  elevation:Math.sqrt(r*r-side*side)-R-vertical}
+}
+function globeElevation(t){
+ const floor=cameraFloor(t);
+ return Math.max(manualHeight??0,floor.clearance)
 }
 map.on('dragstart',()=>{
- manualHeight=null;
- if(panElevation===null)panElevation=map.transform.elevation;
- panMoved=true;panSettle=null
+ cancelPanMotion();panElevation=map.transform.elevation;
+ manualHeight=null
 });
-map.on('moveend',()=>{if(!map.dragPan?.isActive?.())finishPanMotion()});
-// A Ctrl+drag rotates about an existing eye. Its reference sphere is
-// determined by the look solver, not by the terrain at the new target.
-map.transformCameraUpdate=tr=>{
- if(look)return {elevation:tr.elevation};
- if(orbit&&manualHeight!==null)return {elevation:manualHeight};
- if(manualHeight!==null&&tr.zoom<minTerrainZoom)manualHeight=null;
- if(panElevation!==null)return {elevation:panElevation};
- if(panSettle)return {elevation:panSettle.current};
- return {elevation:globeElevation(tr)}
+map.on('moveend',()=>{if(!map.dragPan?.isActive?.())panElevation=null});
+window.addEventListener('blur',cancelPanMotion);
+map.transformCameraUpdate=t=>{
+ if(!terrainActive&&!GeoScene.hasObstacles())return {elevation:0};
+ if(look||orbit&&!orbit.plane)return {elevation:t.elevation};
+ const floor=cameraFloor(t);
+ return floor.height<floor.safe?verticalPose(t,floor.safe):{}
 };
-function stepPanSettle(){
- if(!panSettle)return;
- const p=Math.min(1,(performance.now()-panSettle.start)/panSettle.duration),e=p*p*(3-2*p);
- panSettle.current=panSettle.from+(panSettle.to-panSettle.from)*e;
- map.transform.setElevation(panSettle.current);
- if(p>=1)panSettle=null;
- map.triggerRepaint()
-}
-// DEM tiles can arrive after the camera stops moving.
 map.on('render',()=>{
- if(!terrainActive||!map.terrain||look||skyLook)return;
- if(panElevation!==null)return;
- if(panSettle){stepPanSettle();return}
- const t=map.transform,h=globeElevation(t);
- if(Number.isFinite(h)&&Math.abs(h-t.elevation)>.5){
-  t.setElevation(h);map.triggerRepaint()
- }
+ if(!terrainActive&&!GeoScene.hasObstacles())return;
+ const t=map.transform,now=performance.now(),dt=Math.max(.001,Math.min(.08,(now-flight.time)/1000));
+ const floor=cameraFloor(t,flight.last,dt);
+ flight.last=floor.ll;flight.time=now;
+ if(floor.ground!==null)flight.ground=floor.ground;
+ const locked=look||skyLook||orbit;
+ const base=manualHeight??0;
+ const desired=locked||floor.ground===null?floor.height:Math.max(floor.ahead,floor.height+base-t.elevation);
+ let h=floor.height;
+ if(!locked&&Math.abs(desired-h)>.01){
+  // Damped vertical response with bounded acceleration and terminal speed.
+  const goal=Math.sign(desired-h)*Math.min(450,Math.sqrt(1000*Math.abs(desired-h)),5*Math.abs(desired-h));
+  flight.speed+=Math.max(-900*dt,Math.min(900*dt,goal-flight.speed));
+  const step=flight.speed*dt;
+  h+=Math.sign(step)===Math.sign(desired-h)?Math.sign(step)*Math.min(Math.abs(step),Math.abs(desired-h)):0;
+  panSettle=true;map.triggerRepaint()
+ }else{flight.speed=0;panSettle=null}
+ h=Math.max(h,floor.safe);
+ if(Math.abs(h-floor.height)<.00001)return;
+ const pose=verticalPose(t,h);
+ t.setCenter(pose.center);t.setBearing(pose.bearing);t.setZoom(pose.zoom);t.setElevation(pose.elevation);
+ if(look)look.radius=orbitEarthRadius+h;
+ if(skyLook)skyLook.radius=orbitEarthRadius+h;
+ if(locked)manualHeight=t.elevation;
+ map.triggerRepaint()
 });

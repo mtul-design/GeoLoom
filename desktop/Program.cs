@@ -34,7 +34,7 @@ internal static class Program
         string rootProfile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GeoLoom");
         string userProfile = Directory.Exists(Path.Combine(rootProfile, "UnifiedRC1")) ? "UnifiedRC1" : "Desktop";
         string profile = soak ? "UnifiedRC1SoakTests" : d3d ? "UnifiedRC1D3DTests"
-            : terrainTest ? "UnifiedRC1TerrainTests" : qa ? "UnifiedRC1Tests" : userProfile;
+            : terrainTest ? "UnifiedRC1TerrainTests" : qa ? "UnifiedRC1Tests" : File.Exists(Path.Combine(AppContext.BaseDirectory,"camera-test.profile")) ? "CameraTest" : userProfile;
         string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "GeoLoom", profile);
         string appFullVersion = Application.ProductVersion;
