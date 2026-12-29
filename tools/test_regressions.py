@@ -907,6 +907,9 @@ def smooth_pan_flow(pw, url):
     page.wait_for_function('terrainActive && map.terrain', timeout=12000)
     page.wait_for_timeout(900)
     page.evaluate("""() => {
+      // Test screen anchoring in free air. Clearance must take precedence
+      // when the synthetic ridge intrudes (covered by test_camera_plane).
+      manualHeight=2400;map.transform.setElevation(manualHeight);
       window.__panMoves=[]; window.__panStart=null;
       map.once('movestart',()=>{window.__panStart=map.unproject(new maplibregl.Point(550,340)).wrap().toArray()});
       map.on('move',()=>{const p=map.project(maplibregl.LngLat.convert(window.__panStart));

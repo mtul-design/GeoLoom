@@ -481,7 +481,8 @@ map.transformCameraUpdate=t=>{
  if(!terrainActive&&!GeoScene.hasObstacles())return {elevation:0};
  if(look||orbit&&!orbit.plane)return {elevation:t.elevation};
  const floor=cameraFloor(t);
- return floor.height<floor.safe?verticalPose(t,floor.safe):{}
+ const required=Math.max(floor.safe,floor.height+(panElevation??t.elevation)-t.elevation);
+ return floor.height<required?verticalPose(t,required):{}
 };
 map.on('render',()=>{
  if(!terrainActive&&!GeoScene.hasObstacles())return;
@@ -490,7 +491,7 @@ map.on('render',()=>{
  flight.last=floor.ll;flight.time=now;
  if(floor.ground!==null)flight.ground=floor.ground;
  const locked=look||skyLook||orbit;
- const base=manualHeight??0;
+ const base=panElevation??manualHeight??0;
  const desired=locked||floor.ground===null?floor.height:Math.max(floor.ahead,floor.height+base-t.elevation);
  let h=floor.height;
  if(!locked&&Math.abs(desired-h)>.01){
