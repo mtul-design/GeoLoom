@@ -1,8 +1,8 @@
-const defaultOptions={tileRam:'512',tileDisk:window.__geoLoomAppInfo?.host?'10':'0',cacheLimit:'500',airQuality:'2',visibilityKm:'50',graphicsQuality:'medium',detailFactor:'1',precision:'4',updateFrequency:'daily',startup:'last',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true};
+const defaultOptions={tileRam:'512',tileDisk:window.__geoLoomAppInfo?.host?'10':'0',cacheLimit:'2048',airQuality:'2',visibilityKm:'50',graphicsQuality:'medium',detailFactor:'1.75',precision:'4',updateFrequency:'daily',startup:'last',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true};
 // Graphics presets control LOD detail, terrain mesh subdivisions, sky resolution and raster tile LOD.
 const graphicsPresets={
  low:{lodBias:-.45,lodDrop:1.45,ringNearRho:.14,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:24,skyDpr:1,zoomTileSize:512,restTileSize:512,reserveBytes:8*1024*1024,hdReserveBytes:12*1024*1024,detailFactor:0},
- medium:{lodBias:-.25,lodDrop:1,ringNearRho:.15,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:36,skyDpr:1.5,zoomTileSize:512,restTileSize:256,reserveBytes:16*1024*1024,hdReserveBytes:24*1024*1024,detailFactor:0},
+ medium:{lodBias:-.25,lodDrop:1,ringNearRho:.15,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:48,skyDpr:1.5,zoomTileSize:512,restTileSize:256,reserveBytes:16*1024*1024,hdReserveBytes:24*1024*1024,detailFactor:1.75},
  high:{lodBias:0,lodDrop:.55,ringNearRho:.16,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:48,skyDpr:2,zoomTileSize:256,restTileSize:256,reserveBytes:24*1024*1024,hdReserveBytes:32*1024*1024,detailFactor:1.75}
 };
 let options={...defaultOptions},savedOptions={};
@@ -28,11 +28,9 @@ function showCacheLimit(){
  $('cacheLimitValue').textContent=label;
  $('cacheLimit').setAttribute('aria-valuetext',label)
 }
-function terrainTextureSize(){
- // High used 1024² per draped tile, four times the storage of a 512² target.
- return options.graphicsQuality==='low'?256:512
-}
-function graphicsPreset(){return graphicsPresets[options.graphicsQuality]||graphicsPresets.medium}
+var detailPreset;
+function terrainTextureSize(){return graphicsPreset().texture??512}
+function graphicsPreset(){return detailPreset||graphicsPresets[options.graphicsQuality]||graphicsPresets.medium}
 const DETAIL_MIN=-2,DETAIL_MAX=2,DETAIL_STEP=.25;
 function normalizeDetailFactor(value){
  const n=Number(value);
@@ -70,7 +68,10 @@ function setupDetailControl(){
  syncDetailControl();
  slider.oninput=()=>syncDetailControl(slider.value);
  slider.ondblclick=()=>syncDetailControl(detailDefault());
- $('graphicsQuality')?.addEventListener('change',()=>syncDetailControl(detailDefault()))
+ $('graphicsQuality')?.addEventListener('change',()=>{
+  syncDetailControl(detailDefault());
+  if($('graphicsQuality').value==='medium'){$('cacheLimit').value='2048';showCacheLimit()}
+ })
 }
 function initialCamera(home){
  if(options.startup==='don')return {center:[40.2,50.7],zoom:5.35};
@@ -166,6 +167,7 @@ function openSettings(focusId){
 }
 function setupSettings(){
  setupDetailControl();
+ setupDetail();
  const category=document.createElement('select');
  category.id='prefsCategory';
  category.setAttribute('aria-label','Раздел настроек');
@@ -184,6 +186,7 @@ function setupSettings(){
  $('defaults').onclick=()=>{fillSettings(defaultOptions,'dark');if(typeof logEvent==='function')logEvent('info','settings','Сброшены значения настроек по умолчанию')};
  $('settingsForm').onsubmit=e=>{
   e.preventDefault();
+  const previousQuality=options.graphicsQuality;
   for(const key of Object.keys(defaultOptions)){
    const el=$(key);if(!el)continue;options[key]=el.type==='checkbox'?el.checked:el.value
   }
@@ -193,6 +196,7 @@ function setupSettings(){
    if(typeof logIssue==='function')logIssue('storage','Не удалось сохранить настройки: '+error.message,error,{key:'geoOptions'});
    notify('Не удалось сохранить настройки на диске')
   }
+  syncDetail(previousQuality!==options.graphicsQuality);
   applyCacheLimit();rememberView();syncTheme();applySettings();applyLayers();$('options').close()
  };
  let saveTimer;

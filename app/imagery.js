@@ -392,8 +392,12 @@ map.on('moveend',()=>{
 function detailLod(zoom,distance,height,centerDistance){
  const preset=graphicsPreset();
  const scale=Math.max(.05,centerDistance>0?Math.hypot(distance,height)/centerDistance:1);
- const far=Math.max(0,Math.log2(scale));
- return zoom+Math.min(1,-Math.log2(scale))-far*(preset.lodDrop??.55)*.5+(preset.lodBias||0)+scaledDetail(scale)
+ // Stretch only the far side of the DEM focus ring. At 500%, a slope
+ // five focus distances beyond the centre gets the former one-distance LOD.
+ const range=(preset.terrainDistance??100)/100;
+ const demScale=scale<=1?scale:1+(scale-1)/range;
+ const far=Math.max(0,Math.log2(demScale));
+ return zoom+Math.min(1,-Math.log2(demScale))-far*(preset.lodDrop??.55)*.5+(preset.lodBias||0)+scaledDetail(demScale)
 }
 function hdTileSize(){
  const base=graphicsPreset().restTileSize;
@@ -824,7 +828,7 @@ function scheduleTileDrain(){
  queueMicrotask(()=>{drainScheduled=false;drainTiles()})
 }
 function drainTiles(){
- const limit=tileFetchLimit();
+ const limit=Math.min(graphicsPreset().requests-2,tileFetchLimit());
  while(activeTiles<limit+2&&tileQueue.length){
   let best=0;
   for(let i=1;i<tileQueue.length;i++)if(tileQueue[i].rank<tileQueue[best].rank)best=i;

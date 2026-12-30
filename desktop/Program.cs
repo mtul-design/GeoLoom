@@ -137,7 +137,7 @@ internal static class Program
                 // The browser cache covers every HTTP layer, including vector tiles and DEM.
                 // Keep one quarter of the budget for offline imagery and forecast fields.
                 var budgetFile = Path.Combine(folder, "cache-limit-mb.txt");
-                int budget = 500;
+                int budget = 2048;
                 try {
                     if (File.Exists(budgetFile) && int.TryParse(File.ReadAllText(budgetFile), out int saved)
                         && saved is >= 100 and <= 2048) budget = saved;
