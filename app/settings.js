@@ -1,4 +1,4 @@
-const defaultOptions={tileRam:'512',tileDisk:window.__geoLoomAppInfo?.host?'10':'0',cacheLimit:'500',airQuality:'2',visibilityKm:'50',graphicsQuality:'medium',detailFactor:'1',precision:'4',updateFrequency:'daily',startup:'last',notation:'decimal',units:'metric',sensitivity:'1',invert:false,scaleVisible:true,coordsVisible:true};
+const defaultOptions={tileRam:'512',tileDisk:window.__geoLoomAppInfo?.host?'10':'0',cacheLimit:'500',airQuality:'2',visibilityKm:'50',graphicsQuality:'medium',detailFactor:'1',precision:'4',updateFrequency:'daily',startup:'last',notation:'decimal',units:'metric',sensitivity:'1',zoomSpeed:'1.5',zoomBraking:'60',zoomExponent:'1.3',invert:false,scaleVisible:true,coordsVisible:true};
 // Graphics presets control LOD detail, terrain mesh subdivisions, sky resolution and raster tile LOD.
 const graphicsPresets={
  low:{lodBias:-.45,lodDrop:1.45,ringNearRho:.14,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:24,skyDpr:1,zoomTileSize:512,restTileSize:512,reserveBytes:8*1024*1024,hdReserveBytes:12*1024*1024,detailFactor:0},
@@ -118,13 +118,18 @@ function jumpToPreference(section){
  }
  $('prefsScroll').scrollTop=0
 }
+function showZoomOptions(){
+ for(const [id,unit] of [['zoomSpeed','×'],['zoomBraking',' м'],['zoomExponent','']]){
+  $(id+'Value').textContent=Number($(id).value).toLocaleString('ru-RU')+unit
+ }
+}
 function fillSettings(data,theme){
  $('appearance').value=theme;
  for(const k of Object.keys(defaultOptions)){
   const el=$(k);if(!el)continue;el[el.type==='checkbox'?'checked':'value']=data[k]
  }
  syncDetailControl(Number(data.detailFactor));
- showCacheLimit();refreshSettingsHints()
+ showCacheLimit();showZoomOptions();refreshSettingsHints()
 }
 function applyGraphics(){
  if(typeof map==='undefined'||!map?.style?._loaded)return;
@@ -166,6 +171,7 @@ function openSettings(focusId){
 }
 function setupSettings(){
  setupDetailControl();
+ for(const id of ['zoomSpeed','zoomBraking','zoomExponent'])$(id).oninput=showZoomOptions;
  const category=document.createElement('select');
  category.id='prefsCategory';
  category.setAttribute('aria-label','Раздел настроек');
