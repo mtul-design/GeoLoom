@@ -174,7 +174,7 @@ const home={center:[36,37],zoom:Math.max(-1,Math.log2(Math.min(innerHeight,inner
 // MapLibre's 'globe' preset blends into Mercator at z11–12. Keep its
 // globe camera helper and spherical transform throughout the zoom range.
 const globeProjection=['interpolate',['linear'],['zoom'],0,'vertical-perspective',24,'vertical-perspective'];
-const map=new maplibregl.Map({container:'map',style:{version:8,projection:{type:globeProjection},sources,layers},...initialCamera(home),minZoom:-1.6,maxZoom:16,maxPitch:85,cancelPendingTileRequestsWhileZooming:true,centerClampedToGround:false,localFontFamily:'IBM Plex Sans',attributionControl:false,renderWorldCopies:false});
+const map=new maplibregl.Map({container:'map',style:{version:8,projection:{type:globeProjection},sources,layers},...initialCamera(home),minZoom:-1.6,maxZoom:19,maxPitch:85,cancelPendingTileRequestsWhileZooming:true,centerClampedToGround:false,localFontFamily:'IBM Plex Sans',attributionControl:false,renderWorldCopies:false});
 // MapLibre renders contiguous runs of ground layers (fill/line/raster/background/
 // hillshade) into one terrain texture per run. Every non-ground layer between
 // them adds another full terrain texture and mesh pass, so keep all ground

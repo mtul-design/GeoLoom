@@ -406,6 +406,12 @@ window.addEventListener('online',()=>{
 const nativeCollision=map._elevateCameraIfInsideTerrain.bind(map);
 map._elevateCameraIfInsideTerrain=t=>terrainActive?{}:nativeCollision(t);
 const cameraMargin=70;
+// Circumscribe the clearance disk. The outer probes extend slightly beyond
+// 70 m so the chord midway between neighbours still touches a vertical wall.
+const clearanceRays=Array.from({length:16},(_,i)=>{
+ const a=i*Math.PI/8,r=cameraMargin/Math.cos(Math.PI/16);
+ return [Math.sin(a)*r,Math.cos(a)*r]
+});
 let manualHeight=null,panElevation=null,panSettle=null;
 const flight={last:null,time:0,speed:0,ground:null};
 function cancelPanMotion(){
@@ -427,12 +433,16 @@ function cameraFloor(tr,previous=null,dt=0){
  let safe=(ground??flight.ground??0)+cameraMargin;
  // Test the footprint of a 70 m sphere, including steep lateral faces.
  if(map.terrain&&height<12000){
-  for(let i=0;i<16;i++){
-   const a=i*Math.PI/8;
-   for(const r of [35,70]){
-    const h=sample(nearbyPoint(ll,r*Math.sin(a),r*Math.cos(a)));
-    if(h!==null)safe=Math.max(safe,h+Math.sqrt(cameraMargin**2-r*r))
+  for(const [e,n] of clearanceRays){
+   const far=sample(nearbyPoint(ll,e,n));
+   const mid=sample(nearbyPoint(ll,e/2,n/2));
+   // Support of a ball against the sampled slope. A 45 degree plane
+   // requires 70*sqrt(2) vertical clearance, not just 70 metres.
+   if(far!==null){
+    safe=Math.max(safe,far);
+    if(ground!==null&&far>ground)safe=Math.max(safe,ground+Math.hypot(cameraMargin,far-ground))
    }
+   if(mid!==null)safe=Math.max(safe,mid+cameraMargin*Math.sqrt(.75))
   }
  }
  safe=Math.max(safe,GeoScene.obstacleHeight(ll,cameraMargin));
@@ -472,14 +482,13 @@ function globeElevation(t){
  return Math.max(manualHeight??0,floor.clearance)
 }
 map.on('dragstart',()=>{
- cancelPanMotion();panElevation=map.transform.elevation;
- manualHeight=null
+ cancelPanMotion();panElevation=dragFrame?.elevation??map.transform.elevation;
 });
 map.on('moveend',()=>{if(!map.dragPan?.isActive?.())panElevation=null});
 window.addEventListener('blur',cancelPanMotion);
 map.transformCameraUpdate=t=>{
- if(!terrainActive&&!GeoScene.hasObstacles())return {elevation:0};
  if(look||orbit&&!orbit.plane)return {elevation:t.elevation};
+ if(!terrainActive&&!GeoScene.hasObstacles())return {elevation:orbit?manualHeight??t.elevation:0};
  const floor=cameraFloor(t);
  const required=Math.max(floor.safe,floor.height+(panElevation??t.elevation)-t.elevation);
  return floor.height<required?verticalPose(t,required):{}
@@ -496,8 +505,8 @@ map.on('render',()=>{
  let h=floor.height;
  if(!locked&&Math.abs(desired-h)>.01){
   // Damped vertical response with bounded acceleration and terminal speed.
-  const goal=Math.sign(desired-h)*Math.min(450,Math.sqrt(1000*Math.abs(desired-h)),5*Math.abs(desired-h));
-  flight.speed+=Math.max(-900*dt,Math.min(900*dt,goal-flight.speed));
+  const goal=Math.sign(desired-h)*Math.min(120,Math.sqrt(400*Math.abs(desired-h)),4*Math.abs(desired-h));
+  flight.speed+=Math.max(-300*dt,Math.min(300*dt,goal-flight.speed));
   const step=flight.speed*dt;
   h+=Math.sign(step)===Math.sign(desired-h)?Math.sign(step)*Math.min(Math.abs(step),Math.abs(desired-h)):0;
   panSettle=true;map.triggerRepaint()
@@ -506,7 +515,10 @@ map.on('render',()=>{
  if(Math.abs(h-floor.height)<.00001)return;
  const pose=verticalPose(t,h);
  t.setCenter(pose.center);t.setBearing(pose.bearing);t.setZoom(pose.zoom);t.setElevation(pose.elevation);
- if(look)look.radius=orbitEarthRadius+h;
+ if(look){
+  look.radius=orbitEarthRadius+h;
+  if(look.preview)look.preview={...look.preview,...pose}
+ }
  if(skyLook)skyLook.radius=orbitEarthRadius+h;
  if(locked)manualHeight=t.elevation;
  map.triggerRepaint()

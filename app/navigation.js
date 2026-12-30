@@ -37,7 +37,25 @@ function panSurface(t,from,to){
  t.setZoom(zoom);
  return true
 }
+// Do not feed rendered terrain lifts back into the next input ray.
+let dragFrame=null;
+function resetDragFrame(){dragFrame=null}
+map.getCanvas().addEventListener('pointerdown',e=>{
+ resetDragFrame();
+ if(e.button===0&&!e.ctrlKey&&!e.shiftKey&&map.terrain&&!mapLocked)dragFrame=map.transform.clone()
+},true);
+for(const event of ['pointercancel','wheel','blur','resize','keydown'])window.addEventListener(event,resetDragFrame,true);
+map.on('moveend',()=>{if(!map.dragPan.isActive())resetDragFrame()});
 globeHelper.handleMapControlsPan=function(d,t,around){
+ if(dragFrame&&d.panDelta&&globeHelper.useGlobeControls&&!d.zoomDelta&&!d.bearingDelta&&!d.pitchDelta){
+  advancePan(d,dragFrame,around);
+  t.setCenter(dragFrame.center);t.setZoom(dragFrame.zoom);t.setBearing(dragFrame.bearing);
+  t.setElevation(dragFrame.elevation);
+  return
+ }
+ return advancePan(d,t,around)
+};
+function advancePan(d,t,around){
  if(!d.panDelta||!globeHelper.useGlobeControls)return mercatorPan(d,t,around);
  const to=d.around||t.centerPoint.add(d.panDelta),from=to.sub(d.panDelta);
  if(!d.zoomDelta&&!d.bearingDelta&&!d.pitchDelta&&t.isPointOnMapSurface(from)&&

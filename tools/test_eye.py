@@ -14,18 +14,17 @@ def run(pw, port):
     ev("map.jumpTo({center:[40.6932,43.6391],zoom:16,bearing:50,pitch:78})")
     p.wait_for_function('terrainActive&&demReady')
     perf.wait_ready_idle(p)
-    ev("""()=>{
+    before = ev("""()=>{
         window.eye=()=>{const v=Array.from(map.transform.cameraPosition),r=Math.hypot(...v);
           return [...v.map(x=>x*6371008.8/r),(r-1)*6371008.8]};
-        window.h=eye()[3]+320;
+        const initial=eye();window.h=initial[3]+320;
         map.terrain.getElevationForLngLatZoom=()=>h;
-        map.triggerRepaint();
+        map.triggerRepaint();return initial
     }""")
-    before = ev('eye()')
-    p.wait_for_timeout(500)
+    p.wait_for_function('eye()[3]>=h+69.99')
     after = ev('eye()')
     print('lift',after[3]-before[3],'drift',math.dist(after[:3],before[:3]))
-    assert after[3] >= ev('h')+69.99
+    assert abs(after[3]-before[3]-390)<.01
     assert math.dist(after[:3],before[:3]) < .01
     p.mouse.move(480,270)
     p.keyboard.down('Control')
@@ -38,7 +37,51 @@ def run(pw, port):
         print('look drift',delta)
         assert delta < .05
         p.mouse.move(480,270)
+    # New DEM while the Ctrl preview is held must survive its final jumpTo.
+    p.mouse.down()
+    p.mouse.move(500,340,steps=4)
+    p.wait_for_function('look&&look.preview')
+    ev("h+=280; map.triggerRepaint()")
+    p.wait_for_function('eye()[3]>=h+69.99')
+    held=ev('eye()')
+    ev("window.framesAtRelease=[];map.on('move',()=>framesAtRelease.push(eye()[3]))")
+    p.mouse.up()
     p.keyboard.up('Control')
+    assert all(v>=held[3]-.01 for v in ev('framesAtRelease')),ev('framesAtRelease')
+    assert math.dist(held,ev('eye()'))<.05
+    # Plane midway between two probes. Measure perpendicular distance.
+    gap=ev("""()=>{
+      const saved=GeoScene.elevation,t=map.transform,p=eyePoint(t),a=Math.PI/16,k=Math.PI*6371008.8/180;
+      GeoScene.elevation=([x,y])=>1000+k*((x-p.lng)*Math.cos(p.lat*Math.PI/180)*Math.sin(a)+(y-p.lat)*Math.cos(a));
+      try{return (cameraFloor(t).safe-1000)/Math.SQRT2}finally{GeoScene.elevation=saved}
+    }""")
+    print('slope clearance',gap)
+    assert gap>=69.99
+    assert ev('map.getMaxZoom()')>=19
+    drift=ev("""()=>{
+      function trial(rise){
+       const t=map.transform.clone();
+       canvas.dispatchEvent(new PointerEvent('pointerdown',{button:0,pointerId:6,bubbles:true}));
+       for(let i=0;i<8;i++){
+        if(i===3&&rise)t.setElevation(t.elevation+rise);
+        globeHelper.handleMapControlsPan({panDelta:new maplibregl.Point(8,3),around:new maplibregl.Point(480+8*i,270+3*i)},t)
+       }
+       canvas.dispatchEvent(new PointerEvent('pointerup',{button:0,pointerId:6,bubbles:true}));
+       return eyePoint(t)
+      }
+      return trial(0).distanceTo(trial(300))
+    }""")
+    print('replayed drag drift',drift)
+    assert drift<.1
+    # Visible 3D geometry is local to this isolated render and is not saved.
+    top=ev("""()=>{
+      const solid=makeShape('rectangle',true,eyePoint(map.transform).toArray(),'box');
+      solid.baseMode='sea';solid.width=150;solid.depth=150;solid.height=eye()[3]+200;
+      GeoScene.update([solid],null,'');
+      return solid.height
+    }""")
+    p.wait_for_function('top=>eye()[3]>=top+69.99',arg=top,timeout=5000)
+    print('object clearance',ev('eye()')[3]-top)
     assert not errors,errors
     browser.close()
 

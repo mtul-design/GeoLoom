@@ -30,8 +30,9 @@ if (args is ["--test-copy",var package,var trustedKey]) {
             info.Environment["GEOLOOM_UPDATE_START"]=handshake;
             using var child=System.Diagnostics.Process.Start(info);
             if (!child.WaitForExit(150000)) { child.Kill(); child.WaitForExit(); return false; }
-            Console.WriteLine("QA exit "+child.ExitCode);
-            return child.ExitCode==0 && ready.WaitOne(0);
+            bool started=ready.WaitOne(0);
+            Console.WriteLine($"QA exit {child.ExitCode}, first frame {started}");
+            return child.ExitCode==0 && started;
         });
         Assert(ok && updater.Read().Active==id,"real GeoLoom --qa launch before activation");
     } finally { Directory.Delete(copy,true); }
