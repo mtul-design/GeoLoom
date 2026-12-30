@@ -613,7 +613,7 @@ function terrainWheelLimit(p){
  // Bound the entire pending wheel move to a fraction of the available
  // clearance. A rate reduction alone can still accumulate across events.
  const step=Math.min(.25,.25*gap/range);
- return {factor:gap/(gap+650),advance:-Math.log2(1-step)}
+ return {factor:Math.pow(gap/(gap+650),1.3),advance:-Math.log2(1-step)}
 }
 canvas.addEventListener('wheel',e=>{
  if(orbit||look){e.preventDefault();e.stopPropagation();return}
