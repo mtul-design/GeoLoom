@@ -416,9 +416,11 @@
     };
     for (const [id, credit] of active) {
       add(credit);
-      if (id === 'contours' && typeof activeDem === 'function') add(activeDem().attribution);
+      if (id === 'contours' && typeof terrainAttribution === 'function') add(terrainAttribution());
+      if (['hd','hdBase','hdMid'].includes(id) && typeof esriCreditText === 'function') add(esriCreditText());
       if (id === 'route' && typeof Route !== 'undefined') add(Route.attribution && Route.attribution());
     }
+    if(typeof sceneCredits==='function')sceneCredits().forEach(add);
     return parts.join(' · ');
   }
   function activeSources() {
@@ -467,14 +469,19 @@
       if (previous && map.getSource(previous.source)) {
         map.setTerrain(previous);
         map.terrain.meshSize = previousMesh;
+        if(typeof terrainGrid==='function'&&typeof terrainVisibility==='function'){
+          const terrain=map.terrain;
+          terrain.geoGrid=id=>terrainGrid(terrain,id);
+          terrain.geoVisibility=terrainVisibility(terrain)
+        }
       } else map.transform.setElevation(0);
     };
     try {
-      if (previous) { map.setTerrain(null); map.transform.setElevation(0); }
+      if (previous) { map.terrain?.geoVisibility?.clear(); map.setTerrain(null); map.transform.setElevation(0); }
       if (camera === 'tilt') {
         const dem = activeDem();
         map.addSource(id, { type: 'raster-dem', tileSize: dem.tileSize, encoding: 'terrarium',
-          maxzoom: dem.maxzoom, tiles: ['dem://{z}/{x}/{y}'], attribution: dem.attribution });
+          maxzoom: dem.maxzoom, tiles: ['dem://{z}/{x}/{y}'], attribution: typeof terrainAttribution==='function'?terrainAttribution():dem.attribution });
         map.setTerrain({ source: id, exaggeration: 1 });
       }
       return restore;

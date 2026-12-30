@@ -1,11 +1,14 @@
 const demProviders=[
- {name:'Mapzen',tileSize:256,maxzoom:12,url:'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',attribution:'<a href="https://registry.opendata.aws/terrain-tiles/">Рельеф © Mapzen и поставщики</a>'},
- {name:'Mapterhorn',tileSize:512,maxzoom:12,url:'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp',attribution:'<a href="https://mapterhorn.com/attribution">Рельеф © Mapterhorn</a>'},
+ {name:'Mapzen',tileSize:256,maxzoom:12,url:'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',attribution:'<a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain Tiles и поставщики</a>'},
+ {name:'Mapterhorn',tileSize:512,maxzoom:12,url:'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp',attribution:'<a href="https://mapterhorn.com/attribution">Mapterhorn DEM и поставщики</a>'},
  {name:'Copernicus GLO-30',tileSize:256,maxzoom:12,url:'https://api.imagery.hotosm.org/raster/collections/cop-dem-glo-30/tiles/WebMercatorQuad/{z}/{x}/{y}.png?assets=data&algorithm=terrarium',attribution:'<a href="https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM">Рельеф © Copernicus DEM GLO-30 (DLR/Airbus, ESA)</a>'}
 ];
 let demIndex=0,terrainActive=false,demReady=false,demFailed=false,lightActive=false;
 const minTerrainZoom=6;
 function activeDem(){return demProviders[demIndex]}
+function terrainAttribution(){
+ return activeDem().attribution+' · <a href="https://emodnet.ec.europa.eu/en/bathymetry">EMODnet Bathymetry Consortium · DTM 2024</a> · CC BY 4.0'
+}
 // The cursor, terrain and camera share signed Terrarium heights.
 const demSamples=new Map(),demPending=new Map(),demQueue=[];
 const DEM_MAX_ACTIVE=4,DEM_PRIORITY_RANK={high:0,auto:1,low:2};
@@ -451,7 +454,7 @@ function handleTerrainError(e){
 }
 function addTerrainSource(){
  const d=activeDem();
- map.addSource('heightmap',{type:'raster-dem',encoding:'terrarium',tileSize:d.tileSize,maxzoom:d.maxzoom,tiles:['dem://{z}/{x}/{y}'],attribution:d.attribution+' · <a href="https://emodnet.ec.europa.eu/en/bathymetry">EMODnet Bathymetry (DTM)</a>' });
+ map.addSource('heightmap',{type:'raster-dem',encoding:'terrarium',tileSize:d.tileSize,maxzoom:d.maxzoom,tiles:['dem://{z}/{x}/{y}'],attribution:terrainAttribution()});
  configureTerrain()
 }
 function restoreTerrain(){
@@ -560,21 +563,26 @@ function setTerrainLightVisible(on){
  if(map.getLayoutProperty('sunlight','visibility')!==v)map.setLayoutProperty('sunlight','visibility',v)
 }
 function syncTerrainLight(){
- const lit=terrainActive&&preferences.space!==false;
- if(lit===lightActive)return;
+ const land=preferences.space!==false,shade=bottomShade();
+ const lit=terrainActive&&(land||shade>0);
  lightActive=lit;
- if(lit){
+ if(!lit){removeSunlight();return}
+ // The sunlight shader uses the accent alpha as the seabed strength.
+ // Changing the paint also invalidates MapLibre's draped tile textures.
+ const paint={
+  'hillshade-shadow-color':land?'rgba(12,26,36,0.34)':'rgba(0,0,0,0)',
+  'hillshade-highlight-color':land?'rgba(255,242,214,0.12)':'rgba(0,0,0,0)',
+  'hillshade-accent-color':'rgba(0,0,0,'+shade/100+')'
+ };
+ if(!map.getLayer('sunlight')){
   map.addLayer({id:'sunlight',type:'hillshade',source:'heightmap',paint:{
-   'hillshade-exaggeration':.24,
-   'hillshade-shadow-color':'rgba(12,26,36,0.34)',
-   'hillshade-highlight-color':'rgba(255,242,214,0.12)',
-   'hillshade-accent-color':'rgba(0,0,0,0)',
-   'hillshade-illumination-anchor':'viewport',
-   'hillshade-illumination-direction':315
-  }},layerBefore('sunlight'));
-  setTerrainLightVisible(true)
+   ...paint,'hillshade-exaggeration':.24,
+   'hillshade-illumination-anchor':'viewport','hillshade-illumination-direction':315
+  }},layerBefore('sunlight'))
+ }else for(const [key,value] of Object.entries(paint)){
+  if(map.getPaintProperty('sunlight',key)!==value)map.setPaintProperty('sunlight',key,value)
  }
- else if(map.getLayer('sunlight'))map.removeLayer('sunlight')
+ setTerrainLightVisible(true)
 }
 // Hillshade stays visible while tilting so relief detail does not disappear
 // during a gesture.
@@ -758,7 +766,14 @@ document.addEventListener('click',e=>{
   notify('Включите 3D-рельеф и наведите центр карты на участок глубже 5 м с загруженными высотами');return
  }
  setDive(true);
- map.jumpTo({pitch:0,zoom:Math.max(17,map.getZoom()),elevation:0})
+ // Keep local views at the chosen zoom. From an overview, approach
+ // gradually until the remaining descent fits within the camera controller.
+ const t=map.transform;
+ const targetDistance=Math.max(900,Math.abs(bottom));
+ const z=Math.log2(2*Math.PI*orbitEarthRadius*Math.cos(t.center.lat*Math.PI/180)*
+  t.cameraToCenterDistance/(t.worldSize/2**t.zoom*targetDistance));
+ const zoom=Math.min(map.getMaxZoom(),Math.max(t.zoom,z));
+ if(zoom>t.zoom||t.pitch>0)map.easeTo({pitch:0,zoom,duration:Math.min(6000,600+700*(zoom-t.zoom))})
 });
 function diveTarget(floor){
  if(!diving||floor.ground===null||floor.ground>=0)return 0;

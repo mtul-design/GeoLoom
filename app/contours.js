@@ -2,7 +2,10 @@
 const CONTOUR_MIN_ZOOM=6;
 let contourActive=false,contourController=null,contourTimer=0,contourSerial=0,contourDensityMode='';
 function contourPrefs(){return typeof preferences!=='undefined'&&preferences?preferences:{}}
-function activeContourDensity(){const d=contourPrefs().contoursDensity;return d==='low'||d==='high'?d:'normal'}
+function activeContourDensity(){
+ const n=Number(contourPrefs().contourMeters);
+ return Number.isInteger(n)&&n>=2&&n<=10?n:5
+}
 function activeContourWidth(){const n=Number(contourPrefs().contoursWidth);return Number.isFinite(n)&&n>=.5&&n<=4?n:1}
 function activeContourColor(){
  const custom=contourPrefs().contoursColor;
@@ -10,9 +13,12 @@ function activeContourColor(){
  return (document.documentElement.dataset.theme||'light')==='dark'?'#e0b070':'#8b5a2b'
 }
 function contourInterval(zoom){
- const base=zoom<8?200:zoom<11?100:zoom<13?50:zoom<15?25:10;
- const density=activeContourDensity();
- return base*(density==='low'?2:density==='high'?.5:1)
+ const meters=activeContourDensity();
+ // At overview scales show the 100 m index contours alone. Thin lines
+ // remain a subset of the chosen metre grid during zoom transitions.
+ if(zoom<10)return 100;
+ const minimum=zoom<12?50:zoom<14?20:zoom<15?10:meters;
+ return Math.ceil(minimum/meters)*meters
 }
 function contourStep(zoom){
  return zoom<10?6:zoom<12?4:2
@@ -61,11 +67,14 @@ function contourFeatures(h,nx,ny,xs,ys,interval){
  const table=[[],[[0,3]],[[0,1]],[[1,3]],[[1,2]],null,[[0,2]],[[2,3]],[[2,3]],[[0,2]],null,[[1,2]],[[1,3]],[[0,1]],[[0,3]],[]];
  for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
   const k=j*nx+i,a=h[k],b=h[k+1],c=h[k+nx+1],d=h[k+nx];
-  const mx=Math.max(a,b,c,d);if(mx<interval)continue;
-  const mn=Math.min(a,b,c,d),center=(a+b+c+d)/4;
-  let level=Math.max(interval,Math.ceil(mn/interval)*interval);
-  if(level===0)level=interval;
-  for(;level<=mx;level+=interval){
+  const mx=Math.max(a,b,c,d),mn=Math.min(a,b,c,d),center=(a+b+c+d)/4;
+  if(!(mx>mn))continue;
+  // Merge two signed progressions, emitting shared levels only once.
+  let minor=Math.ceil(mn/interval)*interval,index=Math.ceil(mn/100)*100;
+  while(Math.min(minor,index)<mx){
+   const level=Math.min(minor,index)+0;
+   if(minor===level)minor+=interval;
+   if(index===level)index+=100;
    const mask=(a>level?1:0)|(b>level?2:0)|(c>level?4:0)|(d>level?8:0);
    let pairs=table[mask];
    if(mask===5)pairs=center>=level?[[0,1],[2,3]]:[[0,3],[1,2]];
@@ -73,7 +82,7 @@ function contourFeatures(h,nx,ny,xs,ys,interval){
    if(!pairs.length)continue;
    const x0=xs[i],x1=xs[i+1],y0=ys[j],y1=ys[j+1];
    let bucket=levels.get(level);
-   if(!bucket)levels.set(level,bucket={major:level%(interval*5)===0,segs:[]});
+   if(!bucket)levels.set(level,bucket={major:level%100===0,segs:[]});
    for(const [e1,e2] of pairs){
     const p1=contourEdge(e1,a,b,c,d,level,x0,x1,y0,y1),p2=contourEdge(e2,a,b,c,d,level,x0,x1,y0,y1);
     if(!Number.isFinite(p1[0]+p1[1]+p2[0]+p2[1]))continue;

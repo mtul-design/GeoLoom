@@ -839,7 +839,7 @@ window.addEventListener('keydown',e=>{
  if(libView==='organizer'){e.preventDefault();e.stopImmediatePropagation();closeOrganizer();return}
 },true);
 const toggles={city:['cities'],line:['borders']};
-const defaultScene={terrain:true,space:true,cloudMode:'local',oceanSurface:false,oceanOpacity:55};
+const defaultScene={terrain:true,space:true,cloudMode:'local',oceanSurface:false,oceanOpacity:55,bottomShade:65};
 function defaultLayerSettings(){
  return {...defaultScene,base:'satellite',satelliteMode:'esri',modeVersion:2,osmEnabled:true,contours:true,
   city:true,line:true,water:true,mine:true,fontSize:'12',
@@ -882,6 +882,24 @@ $('riverMode').onchange=()=>{
  preferences.riverMode=$('riverMode').value;
  applyLayers()
 };
+function bottomShade(){
+ const value=preferences.bottomShade;
+ return Number.isFinite(value)?Math.min(100,Math.max(0,value)):65
+}
+function syncBottomShade(){
+ for(const el of document.querySelectorAll('[data-bottom-shade]')){
+  el.value=bottomShade();el.nextElementSibling.textContent=el.value+'%';
+  el.disabled=!preferences.terrain
+ }
+}
+document.addEventListener('input',e=>{
+ if(!e.target.matches('[data-bottom-shade]'))return;
+ preferences.bottomShade=e.target.valueAsNumber;
+ syncBottomShade();syncTerrainLight()
+});
+document.addEventListener('change',e=>{
+ if(e.target.matches('[data-bottom-shade]'))saveLayerPreferences()
+});
 function syncOceanOpacity(){
  const value=Number.isFinite(preferences.oceanOpacity)?Math.max(0,Math.min(100,preferences.oceanOpacity)):55;
  for(const el of document.querySelectorAll('[data-ocean-opacity]')){
@@ -899,7 +917,7 @@ document.addEventListener('change',e=>{
  if(e.target.matches('[data-ocean-opacity]'))saveLayerPreferences()
 });
 function applyLayers(){
- syncOceanOpacity();
+ syncBottomShade();syncOceanOpacity();
  $('riverMode').value=['labels','geometry'].includes(preferences.riverMode)?preferences.riverMode:'both';
  if($('water').checked&&preferences.showRivers===false&&preferences.showLakes===false)
   preferences.showRivers=preferences.showLakes=true;

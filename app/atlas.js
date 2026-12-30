@@ -330,7 +330,8 @@ map.on('render',()=>{
  if(!scalePending||map.isMoving()||!map.style||!map.painter?.style)return;
  scheduleScale()
 });
-map.addControl(new maplibregl.AttributionControl({compact:false})).addControl(scaleBar,'bottom-left');
+const mapCredits=new maplibregl.AttributionControl({compact:false});
+map.addControl(mapCredits).addControl(scaleBar,'bottom-left');
 const bottomLeft=map.getContainer().querySelector('.maplibregl-ctrl-bottom-left');
 if(bottomLeft)bottomLeft.append(document.querySelector('footer'));
 map.on('error',e=>{

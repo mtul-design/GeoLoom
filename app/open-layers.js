@@ -19,9 +19,9 @@ const OPEN_RASTERS = {
  opentopo: {
   title:'OpenTopoMap', group:'basemaps', preview:'opentopo', opacity:100, tileSize:256,
   desc:'Топографическая карта мира: рельеф, высоты, лес и дороги.',
-  details:'© OpenStreetMap contributors, SRTM · стиль OpenTopoMap, CC BY-SA 3.0. Публичный сервер без SLA; тайлы z0–17.',
-  source:'OpenTopoMap · OpenStreetMap · SRTM', url:'https://opentopomap.org/about',
-  attribution:'<a href="https://opentopomap.org/">OpenTopoMap</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, SRTM · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>',
+  details:'© OpenStreetMap contributors, SRTM и Sonny · стиль OpenTopoMap, CC BY-SA 3.0. Публичный сервер без SLA; тайлы z0–17.',
+  source:'OpenTopoMap · OpenStreetMap · SRTM и Sonny', url:'https://opentopomap.org/about',
+  attribution:'<a href="https://opentopomap.org/">© OpenTopoMap</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, SRTM и Sonny · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>',
   urlTemplate:'https://tile.opentopomap.org/{z}/{x}/{y}.png', minzoom:0, maxzoom:17, opaque:true
  },
  'mapterhorn-imagery': {
@@ -43,17 +43,17 @@ const OPEN_RASTERS = {
  gebco: {
   title:'GEBCO · батиметрия', group:'relief', preview:'gebco', opacity:88,
   desc:'Глобальная батиметрия и рельеф дна GEBCO с затенением.',
-  details:'GEBCO_2026 Grid, WMS-слой GEBCO_LATEST. Public domain; коммерческое использование разрешено с указанием источника и DOI. Не для навигации.',
+  details:'WMS GEBCO_LATEST. На дату проверки GEBCO_2026 Grid, DOI 10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa. Не для навигации.',
   source:'GEBCO · IHO / IOC', url:'https://www.gebco.net/data-products/gebco-web-services/web-map-service',
-  attribution:'<a href="https://www.gebco.net/">GEBCO</a> · батиметрия GEBCO_2026',
+  attribution:'<a href="https://www.gebco.net/">GEBCO Compilation Group</a> · GEBCO_LATEST · 10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa',
   urlTemplate:'https://wms.gebco.net/mapserv?request=GetMap&service=WMS&version=1.1.1&layers=GEBCO_LATEST&styles=&format=image/jpeg&transparent=false&srs=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256', maxzoom:10, opaque:true
  },
  emodnet: {
   title:'EMODnet Bathymetry', group:'relief', preview:'emodnet', opacity:88,
   desc:'Детальная батиметрия европейских морей и прилегающих вод.',
-  details:'EMODnet Bathymetry WMS, слой emodnet:mean_multicolour. Обычно CC BY 4.0; перед публичным использованием сверить условия и метаданные продукта.',
+  details:'EMODnet Bathymetry WMS, слой emodnet:mean_multicolour. EMODnet Bathymetry Consortium, DTM 2024 · CC BY 4.0. Для 3D-донной поверхности используется числовой слой WCS mean.',
   source:'EMODnet · Европейская комиссия', url:'https://emodnet.ec.europa.eu/en/terms-use-emodnet-online-services-data-and-data-products',
-  attribution:'<a href="https://emodnet.ec.europa.eu/">EMODnet Bathymetry</a>',
+  attribution:'<a href="https://emodnet.ec.europa.eu/">EMODnet Bathymetry Consortium</a> · DTM 2024 · CC BY 4.0',
   urlTemplate:'https://ows.emodnet-bathymetry.eu/wms?service=WMS&version=1.1.1&request=GetMap&layers=emodnet:mean_multicolour&styles=&srs=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256&format=image/png&transparent=true', maxzoom:10
  },
  'jrc-gsw': {
@@ -77,7 +77,7 @@ const OPEN_RASTERS = {
   desc:'Геология мира из сотен региональных карт; цвет — возраст пород.',
   details:'Macrostrat, CC BY 4.0; цитировать Macrostrat и первоисточники. Покрытие неравномерное: США и Европа детальнее. Растр carto до z14, пустые тайлы прозрачны.',
   source:'Macrostrat', url:'https://macrostrat.org/',
-  attribution:'<a href="https://macrostrat.org/">Macrostrat</a> · CC BY 4.0',
+  attribution:'<a href="https://macrostrat.org/">Macrostrat</a> и авторы исходных карт · CC BY 4.0',
   urlTemplate:'macrostrat://{z}/{x}/{y}.png', minzoom:0, maxzoom:14
  },
  hydrolakes: {
@@ -85,15 +85,15 @@ const OPEN_RASTERS = {
   desc:'Контуры 1,43 млн озёр и водохранилищ площадью от 10 га по данным HydroLAKES.',
   details:'HydroLAKES v1.0 (Messager et al., 2016), CC BY 4.0. Показаны береговые линии и заливка; средняя глубина и объём в исходных таблицах — оценки HydroLAKES. Внешний рендер UNEP-WCMC ArcGIS MapServer, без ключа; при недоступности сервиса слой не загрузится.',
   source:'HydroLAKES · HydroSHEDS / UNEP-WCMC', url:'https://www.hydrosheds.org/products/hydrolakes',
-  attribution:'<a href="https://www.hydrosheds.org/products/hydrolakes">HydroLAKES</a> · HydroSHEDS · CC BY 4.0',
+  attribution:'<a href="https://www.hydrosheds.org/products/hydrolakes">HydroLAKES</a> · Messager et al. (2016) · McGill / HydroSHEDS · UNEP-WCMC · CC BY 4.0',
   urlTemplate:'https://data-gis.unep-wcmc.org/server/rest/services/Oceanplus/_Global_lake_distribution_of_HydroLAKES_McGill_University/MapServer/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&f=image', minzoom:0, maxzoom:14
  },
  etopo: {
-  title:'ETOPO 2022 · рельеф и дно', group:'relief', preview:'relief', opacity:88,
-  desc:'Глобальная цветовая отмывка рельефа суши и батиметрии NOAA NCEI, 15″.',
-  details:'NOAA NCEI ETOPO 2022 Color Shaded Relief (CC0/public domain). Не для навигации. Тайлы запрашиваются через ArcGIS ImageServer exportImage, z0–10.',
-  source:'NOAA NCEI', url:'https://www.ncei.noaa.gov/products/etopo-global-relief-model',
-  attribution:'<a href="https://www.ncei.noaa.gov/products/etopo-global-relief-model">NOAA NCEI ETOPO 2022</a> · public domain',
+  title:'NOAA · рельеф и дно', group:'relief', preview:'relief', opacity:88,
+  desc:'Глобальная цветовая отмывка рельефа суши и батиметрии NOAA NCEI.',
+  details:'NOAA NCEI DEM Global Mosaic Hillshade. Версия исходных моделей зависит от мозаики. Не для навигации. Тайлы запрашиваются через ArcGIS ImageServer exportImage, z0–10.',
+  source:'NOAA NCEI', url:'https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_global_mosaic_hillshade/ImageServer',
+  attribution:'<a href="https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_global_mosaic_hillshade/ImageServer">NOAA NCEI · DEM Global Mosaic Hillshade</a>',
   urlTemplate:'https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_global_mosaic_hillshade/ImageServer/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png&transparent=true&f=image', maxzoom:10
  },
  'dwd-icon': {
@@ -109,7 +109,7 @@ const OPEN_RASTERS = {
   desc:'Климатические классы Земли по Beck et al. (1980–2016).',
   details:'Сервис Beck_CurrentKoeppenClimates (ArcGIS Online), CC BY 4.0, Beck et al. 2018. Тайлы z1–7; на крупных масштабах растягиваются. 28 классов.',
   source:'Beck et al. · CC BY 4.0', url:'https://www.gloh2o.org/koppen',
-  attribution:'Köppen–Geiger · H. E. Beck et al. (2018) · CC BY 4.0',
+  attribution:'Köppen–Geiger · H. E. Beck et al. (2018) · 10.1038/sdata.2018.214 · CC BY 4.0',
   urlTemplate:'https://tiles.arcgis.com/tiles/nv4hu30QaS73Lf3E/arcgis/rest/services/Beck_CurrentKoeppenClimates/MapServer/tile/{z}/{y}/{x}', minzoom:1, maxzoom:7
  },
  worldpop: {
@@ -117,7 +117,7 @@ const OPEN_RASTERS = {
   desc:'Оценки численности населения WorldPop (1 км, 2000–2020) цветовой шкалой.',
   details:'WorldPop, University of Southampton, CC BY 4.0. Слой Total Population 1 km через ArcGIS ImageServer. Не использовать для слежки и дискриминации.',
   source:'WorldPop · University of Southampton', url:'https://www.worldpop.org/',
-  attribution:'<a href="https://www.worldpop.org/">WorldPop</a> · University of Southampton · CC BY 4.0',
+  attribution:'<a href="https://www.worldpop.org/">WorldPop</a> · University of Southampton / Esri · 10.5258/SOTON/WP00647 · CC BY 4.0',
   urlTemplate:'https://worldpop.arcgis.com/arcgis/rest/services/WorldPop_Total_Population_1km/ImageServer/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png&transparent=true&f=image', maxzoom:10
  }
 };
@@ -140,7 +140,7 @@ const OPEN_VECTORS = {
   desc:'Оценки максимальной глубины для 1,43 млн озёр и водохранилищ; цвет точки — глубина в метрах.',
   details:'Производный слой: точки водоёмов по Pour_long/Pour_lat, цвет — Dmax_use_m из таблицы GLOBathy basic parameters. Это оценка максимальной глубины, а не растровая карта батиметрии; исходные растры GLOBathy (16,7 ГБ, 1,4 млн TIFF) в сборку не входят. Figshare 13402070 указывает CC0 1.0; исходный архив NCAR — CC BY-NC 4.0 (см. LICENSES.md). Khazaei et al., 2022.',
   source:'GLOBathy · Khazaei et al. · Figshare', url:'https://doi.org/10.6084/m9.figshare.13402070',
-  attribution:'GLOBathy · Khazaei et al. (2022) · Figshare CC0 1.0', kind:'tiles', meta:'globathy.json', tileUrl:'globathy://{z}/{x}/{y}', maxzoom:4
+  attribution:'GLOBathy · Khazaei et al. · 10.6084/m9.figshare.13402070.v1 · CC0 1.0', kind:'tiles', meta:'globathy.json', tileUrl:'globathy://{z}/{x}/{y}', maxzoom:4
  },
  '3dlakes': {
   title:'3D-LAKES · глубина по A-E (L1)', group:'earth', preview:'3dlakes',

@@ -17,6 +17,25 @@ def run(pw, port):
     p.evaluate("void map.jumpTo({center:[-150,30],zoom:18,pitch:0,elevation:0})")
     p.wait_for_function('terrainActive&&demReady&&GeoScene.elevation([-150,30])!==null')
     perf.wait_ready_idle(p)
+    probe=p.evaluate("""()=>{
+      const values=contourFeatures([-212,212,-212,212],2,2,[0,1],[0,1],7);
+      const levels=values.map(f=>f.properties);
+      const wheel=()=>{
+        const e=new WheelEvent('wheel',{deltaY:-120,clientX:480,clientY:270,bubbles:true,cancelable:true});
+        canvas.dispatchEvent(e);return map.scrollZoom._wheelZoomRate*450
+      };
+      const old=map.terrain.pointCoordinate;
+      map.terrain.pointCoordinate=()=>null;
+      const rate=wheel();
+      map.terrain.pointCoordinate=old;
+      return {rate,major:levels.filter(s=>s.major).map(s=>s.elevation),minor:levels.some(s=>s.elevation===-7&&!s.major),
+        shade:!!map.getLayer('sunlight'),step:contourInterval(17)}
+    }""")
+    print('probe',probe,flush=True)
+    assert probe['major']==[-200,-100,0,100,200] and probe['minor'] and probe['step']==5
+    assert probe['shade'] and 0<probe['rate']<1
+    p.wait_for_timeout(500)
+    p.evaluate("void map.jumpTo({zoom:18})")
     if os.getenv('LIVE_EMODNET'):
         p.route("**/wcs?**", lambda r:r.continue_())
         value=p.evaluate("""async()=>{
@@ -48,12 +67,16 @@ def run(pw, port):
     }''')
     print(stats,flush=True)
     assert stats['flat']<stats['full']
+    p.evaluate("void map.jumpTo({zoom:15.5})")
+    perf.wait_ready_idle(p)
+    before=p.evaluate('map.getZoom()')
     p.evaluate("""()=>{
       document.querySelector('[data-scene=ocean]').click();
       const slider=document.querySelector('[data-ocean-opacity]');
       slider.value=35;slider.dispatchEvent(new Event('input',{bubbles:true}));
       document.querySelector('[data-dive]').click()
     }""")
+    assert abs(p.evaluate('map.getZoom()')-before)<.15
     p.wait_for_function('cameraAltitude()< -10')
     print('camera',p.evaluate('cameraAltitude()'),flush=True)
     assert p.evaluate("Array.from(document.querySelectorAll('[data-ocean-opacity]')).every(el=>el.value==='35')")

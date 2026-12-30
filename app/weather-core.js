@@ -1,7 +1,7 @@
 // ECMWF Open Data (IFS / AIFS) weather layers for GeoLoom.
 // GRIB2 CCSDS/AEC decoder adapted from GeoLibre grib2-aec.ts (MIT, © 2026 Qiusheng Wu).
 const ECMWF_BASE='https://data.ecmwf.int/forecasts';
-const ECMWF_ATTRIBUTION='<a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF Open Data</a> · CC BY 4.0';
+const ECMWF_ATTRIBUTION='<a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF Open Data</a> · CC BY 4.0 · визуализация GeoLoom';
 const WEATHER_TILE_SIZE=256;
 const WEATHER_MODELS={
  ifs025:{name:'IFS 0.25°',dir:'ifs/0p25/oper',split:false,maxTileZoom:3},

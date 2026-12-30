@@ -594,24 +594,35 @@ window.addEventListener('blur',()=>{finish();finishLook();dismiss()});
 window.addEventListener('resize',()=>{finish();finishLook();dismiss();if(skyLook)styleLookCanvas()});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(orbit||look)e.stopImmediatePropagation();finish();finishLook();clearSkyLook();dismiss()}});
 canvas.addEventListener('auxclick',e=>e.preventDefault());
-// Preserve MapLibre's cursor anchoring and normalized wheel/trackpad inertia.
+// Slow only inward motion. The reference is terrain, never editor objects.
+// During a DEM refresh use the last valid terrain clearance instead of
+// restarting at full speed when the GPU picking buffer has no sample.
+function terrainWheelFactor(p){
+ const tr=map.transform;
+ const ll=map.terrain.pointCoordinate(p)?.toLngLat();
+ const h=ll&&GeoScene.elevation(ll.toArray());
+ let range;
+ if(Number.isFinite(h)){
+  range=orbitDepth(tr,ll,h,p)*Math.hypot(1,p.dist(tr.centerPoint)/tr.cameraToCenterDistance)
+ }
+ const ground=GeoScene.elevation(eyePoint(tr).toArray())??flight.ground??tr.elevation;
+ const margin=diving&&ground<0?diveMargin:cameraMargin;
+ const vertical=Math.max(0,cameraAltitude()-ground);
+ if(!Number.isFinite(range))range=vertical;
+ const free=Math.max(0,range-margin);
+ // Oblique views can hit a remote slope even just above the ground.
+ const gap=Math.min(free,Math.max(0,vertical-margin)*3);
+ return gap/(gap+420)
+}
 canvas.addEventListener('wheel',e=>{
  if(orbit||look){e.preventDefault();e.stopPropagation();return}
  if(mapLocked)return;
  dismiss();cancelPanMotion();
- let factor=1;
- if(map.terrain&&e.deltaY<0){
-  const t=map.transform,p=xy(e),ll=map.terrain.pointCoordinate(p)?.toLngLat();
-  if(ll){
-   const h=GeoScene.elevation(ll.toArray());
-   if(h!==null){
-    const range=orbitDepth(t,ll,h,p)*Math.hypot(1,p.dist(t.centerPoint)/t.cameraToCenterDistance);
-    const free=Math.max(0,range-cameraMargin);
-    factor=free/(free+180)
-   }
-  }
- }
+ const inward=map.terrain&&e.deltaY<0;
+ const factor=inward?terrainWheelFactor(xy(e)):1;
  const rate=factor*Math.max(.1,Math.min(3,options.sensitivity||1));
+ // Bound outstanding zoom as well as the new delta during a wheel burst.
+ map.scrollZoom.geoMaxAdvance=inward ? .45*factor : Infinity;
  map.scrollZoom.setWheelZoomRate(rate/450);
  map.scrollZoom.setZoomRate(rate/100)
 },{passive:false,capture:true});

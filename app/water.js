@@ -1,4 +1,28 @@
 // Animated 0 m ocean surface drawn above the terrain, masked by OSM ocean tiles with wave strength from DEM depth.
+// RGBA8 stores coverage, a 16-bit depth in quarter metres, and validity.
+// Interpolate signed DEM heights at mask pixel centres, including child tiles.
+function packOceanDepth(mask,dem,dx,dy,scale,size){
+ const out=new Uint8Array(mask.length*4);
+ const d=dem?.data,w=dem?.width,h=dem?.height;
+ const elevation=k=>d[k]*256+d[k+1]+d[k+2]/256-32768;
+ for(let v=0;v<size;v++){
+  const y=Math.min(h-1,Math.max(0,(dy+(v+.5)/size)*h/scale-.5));
+  const row=Math.floor(y),next=Math.min(h-1,row+1),fy=y-row;
+  for(let u=0;u<size;u++){
+   const k=v*size+u;
+   if(!mask[k])continue;
+   out[k*4]=mask[k];
+   if(!d)continue;
+   const x=Math.min(w-1,Math.max(0,(dx+(u+.5)/size)*w/scale-.5));
+   const col=Math.floor(x),fx=x-col,a=4*(row*w+col),b=4*(next*w+col),step=col<w-1?4:0;
+   const top=elevation(a)*(1-fx)+elevation(a+step)*fx;
+   const bottom=elevation(b)*(1-fx)+elevation(b+step)*fx;
+   const depth=Math.min(65535,Math.max(0,Math.round(-4*(top*(1-fy)+bottom*fy))));
+   out[k*4+1]=depth>>8;out[k*4+2]=depth&255;out[k*4+3]=255
+  }
+ }
+ return out
+}
 (() => {
  const vertex=`#version 300 es
  out vec2 p;
@@ -44,6 +68,17 @@
   vec4(-.047,-.039, .14,-.035),
   vec4( .018, .036, .12, .095)
  );
+ float hashWater(vec2 x){
+  vec3 p3=fract(x.xyx*vec3(.1031,.1030,.0973));
+  p3+=dot(p3,p3.yzx+33.33);
+  return fract((p3.x+p3.y)*p3.z);
+ }
+ float waterNoise(vec2 x){
+  vec2 i=floor(x),f=fract(x);
+  f=f*f*f*(f*(f*6.0-15.0)+10.0);
+  return mix(mix(hashWater(i),hashWater(i+vec2(1,0)),f.x),
+   mix(hashWater(i+vec2(0,1)),hashWater(i+vec2(1,1)),f.x),f.y)-.5;
+ }
  void main(){
   vec3 ray=normalize(F+p.x*R+p.y*U);
   float r2=dot(eye,eye);
@@ -65,10 +100,10 @@
   if(dx<0.0||dx>=maskRect.z||dy<0.0||dy>=maskRect.w)return;
   vec2 tileUv=fract(tc);
   int layer=int(dy*maskRect.z+dx+0.5);
-  vec2 maskData=texture(oceanMask,vec3(tileUv,float(layer))).rg;
+  vec4 maskData=texture(oceanMask,vec3(tileUv,float(layer)));
   float water=maskData.r;
   if(water<0.35)return;
-  float depthMeters=maskData.g*255.0;
+  float depthMeters=maskData.a>.01?dot(maskData.gb,vec2(256.0,1.0))*63.75/maskData.a:0.0;
   float strength=mix(0.05,1.0,smoothstep(5.0,100.0,depthMeters));
   vec3 east=vec3(N.z,0.0,-N.x);
   east=length(east)>1e-5?normalize(east):vec3(1.0,0.0,0.0);
@@ -129,6 +164,12 @@
   vec3 col=deep+sky*fres*.85+vec3(1.0,.96,.86)*(spec*.85+sheen);
   col+=vec3(.10,.18,.23)*clamp(crest*.6,0.0,1.0);
   col+=vec3(.08,.14,.20)*clamp(crest*.8,0.0,1.0);
+  // World-anchored variation fades before its wavelength falls below a pixel.
+  vec2 patchCoord=(N.xz+N.y*vec2(.31,.73))*R_EARTH;
+  float noise=waterNoise(patchCoord*.45+vec2(t*.012,0.0))*(1.0-smoothstep(.35,1.4,foot))
+   +.45*waterNoise(patchCoord*2.7-vec2(0.0,t*.025))*(1.0-smoothstep(.05,.25,foot));
+  col*=1.0+.12*noise;
+  col+=vec3(.012,.065,.07)*(1.0-smoothstep(15.,650.,depthMeters))*maskData.a;
   float alpha=clamp(uOpacity*(1.0+(1.0-uOpacity)*(fres*.7+spec*.6)),0.0,1.0)*smoothstep(.35,.7,water)*strength*uWaveFade;
   result=vec4(col*alpha,alpha);
  }`;
@@ -155,7 +196,7 @@
   gpu.texParameteri(gpu.TEXTURE_2D_ARRAY,gpu.TEXTURE_MAG_FILTER,gpu.LINEAR);
   gpu.texParameteri(gpu.TEXTURE_2D_ARRAY,gpu.TEXTURE_WRAP_S,gpu.CLAMP_TO_EDGE);
   gpu.texParameteri(gpu.TEXTURE_2D_ARRAY,gpu.TEXTURE_WRAP_T,gpu.CLAMP_TO_EDGE);
-  gpu.texImage3D(gpu.TEXTURE_2D_ARRAY,0,gpu.RG8,MASK_SIZE,MASK_SIZE,MAX_LAYERS,0,gpu.RG,gpu.UNSIGNED_BYTE,null);
+  gpu.texImage3D(gpu.TEXTURE_2D_ARRAY,0,gpu.RGBA8,MASK_SIZE,MASK_SIZE,MAX_LAYERS,0,gpu.RGBA,gpu.UNSIGNED_BYTE,null);
   return {program:p,uniforms,texture:tex}
  }
  function readVarint(buf,pos){
@@ -248,6 +289,7 @@
   const y1=Math.min(n-1,Math.floor(latTile(Math.max(-85.05,south),z)));
   return {x0,x1,y0,y1,cols:x1-x0+1,rows:y1-y0+1,n}
  }
+ let retryAfter=Infinity;
  function requestMask(){
   const zoom=map.getZoom();
   if(zoom<4)return;
@@ -259,7 +301,7 @@
   }
   if(!spec)return;
   const key=demIndex+':'+spec.z+':'+((spec.x0%spec.n)+spec.n)%spec.n+':'+spec.y0+':'+spec.cols+':'+spec.rows;
-  if(key===maskKey&&maskReady){
+  if(key===maskKey&&maskReady&&performance.now()<retryAfter){
    if(pendingLoading||pendingUpload){
     pendingAbort?.abort();pendingAbort=null;pendingLoading=false;pendingKey='';pendingSpec=null;pendingUpload=null;requestSerial++;
    }
@@ -270,6 +312,7 @@
   const ctrl=pendingAbort=new AbortController(),serial=++requestSerial;
   const tiles=[];
   pendingKey=key;pendingSpec=spec;pendingLoading=true;pendingUpload=null;
+  let retry=false;
   const tasks=[];
   for(let row=0;row<spec.rows;row++){
    for(let col=0;col<spec.cols;col++){
@@ -284,34 +327,26 @@
     tasks.push((async()=>{
      const waterMask=await fetchOceanMask(spec.z,x,y,ctrl.signal);
      if(ctrl.signal.aborted)return;
-     const depthZ=Math.min(spec.z,10),scale=2**(spec.z-depthZ);
+     const depthZ=Math.min(spec.z,activeDem().maxzoom),scale=2**(spec.z-depthZ);
      const px=Math.floor(x/scale),py=Math.floor(y/scale),dx=x-px*scale,dy=y-py*scale;
      let dem=null;
       if(waterMask.some(Boolean))
      try{dem=await fetchDemTile(depthZ,px,py,ctrl.signal)}catch{if(ctrl.signal.aborted)throw Error('Aborted')}
-     const packed=new Uint8Array(MASK_SIZE*MASK_SIZE*2);
-     for(let v=0;v<MASK_SIZE;v++){
-      for(let u=0;u<MASK_SIZE;u++){
-       const i=v*MASK_SIZE+u;
-       packed[i*2]=waterMask[i];
-       if(waterMask[i]&&dem){
-        const pu=Math.min(dem.width-1,Math.max(0,Math.floor((dx+(u+.5)/MASK_SIZE)/scale*dem.width)));
-        const pv=Math.min(dem.height-1,Math.max(0,Math.floor((dy+(v+.5)/MASK_SIZE)/scale*dem.height)));
-        const j=4*(pv*dem.width+pu),d=dem.data;
-        const elev=d[j]*256+d[j+1]+d[j+2]/256-32768;
-        packed[i*2+1]=Math.min(255,Math.max(0,Math.round(-elev)))
-       }
-      }
-     }
      if(ctrl.signal.aborted)return;
-     maskCache.set(ckey,packed);
-     if(maskCache.size>32)maskCache.delete(maskCache.keys().next().value);
+     const packed=packOceanDepth(waterMask,dem,dx,dy,scale,MASK_SIZE);
+     if((!dem&&waterMask.some(Boolean))||dem?.marineFallback){
+      retry=true
+     }else{
+      maskCache.set(ckey,packed);
+      if(maskCache.size>16)maskCache.delete(maskCache.keys().next().value)
+     }
      tiles.push({layer,data:packed})
     })())
    }
   }
   Promise.all(tasks).then(()=>{
    if(ctrl.signal.aborted||serial!==requestSerial)return;
+   retryAfter=retry?performance.now()+60000:Infinity;
    pendingLoading=false;pendingUpload=tiles;pendingAbort=null;map.triggerRepaint()
   }).catch(()=>{
    if(ctrl.signal.aborted||serial!==requestSerial)return;
@@ -349,9 +384,9 @@
     if(!program)program=compileWater(gpu);
     gpu.activeTexture(gpu.TEXTURE0);gpu.bindTexture(gpu.TEXTURE_2D_ARRAY,program.texture);
     for(const {layer,data} of pendingUpload)
-     gpu.texSubImage3D(gpu.TEXTURE_2D_ARRAY,0,0,0,layer,MASK_SIZE,MASK_SIZE,1,gpu.RG,gpu.UNSIGNED_BYTE,data);
+     gpu.texSubImage3D(gpu.TEXTURE_2D_ARRAY,0,0,0,layer,MASK_SIZE,MASK_SIZE,1,gpu.RGBA,gpu.UNSIGNED_BYTE,data);
     const wasWet=wet;
-    wet=pendingUpload.some(({data})=>data.some((v,i)=>!(i&1)&&v));
+    wet=pendingUpload.some(({data})=>data.some((v,i)=>!(i&3)&&v));
     if(wasWet!==wet&&typeof logEvent==='function')logEvent('debug','water','Маска воды обновлена: '+(wet?'есть океан':'только суша'),{wet,layers:pendingUpload.length});
     maskSpec=pendingSpec;maskKey=pendingKey;maskReady=true;
     pendingUpload=null;pendingSpec=null;pendingKey=''

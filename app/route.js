@@ -79,7 +79,8 @@ const Route=(()=>{
  function clearRouteLine(){
   const source=map.style?._loaded&&map.getSource('route');
   if(source)source.setData({type:'FeatureCollection',features:[]});
-  if(map.style?._loaded)renderRouteLabels()
+  if(map.style?._loaded)renderRouteLabels();
+  if(typeof syncMapCredits==='function')syncMapCredits()
  }
  function routeColor(){
   const css=getComputedStyle(document.documentElement);
@@ -111,7 +112,8 @@ const Route=(()=>{
   source.setData({type:'FeatureCollection',features:segments.map(seg=>(
    {type:'Feature',properties:{walk:!!seg.walk},geometry:{type:'LineString',coordinates:seg.coordinates}}
   ))});
-  renderRouteLabels()
+  renderRouteLabels();
+  if(typeof syncMapCredits==='function')syncMapCredits()
  }
  function routeGeometry(){
   const route=state.route;if(!route)return null;
@@ -1032,7 +1034,7 @@ const Route=(()=>{
  if(typeof MutationObserver!=='undefined')new MutationObserver(syncStyle).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
  function attribution(){
   if(!state.open||!state.route||state.route.offroad)return '';
-  return '© OpenStreetMap contributors · OSRM / FOSSGIS'+(state.profile==='transit'?' · Transitous':'')
+  return '© OpenStreetMap contributors · '+(state.profile==='transit'?'Transitous / MOTIS':'OSRM / FOSSGIS')
  }
  return {open,close,addPoint,attribution,active:()=>state.open,save:saveRoute,undo,redo}
 })();

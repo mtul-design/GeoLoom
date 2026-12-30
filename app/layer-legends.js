@@ -122,7 +122,7 @@ const LayerLegends=(()=>{
   contours:{type:'symbols',items:[
    {label:'Основная изолиния',swatch:{shape:'line',color:'#b07a3f',width:2}},
    {label:'Промежуточная изолиния',swatch:{shape:'line',color:'#b07a3f',width:1}}
-  ],note:'Линии соединяют точки одинаковой высоты; шаг зависит от масштаба (200/100/50/25/10 м).'},
+  ],note:'На суше и под водой основные линии проходят через 100 м, включая 0 м. Промежуточные линии через 2–10 м прореживаются при отдалении.'},
   night:{type:'scale',caption:'Яркость ночных огней',stops:[[0,'#15191e'],[.55,'#6c6250'],[1,'#fff1b8']],ticks:[],note:'VIIRS City Lights, 2012. Чем светлее участок, тем ярче ночные огни; числовой шкалы нет.'},
   opentopo:{type:'symbols',items:OPEN_TOPO_SYMBOLS,note:'Показаны основные обозначения OpenTopoMap; полная легенда — на сайте источника.',source:{label:'Полная легенда OpenTopoMap ↗',url:'https://opentopomap.org/about#legende'}},
   'mapterhorn-imagery':{type:'note',text:'Мозаика космических снимков в естественных цветах: Sentinel-2, Blue Marble и аэросъёмка Швейцарии; числовой шкалы нет.'},

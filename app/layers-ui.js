@@ -38,9 +38,9 @@
  const BASE_META = {
   satellite: {
    title: 'Спутник', group: 'base', preview: 'satellite',
-   desc: 'Космические снимки Sentinel-2: обзорная мозаика EOX Sentinel-2 cloudless 2016, 10 м.',
+   desc: 'Снимки Esri World Imagery и мозаика EOX Sentinel-2 cloudless 2016.',
    details: 'Обзорная мозаика Sentinel-2 2016 года (CC BY 4.0). Тайлы z0–6 предустановлены в приложении, детали до z14 загружаются онлайн.',
-   source: 'EOX · Copernicus Sentinel', url: 'https://cloudless.eox.at/'
+   source: 'Esri World Imagery · EOX · Copernicus Sentinel', url: 'https://cloudless.eox.at/'
   },
   osm: {
    title: 'Улицы', group: 'base', preview: 'osm',
@@ -75,8 +75,8 @@
   contours: {
    title: 'Изолинии высот', group: 'vector', preview: 'contours',
    desc: 'Линии одинаковой высоты: чем ближе друг к другу, тем круче склон.',
-   details: 'Толщина, плотность и цвет линий настраиваются. Шаг зависит от масштаба; расчёт по DEM Mapzen / Mapterhorn.',
-   source: 'Mapzen Terrain Tiles · Mapterhorn', url: 'https://registry.opendata.aws/terrain-tiles/'
+   details: 'Основные линии через 100 м. Тонкие через 2–10 м на суше и под водой. При отдалении часть линий скрывается.',
+   source: 'Mapzen · Mapterhorn · Copernicus DEM · EMODnet Bathymetry', url: 'https://registry.opendata.aws/terrain-tiles/'
   },
   worldcover: {
    title: 'ESA WorldCover · 2021', group: 'data', preview: 'landcover',
@@ -108,12 +108,12 @@
    osm:'© OpenStreetMap contributors · ODbL 1.0',osmOverlay:'© OpenStreetMap contributors · ODbL 1.0',
    city:'GeoNames · CC BY 4.0, OpenStreetMap · ODbL 1.0',line:'Natural Earth · общественное достояние',
    water:'OpenStreetMap · ODbL 1.0, Natural Earth · общественное достояние',
-   contours:'Условия исходных моделей высот Mapzen и Mapterhorn зависят от региона',
+   contours:'Условия DEM зависят от региона. Глубины EMODnet Bathymetry Consortium, DTM 2024 · CC BY 4.0',
    worldcover:'© ESA WorldCover Consortium 2021 · CC BY 4.0',
-   night:'Укажите NASA Earth Observatory и NOAA NGDC, условия NASA Earthdata',
-   opentopo:'Оформление CC BY-SA 3.0 · © OpenStreetMap contributors (ODbL), SRTM',
-   gebco:'GEBCO Grid · общественное достояние, укажите версию сетки. Не для навигации',
-   emodnet:'Укажите EMODnet Bathymetry и версию DTM. См. условия набора данных',
+   night:'Robert Simmon · NASA Earth Observatory / NOAA NGDC · GIBS',
+   opentopo:'Оформление CC BY-SA 3.0 · © OpenStreetMap contributors (ODbL), SRTM и Sonny',
+   gebco:'GEBCO Compilation Group · GEBCO_LATEST (2026 на дату проверки). Не для навигации',
+   emodnet:'EMODnet Bathymetry Consortium · DTM 2024 · CC BY 4.0',
    'jrc-gsw':'Укажите EC JRC/Google · Global Surface Water',
    'nasa-gibs':'Укажите NASA EOSDIS GIBS и MODIS Terra · правила NASA Earthdata',
    'mapterhorn-imagery':'Составная мозаика · лицензии и атрибуция по регионам у Mapterhorn'

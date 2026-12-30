@@ -4,7 +4,7 @@ const layerCatalog={
  city:['Города и природа','https://www.geonames.org/','Города, сёла, реки, озёра, горы, острова и другие природные объекты. На схеме при приближении используются подписи OpenStreetMap.'],
  line:['Границы',naturalEarth,'Линии государственных границ. Положение на карте обобщено.'],
  water:['Реки и озёра',naturalEarth,'На подробной карте широкие реки показаны заливкой, узкие — линиями. Названия появляются при приближении с масштаба z12.'],
- contours:['Изолинии высот','https://registry.opendata.aws/terrain-tiles/','Линии соединяют точки одинаковой высоты. Чем они ближе, тем круче склон. Шаг уменьшается при приближении.'],
+ contours:['Изолинии высот','https://registry.opendata.aws/terrain-tiles/','Высоты и глубины по DEM и EMODnet DTM. Толстые линии каждые 100 м, тонкие через 2–10 м.'],
 
  worldcover:['ESA WorldCover · 2021','https://esa-worldcover.org/','Земной покров · разрешение 10 м.'],
  night:['Ночные огни · 2012','https://earthdata.nasa.gov/','VIIRS · Чем светлее участок, тем ярче ночное освещение.'],
@@ -59,6 +59,7 @@ function layerDetails(id){
   $('contourThickness').value=width;
   $('contourThicknessValue').textContent=contourWidthLabel(width);
   $('contourDensity').value=activeContourDensity();
+  $('contourDensityValue').textContent=activeContourDensity()+' м';
   $('contourColor').value=activeContourColor()
  }
  const weather=weatherLayerIds.includes(id);
@@ -173,7 +174,13 @@ $('contourThickness').oninput=()=>{
  if(typeof applyContourStyle==='function')applyContourStyle()
 };
 $('contourThickness').onchange=()=>applyLayers();
-$('contourDensity').onchange=()=>{preferences.contoursDensity=$('contourDensity').value;applyLayers()};
+$('contourDensity').oninput=()=>{
+ $('contourDensityValue').textContent=$('contourDensity').value+' м'
+};
+$('contourDensity').onchange=()=>{
+ preferences.contourMeters=$('contourDensity').valueAsNumber;
+ $('contourDensity').oninput();applyLayers()
+};
 $('contourColor').oninput=()=>{
  preferences.contoursColor=$('contourColor').value;
  if(typeof applyContourStyle==='function')applyContourStyle()

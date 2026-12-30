@@ -530,7 +530,7 @@ def contour_settings_flow(pw, url):
     initial = page.evaluate("""() => ({width:$('contourThickness').value,label:$('contourThicknessValue').textContent,
       density:$('contourDensity').value,color:$('contourColor').value.toLowerCase(),
       colorPaint:map.getPaintProperty('contours','line-color')})""")
-    assert initial['width'] == '1' and initial['label'].startswith('1,0') and initial['density'] == 'normal', initial
+    assert initial['width'] == '1' and initial['label'].startswith('1,0') and initial['density'] == '5', initial
     assert initial['colorPaint'] == initial['color'] in ('#e0b070', '#8b5a2b'), initial
     page.locator('#contourThickness').evaluate("""el => {
       el.value='2.5';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}""")
@@ -543,16 +543,18 @@ def contour_settings_flow(pw, url):
       el.value='#00ff00';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}""")
     color = page.evaluate("({pref:preferences.contoursColor,saved:JSON.parse(localStorage['geo.layers']).contoursColor,paint:map.getPaintProperty('contours','line-color')})")
     assert color == {'pref': '#00ff00', 'saved': '#00ff00', 'paint': '#00ff00'}, color
+    page.evaluate('void map.jumpTo({zoom:12.5})')
+    page.wait_for_function("contourLastKey.split('|')[1]==='20'&&contourLastCount>0")
     old = page.evaluate('({blob:contourBlobUrl,key:contourLastKey,count:contourLastCount})')
-    page.locator('#contourDensity').select_option('high')
-    page.wait_for_function(f"preferences.contoursDensity==='high' && contourLastKey!=={old['key']!r} && contourLastCount>0", timeout=20000)
-    dense = page.evaluate("({pref:preferences.contoursDensity,saved:JSON.parse(localStorage['geo.layers']).contoursDensity,key:contourLastKey,blob:contourBlobUrl})")
-    assert dense['pref'] == 'high' and dense['saved'] == 'high' and dense['key'].split('|')[1] == '100', dense
+    page.locator('#contourDensity').fill('7')
+    page.wait_for_function(f"preferences.contourMeters===7 && contourLastKey!=={old['key']!r} && contourLastCount>0", timeout=20000)
+    dense = page.evaluate("({pref:preferences.contourMeters,saved:JSON.parse(localStorage['geo.layers']).contourMeters,key:contourLastKey,blob:contourBlobUrl})")
+    assert dense['pref'] == 7 and dense['saved'] == 7 and dense['key'].split('|')[1] == '21', dense
     assert dense['blob'] != old['blob']
     page.click('#closeDetails')
     page.evaluate("layerDetails('contours')")
     reopen = page.evaluate("({width:$('contourThickness').value,density:$('contourDensity').value,color:$('contourColor').value.toLowerCase()})")
-    assert reopen == {'width': '2.5', 'density': 'high', 'color': '#00ff00'}, reopen
+    assert reopen == {'width': '2.5', 'density': '7', 'color': '#00ff00'}, reopen
     page.click('#closeDetails')
     assert page.locator('#resetLayers').count() == 0
     assert not errors, errors

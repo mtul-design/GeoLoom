@@ -2,9 +2,9 @@ const providers={
  satellite:{maxzoom:14,url:'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg',
  attribution:'<a href="https://maps.eox.at/">EOX::Maps</a> · EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016) · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>',exportAllowed:false},
  hd:{maxzoom:19,url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
- attribution:'<a href="https://www.esri.com/">Esri World Imagery</a> · Esri, Maxar, Earthstar Geographics, and the GIS User Community · водная маска © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',exportAllowed:false},
+ attribution:'<a href="https://www.esri.com/">Esri World Imagery</a> · Esri, Vantor, Earthstar Geographics, and the GIS User Community · водная маска © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',exportAllowed:false},
  night:{maxzoom:8,url:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_CityLights_2012/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
- attribution:'VIIRS 2012 · NASA Earth Observatory / NOAA via NASA GIBS',exportAllowed:false},
+ attribution:'VIIRS 2012 · Robert Simmon, NASA Earth Observatory / NOAA NGDC · NASA GIBS',exportAllowed:false},
  worldcover:{minzoom:0,maxzoom:15,tileSize:512,url:'worldcover://{z}/{x}/{y}',
  attribution:'<a href="https://esa-worldcover.org/">ESA WorldCover project 2021</a> / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · CC BY 4.0 · Terrascope / VITO Remote Sensing',exportAllowed:false}
 };
@@ -1336,6 +1336,78 @@ function syncRasterOverlays(){
   if(on)map.setPaintProperty(id,'raster-opacity',paperAlpha(id)/100)
  }
 }
+// Esri's public coverage index is global. No viewport coordinates are sent.
+// Treat every contributor name as untrusted text, including in printed maps.
+let imageryContributors=[],creditsPending=false,creditsRetryAt=0;
+function regionalCredits(contributors,bounds,z){
+ const levels=Array.isArray(z)?z:[z];
+ const south=bounds.getSouth(),north=bounds.getNorth(),west=bounds.getWest(),east=bounds.getEast();
+ const end=east<west?east+360:east;
+ const names=new Set();
+ for(const entry of contributors){
+  if(typeof entry?.attribution!=='string'||entry.attribution.length>300||!Array.isArray(entry.coverageAreas))continue;
+  const visible=entry.coverageAreas.some(area=>{
+   if(!Array.isArray(area?.bbox)||area.bbox.length!==4||!area.bbox.every(Number.isFinite)||
+     !levels.some(level=>area.zoomMin<=level&&level<=area.zoomMax))return false;
+   const [s,w,n,e]=area.bbox;
+   return s<=north&&n>=south&&[-360,0,360].some(offset=>w+offset<=end&&e+offset>=west)
+  });
+  const name=entry.attribution.replace(/[<>]/g,'').trim();
+  if(visible&&name&&!['Earthstar Geographics','Vantor','Esri'].includes(name))names.add(name)
+ }
+ return [...names].join(', ')
+}
+function esriCreditText(){
+ if(!imageryContributors.length)return '';
+ const levels=new Set();
+ for(const id of ['hd','hdMid','hdBase']){
+  const manager=map.style?.tileManagers?.[id];
+  if(!manager?.used)continue;
+  for(const key of manager.getRenderableIds()){
+   const z=manager._inViewTiles.getTileById(key)?.tileID?.canonical?.z;
+   if(Number.isInteger(z))levels.add(z)
+  }
+ }
+ if(!levels.size)levels.add(Math.min(19,Math.max(0,Math.round(map.getZoom()+1))));
+ return regionalCredits(imageryContributors,map.getBounds(),[...levels])
+}
+async function loadImageryCredits(){
+ if(creditsPending||imageryContributors.length||Date.now()<creditsRetryAt)return;
+ creditsPending=true;
+ try{
+  const res=await fetch('https://static.arcgis.com/attribution/World_Imagery?f=json',
+   {credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000)});
+  if(!res.ok)throw Error('HTTP '+res.status);
+  const data=await res.json();
+  if(!Array.isArray(data.contributors)||!data.contributors.length)throw Error('World Imagery');
+  imageryContributors=data.contributors;
+  syncMapCredits()
+ }catch{creditsRetryAt=Date.now()+60000}
+ finally{creditsPending=false}
+}
+function sceneCredits(){
+ const credits=[];
+ if(preferences.terrain&&preferences.oceanSurface!==false&&preferences.oceanOpacity!==0)
+  credits.push('Маска океана © OpenStreetMap contributors · ODbL 1.0');
+ if(preferences.space!==false)credits.push('NASA SVS · ESA/Gaia/DPAC');
+ if(preferences.cloudMode==='live')credits.push('Matt Eason · Contains modified EUMETSAT data');
+ return credits
+}
+function syncMapCredits(){
+ if(!map.style?._loaded)return;
+ const credits=sceneCredits();
+ if(typeof Route!=='undefined'&&Route.attribution())credits.push(Route.attribution());
+ if(map.getLayer('contours')&&!map.getTerrain())credits.push(terrainAttribution());
+ if(['hd','hdBase','hdMid'].some(id=>map.getLayer(id)&&map.getLayoutProperty(id,'visibility')!=='none')){
+  loadImageryCredits();
+  const names=esriCreditText();
+  if(names)credits.push(names.replaceAll('&','&amp;'))
+ }
+ mapCredits.options.customAttribution=credits;
+ mapCredits._updateAttributions()
+}
+map.on('moveend',syncMapCredits);
+map.on('idle',syncMapCredits);
 function applyImagery(){
  const id=preferences.base,night=!!preferences.night,wc=!!preferences.worldcover,sat=id==='satellite',paper=paperLayers.some(key=>preferences[key]);
  const cover=rasterCoverState();lastRasterCoverKey=cover.key;
@@ -1376,7 +1448,7 @@ function applyImagery(){
  map.setPaintProperty('cities','text-color',['match',['get','kind'],'water',sat||night?'#b9e2ff':'#1f5f8f','relief',sat||night?'#ffe2b5':'#6f5a45','land',sat||night?'#cdeec6':'#3f6b4a',sat||night?'#ffffff':'#152b36']);
  map.setPaintProperty('cities','text-halo-color',sat||night?'#102136':'#f1f3e7');
  map.setPaintProperty('borders','line-color',sat||night?'#f7f5de':'#493b45');
- syncTerrain();syncOSM();syncContours();if(typeof syncOpenVectorLayers==='function')syncOpenVectorLayers();level();
+ syncTerrain();syncOSM();syncContours();syncMapCredits();if(typeof syncOpenVectorLayers==='function')syncOpenVectorLayers();level();
  if(typeof normalizeDrapeOrder==='function')normalizeDrapeOrder()
 }
 for(const id of Object.keys(baseNames))$(id).onclick=()=>{preferences.base=id;applyLayers()};
