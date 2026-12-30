@@ -153,6 +153,8 @@
 .lui-card.is-on{background:color-mix(in srgb,var(--success) 6%,var(--surface))}
 .lui-card.is-expanded{background:var(--surface)}
 .lui-card.is-on.is-expanded{background:color-mix(in srgb,var(--success) 4%,var(--surface))}
+.lui-card[data-id^="custom-"]{background:#e8e8e8;border-color:#c9c9c9}
+:root[data-theme=dark] .lui-card[data-id^="custom-"]{background:#282828;border-color:#424242}
 .lui-main{display:flex;align-items:stretch;gap:12px;flex:1}
 .lui-card-copy{flex:1;min-width:0;display:flex;flex-direction:column}
 .lui-badges{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:6px}
