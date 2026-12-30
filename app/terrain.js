@@ -6,12 +6,94 @@ const demProviders=[
 let demIndex=0,terrainActive=false,demReady=false,demFailed=false,lightActive=false;
 const minTerrainZoom=6;
 function activeDem(){return demProviders[demIndex]}
-// Keep unmodified Terrarium samples for the cursor. Only the terrain mesh
-// clamps negative heights to sea level. Share downloads and image decoding.
+// The cursor, terrain and camera share signed Terrarium heights.
 const demSamples=new Map(),demPending=new Map(),demQueue=[];
 const DEM_MAX_ACTIVE=4,DEM_PRIORITY_RANK={high:0,auto:1,low:2};
 let demSampleRevision=0,sampleBytes=0,cursorRequest,activeDemTiles=0,demJobSeq=0;
 function demKey(z,x,y){return [demIndex,z,x,y].join('/')}
+function terrainPriority(z,x,y){
+ const c=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),n=2**z;
+ const dx=Math.abs(c.x*n-x-.5),dy=Math.abs(c.y*n-y-.5);
+ const distance=Math.max(Math.min(dx,n-dx),dy);
+ if(distance<=1.5)return 'high';
+ if(distance>4||terrainBehindRidge(z,x,y))return 'low';
+ return 'auto'
+}
+// A coarse, software Hi-Z for scheduling only. Rasterize the loaded globe
+// at low resolution instead of reading back the GPU depth buffer. Estimates
+// can delay a download but never remove geometry or cancel a request.
+let terrainDepth=null,depthTimer=0;
+function depthPoint(m,x,y){
+ const lon=x*360-180,lat=marineLat(y),a=lon*Math.PI/180,b=lat*Math.PI/180;
+ const height=map.terrain.getElevationForLngLatZoom(new maplibregl.LngLat(lon,lat),map.transform.tileZoom);
+ const r=1+height/6371008.8,c=r*Math.cos(b);
+ const X=c*Math.sin(a),Y=r*Math.sin(b),Z=c*Math.cos(a);
+ const component=i=>m[i]*X+m[4+i]*Y+m[8+i]*Z+m[12+i];
+ const w=component(3);
+ return w>8?[32*(1+component(0)/w),32*(1+component(1)/w),w]:null
+}
+function depthTriangle(buffer,a,b,c){
+ if(!a||!b||!c)return;
+ const [x,y]=a,dx=b[0]-x,dy=b[1]-y,ex=c[0]-x,ey=c[1]-y,det=dx*ey-dy*ex;
+ if(Math.abs(det)<.001)return;
+ const left=Math.max(0,Math.floor(Math.min(x,b[0],c[0]))),right=Math.min(64,Math.max(x,b[0],c[0]));
+ const top=Math.max(0,Math.floor(Math.min(y,b[1],c[1]))),bottom=Math.min(64,Math.max(y,b[1],c[1]));
+ for(let j=top;j<bottom;j++)for(let i=left;i<right;i++){
+  const u=((i+.5-x)*ey-(j+.5-y)*ex)/det,v=((j+.5-y)*dx-(i+.5-x)*dy)/det;
+  if(u>=0&&v>=0&&u+v<=1){
+   const depth=1/((1-u-v)/a[2]+u/b[2]+v/c[2]);
+   buffer[j*64+i]=Math.min(buffer[j*64+i],depth)
+  }
+ }
+}
+function terrainDepthPyramid(){
+ const m=map.transform.currentTransform?._globeViewProjMatrixNoCorrection;
+ if(!m||!map.terrain)return null;
+ const buffer=new Float32Array(4096).fill(Infinity),levels=[buffer];
+ for(const {tileID} of map.terrain.tileManager.getRenderableTiles().slice(0,64)){
+  if(!map.terrain.tileManager.getSourceTile(tileID,true)?.dem)continue;
+  const {z,x,y}=tileID.canonical,n=2**z,points=[];
+  for(let j=0;j<=4;j++)for(let i=0;i<=4;i++){
+   const k=points.length;
+   points.push(depthPoint(m,(x+i/4)/n,(y+j/4)/n));
+   if(!i||!j)continue;
+   depthTriangle(buffer,points[k-6],points[k-5],points[k]);
+   depthTriangle(buffer,points[k-6],points[k],points[k-1])
+  }
+ }
+ for(let w=32;w>=1;w>>=1){
+  const prev=levels.at(-1),next=new Float32Array(w*w);
+  for(let j=0;j<w;j++)for(let i=0;i<w;i++){
+   const k=j*4*w+i*2;
+   next[j*w+i]=Math.max(prev[k],prev[k+1],prev[k+2*w],prev[k+2*w+1])
+  }
+  levels.push(next)
+ }
+ return levels
+}
+function terrainBehindRidge(z,x,y){
+ const m=map.transform.currentTransform?._globeViewProjMatrixNoCorrection;
+ if(!terrainDepth||!m||!map.terrain)return false;
+ const n=2**z,p=depthPoint(m,(x+.5)/n,(y+.5)/n);
+ if(!p||p[0]<0||p[1]<0||p[0]>=64||p[1]>=64)return false;
+ const scale=Math.min(6,Math.max(0,Math.floor(Math.log2(64*map.transform.worldSize/(n*map.transform.width)))));
+ const depth=terrainDepth[scale][(p[1]>>scale)*(64>>scale)+(p[0]>>scale)];
+ return depth*1.05<p[2]
+}
+map.on('move',()=>{terrainDepth=null});
+map.on('terrain',()=>{terrainDepth=null});
+map.on('sourcedata',e=>{
+ if(e.sourceId!=='heightmap'||depthTimer||map.getPitch()<35)return;
+ depthTimer=setTimeout(()=>{
+  depthTimer=0;
+  if(map.isMoving()||map.getPitch()<35||!map.terrain)return;
+  terrainDepth=terrainDepthPyramid();
+  for(const job of demQueue){
+   if(job.priority!=='auto'||!terrainBehindRidge(job.z,job.x,job.y))continue;
+   perfInc('dem','auto',-1);job.priority='low';perfInc('dem','low')
+  }
+ },250)
+});
 function demPriority(p){return p==='high'||p==='low'?p:'auto'}
 function demRank(p){return DEM_PRIORITY_RANK[demPriority(p)]}
 function bestDemQueueIndex(){
@@ -51,7 +133,7 @@ function queueDemFetch(job,url){
   job.start=()=>{
    job.started=true;activeDemTiles++;perfInc('dem','requests');perfMax('dem','maxActive',activeDemTiles);
    const started=performance.now();
-   fetch(url,{signal}).then(res=>{
+   fetch(url,{signal,priority:job.priority}).then(res=>{
     if(!res.ok)throw Error('DEM HTTP '+res.status);
     job.until=tileExpiry(res,90);
     job.reusable=!!job.until||!res.headers.get('cache-control');
@@ -104,6 +186,96 @@ function trimDemSamples(){
   sampleBytes-=demSamples.get(first).data.byteLength;demSamples.delete(first)
  }
 }
+// WCS returns signed mean depth in metres. Its grid is geographic, north
+// first, and the server snaps requested corners to its native pixel grid.
+function marineLat(y){return Math.atan(Math.sinh(Math.PI*(1-2*y)))*180/Math.PI}
+function marineRequest(z,x,y){
+ const n=2**z;
+ const w=Math.max(-70.5,x/n*360-180),e=Math.min(43,(x+1)/n*360-180);
+ const b=Math.max(11,marineLat((y+1)/n)),t=marineLat(y/n);
+ if(e-w<.001||t-b<.001)return null;
+ const size=d=>Math.max(2,Math.min(256,Math.ceil(d*960)));
+ return 'https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=GetCoverage&coverageId=emodnet__mean'+
+  '&subset=Long('+w.toFixed(7)+','+e.toFixed(7)+')&subset=Lat('+b.toFixed(7)+','+t.toFixed(7)+')'+
+  '&scaleSize=i('+size(e-w)+'),j('+size(t-b)+')&format=text/plain'
+}
+function parseMarineGrid(text){
+ const parts=text.split(/Band 0:\s*/);
+ const bounds=parts[0].match(/GeneralBounds\[\(([-.\deE+]+),\s*([-.\deE+]+)\),\s*\(([-.\deE+]+),\s*([-.\deE+]+)\)\]/);
+ if(!bounds||parts.length!==2)throw Error('EMODnet WCS');
+ const [w,b,e,t]=bounds.slice(1).map(Number);
+ const rows=parts[1].trim().split(/\r?\n/),h=rows.length;
+ const width=rows[0].trim().split(/\s+/).length;
+ if(h>260||width>260||!(w<e&&b<t&&w>=-71&&e<=44&&b>=10&&t<=90))throw Error('EMODnet bounds');
+ const data=new Float32Array(h*width);
+ for(let j=0;j<h;j++){
+  const row=rows[j].trim().split(/\s+/);
+  if(row.length!==width)throw Error('EMODnet row');
+  for(let i=0;i<width;i++)data[j*width+i]=Number(row[i])
+ }
+ return {w,b,e,t,width,h,data}
+}
+function mergeMarine(img,z,x,y,grid){
+ const {w,b,e,t,width,h,data}=grid,n=2**z,d=img.data;
+ let changed=0;
+ for(let j=0;j<img.height;j++){
+  const lat=marineLat((y+(j+.5)/img.height)/n);
+  if(lat<b-.00053||lat>t+.00053)continue;
+  const v=Math.max(0,Math.min(h-1,(t-lat)*h/(t-b)-.5)),r=Math.floor(v),fy=v-r;
+  for(let i=0;i<img.width;i++){
+   const k=4*(j*img.width+i);
+   if(d[k]>128||d[k]===128&&(d[k+1]||d[k+2]))continue;
+   const lon=(x+(i+.5)/img.width)/n*360-180;
+   if(lon<w-.00053||lon>e+.00053)continue;
+   const u=Math.max(0,Math.min(width-1,(lon-w)*width/(e-w)-.5)),c=Math.floor(u),fx=u-c;
+   const a=r*width+c,l=Math.min(r+1,h-1)*width+c,dx=Number(c+1<width);
+   const north=data[a]*(1-fx)+data[a+dx]*fx,south=data[l]*(1-fx)+data[l+dx]*fx;
+   let depth=north*(1-fy)+south*fy;
+   if(!Number.isFinite(depth))depth=data[Math.round(v)*width+Math.round(u)];
+   if(!(depth<0&&depth>=-11500))continue;
+   const code=Math.round((32768+depth)*256);
+   d[k]=code>>16;d[k+1]=(code>>8)&255;d[k+2]=code&255;changed++
+  }
+ }
+ return changed
+}
+const marineQueue=[];
+let marineActive=0;
+function drainMarine(){
+ while(marineActive<4&&marineQueue.length){
+  const task=marineQueue.shift();
+  if(task.signal.aborted){task.resolve(false);continue}
+  marineActive++;
+  task.run().then(task.resolve,()=>task.resolve(false)).finally(()=>{marineActive--;drainMarine()})
+ }
+}
+function marineDepth(img,z,x,y,job){
+ const url=marineRequest(z,x,y);
+ if(!url)return true;
+ const d=img.data;
+ let k=0;
+ while(k<d.length&&(d[k]>128||d[k]===128&&(d[k+1]||d[k+2])))k+=4;
+ if(k===d.length)return true;
+ const signal=job.controller.signal;
+ return new Promise(resolve=>{
+  marineQueue.push({signal,resolve,job,async run(){
+   const res=await fetch(url,{signal:AbortSignal.any([signal,AbortSignal.timeout(6000)]),priority:job.priority,credentials:'omit'});
+   if(!res.ok||Number(res.headers.get('content-length'))>2000000)return false;
+   const reader=res.body.getReader(),decoder=new TextDecoder();
+   let text='',bytes=0;
+   for(;;){
+    const {value,done}=await reader.read();
+    if(done)break;
+    if((bytes+=value.length)>2000000){await reader.cancel();return false}
+    text+=decoder.decode(value,{stream:true})
+   }
+   const grid=parseMarineGrid(text+decoder.decode());
+   img.marineSamples=mergeMarine(img,z,x,y,grid);
+   return true
+  }});
+  marineQueue.sort((a,b)=>demRank(a.job.priority)-demRank(b.job.priority));drainMarine()
+ })
+}
 async function fetchDemTile(z,x,y,signal,priority='auto'){
  const key=demKey(z,x,y);
  const cached=demSamples.get(key);
@@ -116,7 +288,7 @@ async function fetchDemTile(z,x,y,signal,priority='auto'){
  let job=demPending.get(key);
  if(!job){
   const url=activeDem().url.replace('{z}',z).replace('{x}',x).replace('{y}',y);
-  job={controller:new AbortController(),users:0,priority:p,seq:++demJobSeq,queued:false,started:false};
+  job={z:+z,x:+x,y:+y,controller:new AbortController(),users:0,priority:p,seq:++demJobSeq,queued:false,started:false};
   job.data=(async()=>{
    const diskKey='dem:'+key,epoch=cacheEpoch;
    const stored=await cacheGet(diskKey);
@@ -137,10 +309,12 @@ async function fetchDemTile(z,x,y,signal,priority='auto'){
    const img=ctx.getImageData(0,0,cv.width,cv.height);
    await correctIcyBay(img,z,x,y);
    perfStats.dem.decodeMs+=performance.now()-decodeStart;perfInc('dem','decodeCount');
+   const marineOK=await marineDepth(img,+z,+x,+y,job);
    job.controller.signal.throwIfAborted();
+   if(!marineOK)img.marineFallback=true;
    if(epoch!==cacheEpoch||job.reusable===false)return img;
    const until=job.until||cacheIndex.get(diskKey)?.until;
-   if(until)bufferExpiry.set(img,until);
+   if(until||!marineOK)bufferExpiry.set(img,marineOK?until:Date.now()+60000);
    if(job.until)blob.arrayBuffer().then(buf=>{
     if(epoch===cacheEpoch)cachePut(diskKey,buf,job.until)
    }).catch(()=>{});
@@ -219,7 +393,10 @@ async function fetchPointHeight(loc,signal){
 function sampleCursorHeight(p,serial){
  const {loc,h}=cachedPointHeight(p);
  if(!loc)return false;
- const show=value=>{if(serial===cursorSerial)$('elevation').textContent='высота '+Math.round(value).toLocaleString('ru-RU')+' м'};
+ const show=value=>{
+  if(serial!==cursorSerial)return;
+  $('elevation').textContent='высота '+Math.round(value).toLocaleString('ru-RU')+' м'
+ };
  if(h!==null){show(h);return true}
  cursorTimer=setTimeout(async()=>{
   if(serial!==cursorSerial)return;
@@ -228,26 +405,13 @@ function sampleCursorHeight(p,serial){
  },180);
  return false
 }
-// putImageData reads the cache without transferring it. Only a tile with
-// bathymetry needs a private copy for the sea-level mesh.
-function terrainPixels(raw){
- const bytes=raw.data;
- let i=0;
- while(i<bytes.length&&bytes[i]>=128)i+=4;
- if(i===bytes.length)return raw;
- const d=bytes.slice();
- for(;i<d.length;i+=4){
-  if(d[i]<128){d[i]=128;d[i+1]=0;d[i+2]=0}
- }
- return new ImageData(d,raw.width,raw.height)
-}
 maplibregl.addProtocol('dem',async({url},controller)=>{
  const m=url.match(/^dem:\/\/(\d+)\/(\d+)\/(\d+)$/);
  if(!m)throw Error('Некорректный DEM-тайл');
- const raw=await fetchDemTile(m[1],m[2],m[3],controller.signal);
+ const raw=await fetchDemTile(m[1],m[2],m[3],controller.signal,terrainPriority(+m[1],+m[2],+m[3]));
  controller.signal.throwIfAborted();
  const cv=new OffscreenCanvas(raw.width,raw.height);
- cv.getContext('2d').putImageData(terrainPixels(raw),0,0);
+ cv.getContext('2d').putImageData(raw,0,0);
  return {data:cv.transferToImageBitmap()}
 });
 function removeSunlight(){
@@ -268,7 +432,7 @@ function handleTerrainError(e){
   if(!terrainActive||!map.style?._loaded)return;
   clearTimeout(terrainRetryTimer);
   removeSunlight();
-  map.setTerrain(null);
+  map.terrain?.geoVisibility?.clear();map.setTerrain(null);
   if(map.getSource('heightmap'))map.removeSource('heightmap');
   terrainActive=false;demReady=false;
   const delay=[5000,15000,30000][Math.min(terrainRetryStep++,2)];
@@ -287,7 +451,7 @@ function handleTerrainError(e){
 }
 function addTerrainSource(){
  const d=activeDem();
- map.addSource('heightmap',{type:'raster-dem',encoding:'terrarium',tileSize:d.tileSize,maxzoom:d.maxzoom,tiles:['dem://{z}/{x}/{y}'],attribution:d.attribution});
+ map.addSource('heightmap',{type:'raster-dem',encoding:'terrarium',tileSize:d.tileSize,maxzoom:d.maxzoom,tiles:['dem://{z}/{x}/{y}'],attribution:d.attribution+' · <a href="https://emodnet.ec.europa.eu/en/bathymetry">EMODnet Bathymetry (DTM)</a>' });
  configureTerrain()
 }
 function restoreTerrain(){
@@ -306,7 +470,76 @@ function configureTerrain(){
  };
  map.setTerrain({source:'heightmap',exaggeration:1});
  // Limit the terrain grid subdivisions per edge according to graphics quality.
- map.terrain.meshSize=graphicsPreset().terrainMesh
+ const terrain=map.terrain;
+ terrain.meshSize=graphicsPreset().terrainMesh;
+ terrain.geoGrid=id=>terrainGrid(terrain,id);
+ terrain.geoVisibility=terrainVisibility(terrain)
+}
+// Query the existing depth pass. Never wait for GPU results. Reuse a
+// negative result only for the same view, ordered occluders and DEMs.
+function terrainVisibility(terrain){
+ const painter=terrain.painter,gl=painter.context.gl;
+ if(!gl.createQuery||gl.getContextAttributes()?.antialias)return null;
+ const target=gl.ANY_SAMPLES_PASSED_CONSERVATIVE;
+ let batch=null;
+ const stats={tested:0,skipped:0};
+ function clear(){
+  if(!batch)return;
+  for(const q of batch.queries.values())gl.deleteQuery(q);
+  batch=null
+ }
+ function signature(tiles){
+  const tr=painter.transform;
+  if(map.terrain!==terrain||map.isMoving()||devicePixelRatio!==1||tr.pitch<35||
+     tiles.length<2||tiles.length>160||gl.isContextLost())return null;
+  const {lng,lat}=tr.center;
+  return [lng,lat,tr.zoom,tr.pitch,tr.bearing,tr.roll,tr.elevation,tr.minElevationForCurrentTile,tr.fov,tr.centerOffset.x,tr.centerOffset.y,
+   painter.width,painter.height,terrain.meshSize,terrain.exaggeration,terrain._geoLoomBvRev,
+   demSampleRevision,...tiles.map(tile=>tile.tileID.key)].join('/')
+ }
+ return {stats,clear,
+  probe(tiles){
+   const key=signature(tiles);
+   if(key&&key===batch?.key)return null;
+   clear();
+   if(!key||gl.getQuery(target,gl.CURRENT_QUERY))return null;
+   batch={key,queries:new Map(),hidden:new Set()};
+   let active=false;
+   return {
+    begin(id){
+     const q=gl.createQuery();
+     if(!q)return;
+     batch.queries.set(id,q);gl.beginQuery(target,q);active=true;stats.tested++
+    },
+    end(){if(active){gl.endQuery(target);active=false}}
+   }
+  },
+  hidden(tiles){
+   if(!batch)return null;
+   if(signature(tiles)!==batch.key){clear();return null}
+   for(const [id,q] of batch.queries){
+    if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))break;
+    if(gl.getQueryParameter(q,gl.QUERY_RESULT)===false)batch.hidden.add(id);
+    gl.deleteQuery(q);batch.queries.delete(id)
+   }
+   stats.skipped+=batch.hidden.size;
+   return batch.hidden
+  }
+ }
+}
+// Bound projected height error by the entire DEM range plus globe sagitta.
+// Never simplify missing data, polar caps, or the user's export mesh.
+function terrainGrid(terrain,id){
+ const full=terrain.meshSize,{x,y,z}=id.canonical,n=2**z;
+ if(full>48||z<5||y===0||y===n-1)return full;
+ const dem=terrain.tileManager.getSourceTile(id,true)?.dem;
+ if(!dem||!Number.isFinite(dem.max-dem.min))return full;
+ const tr=map.transform,R=6371008.8;
+ const width=2*Math.PI*R/n/Math.cosh(Math.PI*(1-2*(y+(y<n/2?1:0))/n));
+ const size=Math.max(8,Math.ceil(full/2));
+ const span=(dem.max-dem.min)*terrain.exaggeration+width*width/(4*R*size*size);
+ const distance=cameraAltitude()-dem.max*terrain.exaggeration;
+ return distance>0&&span*tr.cameraToCenterDistance*devicePixelRatio<.65*distance?size:full
 }
 function switchDem(){
  if(!map.style?._loaded||demIndex+1>=demProviders.length||!terrainActive)return;
@@ -316,7 +549,7 @@ function switchDem(){
  if(typeof logEvent==='function')logEvent('warn','terrain','Переключение DEM: '+from+' → '+activeDem().name,{from,to:activeDem().name,demIndex});
  if(typeof clearContourCache==='function')clearContourCache();
  removeSunlight();
- map.setTerrain(null);
+ map.terrain?.geoVisibility?.clear();map.setTerrain(null);
  if(map.getSource('heightmap'))map.removeSource('heightmap');
  addTerrainSource();syncTerrainLight();
  setSceneStatus('terrain','Загрузка высот · '+activeDem().name+'…')
@@ -351,6 +584,7 @@ map.on('webglcontextlost',()=>{
  cancelPanMotion();cursorRequest?.abort()
 });
 function updateTerrain(){
+ if(diving&&(!preferences.terrain||map.getZoom()<minTerrainZoom))setDive(false);
  if(!map.style?._loaded)return;
  const active=!!preferences.terrain&&map.getZoom()>=minTerrainZoom;
  if(active!==terrainActive){
@@ -361,15 +595,29 @@ function updateTerrain(){
   }else{
    clearTimeout(terrainRetryTimer);terrainRetryTimer=0;
    removeSunlight();
-   map.setTerrain(null);
+   map.terrain?.geoVisibility?.clear();map.setTerrain(null);
    map.transform.setElevation(0);
    if(map.getSource('heightmap'))map.removeSource('heightmap');
   }
  }
  if(!preferences.terrain){clearTimeout(terrainRetryTimer);terrainRetryTimer=0;terrainRetryStep=0}
  syncTerrainLight();
- setSceneStatus('terrain',!preferences.terrain?'':!active?'Загрузка DEM доступна при приближении':demReady?'Рельеф · '+activeDem().name:'Загрузка высот…');
+ setSceneStatus('terrain',!preferences.terrain?'':!active?'Загрузка DEM доступна при приближении':demReady?terrainCaption():'Загрузка высот…');
 }
+function terrainCaption(){
+ let result='Рельеф · '+activeDem().name;
+ const loc=demPointLocation(map.getCenter());
+ if(!loc)return result;
+ for(let z=activeDem().maxzoom;z>=4;z--){
+  const [x,y]=loc.at(z),img=demSamples.get(demKey(z,x,y));
+  if(!img)continue;
+  if(img.marineFallback)return result+' · EMODnet недоступен, резервная модель';
+  if(img.marineSamples)return result+' + EMODnet Bathymetry';
+  break
+ }
+ return result
+}
+map.on('moveend',()=>{if(terrainActive&&demReady)setSceneStatus('terrain',terrainCaption())});
 function syncTerrain(){
  const enabled=!!preferences.terrain;
  for(const el of document.querySelectorAll('[data-scene="terrain"]'))el.checked=enabled;
@@ -388,8 +636,9 @@ map.on('zoomend',()=>{if(map.style?._loaded&&map.getLayer('land'))updateTerrain(
 map.on('sourcedata',e=>{
  if(e.sourceId==='heightmap'&&e.tile&&terrainActive){
   demFailed=false;terrainRetryStep=0;
+  setSceneStatus('terrain',terrainCaption());
   if(!demReady){
-   demReady=true;setSceneStatus('terrain','Рельеф · '+activeDem().name);
+   demReady=true;
    if(typeof logEvent==='function')logEvent('info','terrain','DEM готов: '+activeDem().name,{provider:activeDem().name,demIndex})
   }
  }
@@ -405,7 +654,7 @@ window.addEventListener('online',()=>{
 // pitch/zoom correction runs before transformCameraUpdate and moves the eye.
 const nativeCollision=map._elevateCameraIfInsideTerrain.bind(map);
 map._elevateCameraIfInsideTerrain=t=>terrainActive?{}:nativeCollision(t);
-const cameraMargin=70;
+const cameraMargin=70,diveMargin=5;
 // Circumscribe the clearance disk. The outer probes extend slightly beyond
 // 70 m so the chord midway between neighbours still touches a vertical wall.
 const clearanceRays=Array.from({length:16},(_,i)=>{
@@ -435,29 +684,31 @@ function cameraFloor(tr,previous=null,dt=0){
  const ll=eyePoint(tr),height=(Math.hypot(...tr.cameraPosition)-1)*orbitEarthRadius;
  const sample=p=>terrainActive&&map.terrain?GeoScene.elevation(p.toArray()):0;
  const ground=sample(ll);
- let safe=(ground??flight.ground??0)+cameraMargin;
- // Test the footprint of a 70 m sphere, including steep lateral faces.
+ const clearanceRadius=diving&&ground<0?diveMargin:cameraMargin;
+ let safe=(ground??flight.ground??0)+clearanceRadius;
+ // Test the footprint of the clearance sphere, including steep lateral faces.
  if(map.terrain&&height<12000){
   const last=footprint;
   if(last&&last.terrain===map.terrain&&last.zoom===map.transform.tileZoom&&last.ground===ground&&
      ground!==null&&Math.abs(ll.lat-last.lat)<1e-10&&Math.abs(ll.lng-last.lng)<1e-10){
    safe=last.safe
   }else{
-   for(const [e,n] of clearanceRays){
+   for(const [x,y] of clearanceRays){
+    const e=x*clearanceRadius/cameraMargin,n=y*clearanceRadius/cameraMargin;
     const far=sample(nearbyPoint(ll,e,n));
     const mid=sample(nearbyPoint(ll,e/2,n/2));
     // Support of a ball against the sampled slope. A 45 degree plane
     // requires 70*sqrt(2) vertical clearance, not just 70 metres.
     if(far!==null){
      safe=Math.max(safe,far);
-     if(ground!==null&&far>ground)safe=Math.max(safe,ground+Math.hypot(cameraMargin,far-ground))
+     if(ground!==null&&far>ground)safe=Math.max(safe,ground+Math.hypot(clearanceRadius,far-ground))
     }
-    if(mid!==null)safe=Math.max(safe,mid+cameraMargin*Math.sqrt(.75))
+    if(mid!==null)safe=Math.max(safe,mid+clearanceRadius*Math.sqrt(.75))
    }
    footprint={terrain:map.terrain,zoom:map.transform.tileZoom,lat:ll.lat,lng:ll.lng,ground,safe}
   }
  }
- safe=Math.max(safe,GeoScene.obstacleHeight(ll,cameraMargin));
+ safe=Math.max(safe,GeoScene.obstacleHeight(ll,clearanceRadius));
  let ahead=safe;
  if(previous&&dt>0&&map.terrain){
   const k=Math.PI*orbitEarthRadius/180;
@@ -467,7 +718,7 @@ function cameraFloor(tr,previous=null,dt=0){
    const f=Math.min(450/d,.65/dt);
    for(const part of [.25,.5,1]){
     const p=nearbyPoint(ll,e*f*part,n*f*part),h=sample(p);
-    if(h!==null)ahead=Math.max(ahead,h+cameraMargin,GeoScene.obstacleHeight(p,cameraMargin))
+    if(h!==null)ahead=Math.max(ahead,h+clearanceRadius,GeoScene.obstacleHeight(p,clearanceRadius))
    }
   }
  }
@@ -489,9 +740,35 @@ function verticalPose(t,height){
  return {center,bearing:t.bearing+turn/rad,zoom:t.zoom+Math.log2(Math.cos(lat)/Math.cos(a)),
   elevation:Math.sqrt(r*r-side*side)-R-vertical}
 }
+let diving=false;
+function setDive(on){
+ diving=on;footprint=null;manualHeight=null;cancelPanMotion();
+ for(const button of document.querySelectorAll('[data-dive]')){
+  button.textContent=on?'Всплыть':'Погрузиться';
+  button.setAttribute('aria-pressed',String(on))
+ }
+ map.triggerRepaint()
+}
+document.addEventListener('click',e=>{
+ if(e.target.closest?.('[data-scene-action="reset"]')&&diving)setDive(false);
+ if(!e.target.closest?.('[data-dive]'))return;
+ if(diving){setDive(false);return}
+ const bottom=terrainActive?GeoScene.elevation(map.getCenter().toArray()):null;
+ if(bottom===null||bottom>=-diveMargin){
+  notify('Включите 3D-рельеф и наведите центр карты на участок глубже 5 м с загруженными высотами');return
+ }
+ setDive(true);
+ map.jumpTo({pitch:0,zoom:Math.max(17,map.getZoom()),elevation:0})
+});
+function diveTarget(floor){
+ if(!diving||floor.ground===null||floor.ground>=0)return 0;
+ // Enter even shallow water when the maximum zoom still leaves the eye above it.
+ const offset=floor.height-map.transform.elevation;
+ return Math.min(floor.ground,floor.ground/2-offset)
+}
 function globeElevation(t){
  const floor=cameraFloor(t);
- return Math.max(manualHeight??0,floor.clearance)
+ return Math.max(manualHeight??diveTarget(floor),floor.clearance)
 }
 map.on('dragstart',()=>{
  cancelPanMotion();panElevation=dragFrame?.elevation??map.transform.elevation;
@@ -517,7 +794,7 @@ map.on('render',()=>{
  flight.last=floor.ll;flight.time=now;
  if(floor.ground!==null)flight.ground=floor.ground;
  const locked=look||skyLook||orbit;
- const base=panElevation??manualHeight??0;
+ const base=panElevation??manualHeight??diveTarget(floor);
  const desired=locked||floor.ground===null?floor.height:Math.max(floor.ahead,floor.height+base-t.elevation);
  let h=floor.height;
  if(!locked&&Math.abs(desired-h)>.01){

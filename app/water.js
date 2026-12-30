@@ -13,7 +13,7 @@
  uniform highp sampler2DArray oceanMask;
  uniform vec4 maskRect;
  uniform float maskN;
- uniform float uTime;
+ uniform float uOpacity,uTime;
  uniform float uWaveFade;
  uniform float uMacroAlt;
  out vec4 result;
@@ -47,6 +47,7 @@
  void main(){
   vec3 ray=normalize(F+p.x*R+p.y*U);
   float r2=dot(eye,eye);
+  result=vec4(0.0);
   if(r2<=1.0)return;
   float mid=-dot(eye,ray);
   float disc=mid*mid-(r2-1.0);
@@ -128,7 +129,7 @@
   vec3 col=deep+sky*fres*.85+vec3(1.0,.96,.86)*(spec*.85+sheen);
   col+=vec3(.10,.18,.23)*clamp(crest*.6,0.0,1.0);
   col+=vec3(.08,.14,.20)*clamp(crest*.8,0.0,1.0);
-  float alpha=clamp(.42+fres*.32+spec*.28,0.0,.82)*smoothstep(.35,.7,water)*strength*uWaveFade;
+  float alpha=clamp(uOpacity*(1.0+(1.0-uOpacity)*(fres*.7+spec*.6)),0.0,1.0)*smoothstep(.35,.7,water)*strength*uWaveFade;
   result=vec4(col*alpha,alpha);
  }`;
  const MASK_SIZE=512,MAX_LAYERS=30;
@@ -147,7 +148,7 @@
   gpu.linkProgram(p);
   if(!gpu.getProgramParameter(p,gpu.LINK_STATUS))throw Error(gpu.getProgramInfoLog(p));
   const uniforms={};
-  for(const name of ['F','R','U','eye','oceanMask','maskRect','maskN','uTime','uWaveFade','uMacroAlt'])uniforms[name]=gpu.getUniformLocation(p,name);
+  for(const name of ['F','R','U','eye','oceanMask','maskRect','maskN','uOpacity','uTime','uWaveFade','uMacroAlt'])uniforms[name]=gpu.getUniformLocation(p,name);
   const tex=gpu.createTexture();
   gpu.bindTexture(gpu.TEXTURE_2D_ARRAY,tex);
   gpu.texParameteri(gpu.TEXTURE_2D_ARRAY,gpu.TEXTURE_MIN_FILTER,gpu.LINEAR);
@@ -332,7 +333,7 @@
  }
  let wet=false;
  function oceanSurfaceEnabled(){
-  return typeof preferences!=='undefined'&&preferences.terrain&&preferences.oceanSurface!==false
+  return typeof preferences!=='undefined'&&preferences.terrain&&preferences.oceanSurface!==false&&preferences.oceanOpacity!==0&&cameraAltitude()>0
  }
  const layer={
   id:'water-surface',type:'custom',renderingMode:'2d',
@@ -374,6 +375,7 @@
    gpu.uniform3fv(u.eye,map.transform.cameraPosition);
    gpu.uniform1f(u.uTime,(performance.now()/1000)%1200);
    gpu.uniform1f(u.uWaveFade,fade);
+   gpu.uniform1f(u.uOpacity,Number.isFinite(preferences.oceanOpacity)?Math.min(1,Math.max(0,preferences.oceanOpacity/100)):.55);
    gpu.uniform1f(u.uMacroAlt,macroAltitude(alt));
    gpu.disable(gpu.DEPTH_TEST);
    gpu.enable(gpu.BLEND);

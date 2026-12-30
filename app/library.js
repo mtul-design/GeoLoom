@@ -839,7 +839,7 @@ window.addEventListener('keydown',e=>{
  if(libView==='organizer'){e.preventDefault();e.stopImmediatePropagation();closeOrganizer();return}
 },true);
 const toggles={city:['cities'],line:['borders']};
-const defaultScene={terrain:true,space:true,cloudMode:'local',oceanSurface:false};
+const defaultScene={terrain:true,space:true,cloudMode:'local',oceanSurface:false,oceanOpacity:55};
 function defaultLayerSettings(){
  return {...defaultScene,base:'satellite',satelliteMode:'esri',modeVersion:2,osmEnabled:true,contours:true,
   city:true,line:true,water:true,mine:true,fontSize:'12',
@@ -882,7 +882,24 @@ $('riverMode').onchange=()=>{
  preferences.riverMode=$('riverMode').value;
  applyLayers()
 };
+function syncOceanOpacity(){
+ const value=Number.isFinite(preferences.oceanOpacity)?Math.max(0,Math.min(100,preferences.oceanOpacity)):55;
+ for(const el of document.querySelectorAll('[data-ocean-opacity]')){
+  el.value=value;el.disabled=preferences.oceanSurface===false;
+  el.nextElementSibling.textContent=value+'%'
+ }
+ return value
+}
+document.addEventListener('input',e=>{
+ if(!e.target.matches('[data-ocean-opacity]'))return;
+ preferences.oceanOpacity=e.target.valueAsNumber;
+ syncOceanOpacity();map.triggerRepaint()
+});
+document.addEventListener('change',e=>{
+ if(e.target.matches('[data-ocean-opacity]'))saveLayerPreferences()
+});
 function applyLayers(){
+ syncOceanOpacity();
  $('riverMode').value=['labels','geometry'].includes(preferences.riverMode)?preferences.riverMode:'both';
  if($('water').checked&&preferences.showRivers===false&&preferences.showLakes===false)
   preferences.showRivers=preferences.showLakes=true;

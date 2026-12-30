@@ -31,7 +31,7 @@ PROBE = """async () => {
     ctx.drawImage(bmp,0,0);bmp.close();
     const out=ctx.getImageData(0,0,size,size).data;
     for(let i=0;i<original.length;i++){
-      const expected=original[i-i%4]===127?[128,0,0,255][i%4]:original[i];
+      const expected=original[i];
       if(bytes[i]!==original[i]||out[i]!==expected)throw Error('Incorrect sample '+terrain+'/'+i)
     }
     // Alternate the previous full-copy algorithm with current production
@@ -92,8 +92,7 @@ def main():
             print(result, flush=True)
             assert not errors, errors[:2]
             for row in result['results']:
-                expected = 0 if row['terrain'] == 'land' else row['size']**2 * 4
-                assert row['copied'] == expected, row
+                assert row['copied'] == 0, row
             ctx.close()
             browser.close()
     finally:

@@ -46,7 +46,7 @@ const GeoScene=(()=>{
    if(!img)continue;
    const i=4*(Math.floor((y%1)*img.height)*img.width+Math.floor((x%1)*img.width));
    const d=img.data;
-   return Math.max(0,d[i]*256+d[i+1]+d[i+2]/256-32768)
+   return d[i]*256+d[i+1]+d[i+2]/256-32768
   }
   return null
  }
