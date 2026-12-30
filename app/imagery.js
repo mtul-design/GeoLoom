@@ -11,7 +11,7 @@ const providers={
 // Open raster layers are declared in open-layers.js. Every one is an ordinary
 // MapLibre raster overlay; 404/blank handling for partial layers lives in its protocol.
 for(const [id,cfg] of Object.entries(OPEN_RASTERS)){
- providers[id]={minzoom:cfg.minzoom??0,maxzoom:cfg.maxzoom??18,url:cfg.urlTemplate,tileSize:cfg.tileSize??256,attribution:cfg.attribution,exportAllowed:false,paper:true,opacity:cfg.opacity??80}
+ providers[id]={minzoom:cfg.minzoom??0,maxzoom:cfg.maxzoom??18,url:cfg.urlTemplate,tileSize:cfg.tileSize??256,bounds:cfg.bounds,attribution:cfg.attribution,exportAllowed:false,paper:true,opacity:cfg.opacity??80}
 }
 const paperLayers=Object.keys(OPEN_RASTERS);
 const satelliteModes=['both','sentinel','esri'];
@@ -1318,7 +1318,7 @@ function raster(id,active){
   const preset=graphicsPreset();
   const coarse=map.isMoving()&&!sat;
   const tileSize=id==='hd'?hdTileSize():(sat?(coarse?preset.zoomTileSize:preset.restTileSize):(config.tileSize||256));
-  map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':id==='hd'?'hd://{z}/{x}/{y}':config.url],scheme:config.scheme??'xyz',maxzoom:config.maxzoom,tileSize,attribution:config.attribution});
+  map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':id==='hd'?'hd://{z}/{x}/{y}':config.url],scheme:config.scheme??'xyz',maxzoom:config.maxzoom,tileSize,attribution:config.attribution,...(config.bounds?{bounds:config.bounds}:{})});
   configureRasterLod(id);
   // Zoom changes recreate the base tiles while overlays stay mounted.
   map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':sat?0:(config.fade??120),'raster-resampling':config.resampling??'linear'}},layerBefore(id))

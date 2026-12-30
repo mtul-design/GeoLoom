@@ -48,6 +48,24 @@ const OPEN_RASTERS = {
   attribution:'<a href="https://www.gebco.net/">GEBCO Compilation Group</a> · GEBCO_LATEST · 10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa',
   urlTemplate:'https://wms.gebco.net/mapserv?request=GetMap&service=WMS&version=1.1.1&layers=GEBCO_LATEST&styles=&format=image/jpeg&transparent=false&srs=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256', maxzoom:10, opaque:true
  },
+ 'noaa-lake-michigan': {
+  title:'Озеро Мичиган · изобаты NOAA', group:'relief', preview:'noaa-lake-michigan', opacity:90,
+  desc:'Линии равной глубины по батиметрической модели озера Мичиган.',
+  details:'NOAA NCCOS Lake Michigan Data Viewer, слой Contours (m). Глубины в метрах. Не для навигации.',
+  source:'NOAA NGDC / NOAA GLERL', url:'https://www.ncei.noaa.gov/products/great-lakes-bathymetry',
+  attribution:'NOAA NGDC / NOAA GLERL · изобаты озера Мичиган',
+  urlTemplate:'https://gis.ngdc.noaa.gov/arcgis/rest/services/nccos/BiogeographicAssessments_NCCOS_LakeMichigan/MapServer/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&layers=show:19&f=image',
+  minzoom:5,maxzoom:13,bounds:[-89,41,-84,47]
+ },
+ 'noaa-lake-superior': {
+  title:'Озеро Верхнее · глубины NOAA', group:'relief', preview:'noaa-lake-superior', opacity:88,
+  desc:'Цветовая карта глубин региональной батиметрической модели озера Верхнее.',
+  details:'NOAA NCCOS Wisconsin Lake Superior Digital Atlas, слой Regional Bathymetry Model - Depth. Покрытие ограничено данными сервиса. Не для навигации.',
+  source:'NOAA GLERL / NOAA NOS / Canadian Hydrographic Service', url:'https://www.ncei.noaa.gov/products/great-lakes-bathymetry',
+  attribution:'NOAA GLERL / NOAA NOS / Canadian Hydrographic Service · батиметрия озера Верхнее',
+  urlTemplate:'https://gis.ngdc.noaa.gov/arcgis/rest/services/nccos/WisconsinLakeSuperiorDigitalAtlas/MapServer/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&layers=show:22&f=image',
+  minzoom:5,maxzoom:12,bounds:[-93,46,-84,50]
+ },
  emodnet: {
   title:'EMODnet Bathymetry', group:'relief', preview:'emodnet', opacity:88,
   desc:'Детальная батиметрия европейских морей и прилегающих вод.',

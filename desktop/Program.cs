@@ -247,6 +247,7 @@ internal static class Program
                     "https://soilgrids.org/", "https://www.isric.org/explore/soilgrids",
                     "https://macrostrat.org/",
                     "https://www.ncei.noaa.gov/products/etopo-global-relief-model",
+                    "https://www.ncei.noaa.gov/products/great-lakes-bathymetry",
                     "https://www.dwd.de/", "https://www.dwd.de/EN/ourservices/opendata/opendata.html",
                     "https://www.gloh2o.org/koppen",
                     "https://www.worldpop.org/", "https://ourairports.com/data/",
