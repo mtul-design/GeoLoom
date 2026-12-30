@@ -23,9 +23,9 @@ try{
 function buildDetailPreset(){
  const quality=options.graphicsQuality;
  const base=graphicsPresets[quality]||graphicsPresets.medium;
- const medium=quality==='medium';
- const p={...base,textureLevel:medium?5:quality==='low'?0:1,distance:medium?124:100,
-  terrainDistance:medium?124:100,motion:medium?1:0,requests:26,...detailOverrides};
+ const detailed=quality==='medium'||quality==='high';
+ const p={...base,textureLevel:detailed?5:quality==='low'?0:1,distance:detailed?124:100,
+  terrainDistance:detailed?124:100,motion:detailed?1:0,requests:26,...detailOverrides};
  p.texture=terrainTextureSizes[p.textureLevel];
  p.ringDrops=base.ringDrops.map(v=>1+(v-1)*p.distance/100);
 

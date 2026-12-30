@@ -532,7 +532,7 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
    const height=map.queryTerrainElevation(center);
    if(!(height>3000))throw Error('terrain elevation lost');
    const ids=['water-surface','air-volume','editor-scene'];
-   const [mesh,rtt]={low:[24,256],medium:[48,1024],high:[48,512]}[quality];
+   const [mesh,rtt]={low:[24,256],medium:[48,1024],high:[48,1024]}[quality];
    const before=map.getLayersOrder().filter(id=>ids.includes(id)).join();
    if(before!==ids.join())throw Error('missing initial custom layers');
    rows=[{id:'ball',kind:'sphere',pts:[center],layerId:'home',name:'QA',threeD:true,size:120,height:200,base:0,color:'#ff0000'}];
