@@ -65,8 +65,11 @@ def check(pw, url):
     edit()
     hits.clear()
     if "--baseline" not in sys.argv:
-        editor.locator("summary").click()
-        assert editor.get_by_text("Переход между тайлами.", exact=True).is_visible()
+        editor.get_by_role("button", name="Справка по тайлам").click()
+        help_dialog=editor.get_by_role("dialog", name="Как настроить тайлы")
+        assert help_dialog.get_by_text("Переход между тайлами.", exact=True).is_visible()
+        help_dialog.get_by_role("button", name="Понятно").click()
+        assert not help_dialog.is_visible()
         editor.locator("[name=minzoom]").fill("2")
         editor.locator("[name=zoomOffset]").select_option("1")
         editor.locator("[name=fade]").fill("0")

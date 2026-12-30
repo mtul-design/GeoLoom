@@ -53,7 +53,10 @@ window.CustomLayers = (() => {
   const old=records.get(id), dlg=document.createElement('dialog');
   dlg.className='xyz-editor';
   dlg.innerHTML=`<form>
-   <h2>Свой слой · XYZ / TMS</h2>
+   <div class="xyz-heading">
+    <h2>Свой слой · XYZ / TMS</h2>
+    <button type="button" class="xyz-help-button" aria-label="Справка по тайлам" title="Справка по тайлам">?</button>
+   </div>
    <section><strong>Источник и отображение</strong>
    <label>Название<input name="title" maxlength="80" required placeholder="Например, веломаршруты"></label>
    <label>Адрес тайлов<input name="urlTemplate" required placeholder="https://example.org/{z}/{x}/{y}.png"></label>
@@ -65,13 +68,17 @@ window.CustomLayers = (() => {
     <label>Смещение детализации<select name="zoomOffset"><option value="-2">−2</option><option value="-1">−1</option><option value="0" selected>0</option><option value="1">+1</option><option value="2">+2</option></select></label></div>
    <div><label>Переход между тайлами, мс<input name="fade" type="number" min="0" max="500" step="1" required value="120"></label>
     <label>Масштабирование<select name="resampling"><option value="linear">Плавное</option><option value="nearest">Чёткие пиксели</option></select></label></div>
-   <details class="xyz-help"><summary>Справка по тайлам</summary>
+   <template data-tile-help>
+    <h2 id="xyzTileHelpTitle">Как настроить тайлы</h2>
+    <p>GeoLoom запрашивает небольшие изображения карты по адресу сервера. Настройки управляют выбором тайла и его отображением при зуме.</p>
     <p><b>XYZ и TMS.</b> Подставьте {z} для уровня, {x} для столбца и {y} для строки. В TMS счёт строк идёт снизу, поэтому используется {-y}.</p>
     <p><b>Размер тайла.</b> Укажите размер, для которого поставщик настроил свою сетку. Не меняйте его ради увеличения резкости.</p>
     <p><b>Минимальный и максимальный зум.</b> Это уровни, которые сервер действительно отдаёт. При приближении выше максимума GeoLoom увеличивает последний доступный тайл.</p>
     <p><b>Смещение детализации.</b> +1 запрашивает на один уровень подробнее при том же масштабе карты, если сервер его отдаёт. −1 загружает менее детальные тайлы. Начните с 0.</p>
     <p><b>Переход между тайлами.</b> 0 мс убирает плавное смешивание после загрузки детального тайла. Режим «Чёткие пиксели» отключает сглаживание при увеличении, сохраняя исходные пиксели.</p>
-   </details>
+    <p><b>Если слой размывается при подлёте.</b> Проверьте размер тайла и максимальный зум источника, затем попробуйте смещение +1. Если сервер уже на своём максимуме, более подробных тайлов нет.</p>
+    <button type="button" data-help-done>Понятно</button>
+   </template>
    <label>Описание<textarea name="desc" maxlength="1200"></textarea></label>
    <div><label>Автор или источник<input name="source" required maxlength="160"></label>
     <label>Лицензия<input name="license" required maxlength="160" placeholder="Из условий поставщика"></label></div>
@@ -87,6 +94,16 @@ window.CustomLayers = (() => {
   (document.querySelector('#layerLibrary[open]')||document.body).append(dlg);
   dlg.addEventListener('click',e=>e.stopPropagation());
   const form=dlg.querySelector('form'), f=form.elements, img=dlg.querySelector('img'), err=dlg.querySelector('output');
+  const helpButton=dlg.querySelector('.xyz-help-button');
+  helpButton.onclick=()=>{
+   const help=document.createElement('dialog');
+   help.className='xyz-help-dialog';help.setAttribute('aria-labelledby','xyzTileHelpTitle');
+   help.append(dlg.querySelector('[data-tile-help]').content.cloneNode(true));
+   dlg.append(help);
+   help.querySelector('[data-help-done]').onclick=()=>help.close();
+   help.addEventListener('close',()=>{help.remove();helpButton.focus()});
+   help.showModal();
+  };
   if(old)for(const k of ['title','urlTemplate','tileSize','minzoom','maxzoom','zoomOffset','fade','resampling','desc','source','license','legendText','opacity'])
     f.namedItem(k).value=k==='opacity'?paperAlpha(id):old[k];
   let preview=old?.preview||'';

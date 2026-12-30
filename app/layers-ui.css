@@ -356,3 +356,10 @@ dialog.xyz-editor{width:960px;max-width:94vw;max-height:90dvh;overflow:auto;back
 .xyz-editor [data-close]{margin-left:auto}
 .xyz-editor [type=submit]{background:var(--water);color:var(--bg)}
 .xyz-editor button{padding:9px 14px;border-radius:10px}
+
+.xyz-editor form>.xyz-heading{justify-content:space-between}
+.xyz-editor .xyz-help-button{width:36px;height:36px;padding:0;display:grid;place-items:center;border:1px solid var(--rule);border-radius:50%;font-weight:700}
+dialog.xyz-help-dialog{width:min(540px,90vw);max-height:85dvh;overflow:auto;padding:20px;background:var(--surface);color:var(--text);border:1px solid var(--rule);border-radius:14px}
+.xyz-help-dialog::backdrop{background:#0007}
+.xyz-help-dialog p{line-height:1.55;margin:10px 0}
+.xyz-help-dialog [data-help-done]{display:block;margin:16px 0 0 auto}
