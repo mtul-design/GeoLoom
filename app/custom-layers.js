@@ -1,4 +1,4 @@
-// User-defined raster overlays. Store only declarative XYZ settings.
+// User-defined raster overlays. Store only declarative XYZ and TMS settings.
 window.CustomLayers = (() => {
  const key='geo.customLayers.v1', records=new Map();
  function validate(r){
@@ -6,14 +6,16 @@ window.CustomLayers = (() => {
      ![r.title,r.source,r.license,r.desc,r.legendText,r.urlTemplate].every(s=>typeof s==='string'&&!/[<>]/.test(s)))
     throw Error('Заполните название, источник и лицензию. Символы < и > недопустимы.');
   const template=r.urlTemplate;
-  const invalid='Нужен адрес HTTPS с {z}, {x} и {y} по одному разу в пути или параметрах.';
+  const invalid='Нужен HTTPS-шаблон с {z}, {x} и одним из {y} (XYZ) или {-y} (TMS).';
   let url;
   try{url=new URL(template)}catch{throw Error(invalid)}
   // MapLibre replaces each XYZ token once. Keep the destination fixed.
   const tail=template.match(/^https:\/\/[^/?#{}]+([/?].*)$/i)?.[1];
+  const yToken=tail?.includes('{-y}')?'{-y}':'{y}';
   if(!tail||url.username||url.password||/[#\\\s]/.test(template)||
-     !['{z}','{x}','{y}'].every(t=>tail.split(t).length===2)||
-     /[{}]/.test(tail.replace(/\{[zxy]\}/g,'')))throw Error(invalid);
+     !['{z}','{x}',yToken].every(t=>tail.split(t).length===2)||
+     (yToken==='{-y}'&&tail.includes('{y}'))||
+     /[{}]/.test(tail.replace(/\{(?:z|x|-?y)\}/g,'')))throw Error(invalid);
   if(![256,512].includes(r.tileSize)||!Number.isInteger(r.maxzoom)||r.maxzoom<1||r.maxzoom>22||
     !(r.opacity>=10&&r.opacity<=100)||r.preview&&!/^data:image\/webp;base64,[a-z0-9+/=]+$/i.test(r.preview))throw Error('Проверьте параметры слоя.');
   const legend=r.legendText.split(/\r?\n/).filter(s=>s.trim()).map(s=>{
@@ -21,7 +23,7 @@ window.CustomLayers = (() => {
    if(!m)throw Error('Каждая строка легенды должна начинаться с цвета, например #3399ff Вода');
    return {color:m[1],label:m[2]};
   });
-  return {id:r.id,title:r.title,desc:r.desc,details:r.desc||'Растровые тайлы XYZ',source:r.source,
+  return {id:r.id,title:r.title,desc:r.desc,details:r.desc||(`Растровые тайлы ${yToken==='{-y}'?'TMS':'XYZ'}`),source:r.source,
    license:r.license,urlTemplate:r.urlTemplate,url:url.origin,opacity:r.opacity,maxzoom:r.maxzoom,tileSize:r.tileSize,
    preview:r.preview,legendText:r.legendText,legend,custom:true,group:'basemaps',
    attribution:(r.source+' · '+r.license).replaceAll('&','&amp;')};
@@ -30,7 +32,9 @@ window.CustomLayers = (() => {
   const id=r.id;
   records.set(id,r);
   OPEN_RASTERS[id]=r;
-  providers[id]={minzoom:0,maxzoom:r.maxzoom,url:r.urlTemplate,tileSize:r.tileSize,
+  const tms=r.urlTemplate.includes('{-y}');
+  providers[id]={minzoom:0,maxzoom:r.maxzoom,url:r.urlTemplate.replace('{-y}','{y}'),
+    scheme:tms?'tms':'xyz',tileSize:r.tileSize,
     attribution:r.attribution,exportAllowed:false,paper:true,opacity:r.opacity};
   if(!paperLayers.includes(id))paperLayers.push(id);
  }
@@ -41,11 +45,11 @@ window.CustomLayers = (() => {
   const old=records.get(id), dlg=document.createElement('dialog');
   dlg.className='xyz-editor';
   dlg.innerHTML=`<form>
-   <h2>Свой слой · XYZ</h2>
+   <h2>Свой слой · XYZ / TMS</h2>
    <section><strong>Источник и отображение</strong>
    <label>Название<input name="title" maxlength="80" required placeholder="Например, веломаршруты"></label>
    <label>Адрес тайлов<input name="urlTemplate" required placeholder="https://example.org/{z}/{x}/{y}.png"></label>
-   <small>HTTPS XYZ с CORS. Для API укажите публичный ключ в URL, например ?key=ABC. Адрес сохраняется целиком на устройстве. Не вводите секретные ключи.</small>
+   <small>HTTPS с CORS. Для XYZ используйте {y}, для TMS — {-y}. Для API укажите публичный ключ в URL, например ?key=ABC. Адрес сохраняется целиком на устройстве. Не вводите секретные ключи.</small>
    <div><label>Размер тайла<select name="tileSize"><option>256</option><option>512</option></select></label>
     <label>Макс. зум<input name="maxzoom" type="number" min="1" max="22" required value="18"></label>
     <label>Непрозрачность, %<input name="opacity" type="number" min="10" max="100" required value="80"></label></div>

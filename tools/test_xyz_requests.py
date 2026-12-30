@@ -71,6 +71,22 @@ def check(pw, url):
     if "--baseline" not in sys.argv:
         assert "https://www.openstreetmap.org/copyright" in credits, credits
     print("API query + reload + PNG OK", flush=True)
+
+    if "--baseline" not in sys.argv:
+        page.evaluate("preferences.terrain=false; applyLayers(); void map.jumpTo({center:[38,55],zoom:5,pitch:0})")
+        for name in ("topo1000", "ggc250"):
+            edit()
+            hits.clear()
+            submit(URL.replace("/{z}", f"/{name}/{{z}}").replace("{y}", "{-y}"))
+            editor.wait_for(state="hidden")
+            page.wait_for_function("id=>map.getSource(id)?.loaded()", arg=layer)
+            assert page.evaluate("id=>map.getStyle().sources[id].scheme", layer) == "tms"
+            requests = [h for h in hits if f"/{name}/" in h]
+            assert requests, hits
+            for hit in requests:
+                z, x, y = hit.removesuffix(".png").split("/")[-3:]
+                assert int(y) >= 2 ** (int(z) - 1), hit
+        print("Both TMS templates request flipped Y", flush=True)
     edit()
     page.once("dialog", lambda d: d.accept())
     editor.locator("[data-remove]").click()
