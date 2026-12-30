@@ -426,6 +426,11 @@ function nearbyPoint(ll,e,n){
  return new maplibregl.LngLat(ll.lng+e*180/(Math.PI*orbitEarthRadius*Math.max(.00001,Math.cos(ll.lat*Math.PI/180))),
   Math.max(-90,Math.min(90,ll.lat+a))).wrap()
 }
+// Only reuse samples at the same eye coordinates and DEM level. A new
+// source tile can alter the sides of the footprint without changing its centre.
+let footprint=null;
+map.on('sourcedata',e=>{if(e.sourceId==='heightmap')footprint=null});
+map.on('terrain',()=>{footprint=null});
 function cameraFloor(tr,previous=null,dt=0){
  const ll=eyePoint(tr),height=(Math.hypot(...tr.cameraPosition)-1)*orbitEarthRadius;
  const sample=p=>terrainActive&&map.terrain?GeoScene.elevation(p.toArray()):0;
@@ -433,16 +438,23 @@ function cameraFloor(tr,previous=null,dt=0){
  let safe=(ground??flight.ground??0)+cameraMargin;
  // Test the footprint of a 70 m sphere, including steep lateral faces.
  if(map.terrain&&height<12000){
-  for(const [e,n] of clearanceRays){
-   const far=sample(nearbyPoint(ll,e,n));
-   const mid=sample(nearbyPoint(ll,e/2,n/2));
-   // Support of a ball against the sampled slope. A 45 degree plane
-   // requires 70*sqrt(2) vertical clearance, not just 70 metres.
-   if(far!==null){
-    safe=Math.max(safe,far);
-    if(ground!==null&&far>ground)safe=Math.max(safe,ground+Math.hypot(cameraMargin,far-ground))
+  const last=footprint;
+  if(last&&last.terrain===map.terrain&&last.zoom===map.transform.tileZoom&&last.ground===ground&&
+     ground!==null&&Math.abs(ll.lat-last.lat)<1e-10&&Math.abs(ll.lng-last.lng)<1e-10){
+   safe=last.safe
+  }else{
+   for(const [e,n] of clearanceRays){
+    const far=sample(nearbyPoint(ll,e,n));
+    const mid=sample(nearbyPoint(ll,e/2,n/2));
+    // Support of a ball against the sampled slope. A 45 degree plane
+    // requires 70*sqrt(2) vertical clearance, not just 70 metres.
+    if(far!==null){
+     safe=Math.max(safe,far);
+     if(ground!==null&&far>ground)safe=Math.max(safe,ground+Math.hypot(cameraMargin,far-ground))
+    }
+    if(mid!==null)safe=Math.max(safe,mid+cameraMargin*Math.sqrt(.75))
    }
-   if(mid!==null)safe=Math.max(safe,mid+cameraMargin*Math.sqrt(.75))
+   footprint={terrain:map.terrain,zoom:map.transform.tileZoom,lat:ll.lat,lng:ll.lng,ground,safe}
   }
  }
  safe=Math.max(safe,GeoScene.obstacleHeight(ll,cameraMargin));
@@ -488,9 +500,14 @@ map.on('moveend',()=>{if(!map.dragPan?.isActive?.())panElevation=null});
 window.addEventListener('blur',cancelPanMotion);
 map.transformCameraUpdate=t=>{
  if(look||orbit&&!orbit.plane)return {elevation:t.elevation};
- if(!terrainActive&&!GeoScene.hasObstacles())return {elevation:orbit?manualHeight??t.elevation:0};
+ if(!terrainActive&&!GeoScene.hasObstacles()){
+  const retry=preferences.terrain&&demFailed&&t.zoom>=minTerrainZoom;
+  return {elevation:retry?map.transform.elevation:orbit?manualHeight??t.elevation:0}
+ }
  const floor=cameraFloor(t);
- const required=Math.max(floor.safe,floor.height+(panElevation??t.elevation)-t.elevation);
+ // Keep the lift between pointer samples. Only the time-based descent may release it.
+ const reference=panElevation===null?t.elevation:Math.max(panElevation,map.transform.elevation);
+ const required=Math.max(floor.safe,floor.height+reference-t.elevation);
  return floor.height<required?verticalPose(t,required):{}
 };
 map.on('render',()=>{

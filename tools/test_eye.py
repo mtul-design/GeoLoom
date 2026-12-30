@@ -73,6 +73,19 @@ def run(pw, port):
     }""")
     print('replayed drag drift',drift)
     assert drift<.1
+    # The next pointer sample must not discard a lift over a ridge.
+    delta=ev("""()=>{
+      clearSkyLook();
+      const t=map.transform,requested=t.clone(),old=t.elevation;
+      panElevation=old;
+      t.setElevation(old+300);
+      try {
+        const pose=map.transformCameraUpdate(requested);
+        return (pose.elevation??requested.elevation)-t.elevation
+      } finally {t.setElevation(old);panElevation=null}
+    }""")
+    print('ridge release step',delta)
+    assert abs(delta)<.01
     # Visible 3D geometry is local to this isolated render and is not saved.
     top=ev("""()=>{
       const solid=makeShape('rectangle',true,eyePoint(map.transform).toArray(),'box');

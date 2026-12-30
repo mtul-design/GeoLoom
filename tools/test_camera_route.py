@@ -1,5 +1,6 @@
 """Sample actual globe eye and frame times. Use --live to allow normal map tile requests."""
 import json
+import psutil
 import sys
 import statistics
 import time
@@ -8,6 +9,7 @@ import perf
 from playwright.sync_api import sync_playwright
 
 LIVE = '--live' in sys.argv
+MAX_ZOOM = 16 if '--common' in sys.argv else 19
 BASE = '--baseline' in sys.argv
 if BASE:
     perf.APP=Path(sys.argv[sys.argv.index('--baseline')+1]).resolve()
@@ -19,14 +21,16 @@ class Tiles(perf.Recorder):
             return route.continue_()
         return super().handle(route,request)
 
-PROBE = """async ([lng,lat])=>{
+PROBE = """async ([lng,lat,maxZoom])=>{
   const frames=[],gaps=[],steps=[],lag=[],loads=[],start=performance.now();
   let prev=null,then=0;
-  for(let z=11;z<=19;z++){
+  for(let z=11;z<=maxZoom;z++){
    for(const pitch of [0,45,70,85]){
     const now=performance.now();
     map.jumpTo({center:[lng,lat],zoom:z,pitch,bearing:(z-11)*5});
-    await new Promise(requestAnimationFrame);
+    const first=await new Promise(requestAnimationFrame);
+    if(then)frames.push(first-then);
+    then=first;
     lag.push(performance.now()-now);
     const t=map.transform;
     for(let i=0;i<4;i++){
@@ -63,10 +67,17 @@ def run(pw,port):
         except Exception:
             print(name,'DEM not ready',flush=True)
             if LIVE:
-                continue
+                print('Network test incomplete',flush=True)
             raise
         load=round((time.monotonic()-start)*1000)
-        data=p.evaluate(PROBE,[lng,lat])
+        data=p.evaluate(PROBE,[lng,lat,MAX_ZOOM])
+        ids=browser.new_browser_cdp_session()
+        try:
+            processes=ids.send('SystemInfo.getProcessInfo')['processInfo']
+            data['workingSetMiB']=round(sum(psutil.Process(item['id']).memory_info().rss for item in processes
+                if psutil.pid_exists(item['id']))/2**20,1)
+        finally:
+            ids.detach()
         frames=sorted(data.pop('frames'))
         lag=data.pop('lag')
         data.update(fps=round(1000/statistics.mean(frames),2),p95=frames[int(.95*len(frames))],
@@ -75,7 +86,7 @@ def run(pw,port):
                     requests=len(rec.requests)-n,readyMs=load)
         print(name,json.dumps(data),flush=True)
         if not BASE:
-            assert data['maxZoom']>=18.99 and data['samples'] and data['min']>=69.95, data
+            assert data['maxZoom']>=MAX_ZOOM-.01 and data['samples'] and data['min']>=69.95, data
         p.evaluate('center=>{map.jumpTo({center,zoom:14,pitch:70,bearing:0})}',[lng,lat])
         p.wait_for_timeout(3500 if LIVE else 800)
         suffix=('live' if LIVE else 'local')+('-base' if BASE else '-test')

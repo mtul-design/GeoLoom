@@ -441,7 +441,9 @@ function updateCoords(ll,cursor=false){
  $('elevation').textContent='высота '+(Number.isFinite(h)?Math.round(h).toLocaleString('ru-RU')+' м':'—')
 }
 function cameraAltitude(){
- const t=map.transform,built=t.getCameraAltitude?.();
+ const t=map.transform;
+ if(t.isGlobeRendering&&t.cameraPosition)return (Math.hypot(...t.cameraPosition)-1)*6371008.8;
+ const built=t.getCameraAltitude?.();
  if(Number.isFinite(built))return built;
  const cp=t._verticalPerspectiveTransform?.cameraPosition;
  if(cp){const mag=Math.hypot(cp[0],cp[1],cp[2]);if(Number.isFinite(mag))return (mag-1)*6371008.8}
