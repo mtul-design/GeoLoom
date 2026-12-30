@@ -11,6 +11,9 @@
     <AssemblyTitle>GeoLoom</AssemblyTitle>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Content Include="../docs/openapi.json" Link="docs/openapi.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../mcp_server/*.py;../mcp_server/requirements.txt" Link="mcp_server/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3537.50" />
     <Content Include="../app/**/*" Exclude="../app/*.cmd;../app/*.png" Link="app/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../docs/LICENSES.md" Link="LICENSES.md" CopyToOutputDirectory="PreserveNewest" />

@@ -78,6 +78,13 @@ function drawingFeatures(r,out){
   if(!closed)put('label','Point',pts[pts.length-1],{label:fmtMeters(total)})
  }
 }
+// Apply the layer multiplier at render time. Keep object values and undo snapshots intact.
+function withLayerOpacity(r){
+ const opacity=layerOf(r.layerId)?.opacity;
+ if(!Number.isFinite(opacity)||opacity>=1||opacity<0)return r;
+ return {...r,opacity:(r.opacity??100)*opacity,fillOpacity:rowFillAlpha(r)*100*opacity,
+  strokeOpacity:(r.strokeOpacity??r.opacity??100)*opacity}
+}
 function draw(){
  if(!map.style)return;
  const source=map.getSource('draw');if(!source)return;
@@ -90,6 +97,9 @@ function draw(){
   const visible=show?rows.filter(isVisible).map(r=>preview?.id===r.id?preview:r):[];
   if(show&&draft?.pts.length)visible.push(preview?.id===draft.id?preview:draft);
   if(show&&preview?.pts?.length&&!visible.some(r=>r.id===preview.id))visible.push(preview);
+  if(book.layers.some(l=>l.opacity<1)){
+   for(let i=0;i<visible.length;i++)visible[i]=withLayerOpacity(visible[i])
+  }
   window.ImageOverlay?.syncObjects?.(visible);
   const features=[];
   for(const r of visible)drawingFeatures(r,features);

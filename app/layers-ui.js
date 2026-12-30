@@ -660,5 +660,5 @@
  window.syncLayersUI = syncLayersUI;
  window.openLayerLibrary = openLayerLibrary;
  window.closeLayerLibrary = closeLayerLibrary;
- window.LayersUI = { syncOrder, stackLayers, layers: LAYERS, openLibrary: openLayerLibrary, isPinned, isLayerOn, defaultPinned: DEFAULT_PINNED.slice() };
+ window.LayersUI = { setLayerOn, setOpacityFromUI, syncOrder, stackLayers, layers: LAYERS, openLibrary: openLayerLibrary, isPinned, isLayerOn, defaultPinned: DEFAULT_PINNED.slice() };
 })();

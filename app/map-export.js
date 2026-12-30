@@ -3595,5 +3595,42 @@
   }
 
   buildDom();
-  window.MapExport = { open, close, state: () => publicState(), renderPreview, exportBlob: () => exportBlob(), snapshotInfo, legendModel: currentLegendModel, labels, info };
+  // Current rendered composition only. Keep the same active-source credits as the print dialog.
+  async function viewPng(signal) {
+    if (dom?.dialog.open || exportBusy || cancelCapture || signal.aborted) throw Error();
+    await waitMapIdle(1000);
+    if (dom?.dialog.open || cancelCapture || signal.aborted) throw Error();
+    const mc = map.getCanvas();
+    if (mc.width * mc.height > 24000000 || mc.width < 120) throw Error();
+    const shot = await captureMap({ camera: 'tilt' });
+    if (!shot || signal.aborted) throw Error();
+    const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+    const font = Math.max(12, Math.round(12 * shot.dpr)), lineHeight = font + 5;
+    const setFont = () => { ctx.font = font + 'px sans-serif'; };
+    setFont();
+    const lines = [''];
+    for (const word of ('GeoLoom · ' + shot.credits).split(' ')) {
+      const next = (lines.at(-1) + ' ' + word).trim();
+      if (ctx.measureText(next).width > shot.width - 16) lines.push(word);
+      else lines[lines.length - 1] = next;
+    }
+    const height = shot.height + lines.length * lineHeight + 10;
+    if (height * shot.width > 24000000) throw Error();
+    canvas.width = shot.width; canvas.height = height;
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, height);
+    ctx.drawImage(shot.canvas, 0, 0);
+    setFont(); ctx.fillStyle = '#111';
+    lines.forEach((s, i) => ctx.fillText(s, 8, shot.height + (i + 1) * lineHeight, shot.width - 16));
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!blob || signal.aborted || blob.size > 23000000) throw Error();
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+    return { dataUrl, credits: shot.credits };
+  }
+
+  window.MapExport = { viewPng, open, close, state: () => publicState(), renderPreview, exportBlob: () => exportBlob(), snapshotInfo, legendModel: currentLegendModel, labels, info };
 })();

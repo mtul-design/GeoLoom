@@ -184,14 +184,14 @@ const Profile=(()=>{
   }
   return out
  }
- function samplePositions(coords){
+ function samplePositions(coords,requested){
   const pts=cleanCoords(coords);
   if(pts.length<2)throw Error('too-short');
   const segDist=[];
   let total=0;
   for(let i=1;i<pts.length;i++){const d=haversine(pts[i-1],pts[i]);segDist.push(d);total+=d}
   if(!(total>0))throw Error('too-short');
-  const count=Math.max(24,Math.min(480,Math.ceil(total/20)+1));
+  const count=requested??Math.max(24,Math.min(480,Math.ceil(total/20)+1));
   const out=[];
   let seg=0,acc=0;
   for(let k=0;k<count;k++){
@@ -226,8 +226,8 @@ const Profile=(()=>{
   const bot=at(x0,y0+1)*(1-tx)+at(x0+1,y0+1)*tx;
   return top*(1-ty)+bot*ty
  }
- async function computeProfile(coords,signal,onProgress){
-  const positions=samplePositions(coords);
+ async function computeProfile(coords,signal,onProgress,requested){
+  const positions=samplePositions(coords,requested);
   const total=positions.at(-1).d;
   const zBase=total>150000?8:total>40000?10:12;
   const maxZ=typeof activeDem==='function'?Math.min(12,Number(activeDem().maxzoom)||12):12;
@@ -778,5 +778,5 @@ const Profile=(()=>{
   renderExportMenu()
  }
  setupUI();
- return {open,update,loading,hide,active}
+ return {open,update,loading,hide,active,computeProfile}
 })();

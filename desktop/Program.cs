@@ -274,6 +274,8 @@ internal static class Program
                         FinishQa(true, "completed");
                 };
                 var exchange=new GisDialog(form,core);
+                var integrations = new IntegrationHost(folder, appVersion, form, core.PostWebMessageAsJson);
+                form.FormClosed += (_,_)=>integrations.Dispose();
                 core.WebMessageReceived += async (_,e)=>{
                     if(e.Source!=page)return;
                     string json=e.WebMessageAsJson;
@@ -282,6 +284,9 @@ internal static class Program
                         using var data=JsonDocument.Parse(json);
                         if(!data.RootElement.TryGetProperty("type",out var type)||type.ValueKind!=JsonValueKind.String)return;
                         string messageType=type.GetString();
+                        if(messageType is "api-response" or "api-event" or "integrations"){
+                            await integrations.Handle(data.RootElement);return;
+                        }
                         if(messageType!="gis" && json.Length>1_048_576)return;
                         if (messageType == "mapRenderer") {
                             string renderer = data.RootElement.GetProperty("renderer").GetString() ?? "";
