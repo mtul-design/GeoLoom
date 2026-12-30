@@ -55,6 +55,8 @@ try
     {
         using var request = new HttpRequestMessage(new HttpMethod(method), path);
         if (body != null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        // Let Kestrel reject the declared size before a large write races connection close.
+        if (request.Content?.Headers.ContentLength > 1_048_576) request.Headers.ExpectContinue = true;
         using var response = await client.SendAsync(request);
         Require((int)response.StatusCode == status, $"{method} {path}: {response.StatusCode} expected {status}");
     }
