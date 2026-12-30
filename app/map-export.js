@@ -421,6 +421,13 @@
       if (id === 'route' && typeof Route !== 'undefined') add(Route.attribution && Route.attribution());
     }
     if(typeof sceneCredits==='function')sceneCredits().forEach(add);
+    // Static images cannot retain the map's clickable licence links.
+    const labels = parts.join(' ');
+    if (/OpenStreetMap/i.test(labels)) add('https://www.openstreetmap.org/copyright');
+    if (/Mapterhorn/i.test(labels)) add('https://mapterhorn.com/attribution');
+    if (/Mapzen/i.test(labels)) add('https://github.com/tilezen/joerd/blob/master/docs/attribution.md');
+    if (/CC BY 4\.0/i.test(labels)) add('https://creativecommons.org/licenses/by/4.0/');
+    if (/CC BY-SA 3\.0/i.test(labels)) add('https://creativecommons.org/licenses/by-sa/3.0/');
     return parts.join(' · ');
   }
   function activeSources() {

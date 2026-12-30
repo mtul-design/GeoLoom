@@ -183,3 +183,26 @@ Icy Bay terrain produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 a
 - **GEBCO и ETOPO 2022** — качественные шкалы по фактическому рендеру слоёв: WMS GEBCO возвращает пустую `GetLegendGraphic`, ETOPO ImageServer — только RGB-сводку (условия GEBCO / NOAA NCEI).
 - **ECMWF Open Data** — диапазоны и палитры берутся из локальных `WEATHER_LAYERS` и `ColorLibrary` (ECMWF Open Data, CC BY 4.0).
 - **OpenStreetMap, USGS Earthquakes, OurAirports, HydroLAKES, GLOBathy, 3D-LAKES** — образцы соответствуют локальным стилям карты и существующим условиям источников; полные сведения о правах приведены выше.
+
+## Аудит каталога 1.0.9 Development
+
+| Поставщик | Результат и условие выпуска |
+|---|---|
+| [EOX](https://maps.eox.at/) | Для коммерческой сборки подтверждена мозаика 2016 с авторством EOX, уведомлением о модифицированных данных Copernicus и CC BY 4.0. Новые мозаики с NC не включать. |
+| [Esri](https://support.esri.com/en-us/knowledge-base/what-is-the-correct-way-to-cite-an-arcgis-online-basemap-000012040) | World Imagery остаётся в Development. Для коммерческой поставки нужно подтвердить права на сервис, экспорт и кэш либо заменить источник. Атрибуция поставщиков не даёт разрешения. |
+| [OSM](https://operations.osmfoundation.org/policies/vector/) | Для Shortbread разделять ODbL и условия хостинга. Показывать кредит, сохранять URL в PNG, соблюдать политику HTTP-кэша, не делать массовую загрузку. Для офлайна нужен отдельный источник. |
+| [Mapterhorn](https://mapterhorn.com/faq/), [Mapzen](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), [Copernicus DEM](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf) | Сохранять ссылки на поставщиков рельефа. Для GLO-30 проверять дословное уведомление отдельно для исходных и преобразованных данных. |
+| [WorldCover](https://esa-worldcover.org/en/data-access), [ECMWF](https://confluence.ecmwf.int/pages/viewpage.action?pageId=304236627) | CC BY 4.0. Сохранять авторство проекта, год версии и указание на преобразование. Для ECMWF сверять также условия доставки прогноза. |
+| [GEBCO](https://www.gebco.net/data-products/gebco-web-services/web-map-service), [EMODnet](https://emodnet.ec.europa.eu/en/terms-use-emodnet-online-services-data-and-data-products) | Указывать точный выпуск DTM, поставщика и DOI, где есть. GEBCO_LATEST может поменять выпуск без изменения URL. Батиметрические слои не предназначены для навигации. |
+| [JRC](https://global-surface-water.appspot.com/download), [SoilGrids](https://docs.isric.org/globaldata/soilgrids/SoilGrids_faqs_02.html), [WorldPop](https://www.worldpop.org/faq/) | Сохранять кредит EC JRC/Google и ссылку на работу Pekel et al. Для SoilGrids и WorldPop сохранять атрибуцию автора и версии. Условия сторонних WMS и ImageServer проверяются отдельно. |
+| [Macrostrat](https://tiles.macrostrat.org/), [HydroLAKES](https://www.hydrosheds.org/products/hydrolakes) | Macrostrat требует ссылаться и на исходные карты там, где применимо. CC BY 4.0 для базы HydroLAKES не подтверждает права на сторонний рендер UNEP-WCMC. |
+| [OpenTopoMap](https://opentopomap.org/about), [DWD](https://www.dwd.de/copyright), [Köppen–Geiger](https://www.gloh2o.org/koppen) | Для OpenTopoMap соблюдать атрибуцию и CC BY-SA для адаптаций карт. Для DWD и Beck et al. сверять версию и канал доставки. |
+| [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/), [OurAirports](https://ourairports.com/data/), [USGS](https://earthquake.usgs.gov/earthquakes/feed/v1.0/index.php) | Natural Earth и OurAirports доступны как общественное достояние. Сохранять добровольный кредит и источник данных USGS. |
+| [GLOBathy](https://doi.org/10.6084/m9.figshare.13402070), [3D-LAKES](https://zenodo.org/records/15869612) | Для GLOBathy есть расхождение CC0 на Figshare и CC BY-NC в карточке NCAR. Уточнить до коммерческой поставки. Для 3D-LAKES фиксировать конкретное издание и происхождение рассчитанных глубин. |
+| [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/), [NOAA Mosaic](https://www.ncei.noaa.gov/products/etopo-global-relief-model), [GeoNames](https://www.geonames.org/) | Сохранять кредиты конкретных продуктов MODIS и VIIRS. ETOPO 2022 и DEM Global Mosaic являются разными продуктами. Для GeoNames сохранять CC BY 4.0. |
+
+Новых источников в каталог не добавлено. OpenFreeMap разрешает коммерческое использование, но для интеграции ещё нужно проверить атрибуцию, режим кэша и экспорт. Для локальных наборов Natural Earth подходит доставка вместе с приложением.
+
+### Свои слои
+
+Библиотека слоёв → «Свой слой». Поддерживаются растровые HTTPS XYZ с CORS, включая тайловые API с публичным ключом в параметре URL. Шаблон сохраняется целиком в локальном профиле. Держите секретные ключи на серверной стороне. Заголовки авторизации, WMS и TileJSON не поддерживаются в этой форме. Тест использует подмену HTTPS-ответов в Edge и проверяет отправленный URL, кредиты, перезагрузку, экспорт PNG и удаление. Для живого API дополнительно проверяются CORS и условия выбранного поставщика.

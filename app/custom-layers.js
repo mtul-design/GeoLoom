@@ -5,9 +5,15 @@ window.CustomLayers = (() => {
   if(!/^custom-[a-f0-9-]+$/.test(r.id)||!r.title||!r.source||!r.license||
      ![r.title,r.source,r.license,r.desc,r.legendText,r.urlTemplate].every(s=>typeof s==='string'&&!/[<>]/.test(s)))
     throw Error('Заполните название, источник и лицензию. Символы < и > недопустимы.');
-  const url=new URL(r.urlTemplate);
-  if(url.protocol!=='https:'||url.username||url.password||url.hash||!['{z}','{x}','{y}'].every(t=>r.urlTemplate.includes(t)))
-    throw Error('Нужен адрес HTTPS с {z}, {x} и {y}.');
+  const template=r.urlTemplate;
+  const invalid='Нужен адрес HTTPS с {z}, {x} и {y} по одному разу в пути или параметрах.';
+  let url;
+  try{url=new URL(template)}catch{throw Error(invalid)}
+  // MapLibre replaces each XYZ token once. Keep the destination fixed.
+  const tail=template.match(/^https:\/\/[^/?#{}]+([/?].*)$/i)?.[1];
+  if(!tail||url.username||url.password||/[#\\\s]/.test(template)||
+     !['{z}','{x}','{y}'].every(t=>tail.split(t).length===2)||
+     /[{}]/.test(tail.replace(/\{[zxy]\}/g,'')))throw Error(invalid);
   if(![256,512].includes(r.tileSize)||!Number.isInteger(r.maxzoom)||r.maxzoom<1||r.maxzoom>22||
     !(r.opacity>=10&&r.opacity<=100)||r.preview&&!/^data:image\/webp;base64,[a-z0-9+/=]+$/i.test(r.preview))throw Error('Проверьте параметры слоя.');
   const legend=r.legendText.split(/\r?\n/).filter(s=>s.trim()).map(s=>{
@@ -39,7 +45,7 @@ window.CustomLayers = (() => {
    <section><strong>Источник и отображение</strong>
    <label>Название<input name="title" maxlength="80" required placeholder="Например, веломаршруты"></label>
    <label>Адрес тайлов<input name="urlTemplate" required placeholder="https://example.org/{z}/{x}/{y}.png"></label>
-   <small>Нужен сервер с поддержкой CORS. Адрес хранится локально. Не вставляйте секретные ключи.</small>
+   <small>HTTPS XYZ с CORS. Для API укажите публичный ключ в URL, например ?key=ABC. Адрес сохраняется целиком на устройстве. Не вводите секретные ключи.</small>
    <div><label>Размер тайла<select name="tileSize"><option>256</option><option>512</option></select></label>
     <label>Макс. зум<input name="maxzoom" type="number" min="1" max="22" required value="18"></label>
     <label>Непрозрачность, %<input name="opacity" type="number" min="10" max="100" required value="80"></label></div>

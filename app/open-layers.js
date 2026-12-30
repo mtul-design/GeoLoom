@@ -140,7 +140,7 @@ const OPEN_VECTORS = {
   desc:'Оценки максимальной глубины для 1,43 млн озёр и водохранилищ; цвет точки — глубина в метрах.',
   details:'Производный слой: точки водоёмов по Pour_long/Pour_lat, цвет — Dmax_use_m из таблицы GLOBathy basic parameters. Это оценка максимальной глубины, а не растровая карта батиметрии; исходные растры GLOBathy (16,7 ГБ, 1,4 млн TIFF) в сборку не входят. Figshare 13402070 указывает CC0 1.0; исходный архив NCAR — CC BY-NC 4.0 (см. LICENSES.md). Khazaei et al., 2022.',
   source:'GLOBathy · Khazaei et al. · Figshare', url:'https://doi.org/10.6084/m9.figshare.13402070',
-  attribution:'GLOBathy · Khazaei et al. · 10.6084/m9.figshare.13402070.v1 · CC0 1.0', kind:'tiles', meta:'globathy.json', tileUrl:'globathy://{z}/{x}/{y}', maxzoom:4
+  attribution:'GLOBathy · Khazaei et al. · 10.6084/m9.figshare.13402070.v1 · Figshare CC0 1.0 / NCAR CC BY-NC 4.0 — права требуют уточнения', kind:'tiles', meta:'globathy.json', tileUrl:'globathy://{z}/{x}/{y}', maxzoom:4
  },
  '3dlakes': {
   title:'3D-LAKES · глубина по A-E (L1)', group:'earth', preview:'3dlakes',
