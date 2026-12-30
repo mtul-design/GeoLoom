@@ -608,7 +608,7 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
   if(ranks.city!=='4'||ranks.line!=='3'||ranks.water!=='2'||ranks.contours!=='—')throw Error('active stack default');
   const cards=[...document.querySelectorAll('#layerBaseList .lui-base-card')];
   if(cards.length!==2||document.querySelectorAll('#layerBaseList .lui-base-card.on').length!==1||!$('satellite')?.classList.contains('on')||$('satellite').querySelector('small').textContent!=='Sentinel-2 · EOX 2016')throw Error('base default');
-  if(document.querySelectorAll('#layerBaseList .lui-base-legend').length!==2||!$('pinnedSummary').textContent.includes('17 из 35')||!$('enabledSummary').textContent.includes('вкл. 4'))throw Error('panel meta');
+  if(document.querySelectorAll('#layerBaseList .lui-base-legend').length!==2||!$('pinnedSummary').textContent.includes('17 из 33')||!$('enabledSummary').textContent.includes('вкл. 4'))throw Error('panel meta');
  }
  if(!sentinelUrl(6,38,20).endsWith('/6/20/38.jpg'))throw Error('WMTS row/column');
  await document.fonts.ready;
@@ -788,7 +788,7 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
  if(map.getSource('satellite')||map.getSource('hd')||map.getLayoutProperty('overview','visibility')!=='visible')throw Error('satellite sentinel overview');
  if(document.querySelectorAll('#layerInputs input[type=checkbox]').length!==14||!$('ecmwfModel')||!$('ecmwfStep')||!$('temp2m')||!$('wind250'))throw Error('overlay count');
  if(typeof rasterMaps!=='undefined'||['ggc250','topo1000','wikimapia','esriTopo'].some(id=>providers[id]||document.getElementById(id)))throw Error('removed layers');
- if(LayersUI.layers.length!==35||LayersUI.layers.some(l=>['ggc250','topo1000','wikimapia','esriTopo'].includes(l.id)))throw Error('library catalog');
+ if(LayersUI.layers.length!==33||LayersUI.layers.some(l=>['ggc250','topo1000','wikimapia','esriTopo'].includes(l.id)))throw Error('library catalog');
  if(LayersUI.defaultPinned.length!==17)throw Error('default pinned');
  $('osm').click();
  $('contours').click();

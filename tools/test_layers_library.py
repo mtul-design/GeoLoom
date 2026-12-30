@@ -81,7 +81,7 @@ def check_ui(pw, url):
     fresh(page, url)
 
     # Lightweight catalog sanity even before opening the dialog.
-    assert page.evaluate("LayersUI.layers.length") == 35
+    assert page.evaluate("LayersUI.layers.length") == 33
     assert page.evaluate("LayersUI.defaultPinned.length") == 17
     assert page.evaluate("LayersUI.layers.filter(l=>%r.includes(l.id)).length" % REMOVED) == 0
 
@@ -90,7 +90,7 @@ def check_ui(pw, url):
     panel = page.locator("#layers").bounding_box()
     assert panel["width"] <= 400.5 and panel["height"] <= 640.5, panel
     assert panel["x"] >= 0 and panel["y"] >= 0 and panel["x"] + panel["width"] <= 1280.5 and panel["y"] + panel["height"] <= 800.5, panel
-    assert page.locator("#pinnedSummary").inner_text() == "17 из 35"
+    assert page.locator("#pinnedSummary").inner_text() == "17 из 33"
     assert page.locator("#enabledSummary").inner_text() == "вкл. 6"
     assert page.locator(".stack-tabs").count() == 0
     groups = page.evaluate("[...document.querySelectorAll('#pinnedContent>.lui-qgroup')].map(g=>({id:g.dataset.qgroup,open:g.open,n:g.querySelector('.lui-qg-count').textContent}))")
@@ -137,21 +137,21 @@ def check_ui(pw, url):
     page.wait_for_timeout(350)
     assert page.locator("#layerLibrary").evaluate("d=>d.open")
     assert page.locator("#layerLibrary #libResetBtn, #layerLibrary [data-action=reset]").count() == 0
-    assert page.locator("#luiLibSubtitle").inner_text() == "35 слоёв · включено 6 · закреплено 17"
+    assert page.locator("#luiLibSubtitle").inner_text() == "33 слоёв · включено 6 · закреплено 17"
     cats = page.evaluate("[...document.querySelectorAll('#luiCats .lui-cat')].map(b=>b.dataset.cat+':'+b.querySelector('.lui-cat-count').textContent)")
-    assert cats == ["all:35", "active:6", "pinned:17", "maps:10", "nature:11", "climate-weather:9", "objects:5", "custom:0"], cats
+    assert cats == ["all:33", "active:6", "pinned:17", "maps:10", "nature:9", "climate-weather:9", "objects:5", "custom:0"], cats
     page.click('#luiCats [data-cat="nature"]')
     page.wait_for_timeout(200)
     assert page.locator("#luiCards .lui-card").count() == 9
     page.click('#luiCats [data-cat="all"]')
     page.wait_for_timeout(120)
-    assert page.locator("#luiCards .lui-card").count() == 35
+    assert page.locator("#luiCards .lui-card").count() == 33
     assert page.locator("#luiCards .lui-card.is-on").count() == 6
-    assert page.locator("#luiCards .lui-card .lui-pin-toggle svg").count() == 35
+    assert page.locator("#luiCards .lui-card .lui-pin-toggle svg").count() == 33
     assert page.evaluate("[...document.querySelectorAll('#luiCards .lui-pin-toggle')].every(b=>b.innerText.trim()==='')")
     page.wait_for_function("[...document.querySelectorAll('#luiCards .lui-preview img')].every(i=>i.complete && (i.src.endsWith('/usgs-quakes.png') ? i.naturalWidth>0 : i.naturalWidth===480 && i.naturalHeight===365))")
     previews = page.evaluate("[...document.querySelectorAll('#luiCards .lui-preview img')].map(i=>i.getAttribute('src'))")
-    assert len(previews) == 35 and len(set(previews)) == 35 and all((src.endswith('.webp') or src.endswith('/usgs-quakes.png')) and '/layer-previews/' in src for src in previews), previews
+    assert len(previews) == 33 and len(set(previews)) == 33 and all((src.endswith('.webp') or src.endswith('/usgs-quakes.png')) and '/layer-previews/' in src for src in previews), previews
     assert page.locator('[class*="lui-pv-"]').count() == 0
     # Clear "active layers" category shows only enabled cards.
     page.click('#luiCats [data-cat="active"]')
@@ -171,7 +171,7 @@ def check_ui(pw, url):
     assert page.locator("#luiCards .lui-card").count() == 4
     page.click("#luiClearSearch")
     page.wait_for_timeout(200)
-    assert page.input_value("#luiLibSearch") == "" and page.locator("#luiCards .lui-card").count() == 35
+    assert page.input_value("#luiLibSearch") == "" and page.locator("#luiCards .lui-card").count() == 33
     page.check("#luiOnlyActive")
     page.wait_for_timeout(200)
     active_ids = page.evaluate("[...document.querySelectorAll('#luiCards .lui-card')].map(c=>c.dataset.id)")
@@ -183,7 +183,7 @@ def check_ui(pw, url):
     assert page.locator("#luiEmpty").is_visible() and page.locator("#luiCards .lui-card").count() == 0
     page.click("#luiEmptyReset")
     page.wait_for_timeout(200)
-    assert page.input_value("#luiLibSearch") == "" and page.locator("#luiCards .lui-card").count() == 35
+    assert page.input_value("#luiLibSearch") == "" and page.locator("#luiCards .lui-card").count() == 33
     # Escape closes dialog.
     page.keyboard.press("Escape")
     page.wait_for_timeout(250)
@@ -197,17 +197,17 @@ def check_ui(pw, url):
     card = page.locator('#luiCards .lui-card[data-id="macrostrat"]')
     card.locator('[data-action="pin"]').click()
     page.wait_for_timeout(300)
-    assert page.inner_text("#luiLibSubtitle") == "35 слоёв · включено 6 · закреплено 18"
+    assert page.inner_text("#luiLibSubtitle") == "33 слоёв · включено 6 · закреплено 18"
     assert page.get_attribute('#luiCards .lui-card[data-id="macrostrat"] [data-action="pin"]', "aria-pressed") == "true"
     page.click("#luiClearSearch")
     page.wait_for_timeout(150)
     page.click("#luiDone")
     page.wait_for_timeout(300)
-    assert page.inner_text("#pinnedSummary") == "18 из 35"
+    assert page.inner_text("#pinnedSummary") == "18 из 33"
     assert "earth" in page.evaluate("[...document.querySelectorAll('#pinnedContent .lui-qgroup')].map(g=>g.dataset.qgroup)")
     page.reload(wait_until="load")
     wait_ready(page)
-    assert page.inner_text("#pinnedSummary") == "18 из 35"
+    assert page.inner_text("#pinnedSummary") == "18 из 33"
     assert page.evaluate("preferences.pinned.includes('macrostrat')")
 
     # Unpin through the pinned category.
@@ -220,7 +220,7 @@ def check_ui(pw, url):
     assert page.locator("#luiCards .lui-card").count() == 18
     page.locator('#luiCards .lui-card[data-id="macrostrat"] [data-action="pin"]').click()
     page.wait_for_timeout(300)
-    assert page.inner_text("#luiLibSubtitle") == "35 слоёв · включено 6 · закреплено 17"
+    assert page.inner_text("#luiLibSubtitle") == "33 слоёв · включено 6 · закреплено 17"
     assert page.locator("#luiCards .lui-card").count() == 17
     page.click('#luiCats [data-cat="all"]')
     page.wait_for_timeout(150)
@@ -247,7 +247,7 @@ def check_ui(pw, url):
     page.wait_for_timeout(150)
     page.click("#luiDone")
     page.wait_for_timeout(300)
-    assert page.inner_text("#pinnedSummary") == "17 из 35"
+    assert page.inner_text("#pinnedSummary") == "17 из 33"
     assert page.locator("#satellite").is_visible() and page.locator("#layerBaseNote").count() == 0
 
     # Toggle Macrostrat via UI, opacity, settings dialog, then turn off.
@@ -261,7 +261,7 @@ def check_ui(pw, url):
     badges = page.evaluate("[...document.querySelectorAll('#luiCards .lui-card[data-id=macrostrat] .lui-badge')].map(x=>x.textContent)")
     assert badges[1] == "Включён", badges
     assert "is-on" in page.get_attribute('#luiCards .lui-card[data-id="macrostrat"]', "class")
-    assert page.inner_text("#luiLibSubtitle") == "35 слоёв · включено 7 · закреплено 17"
+    assert page.inner_text("#luiLibSubtitle") == "33 слоёв · включено 7 · закреплено 17"
     assert page.locator("#luiCards .lui-card.is-off").count() == 0
     page.locator('#luiCards .lui-card[data-id="macrostrat"] [data-action="details"]').click()
     page.wait_for_timeout(250)
@@ -289,7 +289,7 @@ def check_ui(pw, url):
     page.wait_for_timeout(350)
     assert page.evaluate("preferences.macrostrat === false && !map.getSource('macrostrat') && !map.getLayer('macrostrat')")
     assert "is-off" in page.get_attribute('#luiCards .lui-card[data-id="macrostrat"]', "class")
-    assert page.inner_text("#luiLibSubtitle") == "35 слоёв · включено 6 · закреплено 17"
+    assert page.inner_text("#luiLibSubtitle") == "33 слоёв · включено 6 · закреплено 17"
     page.click("#luiClearSearch")
     page.wait_for_timeout(150)
 
@@ -422,7 +422,7 @@ def check_ui(pw, url):
       const s = LayerLegends.spec(l.id);
       return {id: l.id, type: s && s.type, visual: !!(s && (s.type === 'scale' || s.type === 'classes' || s.type === 'symbols')), text: s && s.text || ''};
     })""")
-    assert len(legend_specs) == 35, len(legend_specs)
+    assert len(legend_specs) == 33, len(legend_specs)
     for item in legend_specs:
         assert item["type"] in ("scale", "classes", "symbols", "note"), item
         assert item["visual"] or item["text"], item

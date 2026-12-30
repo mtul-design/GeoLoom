@@ -22,7 +22,7 @@ def run(pw,port):
     }""")
     rows=credits["rows"]
     print(len(rows),[r[0] for r in rows],flush=True)
-    assert len(set(r[0] for r in rows))==len(rows)==35
+    assert len(set(r[0] for r in rows))==len(rows)==33
     assert credits['inside']=='West, East' and not credits['outside']
     host=(perf.ROOT/'desktop'/'Program.cs').read_text(encoding="utf-8")
     for key,source,url,attr in rows:
