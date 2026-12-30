@@ -613,8 +613,8 @@ function terrainWheelLimit(p){
  // Bound the entire pending wheel move to a fraction of the available
  // clearance. A rate reduction alone can still accumulate across events.
  const step=Math.min(.25,.25*gap/range);
- const braking=Math.max(10,Math.min(650,Number(options.zoomBraking)||60));
- const exponent=Math.max(1.2,Math.min(1.4,Number(options.zoomExponent)||1.3));
+ const braking=Math.max(10,Math.min(650,Number(options.zoomBraking)||Number(defaultOptions.zoomBraking)));
+ const exponent=Math.max(1.2,Math.min(1.4,Number(options.zoomExponent)||Number(defaultOptions.zoomExponent)));
  return {factor:Math.pow(gap/(gap+braking),exponent),advance:-Math.log2(1-step)}
 }
 canvas.addEventListener('wheel',e=>{
@@ -625,7 +625,7 @@ canvas.addEventListener('wheel',e=>{
  const limit=map.terrain?terrainWheelLimit(xy(e)):null;
  // Keep enough outward motion to leave the collision boundary.
  const factor=limit?Math.max(inward?0:.18,limit.factor):1;
- const rate=factor*Math.max(.5,Math.min(4,Number(options.zoomSpeed)||1.5));
+ const rate=factor*Math.max(.5,Math.min(4,Number(options.zoomSpeed)||Number(defaultOptions.zoomSpeed)));
  // Bound outstanding zoom as well as the new delta during a wheel burst.
  map.scrollZoom.geoMaxAdvance=inward?limit.advance:Infinity;
  map.scrollZoom.setWheelZoomRate(rate/450);

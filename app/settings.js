@@ -1,4 +1,4 @@
-const defaultOptions={tileRam:'512',tileDisk:window.__geoLoomAppInfo?.host?'10':'0',cacheLimit:'500',airQuality:'2',visibilityKm:'50',graphicsQuality:'medium',detailFactor:'1',precision:'4',updateFrequency:'daily',startup:'last',notation:'decimal',units:'metric',sensitivity:'1',zoomSpeed:'1.5',zoomBraking:'60',zoomExponent:'1.3',invert:false,scaleVisible:true,coordsVisible:true};
+const defaultOptions={tileRam:'512',tileDisk:window.__geoLoomAppInfo?.host?'10':'0',cacheLimit:'500',airQuality:'2',visibilityKm:'50',graphicsQuality:'medium',detailFactor:'1',precision:'4',updateFrequency:'daily',startup:'last',notation:'decimal',units:'metric',sensitivity:'1',zoomSpeed:'3.2',zoomBraking:'30',zoomExponent:'1.25',invert:false,scaleVisible:true,coordsVisible:true};
 // Graphics presets control LOD detail, terrain mesh subdivisions, sky resolution and raster tile LOD.
 const graphicsPresets={
  low:{lodBias:-.45,lodDrop:1.45,ringNearRho:.14,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:24,skyDpr:1,zoomTileSize:512,restTileSize:512,reserveBytes:8*1024*1024,hdReserveBytes:12*1024*1024,detailFactor:0},
@@ -169,78 +169,8 @@ function openSettings(focusId){
  jumpToPreference($('generalPrefs'));
  if(focusId){const el=$(focusId);jumpToPreference(el.closest('section'));el.focus()}
 }
-function setupZoomTuning(){
- const panel=document.createElement('aside');
- panel.setAttribute('aria-label','Настройка зума');
- Object.assign(panel.style,{
-  position:'fixed',left:'16px',top:'96px',zIndex:'30',padding:'12px',
-  width:'220px',background:'#18232a',color:'#fff',borderRadius:'8px',
-  font:'13px system-ui',boxShadow:'0 2px 12px #0006'
- });
- const title=document.createElement('button');
- title.type='button';
- title.textContent='Настройка зума ▾';
- title.setAttribute('aria-expanded','true');
- Object.assign(title.style,{cursor:'move',touchAction:'none'});
- const controls=document.createElement('div');
- panel.append(title,controls);
- let drag=null,moved=false;
- title.addEventListener('pointerdown',event=>{
-  if(event.button!==0)return;
-  const rect=panel.getBoundingClientRect();
-  moved=false;
-  drag={x:event.clientX,y:event.clientY,left:rect.left,top:rect.top};
-  title.setPointerCapture(event.pointerId)
- });
- title.addEventListener('pointermove',event=>{
-  if(!drag)return;
-  const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
-  if(!moved&&Math.hypot(dx,dy)<4)return;
-  moved=true;
-  panel.style.left=Math.max(0,Math.min(innerWidth-panel.offsetWidth,drag.left+dx))+'px';
-  panel.style.top=Math.max(0,Math.min(innerHeight-panel.offsetHeight,drag.top+dy))+'px'
- });
- title.addEventListener('lostpointercapture',()=>{drag=null});
- title.addEventListener('click',event=>{
-  if(event.detail&&moved){moved=false;return}
-  controls.hidden=!controls.hidden;
-  title.setAttribute('aria-expanded',String(!controls.hidden));
-  title.textContent=controls.hidden?'Зум ▸':'Настройка зума ▾';
-  panel.style.width=controls.hidden?'max-content':'220px';
-  const rect=panel.getBoundingClientRect();
-  panel.style.left=Math.max(0,Math.min(rect.left,innerWidth-rect.width))+'px';
-  panel.style.top=Math.max(0,Math.min(rect.top,innerHeight-rect.height))+'px'
- });
- for(const id of ['zoomSpeed','zoomBraking','zoomExponent']){
-  const control=$(id);
-  const label=control.closest('label').cloneNode(true);
-  const slider=label.querySelector('input'),value=label.querySelector('output');
-  slider.removeAttribute('id');value.removeAttribute('id');
-  label.style.display='block';
-  label.style.marginTop='8px';
-  slider.style.display='block';
-  slider.style.width='100%';
-  slider.value=options[id];
-  const refresh=()=>{
-   value.textContent=Number(slider.value).toLocaleString('ru-RU')+
-    (id==='zoomSpeed'?'×':id==='zoomBraking'?' м':'')
-  };
-  refresh();
-  slider.addEventListener('input',()=>{
-   options[id]=slider.value;
-   control.value=slider.value;
-   refresh();
-   showZoomOptions()
-  });
-  slider.addEventListener('change',()=>localStorage.geoOptions=JSON.stringify(options));
-  document.addEventListener('geoZoomSettingsSaved',()=>{slider.value=options[id];refresh()});
-  controls.append(label)
- }
- document.body.append(panel)
-}
 function setupSettings(){
  setupDetailControl();
- setupZoomTuning();
  for(const id of ['zoomSpeed','zoomBraking','zoomExponent'])$(id).oninput=showZoomOptions;
  const category=document.createElement('select');
  category.id='prefsCategory';
@@ -263,7 +193,6 @@ function setupSettings(){
   for(const key of Object.keys(defaultOptions)){
    const el=$(key);if(!el)continue;options[key]=el.type==='checkbox'?el.checked:el.value
   }
-  document.dispatchEvent(new Event('geoZoomSettingsSaved'));
   options.detailFactor=String(normalizeDetailFactor(options.detailFactor));
   document.documentElement.dataset.theme=$('appearance').value;
   try{localStorage.geoOptions=JSON.stringify(options);localStorage.geoTheme=$('appearance').value;if(typeof logEvent==='function')logEvent('info','settings','Настройки сохранены',{theme:options.appearance||$('appearance').value,units:options.units,notation:options.notation,graphicsQuality:options.graphicsQuality,detailFactor:options.detailFactor,airQuality:options.airQuality,visibilityKm:options.visibilityKm});}catch(error){
