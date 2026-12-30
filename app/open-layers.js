@@ -54,7 +54,7 @@ const OPEN_RASTERS = {
   details:'EMODnet Bathymetry WMS, слой emodnet:mean_multicolour. EMODnet Bathymetry Consortium, DTM 2024 · CC BY 4.0. Для 3D-донной поверхности используется числовой слой WCS mean.',
   source:'EMODnet · Европейская комиссия', url:'https://emodnet.ec.europa.eu/en/terms-use-emodnet-online-services-data-and-data-products',
   attribution:'<a href="https://emodnet.ec.europa.eu/">EMODnet Bathymetry Consortium</a> · DTM 2024 · CC BY 4.0',
-  urlTemplate:'https://ows.emodnet-bathymetry.eu/wms?service=WMS&version=1.1.1&request=GetMap&layers=emodnet:mean_multicolour&styles=&srs=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256&format=image/png&transparent=true', maxzoom:10
+  urlTemplate:'emodnet-raster://{bbox-epsg-3857}', maxzoom:10
  },
  'jrc-gsw': {
   title:'JRC Global Surface Water', group:'earth', preview:'ocean', opacity:88,
@@ -152,6 +152,33 @@ const OPEN_VECTORS = {
 };
 const OPEN_BLANK_TILE=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg=='),c=>c.charCodeAt(0)).buffer;
 if(typeof maplibregl!=='undefined'){
+ maplibregl.addProtocol('emodnet-raster',async({url},controller)=>{
+  const size=256,pad=3,paddedSize=size+2*pad;
+  const bbox=url.slice('emodnet-raster://'.length).split(',').map(Number);
+  const [west,south,east,north]=bbox;
+  if(bbox.length!==4||!bbox.every(Number.isFinite)||west>=east||south>=north)
+   throw Error('Некорректная область EMODnet');
+  const dx=(east-west)*pad/size,dy=(north-south)*pad/size;
+  const request=new URL('https://ows.emodnet-bathymetry.eu/wms?service=WMS&version=1.1.1&request=GetMap&layers=emodnet:mean_multicolour&styles=&srs=EPSG:3857&bbox=0,0,1,1&width=256&height=256&format=image/png&transparent=true');
+  request.searchParams.set('bbox',[west-dx,south-dy,east+dx,north+dy].join(','));
+  request.searchParams.set('width',paddedSize);
+  request.searchParams.set('height',paddedSize);
+  const response=await fetch(request,{signal:controller.signal});
+  if(!response.ok)throw Error('EMODnet HTTP '+response.status);
+  const bitmap=await createImageBitmap(await response.blob());
+  const tile=new OffscreenCanvas(size,size),ctx=tile.getContext('2d');
+  try{
+   if(bitmap.width!==paddedSize||bitmap.height!==paddedSize)
+    throw Error('Некорректный размер тайла EMODnet');
+   // Sample beyond the tile boundary and mask the result with the original coast.
+   ctx.filter='blur(0.85px)';
+   ctx.drawImage(bitmap,-pad,-pad);
+   ctx.filter='none';
+   ctx.globalCompositeOperation='destination-in';
+   ctx.drawImage(bitmap,-pad,-pad);
+   return {data:await (await tile.convertToBlob()).arrayBuffer()};
+  }finally{bitmap.close()}
+ });
  maplibregl.addProtocol('macrostrat',async({url},controller)=>{
   const m=url.match(/^macrostrat:\/\/(\d+)\/(\d+)\/(\d+)\.png$/);
   if(!m)throw Error('Некорректный адрес Macrostrat');
