@@ -1,21 +1,82 @@
 // User-defined raster overlays. Store only declarative XYZ and TMS settings.
 window.CustomLayers = (() => {
  const key='geo.customLayers.v1', records=new Map();
+ const bingStyle='https://www.bing.com/maps/style?styleid=aerial';
+ function templateOptions(template,scheme='auto',projection='3857'){
+  const url=new URL(template);
+  const tail=template.match(/^https:\/\/[^/?#{}]+([/?].*)$/i)?.[1];
+  if(scheme==='auto')scheme=tail?.includes('{quadkey}')?'quadkey':tail?.includes('{-y}')?'tms':'xyz';
+  if(projection==='auto')projection=url.hostname==='core-sat.maps.yandex.net'?'3395':'3857';
+  const tokens={xyz:['{z}','{x}','{y}'],tms:['{z}','{x}','{-y}'],quadkey:['{quadkey}']}[scheme];
+  if(!tail||url.username||url.password||/[#\\\s<>]/.test(template)||!tokens||
+     !tokens.every(token=>tail.split(token).length===2)||
+     /[{}]/.test(tokens.reduce((rest,token)=>rest.replace(token,''),tail))||
+     !['3857','3395'].includes(projection)||(projection==='3395'&&scheme!=='xyz'))
+   throw Error('Проверьте HTTPS-адрес, схему тайлов и проекцию.');
+  return {url,scheme,projection};
+ }
+ function quadkey(z,x,y){
+  let key='';
+  for(let bit=z-1;bit>=0;bit--)key+=((x>>bit)&1)+2*((y>>bit)&1);
+  return key;
+ }
+ function tileUrl(template,scheme,z,x,y){
+  return template.replace('{z}',z).replace('{x}',x).replace('{y}',y)
+   .replace('{-y}',2**z-1-y).replace('{quadkey}',quadkey(z,x,y));
+ }
+ function projectedRow(y,z){
+  const n=2**z,e=.08181919084262149;
+  const mercator=Math.PI*(1-2*y/n);
+  const sin=Math.tanh(mercator);
+  return y+n*e*Math.atanh(e*sin)/(2*Math.PI);
+ }
+ async function fetchTile(url,signal){
+  const response=await fetch(url,{signal,credentials:'omit'});
+  if(!response.ok)throw Error('Сервер тайлов вернул HTTP '+response.status+'.');
+  return createImageBitmap(await response.blob());
+ }
+ async function reprojectTile(template,size,z,x,y,signal){
+  const rows=Array.from({length:size},(_,i)=>projectedRow(y+(i+.5)/size,z));
+  const images=new Map();
+  try{
+   for(const row of new Set(rows.map(Math.floor))){
+    if(row<0||row>=2**z)continue;
+    images.set(row,await fetchTile(tileUrl(template,'xyz',z,x,row),signal));
+   }
+   const canvas=new OffscreenCanvas(size,size),ctx=canvas.getContext('2d');
+   rows.forEach((v,i)=>{
+    const row=Math.floor(v),image=images.get(row);
+    if(image){
+     const py=Math.min(image.height-1,Math.floor((v-row)*image.height));
+     ctx.drawImage(image,0,py,image.width,1,0,i,size,1);
+    }
+   });
+   return (await canvas.convertToBlob()).arrayBuffer();
+  }finally{images.forEach(image=>image.close())}
+ }
+ maplibregl.addProtocol('custom-mercator',async({url},controller)=>{
+  const match=url.match(/^custom-mercator:\/\/(custom-[a-f0-9-]+)\/(\d+)\/(\d+)\/(\d+)$/);
+  const record=match&&records.get(match[1]);
+  if(!record||record.projection!=='3395')throw Error('Источник тайлов недоступен.');
+  const [, ,z,x,y]=match;
+  return {data:await reprojectTile(record.urlTemplate,record.tileSize,+z,+x,+y,controller.signal)};
+ });
+ async function resolveTemplate(template,signal){
+  if(template!==bingStyle)return template;
+  const response=await fetch(bingStyle,{signal,credentials:'omit'});
+  if(!response.ok)throw Error('Bing вернул HTTP '+response.status+'.');
+  const resolved=(await response.json()).sources?.['bing-aerial']?.tiles?.[0]?.replace(/^raster:\/\//,'https://');
+  if(typeof resolved!=='string')throw Error('В стиле Bing нет спутникового шаблона.');
+  const parsed=templateOptions(resolved,'quadkey','3857');
+  if(!parsed.url.hostname.endsWith('.tiles.virtualearth.net'))throw Error('Неожиданный сервер тайлов Bing.');
+  return resolved;
+ }
  function validate(r){
   if(!/^custom-[a-f0-9-]+$/.test(r.id)||!r.title||!r.source||!r.license||
      ![r.title,r.source,r.license,r.desc,r.legendText,r.urlTemplate].every(s=>typeof s==='string'&&!/[<>]/.test(s)))
     throw Error('Заполните название, источник и лицензию. Символы < и > недопустимы.');
-  const template=r.urlTemplate;
-  const invalid='Нужен HTTPS-шаблон с {z}, {x} и одним из {y} (XYZ) или {-y} (TMS).';
-  let url;
-  try{url=new URL(template)}catch{throw Error(invalid)}
-  // MapLibre replaces each XYZ token once. Keep the destination fixed.
-  const tail=template.match(/^https:\/\/[^/?#{}]+([/?].*)$/i)?.[1];
-  const yToken=tail?.includes('{-y}')?'{-y}':'{y}';
-  if(!tail||url.username||url.password||/[#\\\s]/.test(template)||
-     !['{z}','{x}',yToken].every(t=>tail.split(t).length===2)||
-     (yToken==='{-y}'&&tail.includes('{y}'))||
-     /[{}]/.test(tail.replace(/\{(?:z|x|-?y)\}/g,'')))throw Error(invalid);
+  const {url,scheme,projection}=templateOptions(r.resolvedTemplate||r.urlTemplate,r.tileScheme??'auto',r.projectionChoice??'auto');
+  if(r.resolvedTemplate&&r.urlTemplate!==bingStyle)throw Error('Шаблон Bing изменился.');
   const minzoom=r.minzoom??0,zoomOffset=r.zoomOffset??0,fade=r.fade??120,resampling=r.resampling??'linear';
   if(!Number.isInteger(minzoom)||minzoom<0||minzoom>r.maxzoom||
      !Number.isInteger(zoomOffset)||Math.abs(zoomOffset)>2||
@@ -31,8 +92,8 @@ window.CustomLayers = (() => {
    if(!m)throw Error('Каждая строка легенды должна начинаться с цвета, например #3399ff Вода');
    return {color:m[1],label:m[2]};
   });
-  return {id:r.id,title:r.title,desc:r.desc,details:r.desc||(`Растровые тайлы ${yToken==='{-y}'?'TMS':'XYZ'}`),source:r.source,
-   license:r.license,urlTemplate:r.urlTemplate,url:url.origin,opacity:r.opacity,maxzoom:r.maxzoom,tileSize:r.tileSize,minzoom,zoomOffset,fade,resampling,
+  return {id:r.id,title:r.title,desc:r.desc,details:r.desc||(`Растровые тайлы ${scheme.toUpperCase()}`),source:r.source,
+   license:r.license,urlTemplate:r.urlTemplate,resolvedTemplate:r.resolvedTemplate||null,tileScheme:r.tileScheme??'auto',projectionChoice:r.projectionChoice??'auto',scheme,projection,url:url.origin,opacity:r.opacity,maxzoom:r.maxzoom,tileSize:r.tileSize,minzoom,zoomOffset,fade,resampling,
    preview:r.preview,legendText:r.legendText,legend,legendSheet:sheet||null,custom:true,group:'basemaps',
    attribution:(r.source+' · '+r.license).replaceAll('&','&amp;')};
  }
@@ -40,9 +101,10 @@ window.CustomLayers = (() => {
   const id=r.id;
   records.set(id,r);
   OPEN_RASTERS[id]=r;
-  const tms=r.urlTemplate.includes('{-y}');
-  providers[id]={minzoom:r.minzoom,maxzoom:r.maxzoom,url:r.urlTemplate.replace('{-y}','{y}'),
-    scheme:tms?'tms':'xyz',tileSize:r.tileSize / 2**r.zoomOffset,fade:r.fade,resampling:r.resampling,
+  const template=r.resolvedTemplate||r.urlTemplate;
+  const url=r.projection==='3395'?`custom-mercator://${id}/{z}/{x}/{y}`:template.replace('{-y}','{y}');
+  providers[id]={minzoom:r.minzoom,maxzoom:r.maxzoom,url,
+    scheme:r.scheme==='tms'?'tms':'xyz',tileSize:r.tileSize / 2**r.zoomOffset,fade:r.fade,resampling:r.resampling,
     attribution:r.attribution,exportAllowed:false,paper:true,opacity:r.opacity};
   if(!paperLayers.includes(id))paperLayers.push(id);
  }
@@ -54,13 +116,22 @@ window.CustomLayers = (() => {
   dlg.className='xyz-editor';
   dlg.innerHTML=`<form>
    <div class="xyz-heading">
-    <h2>Свой слой · XYZ / TMS</h2>
+    <h2>Свой слой</h2>
     <button type="button" class="xyz-help-button" aria-label="Справка по тайлам" title="Справка по тайлам">?</button>
    </div>
-   <section><strong>Источник и отображение</strong>
+   <div class="xyz-source-kind" data-source-picker>
+    <label>Тип источника<select name="sourceKind"><option value="web">Веб-тайлы</option><option value="image">Локальное изображение</option><option value="gis">ГИС-файл</option></select></label>
+   </div>
+   <div class="xyz-local-source" data-local-source hidden>
+    <p data-local-help></p><button type="button" data-local-open>Выбрать файл…</button><button type="button" data-local-cancel>Отмена</button>
+   </div>
+   <section data-web-fields><strong>Источник и отображение</strong>
    <label>Название<input name="title" maxlength="80" required placeholder="Например, веломаршруты"></label>
    <label>Адрес тайлов<input name="urlTemplate" required placeholder="https://example.org/{z}/{x}/{y}.png"></label>
-   <small>HTTPS с CORS. Для XYZ используйте {y}, для TMS — {-y}. Для API укажите публичный ключ в URL, например ?key=ABC. Адрес сохраняется целиком на устройстве. Не вводите секретные ключи.</small>
+   <small>HTTPS с CORS. XYZ использует {y}, TMS — {-y}, QuadKey — {quadkey}. Для API укажите публичный ключ в URL, например ?key=ABC. Адрес сохраняется целиком на устройстве. Не вводите секретные ключи.</small>
+   <div><label>Схема тайлов<select name="tileScheme"><option value="auto">Авто</option><option value="xyz">XYZ</option><option value="tms">TMS</option><option value="quadkey">QuadKey</option></select></label>
+    <label>Проекция<select name="projectionChoice"><option value="auto">Авто</option><option value="3857">EPSG:3857</option><option value="3395">EPSG:3395</option></select></label></div>
+   <div class="xyz-tile-preview"><button type="button" data-test-tile>Проверить тайл</button><canvas width="96" height="96" hidden aria-label="Предпросмотр тайла"></canvas></div>
    <div><label>Размер тайла<select name="tileSize"><option>256</option><option>512</option></select></label>
     <label>Макс. зум<input name="maxzoom" type="number" min="1" max="22" required value="18"></label>
     <label>Непрозрачность, %<input name="opacity" type="number" min="10" max="100" required value="80"></label></div>
@@ -70,6 +141,7 @@ window.CustomLayers = (() => {
     <label>Масштабирование<select name="resampling"><option value="linear">Плавное</option><option value="nearest">Чёткие пиксели</option></select></label></div>
    <template data-tile-help>
     <h2 id="xyzTileHelpTitle">Как настроить тайлы</h2>
+    <p><b>Спутниковые слои.</b> Для Bing можно вставить адрес стиля aerial или HTTPS-шаблон с {quadkey}. Для Яндекса обычно нужна EPSG:3395. GeoLoom определяет её автоматически для core-sat.maps.yandex.net.</p>
     <p>GeoLoom запрашивает небольшие изображения карты по адресу сервера. Настройки управляют выбором тайла и его отображением при зуме.</p>
     <p><b>XYZ и TMS.</b> Подставьте {z} для уровня, {x} для столбца и {y} для строки. В TMS счёт строк идёт снизу, поэтому используется {-y}.</p>
     <p><b>Размер тайла.</b> Укажите размер, для которого поставщик настроил свою сетку. Не меняйте его ради увеличения резкости.</p>
@@ -83,14 +155,14 @@ window.CustomLayers = (() => {
    <label>Описание<textarea name="desc" maxlength="1200"></textarea></label>
    <div><label>Автор или источник<input name="source" required maxlength="160"></label>
     <label>Лицензия<input name="license" required maxlength="160" placeholder="Из условий поставщика"></label></div>
-   </section><section><strong>Карточка слоя</strong>
+   </section><section data-web-fields><strong>Карточка слоя</strong>
    <div class="xyz-cover"><img hidden alt="Обложка слоя" width="116"><label>Перетащите обложку или нажмите Ctrl+V<input name="photo" type="file" accept="image/png,image/jpeg,image/webp"></label></div>
    <label>Легенда · цвет и название в каждой строке<textarea name="legendText" rows="3" placeholder="#3388ff Вода&#10;#58ac68 Лес"></textarea></label>
    <label>Загрузить легенду из TXT<input name="legendFile" type="file" accept=".txt"></label>
    <label>Страница легенды из PDF<input name="legendPdf" type="file" accept=".pdf,application/pdf"></label>
    <div data-legend-sheet hidden><img alt="Страница легенды" width="160"><button type="button" data-clear-sheet>Убрать страницу</button></div>
    </section><output role="alert"></output>
-   <div><button type="button" data-remove>Удалить</button><button type="button" data-close>Отмена</button><button type="submit">Сохранить</button></div>
+   <div data-web-fields><button type="button" data-remove>Удалить</button><button type="button" data-close>Отмена</button><button type="submit">Сохранить</button></div>
   </form>`;
   (document.querySelector('#layerLibrary[open]')||document.body).append(dlg);
   dlg.addEventListener('click',e=>e.stopPropagation());
@@ -105,11 +177,30 @@ window.CustomLayers = (() => {
    help.addEventListener('close',()=>{help.remove();helpButton.focus()});
    help.showModal();
   };
-  if(old)for(const k of ['title','urlTemplate','tileSize','minzoom','maxzoom','zoomOffset','fade','resampling','desc','source','license','legendText','opacity'])
+  if(old)for(const k of ['title','urlTemplate','tileScheme','projectionChoice','tileSize','minzoom','maxzoom','zoomOffset','fade','resampling','desc','source','license','legendText','opacity'])
     f.namedItem(k).value=k==='opacity'?paperAlpha(id):old[k];
   let preview=old?.preview||'';
   if(preview){img.src=preview;img.hidden=false}
   const submit=dlg.querySelector('[type=submit]');
+  const sourceKind=f.sourceKind,localPanel=dlg.querySelector('[data-local-source]');
+  dlg.querySelector('[data-source-picker]').hidden=!!old;
+  sourceKind.onchange=()=>{
+   const web=sourceKind.value==='web';
+   dlg.querySelectorAll('[data-web-fields]').forEach(node=>{node.hidden=!web});
+   localPanel.hidden=web;
+   err.textContent='';
+   localPanel.querySelector('[data-local-help]').textContent=sourceKind.value==='image'
+    ?'Импортируйте PNG, JPEG или WebP и привяжите изображение к карте.'
+    :'Импортируйте границы или другие объекты из GeoJSON, GeoPackage, KML, GPX или Shapefile в ZIP.';
+  };
+  localPanel.querySelector('[data-local-cancel]').onclick=()=>dlg.close();
+  localPanel.querySelector('[data-local-open]').onclick=()=>{
+   const image=sourceKind.value==='image';
+   dlg.close();
+   if(typeof closeLayerLibrary==='function')closeLayerLibrary();
+   if(image)window.ImageOverlay?.openImport();
+   else if(typeof importLibrary==='function')importLibrary();
+  };
   const sheetBlock=dlg.querySelector('[data-legend-sheet]');
   let legendSheet=old?.legendSheet||null;
   function showSheet(){
@@ -170,20 +261,46 @@ window.CustomLayers = (() => {
    }
    dlg.close();changed(id,r);
   }
-  form.onsubmit=e=>{
+  const request=new AbortController();
+  const testButton=dlg.querySelector('[data-test-tile]');
+  testButton.onclick=async()=>{
+   const canvas=dlg.querySelector('canvas');
+   testButton.disabled=true;err.textContent='';canvas.hidden=true;
+   try{
+    const template=await resolveTemplate(f.urlTemplate.value.trim(),request.signal);
+    const {scheme,projection}=templateOptions(template,f.tileScheme.value,f.projectionChoice.value);
+    const center=map.getCenter(),lat=Math.max(-85,Math.min(85,center.lat))*Math.PI/180;
+    const z=Math.max(+f.minzoom.value,Math.min(+f.maxzoom.value,Math.floor(map.getZoom())));
+    const n=2**z,x=Math.floor((center.wrap().lng+180)/360*n),y=Math.floor((1-Math.asinh(Math.tan(lat))/Math.PI)/2*n);
+    const image=projection==='3395'
+     ?await createImageBitmap(new Blob([await reprojectTile(template,+f.tileSize.value,z,x,y,request.signal)]))
+     :await fetchTile(tileUrl(template,scheme,z,x,y),request.signal);
+    try{
+     if(!dlg.open)return;
+     canvas.getContext('2d').drawImage(image,0,0,96,96);canvas.hidden=false;
+     err.textContent=`Проверен тайл z${z}. Размер ${image.width} × ${image.height} px.`;
+    }finally{image.close()}
+   }catch(error){if(dlg.open)err.textContent='Проверка тайла: '+error.message}
+   finally{testButton.disabled=false}
+  };
+  form.onsubmit=async e=>{
    e.preventDefault();
+   if(sourceKind.value!=='web')return;
+   submit.disabled=true;
    try{
     const r={id:id||'custom-'+crypto.randomUUID(),preview,legendSheet};
-    for(const k of ['title','urlTemplate','desc','source','license','legendText','resampling'])r[k]=f.namedItem(k).value.trim();
+    for(const k of ['title','urlTemplate','desc','source','license','legendText','resampling','tileScheme','projectionChoice'])r[k]=f.namedItem(k).value.trim();
     for(const k of ['opacity','minzoom','maxzoom','tileSize','zoomOffset','fade'])r[k]=Number(f.namedItem(k).value);
-    save(validate(r));
-   }catch(e){err.textContent=e.message}
+    if(r.urlTemplate===bingStyle)r.resolvedTemplate=await resolveTemplate(r.urlTemplate,request.signal);
+    if(dlg.open)save(validate(r));
+   }catch(e){if(dlg.open)err.textContent=e.message}
+   finally{submit.disabled=false}
   };
   const remove=dlg.querySelector('[data-remove]');
   remove.hidden=!old;
   remove.onclick=()=>{if(confirm('Удалить слой из библиотеки?'))save(null)};
   dlg.querySelector('[data-close]').onclick=()=>dlg.close();
-  dlg.onclose=()=>dlg.remove();dlg.showModal();
+  dlg.onclose=()=>{request.abort();dlg.remove()};dlg.showModal();
  }
  return {open};
 })();
