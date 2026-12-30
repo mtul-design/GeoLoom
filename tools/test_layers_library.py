@@ -139,7 +139,7 @@ def check_ui(pw, url):
     assert page.locator("#layerLibrary #libResetBtn, #layerLibrary [data-action=reset]").count() == 0
     assert page.locator("#luiLibSubtitle").inner_text() == "33 слоёв · включено 6 · закреплено 17"
     cats = page.evaluate("[...document.querySelectorAll('#luiCats .lui-cat')].map(b=>b.dataset.cat+':'+b.querySelector('.lui-cat-count').textContent)")
-    assert cats == ["all:33", "active:6", "pinned:17", "maps:10", "nature:9", "climate-weather:9", "objects:5"], cats
+    assert cats == ["all:33", "active:6", "pinned:17", "maps:10", "nature:9", "climate-weather:9", "objects:5", "custom:0"], cats
     page.click('#luiCats [data-cat="nature"]')
     page.wait_for_timeout(200)
     assert page.locator("#luiCards .lui-card").count() == 9

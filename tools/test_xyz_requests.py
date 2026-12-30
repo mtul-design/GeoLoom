@@ -50,6 +50,9 @@ def check(pw, url):
     layer = page.evaluate("JSON.parse(localStorage['geo.customLayers.v1'])[0].id")
     page.wait_for_function("id=>map.getSource(id)?.loaded()", arg=layer)
     assert hits and all("{" not in h for h in hits)
+    if "--baseline" not in sys.argv:
+        assert page.get_attribute('[data-cat="custom"]', "aria-selected") == "true"
+        assert page.locator("#luiCards .lui-card h3").all_inner_texts() == ["QA XYZ"]
     print("XYZ + credit OK", flush=True)
 
     def edit():

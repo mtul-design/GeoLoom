@@ -135,7 +135,8 @@
   { id: 'all', label: 'Все слои', icon: 'all' },
   { id: 'active', label: 'Включённые', icon: 'eye' },
   { id: 'pinned', label: 'Закреплённые', icon: 'pin' },
-  ...LIB_THEMES
+  ...LIB_THEMES,
+  { id: 'custom', label: 'Мои слои', icon: 'layers' }
  ];
  const CAT_DESC = {
   all: 'Все доступные слои карты. Зелёная метка «Включён» и лёгкий зелёный фон карточки показывают слои, которые сейчас видны на карте; звезда закрепляет слой на панели.',
@@ -144,7 +145,8 @@
   maps: 'Основные карты, векторные слои, подложки и спутниковые снимки.',
   nature: 'Рельеф, океан, поверхностные воды, геология и батиметрия озёр.',
   'climate-weather': 'Климатические классы и модельные поля погоды ECMWF Open Data.',
-  objects: 'Земной покров и освещение, население, места и события.'
+  objects: 'Земной покров и освещение, население, места и события.',
+  custom: 'Слои, добавленные через «Свой слой».'
  };
  const ui = { ready: false, category: 'all', search: '', onlyActive: false, expanded: new Set(), openGroups: {}, openSub: {}, quickSig: '', library: null };
 
@@ -202,7 +204,7 @@
    }
    if(layer){
     LAYERS.unshift(layer); LAYER_BY_ID.set(layer.id,layer); defaults.push(layer.id);
-    ui.category='maps'; ui.search=''; ui.onlyActive=false; ui.expanded.add(layer.id);
+    ui.category='custom'; ui.search=''; ui.onlyActive=false; ui.expanded.add(layer.id);
    }
    ui.quickSig='';
    applyLayers(); syncLayersUI(); openLayerLibrary(ui.category);
@@ -457,6 +459,7 @@
  }
  function categoryLayers(cat) {
   if (cat === 'all') return LAYERS;
+  if (cat === 'custom') return LAYERS.filter((l) => l.custom);
   if (cat === 'active') return LAYERS.filter((l) => isLayerOn(l.id));
   if (cat === 'pinned') return LAYERS.filter((l) => isPinned(l.id));
   const theme = LIB_THEMES.find((t) => t.id === cat);
