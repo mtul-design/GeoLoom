@@ -473,7 +473,7 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
  if(terrainTest){
   const center=[42.439,43.355];
   const quality=window.__geoLoomAppInfo.qaQuality||'high';
-  options.graphicsQuality=quality;
+  options.graphicsQuality=quality;syncDetail(true);
   preferences.base='satellite';
   preferences.satelliteMode='sentinel';
   preferences.terrain=true;
@@ -532,7 +532,7 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
    const height=map.queryTerrainElevation(center);
    if(!(height>3000))throw Error('terrain elevation lost');
    const ids=['water-surface','air-volume','editor-scene'];
-   const [mesh,rtt]={low:[24,256],medium:[36,512],high:[48,512]}[quality];
+   const [mesh,rtt]={low:[24,256],medium:[48,1024],high:[48,512]}[quality];
    const before=map.getLayersOrder().filter(id=>ids.includes(id)).join();
    if(before!==ids.join())throw Error('missing initial custom layers');
    rows=[{id:'ball',kind:'sphere',pts:[center],layerId:'home',name:'QA',threeD:true,size:120,height:200,base:0,color:'#ff0000'}];
@@ -580,7 +580,7 @@ waitForTerrainTest(atlasReady.then(()=>map.once('idle'))).then(async()=>{
  $('closeOptions').click();
  if($('resetLayers'))throw Error('reset layers button');
  if(preferences.satelliteMode!=='esri'||!preferences.terrain||preferences.oceanSurface!==false||
-    !preferences.osmEnabled||!preferences.contours||detailFactor()!==1)throw Error('personal defaults');
+    !preferences.osmEnabled||!preferences.contours||detailFactor()!==1.75)throw Error('personal defaults');
  // The following provider tests start from a flat Sentinel-only map.
  $('contours').click();$('osmOverlay').click();$('terrainCheck').click();setSatelliteMode('sentinel');
  if(preferences.satelliteMode!=='sentinel'||preferences.weather?.step!=='6'||$('ecmwfStep').value!=='6')throw Error('menu defaults');
