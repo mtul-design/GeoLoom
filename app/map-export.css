@@ -307,3 +307,18 @@
 #mapExportDialog [data-map-color] .color-meta small { white-space:nowrap; font-size:9px }
 #mapExportDialog .mx-grid-paint { border-color:var(--rule); background:var(--surface-2) }
 .mx-grid-paint input[type=range] { width:100%; margin:0 }
+
+.legend-art-editor{width:min(1120px,96vw);max-width:96vw;height:min(810px,94vh);max-height:94vh;padding:0;border:1px solid var(--rule);border-radius:16px;background:var(--surface);color:var(--text)}
+.legend-art-editor[open]{display:flex;flex-direction:column}
+.legend-art-editor::backdrop{background:#0009}
+.legend-art-head,.legend-art-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px}
+.legend-art-editor h2,.legend-art-editor h3{margin:0}
+.legend-art-foot output{margin-right:auto}
+.legend-art-body{display:grid;grid-template-columns:170px minmax(0,1fr) 205px;gap:12px;flex:1;min-height:0;padding:12px}
+.legend-art-tools,.legend-art-properties{overflow:auto;min-width:0}
+.legend-art-body button,.legend-art-body label{display:block;width:100%;margin:4px 0}
+.legend-art-body input:not([type=checkbox]){width:100%;box-sizing:border-box}
+.legend-art-body [aria-pressed=true]{outline:2px solid #78a5ef}
+.legend-art-stage{display:grid;place-items:start center;overflow:auto;background:#74777b;padding:12px}
+.legend-art-stage canvas{width:min(100%,480px);height:auto;touch-action:none;box-shadow:0 2px 12px #0005}
+@media(max-width:720px){.legend-art-body{grid-template-columns:minmax(0,1fr) 140px}.legend-art-tools{grid-column:1/-1;max-height:100px}}

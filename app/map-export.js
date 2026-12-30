@@ -905,8 +905,12 @@
         } else if (spec.type === 'classes') {
           const groups = Array.isArray(spec.groups) && spec.groups.length ? spec.groups : [{ title: '', items: Array.isArray(spec.items) ? spec.items : [] }];
           const total = groups.reduce((n, g) => n + (Array.isArray(g.items) ? g.items.length : 0), 0);
-          if (!total) continue;
+          if (!total && !spec.sheet) continue;
           pushHeading(lid, ltitle);
+          if(spec.sheet){
+            LegendEditor.imageFor(spec.sheet.src);
+            add({kind:'image',id:lid+':pdf',label:ltitle,sheet:spec.sheet});
+          }
           let idx = 0;
           groups.forEach((g, gi) => {
             if (g.title) add({ kind: 'subhead', id: lid + ':g' + gi, label: cleanText(String(g.title)) });
@@ -1539,13 +1543,20 @@
   function buildLegendPlan(st, model, showTitle) {
     const c = renderCtx.ctx, L = st.legend, O = objCfg('legend'), bs = clamp((Number(O.fontScale) || 100) / 100, .65, 1.6), ts = clamp((Number(O.titleScale) || 100) / 100, .65, 1.5);
     const dens = O.density === 'compact' ? .82 : O.density === 'spacious' ? 1.24 : 1, unit = (bs * .55 + .45) * dens;
+    if(window.LegendEditor?.active()){
+      const W=62,H=W*LegendEditor.height/LegendEditor.width;
+      return { W,H,artwork:true };
+    }
     const W = 62, padX = 4.4, padY = 3.4, innerW = W - padX * 2, titleFont = fontChoice(O.font, L.titleFont), bodyFont = fontChoice(O.font, L.bodyFont), tickFont = fontChoice(O.font, L.tickFont);
     const titleH = showTitle ? L.titleS * ts * 1.15 : 0;
     let cy = padY + (showTitle ? titleH + 1.0 : 0);
     const items = [], base = L.bodyS * bs, lineH = base * 1.28;
     for (let i = 0; i < model.sections.length; i++) {
       const s = model.sections[i], prev = model.sections[i - 1];
-      if (s.kind === 'heading') {
+      if(s.kind==='image'){
+        const w=Math.min(innerW,75*s.sheet.w/s.sheet.h),h=w*s.sheet.h/s.sheet.w;
+        items.push({...s,y:cy,w,h});cy+=h+1.5;
+      } else if (s.kind === 'heading') {
         if (prev) cy += 1.4 * unit;
         c.font = fontStr(700, base * .94, titleFont);
         items.push({ ...s, y: cy, font: fontStr(700, base * .94, titleFont) });
@@ -1583,6 +1594,15 @@
   }
   function drawLegend(c, box, plan, st) {
     if (!box || !plan) return;
+    if(plan.artwork){
+      c.save();
+      c.translate(box.x,box.y);
+      c.scale(box.w/LegendEditor.width,box.h/LegendEditor.height);
+      c.fillStyle='#fff';c.fillRect(0,0,LegendEditor.width,LegendEditor.height);
+      LegendEditor.draw(c);
+      c.restore();
+      return;
+    }
     const L = st.legend, O = objCfg('legend'), baseRadius = state.radii.legend != null ? state.radii.legend : L.radius;
     const radius = clamp(Number(baseRadius) || 0, 0, Math.min(box.w, box.h) / 2), k = box.w / plan.W;
     const ink = O.ink || st.ink, accent = O.accentColor || st.accent, accentLine = O.accentColor || L.accentColor || L.border;
@@ -1600,7 +1620,10 @@
       }
     }
     for (const item of plan.items) {
-      if (item.kind === 'heading') {
+      if(item.kind==='image'){
+        const image=LegendEditor.imageFor(item.sheet.src);
+        if(image.complete&&image.naturalWidth)c.drawImage(image,plan.padX,item.y,item.w,item.h);
+      } else if (item.kind === 'heading') {
         c.font = item.font; c.fillStyle = ink; c.textBaseline = 'top'; c.textAlign = 'left';
         c.fillText(fitText(c, item.label || '', plan.innerW), plan.padX, item.y + .4 * unit);
       } else if (item.kind === 'subhead') {
@@ -2287,6 +2310,7 @@
           <span class="mx-north-pill" id="mapExportNorthNote">Север сверху</span>
         </div>
         <div class="mx-toolbar-right">
+          <button type="button" class="mx-tool-btn" id="mapExportLegendEditor">Редактор легенды</button>
           <button type="button" class="mx-tool-btn" id="mapExportResetLayout" title="Вернуть объекты на места стиля" hidden>↺ Сбросить положение</button>
           <button type="button" class="mx-tool-btn" id="mapExportRefresh">↻ Обновить вид</button>
         </div>
@@ -3440,6 +3464,8 @@
     }
     on('#mapExportObjLegendDensity', 'change', () => { if (selected !== 'legend') return; objCfg('legend').density = $('#mapExportObjLegendDensity').value; saveState(); render(); syncObjectUI(); });
     on('#mapExportObjLegendTitleScale', 'input', () => { if (selected !== 'legend') return; const v = clamp(Number($('#mapExportObjLegendTitleScale').value) || 100, 70, 150); objCfg('legend').titleScale = v; $('#mapExportObjLegendTitleScaleOut').textContent = `${v}%`; render(); saveState(); syncObjectUI(); });
+    on('#mapExportLegendEditor', 'click', () => LegendEditor.open(render));
+    LegendEditor.onImageReady(() => { if(dom.dialog.open)render(); });
     on('#mapExportLegendTitleToggle', 'change', () => { state.legendTitle = $('#mapExportLegendTitleToggle').checked; saveState(); render(); });
     on('#mapExportLegendItemsList', 'click', e => {
       const btn = e.target.closest('button[data-mx-legend-action]'); if (!btn) return;

@@ -64,11 +64,23 @@ def check(pw, url):
 
     edit()
     hits.clear()
+    if "--baseline" not in sys.argv:
+        editor.locator("summary").click()
+        assert editor.get_by_text("Переход между тайлами.", exact=True).is_visible()
+        editor.locator("[name=minzoom]").fill("2")
+        editor.locator("[name=zoomOffset]").select_option("1")
+        editor.locator("[name=fade]").fill("0")
+        editor.locator("[name=resampling]").select_option("nearest")
     submit(URL + "?key=PUBLIC_TEST")
     page.reload()
     library.wait_ready(page)
     page.wait_for_function("id=>map.getSource(id)?.loaded()", arg=layer)
     assert any(h.endswith("?key=PUBLIC_TEST") for h in hits)
+    if "--baseline" not in sys.argv:
+        source = page.evaluate("id=>map.getStyle().sources[id]", layer)
+        assert source["minzoom"] == 2 and source["tileSize"] == 128, source
+        assert page.evaluate("id=>map.getPaintProperty(id,'raster-fade-duration')", layer) == 0
+        assert page.evaluate("id=>map.getPaintProperty(id,'raster-resampling')", layer) == "nearest"
     credits = page.evaluate("async()=> (await MapExport.viewPng(new AbortController().signal)).credits")
     assert "QA & Co" in credits and "PUBLIC_TEST" not in credits
     if "--baseline" not in sys.argv:
@@ -79,13 +91,15 @@ def check(pw, url):
         page.evaluate("preferences.terrain=false; applyLayers(); void map.jumpTo({center:[38,55],zoom:5,pitch:0})")
         for name in ("topo1000", "ggc250"):
             edit()
+            editor.locator("[name=zoomOffset]").select_option("0")
             hits.clear()
-            submit(URL.replace("/{z}", f"/{name}/{{z}}").replace("{y}", "{-y}"))
+            with page.expect_response(f"https://tiles.example.test/{name}/**", timeout=15000):
+                submit(URL.replace("/{z}", f"/{name}/{{z}}").replace("{y}", "{-y}"))
             editor.wait_for(state="hidden")
             page.wait_for_function("id=>map.getSource(id)?.loaded()", arg=layer)
             assert page.evaluate("id=>map.getStyle().sources[id].scheme", layer) == "tms"
             requests = [h for h in hits if f"/{name}/" in h]
-            assert requests, hits
+            assert requests, (name,hits[-6:])
             for hit in requests:
                 z, x, y = hit.removesuffix(".png").split("/")[-3:]
                 assert int(y) >= 2 ** (int(z) - 1), hit

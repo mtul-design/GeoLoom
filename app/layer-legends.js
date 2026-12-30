@@ -219,7 +219,7 @@ const LayerLegends=(()=>{
  }
  function spec(id){
   const l=layers.get(id);
-  if(l?.custom)return {type:'classes',items:l.legend};
+  if(l?.custom)return {type:'classes',items:l.legend,sheet:l.legendSheet};
   if(l&&l.user)return userSpec(l)||{type:'note',text:''};
   if(id==='worldcover')return worldcoverSpec();
   if((String(id).startsWith('temp')||String(id).startsWith('wind'))&&typeof WEATHER_LAYERS!=='undefined'&&WEATHER_LAYERS[id])return weatherSpec(id);
@@ -330,6 +330,10 @@ const LayerLegends=(()=>{
   if(s.type==='scale')renderScale(body,s);
   else if(s.type==='classes')renderClasses(body,s);
   else if(s.type==='symbols')renderSymbols(body,s);
+  if(s.sheet){
+   const image=el('img','legendSheet');image.src=s.sheet.src;image.alt='Страница легенды';
+   image.style.cssText='max-width:100%;height:auto';body.append(image);
+  }
   if(s.note)body.append(el('p','legendNote',s.note));
   if(s.source&&safeUrl(s.source.url)){
    const a=el('a','legendSource',s.source.label||'Источник ↗');

@@ -1321,7 +1321,7 @@ function raster(id,active){
   map.addSource(id,{type:'raster',minzoom:id==='hd'?0:(sat?ONLINE_MIN_ZOOM:(config.minzoom??0)),tiles:[id==='satellite'?'sentinel://{z}/{x}/{y}':id==='hd'?'hd://{z}/{x}/{y}':config.url],scheme:config.scheme??'xyz',maxzoom:config.maxzoom,tileSize,attribution:config.attribution});
   configureRasterLod(id);
   // Zoom changes recreate the base tiles while overlays stay mounted.
-  map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':sat?0:120}},layerBefore(id))
+  map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':sat?0:(config.fade??120),'raster-resampling':config.resampling??'linear'}},layerBefore(id))
  }
  if(id==='night')map.setPaintProperty('night','raster-opacity',Number($('nightOpacity').value)/100)
  if(id==='worldcover')map.setPaintProperty('worldcover','raster-opacity',Number($('worldcoverOpacity').value)/100)

@@ -616,7 +616,20 @@
    if (action === 'pin') { setPinned(id, !isPinned(id)); return; }
    if (action === 'toggle') { setLayerOn(id, !isLayerOn(id)); return; }
    if (action === 'activate') { setLayerOn(id, true); return; }
-   if (action === 'details') { if (ui.expanded.has(id)) ui.expanded.delete(id); else ui.expanded.add(id); renderLibrary(true); return; }
+   if (action === 'details') {
+    const top = card.getBoundingClientRect().top;
+    const row = Array.from(card.parentElement.children).filter(
+     (item) => Math.abs(item.getBoundingClientRect().top - top) < 1
+    );
+    const closing = ui.expanded.has(id);
+    for (const item of row) {
+     if (closing) ui.expanded.delete(item.dataset.id);
+     else ui.expanded.add(item.dataset.id);
+    }
+    renderLibrary(true);
+    $(`.lui-card[data-id="${CSS.escape(id)}"] [data-action="details"]`, dlg)?.focus({ preventScroll: true });
+    return;
+   }
    if (action === 'settings') { openLayerDetails(id); return; }
    if (e.target.closest('#luiEmptyReset')) return;
   });
