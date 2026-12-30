@@ -597,7 +597,7 @@ canvas.addEventListener('auxclick',e=>e.preventDefault());
 // Slow only inward motion. The reference is terrain, never editor objects.
 // During a DEM refresh use the last valid terrain clearance instead of
 // restarting at full speed when the GPU picking buffer has no sample.
-function terrainWheelFactor(p){
+function terrainWheelLimit(p){
  const tr=map.transform;
  const ll=map.terrain.pointCoordinate(p)?.toLngLat();
  const h=ll&&GeoScene.elevation(ll.toArray());
@@ -605,24 +605,26 @@ function terrainWheelFactor(p){
  if(Number.isFinite(h)){
   range=orbitDepth(tr,ll,h,p)*Math.hypot(1,p.dist(tr.centerPoint)/tr.cameraToCenterDistance)
  }
- const ground=GeoScene.elevation(eyePoint(tr).toArray())??flight.ground??tr.elevation;
- const margin=diving&&ground<0?diveMargin:cameraMargin;
- const vertical=Math.max(0,cameraAltitude()-ground);
- if(!Number.isFinite(range))range=vertical;
- const free=Math.max(0,range-margin);
- // Oblique views can hit a remote slope even just above the ground.
- const gap=Math.min(free,Math.max(0,vertical-margin)*3);
- return gap/(gap+420)
+ const floor=cameraFloor(tr);
+ const margin=diving&&floor.ground<0?diveMargin:cameraMargin;
+ const vertical=Math.max(0,floor.height-floor.safe);
+ if(!Number.isFinite(range)||range<=0)range=vertical+margin;
+ const gap=Math.min(Math.max(0,range-margin),vertical);
+ // Bound the entire pending wheel move to a fraction of the available
+ // clearance. A rate reduction alone can still accumulate across events.
+ const step=Math.min(.25,.25*gap/range);
+ return {factor:gap/(gap+650),advance:-Math.log2(1-step)}
 }
 canvas.addEventListener('wheel',e=>{
  if(orbit||look){e.preventDefault();e.stopPropagation();return}
  if(mapLocked)return;
  dismiss();cancelPanMotion();
  const inward=map.terrain&&e.deltaY<0;
- const factor=inward?terrainWheelFactor(xy(e)):1;
+ const limit=inward?terrainWheelLimit(xy(e)):null;
+ const factor=limit?.factor??1;
  const rate=factor*Math.max(.1,Math.min(3,options.sensitivity||1));
  // Bound outstanding zoom as well as the new delta during a wheel burst.
- map.scrollZoom.geoMaxAdvance=inward ? .45*factor : Infinity;
+ map.scrollZoom.geoMaxAdvance=limit?.advance??Infinity;
  map.scrollZoom.setWheelZoomRate(rate/450);
  map.scrollZoom.setZoomRate(rate/100)
 },{passive:false,capture:true});
