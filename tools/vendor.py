@@ -394,3 +394,19 @@ def patch_dem_reload(path):
     assert data.count(old) == 1
     path.write_bytes(data.replace(old, new))
 patch_dem_reload(out/'maplibre-gl.js')
+
+def patch_camera_coverage(path):
+    data = path.read_bytes()
+    # Resolve the globe eye once per covering pass. The DEM manager is also
+    # updated immediately after _updateSources by the terrain renderer.
+    for old, new in [
+        (b'function Ie(e,i){const a=', b'function Ie(e,i){const eye=i.calculateTileZoom&&e.isGlobeRendering?e.cameraPosition:null;const a='),
+        (b',C,g,v,e.fov)),I=', b',C,g,v,e.fov,T,eye)),I='),
+        (b'for(const t in this.tileManagers)this.tileManagers[t].update(e,this.map.terrain);',
+         b'for(const t in this.tileManagers){const manager=this.tileManagers[t];if(manager!==this.map.terrain?.tileManager.tileManager)manager.update(e,this.map.terrain);}')
+    ]:
+        assert data.count(old) == 1, old
+        data = data.replace(old, new)
+    path.write_bytes(data)
+
+patch_camera_coverage(out/'maplibre-gl.js')

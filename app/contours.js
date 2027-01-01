@@ -309,13 +309,27 @@ async function updateContours(){
   }
   return
  }
- const planKey=demIndex+'|'+plan.interval+'|'+plan.step+'|'+plan.tiles.map(t=>t.join('/')).join(',');
- if(planKey===contourLastKey){
+ // Retain a small overlap during rotation. Only reuse tiles already in
+ // memory, so a failed background fetch cannot block the visible layer.
+ const prefix=demIndex+'|'+plan.interval+'|'+plan.step+'|';
+ const requested=new Set(plan.tiles.map(tile=>tile.join('/')));
+ const previous=contourLastKey.startsWith(prefix)?contourLastKey.slice(prefix.length).split(','):[];
+ const reuse=!exportContourPlan&&previous.length<=12&&plan.tiles.length<=8;
+ const covered=reuse&&[...requested].every(key=>previous.includes(key));
+ if(reuse&&!covered){
+  for(const key of previous){
+   if(requested.size>=12)break;
+   if(key.startsWith(plan.tiles[0]?.[0]+'/')&&contourCacheGet(demIndex+'/'+key+'/'+plan.step+'/'+plan.interval))requested.add(key)
+  }
+ }
+ const planKey=prefix+[...requested].sort().join(',');
+ if(covered||planKey===contourLastKey){
   perfInc('contours','cached');
   map.fire('contoursupdated',{serial,cached:true,features:contourLastCount});
   return
  }
- const results=await Promise.allSettled(plan.tiles.map(async([z,x,y])=>{
+ const tiles=[...requested].map(key=>key.split('/').map(Number));
+ const results=await Promise.allSettled(tiles.map(async([z,x,y])=>{
   const key=demIndex+'/'+z+'/'+x+'/'+y+'/'+plan.step+'/'+plan.interval;
   const hit=contourCacheGet(key);
   if(hit)return hit;
@@ -352,7 +366,7 @@ async function updateContours(){
   contourLastKey=planKey;contourLastCount=count;perfInc('contours','applied');
  }
  map.fire('contoursupdated',{serial,cached:false,features:count,complete:true,applied:true});
- if(typeof logEvent==='function')logEvent('debug','contours','Изолинии обновлены',{features:count,complete:true,tiles:plan.tiles.length,interval:plan.interval,step:plan.step})
+ if(typeof logEvent==='function')logEvent('debug','contours','Изолинии обновлены',{features:count,complete:true,tiles:tiles.length,interval:plan.interval,step:plan.step})
 }
 function scheduleContours(delay=140){
  if(!map.style?._loaded||!contourActive)return;

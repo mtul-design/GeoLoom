@@ -11,6 +11,10 @@ def check(pw, port):
     page.evaluate('atlasReady')
     result = page.evaluate("""async () => {
       await loadNaturalEarth('cities');
+      if(citiesData.features.length)throw Error('Search index built before first search');
+      $('search').value='масква';
+      $('search').oninput();
+      await ensurePlaceIndex();
       const source=map.getSource('cities');
       const deadline=performance.now()+20000;
       while(!source.loaded()&&performance.now()<deadline)await new Promise(r=>setTimeout(r,50));
@@ -21,6 +25,7 @@ def check(pw, port):
     }""")
     print(result, errors, flush=True)
     assert result['ready'] and result['first'] == 'Москва' and not errors
+    assert 'Москва' in page.locator('#hits').inner_text()
     expected = len(json.loads((perf.APP / 'data/places.json').read_bytes())['features'])
     assert result['count'] == expected
     # Explicit readback for the test only. Normal startup retains a URL on the main thread.

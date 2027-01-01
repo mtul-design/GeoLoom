@@ -29,8 +29,8 @@ function showCacheLimit(){
  $('cacheLimit').setAttribute('aria-valuetext',label)
 }
 function terrainTextureSize(){
- // High used 1024² per draped tile, four times the storage of a 512² target.
- return options.graphicsQuality==='low'?256:512
+ // Preserve more source detail when draping imagery at oblique angles.
+ return options.graphicsQuality==='high'?768:options.graphicsQuality==='low'?256:512
 }
 function graphicsPreset(){return graphicsPresets[options.graphicsQuality]||graphicsPresets.medium}
 const DETAIL_MIN=-2,DETAIL_MAX=2,DETAIL_STEP=.25;

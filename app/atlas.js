@@ -25,18 +25,14 @@ function loadNaturalEarth(id){
   // The local WebView origin lets the map worker read the original GeoJSON
   // independently of the search index. Keep only the URL in the map style.
   const localWorker=location.protocol!=='file:';
-  if(localWorker){
-   const source=map.getSource(id);
-   if(id!=='cities')return source.setData(url,true);
-   source.setData(url)
-  }
+  if(localWorker)return map.getSource(id).setData(url,true);
   const res=await fetch(url);
   if(!res.ok)throw Error('Данные '+id+' HTTP '+res.status);
   let data;
   if(id==='cities'){
    data=await indexPlaces(res);
    if($('search').value.trim().length>=2)$('search').oninput();
-   if(localWorker)return data;
+
    await neIdle()
   }else{
    const text=await res.text();
@@ -524,12 +520,36 @@ function level(){
  if(!fail)$('status').hidden=true
 }
 map.on('idle',level);map.on('moveend',level);
+let placeIndexJob;
+function ensurePlaceIndex(){
+ if(citiesData.features.length)return Promise.resolve(citiesData);
+ if(location.protocol==='file:')return loadNaturalEarth('cities');
+ if(!placeIndexJob){
+  placeIndexJob=fetch('data/places.json').then(response=>{
+   if(!response.ok)throw Error('HTTP '+response.status);
+   return indexPlaces(response)
+  }).finally(()=>{placeIndexJob=null})
+ }
+ return placeIndexJob
+}
+let searchRevision=0;
 $('search').oninput=()=>{
+ const revision=++searchRevision;
  const q=$('search').value.toLowerCase().trim(),box=$('hits');box.replaceChildren();if(q.length<2)return;
  const add=(name,center)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{if(typeof logEvent==='function')logEvent('info','search','Выбран результат поиска',{});toggleLibrary(false);map.flyTo({center,zoom:7});box.replaceChildren();$('search').value=name};box.append(b)};
  const pair=q.split(/[,; ]+/).map(Number);
  if(pair.length===2&&Math.abs(pair[0])<=90&&Math.abs(pair[1])<=180)add(format([...pair].reverse()),pair.reverse());
  if('дон'.startsWith(q)){add('Дон · река',[40.2,50.7]);box.lastChild.onclick=()=>{if(typeof logEvent==='function')logEvent('info','search','Выбран результат поиска',{});goDon();box.replaceChildren();$('search').value='Дон'}}
+ if(!citiesData.features.length){
+  if(!box.children.length)box.textContent='Подготовка поиска…';
+  const current=()=>revision===searchRevision&&$('search').value.toLowerCase().trim()===q;
+  ensurePlaceIndex().then(()=>{
+   if(current())$('search').oninput()
+  },()=>{
+   if(current()&&!box.children.length)box.textContent='Не удалось загрузить каталог мест'
+  });
+  return
+ }
  const found=findPlaces(q);
  for(const f of found)add(f.properties.title,f.geometry.coordinates);
  if(typeof logEvent==='function')logEvent('debug','search','Поиск',{results:found.length+((pair.length===2&&Math.abs(pair[0])<=90&&Math.abs(pair[1])<=180)?1:0)+(('дон'.startsWith(q))?1:0)});

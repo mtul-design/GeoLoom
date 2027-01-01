@@ -38,7 +38,7 @@ def exercise(browser, url):
     }""")
     page.wait_for_function('terrainActive && demReady')
     for quality, mode, mesh, rtt, delay in [
-        ('high', 'sentinel', 48, 512, 3500),
+        ('high', 'sentinel', 48, 768, 3500),
         ('medium', 'esri', 36, 512, 8250),
         ('low', 'sentinel', 24, 256, 500)
     ]:

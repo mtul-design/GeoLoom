@@ -330,6 +330,26 @@ function detailShift(){return typeof detailFactor==='function'?detailFactor():0}
 // Full extra LOD in the focus/near field; taper the bonus toward the horizon
 // where tiles are minified and extra levels add little visible detail.
 function scaledDetail(scale){const d=detailShift();return d>0?d*Math.max(0,1-Math.max(0,scale-1)*.45):d}
+// Minimum spherical distance to the tile rectangle, including wrapped longitude.
+const nearCos=Math.cos(50000/6371008.8),innerCos=Math.cos(10000/6371008.8);
+let lastEye;
+function nearCameraLevel(level,maximum,tile,eye){
+ if(!tile||!eye||level>=maximum)return level;
+ const [x,y,z]=eye;
+ if(!lastEye||lastEye.x!==x||lastEye.y!==y||lastEye.z!==z){
+  const length=Math.hypot(x,y,z);
+  lastEye={x,y,z,lon:Math.atan2(x,z),sin:y/length,cos:Math.hypot(x,z)/length}
+ }
+ const n=2**tile.z,half=Math.PI/n;
+ const delta=Math.abs(lastEye.lon-((2*tile.x+1)*half-Math.PI));
+ const gap=Math.max(0,Math.min(delta,2*Math.PI-delta)-half);
+ const horizontal=lastEye.cos*Math.cos(gap);
+ const latitude=row=>Math.atan(Math.sinh(Math.PI*(1-2*row/n)));
+ const closest=Math.min(latitude(tile.y),Math.max(latitude(tile.y+1),Math.atan2(lastEye.sin,horizontal)));
+ const dot=lastEye.sin*Math.sin(closest)+horizontal*Math.cos(closest);
+ if(dot<nearCos)return level;
+ return Math.max(level,dot>=innerCos?maximum:maximum-1)
+}
 function viewLod(zoom,distance,height,centerDistance,fov){
  const preset=graphicsPreset();
  const tilt=centerDistance>0?Math.max(-1,Math.min(1,height/centerDistance)):1;
@@ -1320,13 +1340,20 @@ function restoreImagery(){
 }
 function configureRasterLod(id){
  const source=map.getSource(id);
- if(id==='satellite')source.calculateTileZoom=(zoom,d,h,c,fov)=>{
-  const level=viewLod(zoom,d,h,c,fov);
-  if(!ringZoom)return level;
-  const fast=Math.abs(zoomSpeed)>2;
-  return (fast||frameMs>35)&&d>c*(fast?.32:1)?level-1:level
- };
- if(id==='hd')source.calculateTileZoom=esriLod
+ if(id!=='satellite'&&id!=='hd')return;
+ source.calculateTileZoom=(zoom,d,h,c,fov,tile,eye)=>{
+  let level;
+  if(id==='hd')level=esriLod(zoom,d,h,c,fov);
+  else{
+   level=viewLod(zoom,d,h,c,fov);
+   const fast=Math.abs(zoomSpeed)>2;
+   if(ringZoom&&(fast||frameMs>35)&&d>c*(fast?.32:1))level--
+  }
+  if(!eye||!map.terrain)return level;
+  const preset=graphicsPreset();
+  const maximum=Math.min(source.maxzoom,Math.round(zoom+preset.lodBias+detailShift()));
+  return nearCameraLevel(level,maximum,tile,eye)
+ }
 }
 function raster(id,active){
  const config=providers[id];

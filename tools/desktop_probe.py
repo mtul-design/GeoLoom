@@ -16,6 +16,7 @@ parser.add_argument("source", type=Path)
 parser.add_argument("label")
 parser.add_argument("--runs", type=int, default=1)
 parser.add_argument("--soak", type=int, default=0, help="seconds")
+parser.add_argument("--d3d11", action="store_true")
 parser.add_argument("--compare", action="store_true")
 parser.add_argument("--idle", action="store_true", help="observe 20 stationary seconds after warmup")
 parser.add_argument("--network", action="store_true")
@@ -42,7 +43,7 @@ window.fetch=(input,init)=>{
 if not args.network:
     html = html.replace('<script src="vendor/maplibre-gl.js', '<script>{'+fixture+'}</script><script src="vendor/maplibre-gl.js')
 for n in range(args.runs):
-    modes = ['vulkan', 'd3d11'] if args.compare else ['vulkan']
+    modes = ['vulkan', 'd3d11'] if args.compare else ['d3d11' if args.d3d11 else 'vulkan']
     for mode in modes[::(-1 if n % 2 else 1)]:
         key = uuid.uuid4().hex
         (app / 'qa.html').write_text(html + f"const probeId='{key}',soakMs={args.soak*1000},measureIdle={int(args.idle)};\n" +

@@ -27,15 +27,48 @@
  await wait(()=>demReady&&map.getTerrain()&&map.queryTerrainElevation(center)>0&&map.getSource('satellite')&&map.isSourceLoaded('satellite'));
  const layers=['water-surface','air-volume','editor-scene'];
  const check=()=>{
-  if(fail||!layers.every(id=>map.getLayer(id))||map.terrain.meshSize!==48||gl.isContextLost())throw Error('scene');
+  if(fail||!layers.every(id=>map.getLayer(id))||map.terrain.meshSize!==48||map.terrain.qualityFactor*map.terrain.tileManager.tileSize!==terrainTextureSize()||gl.isContextLost())throw Error('scene');
  };
  check();
  send({renderer,ready,firstAfterScripts:await first,baseAndHeight:performance.now(),
   startupLongestTask:long.reduce((peak,ms)=>Math.max(peak,ms),0),
   startupOver100:long.filter(ms=>ms>100).length,
   dpr:devicePixelRatio,w:canvas.width,h:canvas.height,objects:rows.length,
-  air:options.airQuality,clouds:preferences.cloudMode,mesh:map.terrain.meshSize,
+  air:options.airQuality,clouds:preferences.cloudMode,mesh:map.terrain.meshSize,rtt:terrainTextureSize(),
   height:map.queryTerrainElevation(center),stats:perfSnapshot()});
+ // Instrument the QA copy only. Count submitted draws, not GPU completions.
+ const draws={},timings={};
+ for(const name of ['drawElements','drawArrays','texImage2D','texSubImage2D','readPixels']){
+  const original=gl[name];
+  gl[name]=function(...args){
+   draws[name]=(draws[name]||0)+1;
+   return original.apply(this,args)
+  }
+ }
+ for(const [object,name] of [[map,'_render'],[map.style,'_updateSources'],[map.painter,'render'],[map.terrain,'getElevationForLngLatZoom']]){
+  const original=object[name];
+  if(typeof original!=='function')continue;
+  object[name]=function(...args){
+   const start=performance.now();
+   try{return original.apply(this,args)}
+   finally{timings[name]=(timings[name]||0)+performance.now()-start}
+  }
+ }
+ function coverage(){
+  const result={};
+  for(const id of ['satellite','hd','heightmap']){
+   const manager=map.style.tileManagers[id];
+   if(!manager)continue;
+   const levels={};
+   for(const key of manager.getRenderableIds()){
+    const tile=manager.getTileByID(key);
+    const z=tile.tileID.canonical.z;
+    levels[z]=(levels[z]||0)+1
+   }
+   result[id]=levels
+  }
+  return result
+ }
  const begin=performance.now();
  for(let i=0;i<2||performance.now()-begin<soakMs;i++){
   map.jumpTo(initial);
@@ -46,6 +79,7 @@
   const tick=t=>{raf.push(t);animation=requestAnimationFrame(tick)};
   let min=canvas.width;
   const render=()=>{frames.push(performance.now());min=Math.min(min,canvas.width)};
+  for(const group of [draws,timings])for(const key of Object.keys(group))group[key]=0;
   long.length=0;
   animation=requestAnimationFrame(tick);
   map.on('render',render);
@@ -55,13 +89,14 @@
   map.off('render',render);
   cancelAnimationFrame(animation);
   const finish=performance.now();
+  const profile={draws:{...draws},timings:{...timings},coverage:coverage(),frames:frames.length};
   await pause(400);
   check();
   const gaps=frames.slice(1).map((t,j)=>t-frames[j]).sort((a,b)=>a-b);
   if(!gaps.length||min!==canvas.width||Math.abs(map.getBearing()-134.7)>.01)throw Error('route');
   const q=p=>gaps[Math.ceil(gaps.length*p)-1];
   const low=gaps.slice(-Math.ceil(gaps.length*.01));
-  send({i,elapsed:performance.now()-begin,fps:1000*gaps.length/(frames.at(-1)-frames[0]),
+  send({i,profile,elapsed:performance.now()-begin,fps:1000*gaps.length/(frames.at(-1)-frames[0]),
    rafHz:1000*(raf.length-1)/(raf.at(-1)-raf[0]),p50:q(.5),p95:q(.95),p99:q(.99),max:q(1),
    low:1000*low.length/low.reduce((a,b)=>a+b),over50:gaps.filter(t=>t>50).length,over100:gaps.filter(t=>t>100).length,
    tasks:long.length,taskMs:long.reduce((a,b)=>a+b,0),min,rest:canvas.width,

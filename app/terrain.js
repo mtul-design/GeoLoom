@@ -467,8 +467,10 @@ function restoreTerrain(){
 function configureTerrain(){
  // The pinned MapLibre patch reads this before constructing the RTT pool.
  map.getSource('heightmap').geoLoomRttSize=terrainTextureSize();
- map.getSource('heightmap').calculateTileZoom=(zoom,distance,height,centerDistance)=>{
-  return detailLod(zoom,distance,height,centerDistance)
+ map.getSource('heightmap').calculateTileZoom=(zoom,distance,height,centerDistance,fov,tile,eye)=>{
+  const level=detailLod(zoom,distance,height,centerDistance);
+  const maximum=Math.min(activeDem().maxzoom,Math.ceil(zoom+detailShift()));
+  return nearCameraLevel(level,maximum,tile,eye)
  };
  map.setTerrain({source:'heightmap',exaggeration:1});
  // Limit the terrain grid subdivisions per edge according to graphics quality.
@@ -552,7 +554,13 @@ function terrainGrid(terrain,id){
  const size=Math.max(8,Math.ceil(full/2));
  const span=(dem.max-dem.min)*terrain.exaggeration+width*width/(4*R*size*size);
  const distance=meshAltitude(tr)-dem.max*terrain.exaggeration;
- return distance>0&&span*tr.cameraToCenterDistance*devicePixelRatio<.65*distance?size:full
+ if(distance>0&&span*tr.cameraToCenterDistance*devicePixelRatio<.65*distance)return size;
+ // Keep the export grid and low-error flat tiles on their existing paths.
+ if(full===48&&tr.isGlobeRendering&&dem.max>dem.min){
+  const level=nearCameraLevel(0,2,id.canonical,tr.currentTransform?._cameraPosition);
+  if(level===2)return 64
+ }
+ return full
 }
 function switchDem(){
  if(!map.style?._loaded||demIndex+1>=demProviders.length||!terrainActive)return;
