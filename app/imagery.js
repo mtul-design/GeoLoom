@@ -308,9 +308,70 @@ function viewLod(zoom,distance,height,centerDistance,fov){
  return level+(preset.lodBias||0)*.01
 }
 function presetMotionSharp(){return graphicsPreset().ringMotion===0}
-function esriLod(zoom,distance,height,centerDistance,fov){
- const level=viewLod(zoom,distance,height,centerDistance,fov);
+// Project a 3x3 lattice using the resident DEM. Ignore edges outside the
+// viewport and clamp near-plane outliers before comparing texel density.
+const footprints=new Map(),refinedNodes=new Set();
+map.on('sourcedata',e=>{if(e.sourceId==='heightmap')footprints.clear()});
+map.on('resize',()=>footprints.clear());
+map.on('move',()=>footprints.clear());
+function screenFootprint({x,y,z}){
+ const key=z+'/'+x+'/'+y;
+ if(footprints.has(key))return footprints.get(key);
+ const n=2**z,t=map.transform,w=t.width,h=t.height;
+ const points=[];
+ let span=0,area=0;
+ for(let j=0;j<=2;j++)for(let i=0;i<=2;i++){
+  const ll=new maplibregl.MercatorCoordinate((x+i*.5)/n,(y+j*.5)/n).toLngLat();
+  const p=t.locationToScreenPoint(ll,map.terrain);
+  points.push(p);
+  if(!i||!j)continue;
+  const a=points.at(-2),b=points.at(-4),c=points.at(-5);
+  const left=Math.max(0,Math.min(a.x,b.x,c.x,p.x)),right=Math.min(w,Math.max(a.x,b.x,c.x,p.x));
+  const top=Math.max(0,Math.min(a.y,b.y,c.y,p.y)),bottom=Math.min(h,Math.max(a.y,b.y,c.y,p.y));
+  if(!(right>left&&bottom>top))continue;
+  const edge=Math.max(a.dist(p),b.dist(p),c.dist(a),c.dist(b));
+  if(edge>4*Math.max(w,h))continue;
+  span=Math.max(span,2*edge);
+  area+=(right-left)*(bottom-top)
+ }
+ const result={span,area:Math.min(w*h,area)};
+ if(footprints.size<2048)footprints.set(key,result);
+ return result
+}
+// MapLibre starts only a subset of the image protocols at once. Rank the
+// mixed-zoom cover before that throttle, in a common Mercator coordinate space.
+function prioritizeSlope(ids){
+ if(!map.terrain||map.getZoom()<12||map.getPitch()<50||options.graphicsQuality==='low'||ids.length<2)return;
+ const p=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),scale=map.transform.worldSize/map.transform.width;
+ const scores=new Map();
+ for(const id of ids){
+  const {x,y,z}=id.canonical,n=2**z,dx=Math.abs((x+.5)/n-p.x);
+  const distance=Math.hypot(Math.max(0,Math.min(dx,1-dx)-.5/n),Math.max(0,Math.abs((y+.5)/n-p.y)-.5/n));
+  const projected=footprints.get(z+'/'+x+'/'+y);
+  const benefit=projected?Math.min(1,projected.area/65536):0;
+  scores.set(id,distance*scale/(1+benefit))
+ }
+ ids.sort((a,b)=>scores.get(a)-scores.get(b))
+}
+function esriLod(zoom,distance,height,centerDistance,fov,node){
+ let level=viewLod(zoom,distance,height,centerDistance,fov);
  if(centerDistance<=0)return level;
+ if(node&&map.terrain&&zoom>=13&&height<.65*centerDistance&&options.graphicsQuality!=='low'
+    &&node.z>=Math.floor(zoom)-(options.graphicsQuality==='high'?2:1)&&node.z<Math.min(16,Math.round(zoom))){
+  const {span,area}=screenFootprint(node),key=node.z+'/'+node.x+'/'+node.y;
+  // Large cells crossing the eye plane can have no projectable corners.
+  // Never discard the existing cover on that evidence alone.
+  if(!area)return level;
+  const threshold=refinedNodes.has(key)?350:435;
+  if(span>threshold&&area>20000&&node.z<Math.round(zoom)-1&&options.graphicsQuality==='high'){
+   if(refinedNodes.size>=2048)refinedNodes.delete(refinedNodes.values().next().value);
+   refinedNodes.add(key);
+   level=Math.max(level,Math.min(node.z+1,Math.round(level)+1))
+  }else{
+   refinedNodes.delete(key);
+   if(span<200&&node.z>=Math.floor(zoom)-1)level=Math.min(level,node.z)
+  }
+ }
  // Distance is measured to the nearest edge of a quadtree node. Allow
  // the parent of the focus tile to subdivide even at oblique angles.
  const focus=Math.sqrt(Math.max(0,centerDistance**2-height**2));
@@ -365,6 +426,7 @@ map.on('idle',()=>{
  maybePrewarmEsri()
 });
 async function warmNearby(){
+ if(activeTiles||tileQueue.length||document.hidden||navigator.connection?.saveData)return;
  const id=desiredSatellite();
  const manager=id?map.style.tileManagers[id]:null;
  if(!manager||map.isMoving()||document.hidden)return;
@@ -435,6 +497,19 @@ async function warmNearby(){
 // MapLibre decides which tiles cover the view. Rank network work from
 // both providers together; keep speculative work out of the visible queue.
 const tileQueue=[];
+const missingTiles=new Map(),providerPause=new Map();
+let resumeQueue=0;
+function noteTileError(job,res){
+ if(res.status===404||res.status===410){
+  missingTiles.set(job.url,performance.now()+60000);
+  if(missingTiles.size>512)missingTiles.delete(missingTiles.keys().next().value)
+ }else if(res.status===429||res.status===503){
+  const raw=res.headers.get('Retry-After');
+  const delay=raw&&/^\d+$/.test(raw)?Number(raw)*1000:Date.parse(raw)-Date.now();
+  const wait=Number.isFinite(delay)?Math.max(1000,delay):4000;
+  providerPause.set(job.host,Math.max(providerPause.get(job.host)||0,performance.now()+wait))
+ }
+}
 let activeTiles=0,frameMs=16,lastFrame=0;
 map.on('render',()=>{
  const now=performance.now(),dt=now-lastFrame;lastFrame=now;
@@ -449,23 +524,46 @@ function drainTiles(){
  const capacity=graphicsPreset().requests;
  const limit=Math.min(capacity-2,ringZoom&&frameMs>45?16:Infinity);
  while(activeTiles<limit+2&&tileQueue.length){
-  let best=0;
-  for(let i=1;i<tileQueue.length;i++)if(tileQueue[i].rank<tileQueue[best].rank)best=i;
-  if(activeTiles>=limit&&tileQueue[best].rank>=0)return;
+  let best=-1,score=Infinity,resume=Infinity;
+  const now=performance.now();
+  for(let i=0;i<tileQueue.length;i++){
+   const candidate=tileQueue[i],until=providerPause.get(candidate.host)||0;
+   if(until>now){resume=Math.min(resume,until);continue}
+   if(activeTiles>=limit&&candidate.rank>=0)continue;
+   const value=candidate.rank-(now-candidate.start)/400;
+   if(value<score){score=value;best=i}
+  }
+  if(best<0){
+   if(Number.isFinite(resume)){
+    clearTimeout(resumeQueue);
+    resumeQueue=setTimeout(drainTiles,Math.min(60000,Math.ceil(resume-now)))
+   }
+   return
+  }
   const job=tileQueue.splice(best,1)[0];
   job.signal.removeEventListener('abort',job.cancel);
   activeTiles++;
   fetch(job.url,{signal:job.signal,priority:job.priority}).then(res=>{
-   if(!res.ok)throw Error('Imagery HTTP '+res.status);
+   if(!res.ok){noteTileError(job,res);throw Error('Imagery HTTP '+res.status)}
    return res.arrayBuffer()
   }).then(job.resolve,job.reject).finally(()=>{activeTiles--;drainTiles()})
  }
 }
-function queueTile(url,key,signal,priority){
- const distance=tileDistance(...key.split('/').map(Number));
- const rank=priority==='low'?1000:priority==='high'?-1:distance;
+function queueTile(url,key,signal,priority,shared){
+ if(missingTiles.get(url)>performance.now())return Promise.reject(Error('Imagery unavailable'));
+ missingTiles.delete(url);
+ const [z,x,y]=key.split('/').map(Number);
+ const distance=tileDistance(z,x,y);
+ // Large visible pieces of a slope may be far from the geographic focus.
+ const projected=footprints.get(key);
+ const visible=projected?.area>0?Math.min(2,50000/projected.area):Math.min(8,distance);
+ const rank=priority==='low'?1000:priority==='high'?-1:visible;
  return new Promise((resolve,reject)=>{
-  const job={url,signal,priority,rank,resolve,reject};
+  const job={url,host:new URL(url).host,signal,priority,rank,resolve,reject,start:performance.now()};
+  shared.promote=()=>{
+   if(job.priority!=='low')return;
+   job.priority='auto';job.rank=visible;drainTiles()
+  };
   job.cancel=()=>{
    const i=tileQueue.indexOf(job);
    if(i>=0)tileQueue.splice(i,1);
@@ -496,7 +594,7 @@ async function readTile(key,signal,priority,eox){
   const controller=new AbortController(),epoch=cacheEpoch;
   job={controller,users:0};
   pending.set(key,job);
-  job.promise=queueTile(url,key,controller.signal,priority).then(buf=>{
+  job.promise=queueTile(url,key,controller.signal,priority,job).then(buf=>{
    if(!eox&&epoch===cacheEpoch&&!controller.signal.aborted&&buf.byteLength&&buf.byteLength<=256*1024){
     hdReserve.set(key,buf);
     if(hdReserve.size>HD_RESERVE_LIMIT)hdReserve.delete(hdReserve.keys().next().value)
@@ -504,6 +602,7 @@ async function readTile(key,signal,priority,eox){
    return buf
   }).finally(()=>{if(pending.get(key)===job)pending.delete(key)})
  }
+ if(priority!=='low')job.promote?.();
  job.users++;
  let released=false;
  const release=()=>{
@@ -812,7 +911,10 @@ function raster(id,active){
    const fast=Math.abs(zoomSpeed)>2;
    return (fast||frameMs>35)&&d>c*(fast?.32:1)?level-1:level
   };
-  if(id==='hd')map.getSource(id).calculateTileZoom=esriLod;
+  if(id==='hd'){
+   map.getSource(id).calculateTileZoom=esriLod;
+   map.getSource(id).geoLoomPrioritize=prioritizeSlope
+  }
   // Zoom changes recreate the base tiles while overlays stay mounted.
   const overlays=['night','worldcover',...rasterMaps,'lakes'];
   const before=overlays.slice(overlays.indexOf(id)+1).find(layer=>map.getLayer(layer));

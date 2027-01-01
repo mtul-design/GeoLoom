@@ -157,15 +157,102 @@ function handleTerrainError(e){
  },0);
  return true
 }
+// Each 1024 target replaces four 512 targets. Only promote a drape stack
+// containing enough resident image texels to benefit from the extra pixels.
+function trimRttSlots(pool,capacity){
+ pool._size=capacity;
+ if(pool._objects.length<=capacity)return;
+ pool._recentlyUsed=pool._recentlyUsed.filter(id=>id<capacity);
+ for(const slot of pool._objects.splice(capacity)){
+  slot.texture.destroy();slot.fbo.destroy()
+ }
+}
+function makeRttSelector(){
+ let previous=new Set();
+ return (renderer,layers)=>{
+  const source=layers.includes('hd')?'hd':layers.includes('satellite')?'satellite':null;
+  const total=renderer._renderableTiles.length;
+  if(!source&&renderer._renderableLayerIds.some(id=>id==='hd'||id==='satellite'))return;
+  if(!source||map.getZoom()<11||map.getPitch()<45||total>27){
+   if(renderer.pool._size<30){
+    trimRttSlots(renderer.detailPool,0);
+    renderer.pool._size=30;
+    previous.clear()
+   }
+   return
+  }
+  // Avoid repeatedly compositing a large target while a burst of child
+  // images is still arriving. Existing promoted slots remain available.
+  if(activeTiles>2&&!previous.size)return;
+  const coords=renderer._coordsAscending[source];
+  const candidates=[];
+  for(const {tileID} of renderer._renderableTiles){
+   const {z}=tileID.canonical;
+   const images=coords?.[tileID.key];
+   if(!images?.some(id=>id.canonical.z>=z+2))continue;
+   const {span,area}=screenFootprint(tileID.canonical);
+   if(span<512||!area)continue;
+   const pressure=images.some(id=>id.canonical.z>=z+3)?2:1;
+   const score=area*pressure*Math.min(2,span/512)*(previous.has(tileID.key)?1.25:1);
+   candidates.push({key:tileID.key,score})
+  }
+  candidates.sort((a,b)=>b.score-a.score);
+  // Avoid pushing a previously cacheable view over the batch boundary.
+  const count=Math.min(2,Math.floor((30-total)/3));
+  // During a gesture reuse resident slots. Grow by at most one per frame
+  // as imagery arrives, then finish the selection on the last loaded frame.
+  const moving=map.isMoving()&&graphicsPreset().ringMotion;
+  const allowance=moving?0:activeTiles>0?1:count;
+  let additions=0;
+  const chosen=new Set();
+  for(const candidate of candidates){
+   if(chosen.size===count)break;
+   if(!previous.has(candidate.key)&&++additions>allowance)continue;
+   chosen.add(candidate.key)
+  }
+  previous=chosen;
+  // Keep the full ordinary pool until detail is actually needed. Between
+  // batches all slots are free. The renderer checks stamps on stale handles.
+  const pool=renderer.pool;
+  const spare=Math.floor((30-total+previous.size)/4);
+  const slots=Math.max(previous.size,Math.min((30-pool._size)/4,spare,count));
+  trimRttSlots(renderer.detailPool,slots);
+  trimRttSlots(pool,30-4*slots);
+  return previous
+ }
+}
 function addTerrainSource(){
  const d=activeDem();
  map.addSource('heightmap',{type:'raster-dem',encoding:'terrarium',tileSize:d.tileSize,maxzoom:d.maxzoom,tiles:['dem://{z}/{x}/{y}'],attribution:d.attribution});
  // The pinned MapLibre patch reads this before constructing the RTT pool.
  map.getSource('heightmap').geoLoomRttSize=terrainTextureSize();
- map.getSource('heightmap').calculateTileZoom=(zoom,distance,height,centerDistance)=>{
+ if(terrainTextureSize()===512&&options.graphicsQuality!=='low')
+  map.getSource('heightmap').geoLoomSelectRtt=makeRttSelector();
+ map.getSource('heightmap').calculateTileZoom=(zoom,distance,height,centerDistance,fov,node)=>{
   const tilt=Math.max(0,1-height/centerDistance/.55),cosP=Math.max(0,Math.min(1,height/centerDistance));
   const steep=cosP<.62?1:0;
   const level=detailLod(zoom,distance,height,centerDistance)-tilt*(options.graphicsQuality==='high'?.35:1.65)-steep-(steep&&zoom<12?1:0);
+  // Don't compound the imagery pitch penalty with the DEM penalty on
+  // close, steep slopes. DEM still comes from its own capped source.
+  if(node&&steep&&zoom>=12&&preferences.base==='satellite'&&options.graphicsQuality!=='low'){
+   // A footprint can extend across the eye plane. Refine the closest
+   // cells by distance to their edges even when the corners project behind us.
+   const target=Math.floor(zoom)-1;
+   if(node.z===target-1&&level<target){
+    const n=2**node.z,p=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
+    const dx=Math.abs(p.x*n-node.x-.5),dy=Math.abs(p.y*n-node.y-.5);
+    const gap=Math.hypot(Math.max(0,Math.min(dx,n-dx)-.5),Math.max(0,dy-.5));
+    if(gap*map.transform.worldSize/n<map.transform.width*.6)return target
+   }
+  }
+  if(node&&steep&&zoom>=12&&preferences.base==='satellite'&&options.graphicsQuality==='high'){
+   const scale=Math.hypot(distance,height)/centerDistance;
+   const budget=Math.floor(zoom-Math.log2(Math.max(1,scale))-.25);
+   if(node.z<budget&&node.z>=budget-2){
+    const {span,area}=screenFootprint(node);
+    if(span>720&&area>32000)return Math.max(level,node.z+1)
+   }
+  }
   // Terrain render textures inherit DEM resolution. Avoid losing several
   // imagery levels in the focus area, tapering the floor toward the horizon.
   if(steep&&zoom>=7&&zoom<12&&preferences.base==='satellite'&&satelliteMode()==='esri'&&options.graphicsQuality!=='low'){
@@ -259,8 +346,17 @@ function toggleTerrain(enabled){
  }else map.easeTo({pitch:0,duration:450})
 }
 map.on('zoomend',()=>{if(map.getLayer('land'))updateTerrain()});
+let pendingTerrainDepth=false;
+map.on('idle',()=>{
+ if(!pendingTerrainDepth)return;
+ pendingTerrainDepth=false;
+ if(map.terrain&&map.painter?.terrainFacilitator)map.painter.terrainFacilitator.dirty=true
+});
 map.on('sourcedata',e=>{
  if(e.sourceId==='heightmap'&&e.tile&&terrainActive){
+  // The screen-to-ground buffer can still describe the pre-DEM sphere.
+  // Coalesce the burst of DEM events before the next idle pick.
+  if(e.tile.dem)pendingTerrainDepth=true;
   demFailed=false;terrainRetryStep=0;
   if(!demReady){
    demReady=true;setSceneStatus('terrain','Рельеф · '+activeDem().name);
@@ -296,6 +392,6 @@ map.on('render',()=>{
  if(!terrainActive||!map.terrain||look||skyLook)return;
  const t=map.transform,h=globeElevation(t);
  if(Number.isFinite(h)&&Math.abs(h-t.elevation)>.5){
-  t.setElevation(h);map.triggerRepaint()
+  t.setElevation(h);footprints.clear();map.triggerRepaint()
  }
 });

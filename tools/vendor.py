@@ -40,3 +40,5 @@ def patch_globe(path):
   data=data.replace(old,new)
  path.write_bytes(data)
 patch_globe(out/'maplibre-gl.js')
+from patch_slope import patch_slope
+patch_slope(out/'maplibre-gl.js')
