@@ -128,7 +128,7 @@ window.LegendEditor = (() => {
      <button data-add="rectangle">Прямоугольник</button><button data-add="text">Текст</button>
      <label>Фото / PDF · Ctrl+V<input type="file" accept=".pdf,image/png,image/jpeg,image/webp"></label>
       </details>
-      <div class="legend-history"><button data-undo title="Ctrl+Z">↶ Отменить</button><button data-redo title="Ctrl+Y / Ctrl+Shift+Z">↷ Повторить</button></div>
+      <div class="legend-history"><button data-undo aria-label="Отменить" title="Отменить · Ctrl+Z">↶</button><button data-redo aria-label="Повторить" title="Повторить · Ctrl+Y / Ctrl+Shift+Z">↷</button></div>
      </div>
      <h3>Объекты <span data-count></span></h3><div data-items></div>
     </div>
@@ -612,7 +612,7 @@ window.LegendEditor = (() => {
       field('Вертикально','vertical','checkbox');field('Ступени','steps','checkbox')
      }
      const pick=action(props,mapFill?'Сменить фрагмент карты':'Заливка с карты',()=>{
-      pickLegendTexture(dialog,mapImage,item,src=>{
+      pickLegendTexture(dialog,map,item,src=>{
        remember();
        if(base&&!mapFill){item.borderColor=item.stroke;item.borderWidth=item.weight}
        item.texture=src;item.fillMode='map';
@@ -620,7 +620,7 @@ window.LegendEditor = (() => {
        select(index)
       })
      });
-     pick.disabled=!mapImage?.width;
+     pick.disabled=typeof map==='undefined'||!map.getCanvas();
      if(mapFill)action(props,'Вернуть исходную заливку',()=>{
       remember();
       if(base){item.stroke=item.borderColor;item.weight=item.borderWidth;delete item.borderWidth;delete item.borderColor}
@@ -636,6 +636,8 @@ window.LegendEditor = (() => {
      const target=index+delta;
      button.disabled=delta!==0&&(target<0||target>=draft.length);
      button.onclick=()=>{remember();draft.splice(index,1);if(delta)draft.splice(target,0,item);select(delta?target:Math.min(index,draft.length-1))};
+     button.title=text;button.setAttribute('aria-label',text);
+     button.textContent=delta===1?'↑':delta===-1?'↓':'×';
      objectMenu.append(button);
     }
    }

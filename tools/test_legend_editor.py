@@ -73,13 +73,18 @@ def exercise(pw, url):
     dialog.get_by_text("Заливка с карты",exact=True).click()
     region=dialog.locator(".texture-box")
     bounds=region.bounding_box()
-    region.hover()
+    before=page.evaluate("({z:map.getZoom(),x:map.getCenter().lng})")
+    page.mouse.move(bounds["x"]+50,bounds["y"]+24)
     page.mouse.down()
     page.mouse.move(bounds["x"]+150,bounds["y"]+70)
     page.mouse.up()
-    assert region.bounding_box()["x"] > bounds["x"]
+    page.wait_for_function("x=>map.getCenter().lng!==x",arg=before["x"])
+    page.mouse.wheel(0,-240)
+    page.wait_for_function("z=>map.getZoom()>z",arg=before["z"])
+    assert region.bounding_box() == bounds
     dialog.locator("[data-accept]").click()
-    dialog.get_by_text("Вернуть исходную заливку").wait_for()
+    dialog.get_by_text("Вернуть исходную заливку").wait_for(timeout=20000)
+    assert abs(page.evaluate("map.getZoom()")-before["z"])<0.0001
     page.keyboard.press("Control+z")
     dialog.get_by_text("Заливка с карты",exact=True).wait_for()
     page.keyboard.press("Control+y")

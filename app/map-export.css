@@ -339,11 +339,11 @@
 .legend-art-body{grid-template-columns:196px minmax(0,1fr) 230px}
 .legend-art-tools,.legend-art-properties{scrollbar-width:thin}
 .legend-art-body details{border-bottom:1px solid var(--rule);padding:4px 0}
-.legend-art-body summary{cursor:pointer;padding:9px 8px;font-size:14px;font-weight:600;border-radius:6px}
+.legend-art-body summary{cursor:pointer;padding:5px 6px;font-size:13px;font-weight:600;border-radius:6px}
 .legend-art-body summary:hover,.legend-art-body details[open]>summary{background:#659fea26}
 .legend-art-body details>div{padding:5px 4px}
 .legend-art-body .legend-history{display:flex;gap:4px;font-size:12px;padding:4px 0}
-.legend-art-body [data-items] button{border:0;border-radius:5px;padding:8px 6px}
+.legend-art-body [data-items] button{border:0;border-radius:5px;padding:5px 6px}
 .legend-art-body [data-items] button[aria-pressed=true]{background:#659fea33}
 .legend-art-body [data-geometry]>div{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .legend-art-body [data-geometry] label{min-width:0}
@@ -366,11 +366,11 @@
 .legend-paper.no-guides [data-ruler-x],.legend-paper.no-guides [data-ruler-y]{visibility:hidden}
 .legend-paper.no-guides canvas:last-child{box-shadow:0 2px 12px #0005}
 .legend-art-editor{width:98vw;height:96vh;max-width:98vw;max-height:96vh;border-radius:12px;--panel-line:color-mix(in srgb,var(--text) 14%,transparent)}
-.legend-art-head,.legend-art-foot{padding:10px 18px;min-height:44px}
+.legend-art-head,.legend-art-foot{padding:6px 14px;min-height:34px}
 .legend-art-head h2{font-size:16px}
 .legend-display{display:flex;gap:18px;margin:auto}
-.legend-art-editor .legend-art-body{display:grid;grid-template-columns:clamp(196px,18vw,300px) minmax(0,1fr) clamp(232px,21vw,330px);gap:0;padding:0;border-block:1px solid var(--panel-line)}
-.legend-art-editor .legend-art-tools,.legend-art-properties{grid-column:auto;max-height:none;min-height:0;padding:12px;overflow:auto}
+.legend-art-editor .legend-art-body{display:grid;grid-template-columns:clamp(182px,16vw,246px) minmax(0,1fr) clamp(222px,19vw,286px);gap:0;padding:0;border-block:1px solid var(--panel-line)}
+.legend-art-editor .legend-art-tools,.legend-art-properties{grid-column:auto;max-height:none;min-height:0;padding:8px;overflow:auto}
 .legend-art-body h3{display:flex;justify-content:space-between;font-size:15px;margin:10px 4px 14px}
 .legend-workspace{display:flex;flex-direction:column;min-width:0;min-height:0;background:#111917;border-inline:1px solid var(--panel-line)}
 .legend-art-stage{flex:1;background:radial-gradient(#ffffff12 1px,transparent 1px) 0 0/18px 18px;padding:24px;min-height:0;grid-template-columns:minmax(0,1fr)}
@@ -379,9 +379,9 @@
 .legend-toolbar button:before{content:'T';margin-right:7px;color:#84c1ff;font-weight:600}
 .legend-toolbar button:nth-child(2):before{content:'□'}
 .legend-toolbar button:nth-child(3):before{content:'╱'}
-.legend-art-properties [data-properties]{display:grid;gap:8px}
+.legend-art-properties [data-properties]{display:grid;gap:4px}
 .legend-art-properties [data-properties] label,.legend-property{font-size:12px;color:var(--muted,var(--text))}
-.legend-art-properties input:not([type=checkbox]),.legend-art-properties select,.legend-art-body .legend-color{display:block;width:100%;margin-top:5px;padding:7px 9px;border-radius:6px;border:1px solid var(--panel-line);background:color-mix(in srgb,var(--text) 6%,var(--surface));color:var(--text);font:13px system-ui}
+.legend-art-properties input:not([type=checkbox]),.legend-art-properties select,.legend-art-body .legend-color{display:block;width:100%;margin-top:2px;padding:4px 7px;border-radius:6px;border:1px solid var(--panel-line);background:color-mix(in srgb,var(--text) 6%,var(--surface));color:var(--text);font:13px system-ui}
 .legend-art-body .legend-color{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums}
 .legend-color:before{content:'';width:22px;height:20px;flex-shrink:0;background:var(--swatch);border:1px solid var(--panel-line);border-radius:4px}
 .legend-stop:has(.legend-color){grid-template-columns:minmax(105px,1fr) 60px 28px}
@@ -392,9 +392,24 @@
 .legend-texture[open],#mapExportDialog .legend-color-picker[open]{position:fixed;inset:0;display:grid;place-items:center;padding:0;margin:0;width:100vw;height:100vh;max-width:none;max-height:none;border:0;background:#101414;overflow:hidden}
 #mapExportDialog .legend-color-picker[open]{background:transparent}
 .legend-color-picker::backdrop{background:#0003}
-.texture-map{position:relative;overflow:hidden;touch-action:none;cursor:crosshair}
-.texture-map canvas{display:block;max-width:100vw;max-height:100vh;width:auto;height:auto}
-.texture-box{position:absolute;box-shadow:0 0 0 2px white,0 0 0 4px #1675db,0 0 0 300vmax #050a109e;cursor:move;outline:none}
+.texture-box{position:absolute;box-shadow:0 0 0 2px white,0 0 0 4px #1675db,0 0 0 300vmax #050a109e;outline:none}
 .texture-actions{position:absolute;bottom:22px;display:flex;gap:12px;padding:9px;border-radius:12px;background:var(--surface);box-shadow:0 6px 24px #0007}
 .texture-actions button{padding:9px 18px}
 @media(max-width:980px){.legend-art-editor .legend-art-body{grid-template-columns:175px minmax(0,1fr) 214px}.legend-art-stage{padding:8px}.legend-toolbar button{padding:6px}.legend-toolbar button:before{display:none}}
+.legend-texture[open] #map{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;z-index:0}
+.legend-texture[open] .texture-box{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:1}
+.legend-texture .texture-actions{z-index:2;align-items:center}
+.texture-actions output:empty{display:none}
+.legend-art-editor .legend-art-body [data-properties] label{margin:0;padding:2px 0}
+.legend-art-editor .legend-art-body [data-properties] input:not([type=checkbox]){min-height:26px}
+.legend-art-editor .legend-history button{height:27px;font-size:19px;line-height:1;padding:1px}
+.legend-art-editor [data-object]>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.legend-art-editor [data-object] button{margin:0;font-size:12px;padding:5px 2px}
+.legend-art-editor [data-object] button:first-child{grid-column:1/-1}
+.legend-art-editor [data-object] button[aria-label]{font-size:18px}
+.legend-art-editor [data-items] button{margin:1px 0}
+.legend-art-editor .legend-toolbar{margin:6px;padding:2px 6px}
+.legend-art-editor .legend-toolbar button{margin:0}
+.legend-art-editor .legend-art-body [data-geometry]>div{gap:4px}
+.legend-art-editor .legend-art-body [data-geometry] input{width:100%;min-width:0}
+.legend-art-editor [data-properties] .legend-color{margin:2px 0;padding:3px 7px}
