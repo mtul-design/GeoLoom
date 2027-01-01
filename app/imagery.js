@@ -330,6 +330,45 @@ function detailShift(){return typeof detailFactor==='function'?detailFactor():0}
 // Full extra LOD in the focus/near field; taper the bonus toward the horizon
 // where tiles are minified and extra levels add little visible detail.
 function scaledDetail(scale){const d=detailShift();return d>0?d*Math.max(0,1-Math.max(0,scale-1)*.45):d}
+const imageryZoomLead=Math.log2(1.1);
+function imageryLevel(zoom,bias){
+ // Ten percent higher camera altitude at the same tilt and latitude.
+ return Math.round(zoom+bias+(zoom>=10?imageryZoomLead:0))
+}
+// Only native left-button zoom gets a short burst. Leave drawing gestures,
+// Shift+double-click and wheel fly-throughs on the usual request budget.
+let doubleZoom=false,normalImageLimit=null,zoomBurstTimer=0;
+function endDoubleZoom(){
+ if(!doubleZoom)return;
+ maplibregl.config.MAX_PARALLEL_IMAGE_REQUESTS_PER_FRAME=doubleZoom.frameLimit;
+ doubleZoom=false
+}
+function endZoomBurst(){
+ endDoubleZoom();
+ clearTimeout(zoomBurstTimer);zoomBurstTimer=0;
+ if(normalImageLimit!==null){
+  maplibregl.setMaxParallelImageRequests(normalImageLimit);
+  normalImageLimit=null
+ }
+}
+map.on('zoomstart',e=>{
+ endZoomBurst();
+ const ev=e.originalEvent;
+ if(ev?.type!=='dblclick'||ev.button!==0||ev.shiftKey||!desiredSatellite()||
+    networkSlow||connectionsConstrained()||document.hidden)return;
+ const config=maplibregl.config;
+ doubleZoom={frameLimit:config.MAX_PARALLEL_IMAGE_REQUESTS_PER_FRAME};
+ config.MAX_PARALLEL_IMAGE_REQUESTS_PER_FRAME=Math.max(doubleZoom.frameLimit,16);
+ const limit=maplibregl.getMaxParallelImageRequests();
+ if(limit<24){
+  normalImageLimit=limit;
+  maplibregl.setMaxParallelImageRequests(24)
+ }
+ zoomBurstTimer=setTimeout(endZoomBurst,2000)
+});
+map.on('idle',endZoomBurst);
+map.on('remove',endZoomBurst);
+map.on('zoomend',endDoubleZoom);
 function viewLod(zoom,distance,height,centerDistance,fov){
  const preset=graphicsPreset();
  const tilt=centerDistance>0?Math.max(-1,Math.min(1,height/centerDistance)):1;
@@ -353,7 +392,7 @@ function viewLod(zoom,distance,height,centerDistance,fov){
  // No blanket tilt drop: the focus ring keeps full detail at any pitch and
  // the distance rings above thin out only the horizon.
  const maxLevel=(preset.maxLevel??16)+Math.max(0,detail);
- const base=Math.min(Math.round(zoom+bias),maxLevel);
+ const base=Math.min(imageryLevel(zoom,bias),maxLevel);
  const level=base+off;
  // Preserve strict preset ordering for diagnostics; MapLibre still rounds to level.
  return level+bias*.01
@@ -427,14 +466,14 @@ function esriLod(zoom,distance,height,centerDistance,fov){
  const focus=Math.sqrt(Math.max(0,centerDistance**2-height**2));
  if(zoom<12&&height<.62*centerDistance&&zoom>=7){
   const delta=(distance-focus)/centerDistance;
-  const target=Math.round(zoom+bias);
+  const target=imageryLevel(zoom,bias);
   if(delta>=-.70&&delta<=.12)return target;
   if(delta<=.24)return target-1
  }
  // At grazing angles a distant slope occupies very few pixels. Avoid
  // subdividing the horizon before the focus and foreground are covered.
  if(zoom>=12&&height<centerDistance*.55&&distance>focus+centerDistance*.28)return level-1;
- if(!ringZoom)return level;
+ if(!ringZoom||doubleZoom)return level;
  // Keep the full resolution in the focus ring and limit peripheral traffic.
  return distance>focus+.24*centerDistance?level-1:level
 }
@@ -694,7 +733,7 @@ async function warmNearby(target=null,allowMoving=false){
  if(target){
   const preset=graphicsPreset(),detail=detailShift(),maxz=Math.min((preset.maxLevel??16)+Math.max(0,detail),providers[id].maxzoom);
   const tileZoom=(target.zoomAhead??map.getZoom())+Math.log2(512/preset.restTileSize);
-  const z=Math.max(minzoom,Math.min(maxz,Math.round(tileZoom+(preset.lodBias||0)+detail)));
+  const z=Math.max(minzoom,Math.min(maxz,imageryLevel(tileZoom,(preset.lodBias||0)+detail)));
   const n=2**z,tx=((Math.floor(target.x*n)%n)+n)%n,ty=Math.max(0,Math.min(n-1,Math.floor(target.y*n)));
   const predicted=[];
   const add=(zz,col,row,kind)=>{
@@ -829,7 +868,7 @@ function resetNetworkState(){
  netRasterSamples.length=0;netDemSamples.length=0;netAllSamples.length=0
 }
 function onNetworkSlowChange(slow){
- if(slow){stopWarmup();stopForecast();esriWarmAbort?.abort()}
+ if(slow){endZoomBurst();stopWarmup();stopForecast();esriWarmAbort?.abort()}
  else{drainTiles();scheduleWarmup(150)}
  if(typeof logEvent==='function')logEvent('info','cache','Сеть: '+(slow?'медленная — предзагрузка ограничена':'быстрая — предзагрузка восстановлена'),{slow,rasterMs:Math.round(rasterNetMs),demMs:Math.round(demNetMs),samples:networkSamples});
 }
@@ -845,12 +884,12 @@ function recordNetworkSample(kind,ms){
 }
 function tileFetchLimit(){return networkSlow?16:(ringZoom&&frameMs>45?16:24)}
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){stopWarmup();stopForecast();esriWarmAbort?.abort()}
+ if(document.hidden){endZoomBurst();stopWarmup();stopForecast();esriWarmAbort?.abort()}
  else{drainTiles();scheduleWarmup(150)}
 });
 try{
  navigator.connection?.addEventListener?.('change',()=>{
-  if(connectionsConstrained()){stopWarmup();stopForecast();esriWarmAbort?.abort()}
+  if(connectionsConstrained()){endZoomBurst();stopWarmup();stopForecast();esriWarmAbort?.abort()}
   else{drainTiles();scheduleWarmup(150)}
  })
 }catch{}
@@ -938,7 +977,7 @@ function queueTile(url,key,signal,priority,owner){
    }
   }
   // Let fast fly-through tiles expire before they consume a connection.
-  if(ringZoom&&Math.abs(zoomSpeed)>2&&rank>1.5&&p==='auto'){
+  if(ringZoom&&!doubleZoom&&Math.abs(zoomSpeed)>2&&rank>1.5&&p==='auto'){
    const timer=setTimeout(enqueue,Math.min(220,Math.round(45*Math.abs(zoomSpeed))));
    signal.addEventListener('abort',()=>clearTimeout(timer),{once:true})
   }
@@ -1049,7 +1088,7 @@ map.on('zoom',()=>{
  if(zoom===previous)return;
  if(document.hidden||connectionsConstrained()){stopForecast();return}
  const preset=graphicsPreset(),detail=detailShift(),maxLevel=(preset.maxLevel??16)+Math.max(0,detail),tileZoom=zoom+Math.log2(512/(id==='hd'?hdTileSize():preset.restTileSize));
- const z=Math.min(Math.round(maxLevel),providers[id].maxzoom,Math.round(tileZoom+preset.lodBias+detail)+direction);
+ const z=Math.min(Math.round(maxLevel),providers[id].maxzoom,imageryLevel(tileZoom,preset.lodBias+detail)+direction);
  if(id==='satellite'&&z<ONLINE_MIN_ZOOM)return;
  if(z<1)return;
  const n=2**z,p=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
@@ -1304,12 +1343,39 @@ function refreshSatellite(){
  }
 }
 function retryFailedTiles(manager){
+  let count=0;
   // MapLibre treats expired tiles as drawable. Failed tiles have no texture,
   // so retry them as initial loads and leave successful tiles untouched.
   for(const key of manager.getIds()){
-   if(manager.getTileByID(key)?.state==='errored')manager._reloadTile(key,'loading')
+   if(manager.getTileByID(key)?.state==='errored'){
+    manager._reloadTile(key,'loading');count++
+   }
   }
+  return count
 }
+// Retry failed requests in place. Keep successful and in-flight tiles,
+// camera, history and unsaved drawings intact.
+$('refreshTiles').onclick=()=>{
+ if(!map.style?._loaded)return;
+ const button=$('refreshTiles');
+ button.disabled=true;
+ setTimeout(()=>{button.disabled=false},1200);
+ stopWarmup();stopForecast();
+ clearTimeout(retryTimer);retryTimer=0;
+ if(preferences.terrain&&!terrainActive)updateTerrain();
+ if(preferences.base==='satellite')satelliteDetail();
+ let count=0;
+ for(const manager of Object.values(map.style.tileManagers)){
+  if(manager.used||manager.usedForTerrain)count+=retryFailedTiles(manager)
+ }
+ refreshOSM();
+ clearFootprints();
+ map.terrain?.tileManager.freeRtt();
+ map._update(true);
+ map.triggerRepaint();
+ notify(count?'Повторная загрузка участков карты: '+count:'Обновление видимых участков карты','refreshTiles')
+};
+
 window.addEventListener('online',()=>{
  refreshSatellite();
  if(typeof refreshOSM==='function')refreshOSM();
@@ -1360,7 +1426,7 @@ function configureRasterLod(id){
  const source=map.getSource(id);
  if(id==='satellite')source.calculateTileZoom=(zoom,d,h,c,fov)=>{
   const level=viewLod(zoom,d,h,c,fov);
-  if(!ringZoom)return level;
+  if(!ringZoom||doubleZoom)return level;
   const fast=Math.abs(zoomSpeed)>2;
   return (fast||frameMs>35)&&d>c*(fast?.32:1)?level-1:level
  };
