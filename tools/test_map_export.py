@@ -823,8 +823,9 @@ def run(pw, port):
     assert shot['tiles'] and shot['tiles']['z'] == 17, shot
     assert shot['tiles']['cropped']
     requested = p.evaluate('new Set(detailRequests).size')
-    assert 128 < requested == shot['tiles']['loaded'] < p.evaluate('ExportTiles.plan(map,17,17).total')
-    assert requested == int(p.get_attribute('#mapExportTileConfirm', 'data-count'))
+    overlays = sum(level['total'] for level in shot['tiles'].get('levels', []))
+    assert 128 < requested == shot['tiles']['loaded'] - overlays < p.evaluate('ExportTiles.plan(map,17,17).total')
+    assert requested + overlays == int(p.get_attribute('#mapExportTileConfirm', 'data-count'))
     assert shot['zoom'] == 14 and shot['width'] > before[0], shot
     assert p.evaluate('[map.getCanvas().width, map.getCanvas().height]') == before
     assert p.evaluate("!map.getSource('geoloom-export-detail')")

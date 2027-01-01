@@ -176,3 +176,7 @@ Windows, .NET 10 WinForms, WebView2, MapLibre GL JS 5.15. Без новых ст
 3. Добавить обводку, импорт, вставку и кадрирование. Проверить отмену, битые файлы, лимиты и повторное открытие.
 4. Запустить node --check, python tools/test_legend_editor.py, python tools/test_map_export.py, python tools/test_export_overlays.py, git diff --check и отдельную dotnet publish desktop/GeoLoom.csproj -c Release в artifacts/. Проверить окно в тестовом профиле.
 5. Обновить README и PROGRESS, сверить AGENTS, коммитить только исходники, тесты и документы. Push feature/legend-components в origin без слияния. Для отката оставить исходную сборку, профиль и ярлыки без изменений.
+
+## 2027-01-01 · Тайлы видимых слоёв
+
+feature/legend-components. В app/export-tiles.js собрать уникальные видимые raster/vector по стилю и диапазону масштаба, без новых URL и чтения токенов. Сохранить путь спутника и отдельный DEM. На время кадра менять выбор уровня существующих источников, учитывать максимумы и лимиты, восстанавливать в finally. В app/map-export.js обновить доступность, оценку запросов и статус. Проверить через tests/export.test.cjs и tools/test_export_overlays.py запросы видимых источников, скрытие, общий источник, отмену, порядок и PNG. Сверить отдельную сборку и документацию, отправить ветку. Откат отдельным revert.

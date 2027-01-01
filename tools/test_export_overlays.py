@@ -88,6 +88,46 @@ def run():
             assert 0<=base<raster<min(contours,path),stats
             assert min(stats['preview'])>150 and min(stats['png'])>1000,stats
             assert p.evaluate("!map.getLayer('geoloom-export-detail') && !map.getSource('geoloom-export-detail')")
+            p.evaluate('MapExport.close()')
+            result = p.evaluate("""async()=>{
+                const requests=[];
+                const c=document.createElement('canvas');
+                c.width=c.height=256;
+                const bytes=await (await new Promise(r=>c.toBlob(r))).arrayBuffer();
+                maplibregl.addProtocol('detailtest',async({url})=>{
+                    requests.push(url);
+                    return {data:url.includes('roads/')?new ArrayBuffer(0):bytes.slice(0)};
+                });
+                for(const id of ['forest','water','hidden','roads']){
+                    const vector=id==='roads';
+                    map.addSource(id+'-test',{type:vector?'vector':'raster',tileSize:512,
+                        tiles:['detailtest://'+id+'/{z}/{x}/{y}'],maxzoom:id==='water'?14:16});
+                    map.addLayer({id:id+'-test',source:id+'-test',type:vector?'line':'raster',
+                        ...(vector?{'source-layer':'roads'}:{}),
+                        layout:{visibility:id==='hidden'?'none':'visible'}});
+                }
+                const source=map.getSource('forest-test'), old=source.calculateTileZoom;
+                const ctrl=new AbortController();
+                const capture=()=>ExportTiles.capture(map,15,ctrl.signal,()=>{},async()=>({width:1,height:1}));
+                const frame=await capture();
+                for(const l of map.getStyle().layers){
+                    if(l.source && !l.id.endsWith('-test'))map.setLayoutProperty(l.id,'visibility','none');
+                }
+                const standalone=await ExportTiles.capture(map,16,ctrl.signal,()=>{},async()=>({width:1,height:1}));
+                const pending=capture();
+                ctrl.abort();
+                let cancelled=false;
+                try{await pending}catch(e){cancelled=e.name==='AbortError'}
+                return {standalone:standalone.tiles.levels,cancelled,restored:source.tileSize===512&&source.calculateTileZoom===old,
+                    levels:frame.tiles.levels,urls:[...new Set(requests.map(u=>u.split('/').slice(2,4).join('/')))]};
+            }""")
+            print(result,flush=True)
+            assert {s['id']:s['z'] for s in result['standalone']} == {
+                'forest-test':16,'water-test':14,'roads-test':16}
+            assert {'forest/16','roads/16'} <= set(result['urls'])
+            assert result['cancelled'] and result['restored']
+            assert {'forest/15','water/14','roads/15'} <= set(result['urls'])
+            assert not any(u.startswith('hidden/') for u in result['urls'])
             assert not errors,errors
             ctx.close()
             browser.close()

@@ -14,7 +14,7 @@ function harness() {
     once: (e, fn) => events[e] = fn, off: e => delete events[e] };
   const dom = { dialog: { open: true, querySelectorAll: () => [] }, gridHint: {}, download: {}, refresh: {}, preview: canvas(), loading: {}, loadingText: {},
     status: { classList: { toggle() {} }, textContent: '' }, stage: { classList: { toggle() {} } }, meta: {}, resetLayout: {} };
-  const env = { ExportTiles: { provider: () => null }, GeoLoomProj: require('../app/export-projections.js'), domStub: dom, map, document: { createElement: canvas }, setTimeout, clearTimeout,
+  const env = { window: {}, ExportTiles: { selection: () => ({count:0,max:0,layers:[]}) }, GeoLoomProj: require('../app/export-projections.js'), domStub: dom, map, document: { createElement: canvas }, setTimeout, clearTimeout,
     layerCatalog: { opentopo: ['OpenTopoMap'] }, localStorage: { getItem: () => '{"attribution":false}' } };
   const api = vm.runInNewContext(src.slice(0, src.lastIndexOf('  buildDom();')) + `
   dom=domStub;
@@ -130,4 +130,16 @@ test('frame filter follows oblique sheet edges and wraps at the date line', () =
   assert.ok(include(6, 63, 26) && include(6, 0, 26));
   assert.ok(!include(6, 5, 26) && include(6, 5, 37));
   assert.ok(!include(6, 63, 40) && !include(6, 32, 32));
+});
+
+test('visible tile sources respect visibility, zoom, opacity and shared IDs', () => {
+  const { visibleSources } = require('../app/export-tiles.js');
+  const layers = ['a','b','c','d','e','f'].map(id=>({id,source:id,type:'raster'}));
+  layers[1].layout={visibility:'none'};
+  layers[2].paint={'raster-opacity':0};
+  layers[3].minzoom=9;
+  layers[4].source='a';
+  layers[5].type='line';
+  const map={getZoom:()=>8,getStyle:()=>({layers}),getSource:id=>({type:id==='f'?'vector':'raster',maxzoom:12})};
+  assert.deepEqual(visibleSources(map).map(s=>s.id),['a','f']);
 });

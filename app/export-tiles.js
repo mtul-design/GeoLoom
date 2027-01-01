@@ -6,7 +6,7 @@
   else root.ExportTiles = factory();
 })(globalThis, function () {
   const LIMIT = 1024, ID = 'geoloom-export-detail';
-  const bases = ['overview', 'hdBase', 'satellite', 'hd'];
+  const bases = ['hdMid', 'overview', 'hdBase', 'satellite', 'hd'];
   function provider(requested = 0) {
     if (preferences.base === 'osm') return 'osm';
     if (preferences.base !== 'satellite') return null;
@@ -110,47 +110,107 @@
     return () => resize(native);
   }
 
+  function visibleSources(map) {
+    const seen = new Set(), result = [], zoom = map.getZoom();
+    const style = map.getStyle();
+    for (const layer of style?.layers || []) {
+      const id = layer.source;
+      if (!id || seen.has(id) || id === ID || layer.layout?.visibility === 'none' ||
+          zoom < (layer.minzoom ?? 0) || zoom >= (layer.maxzoom ?? 25)) continue;
+      const paint = layer.paint || {};
+      if (layer.type === 'symbol' ? paint['text-opacity'] === 0 && paint['icon-opacity'] === 0 :
+          paint[layer.type + '-opacity'] === 0) continue;
+      const source = map.getSource(id);
+      if (!source || !['raster','vector'].includes(source.type)) continue;
+      seen.add(id);
+      result.push({id,source,max:style.sources?.[id]?.maxzoom ?? source.maxzoom ?? 22});
+    }
+    return result;
+  }
+
+  function selection(map) {
+    const visible = visibleSources(map);
+    const satellite = preferences.base === 'satellite' && visible.some(s=>bases.includes(s.id));
+    const layers = visible.filter(s=>!satellite || !bases.includes(s.id));
+    const max = Math.max(satellite ? providers.hd.maxzoom : 0,...layers.map(s=>s.max));
+    return {satellite,layers,max,count:layers.length+Number(satellite)};
+  }
+
+  function estimate(map, requested, max, include) {
+    const {satellite,layers} = selection(map);
+    const base = satellite ? plan(map,requested,Math.min(max,providers.hd.maxzoom),include) : null;
+    const levels = layers.map(({id,max:cap,source})=>{
+      const level = plan(map,Math.max(requested,source.minzoom||0),cap);
+      if (!level || level.z < (source.minzoom||0)) throw Error('Слишком большой охват');
+      return {id,...level};
+    });
+    return {z:Math.max(base?.z??0,...levels.map(l=>l.z)),
+      total:(base?.total??0)+levels.reduce((sum,l)=>sum+l.total,0),levels,base};
+  }
+
   async function capture(map, requested, signal, progress, takeFrame, include = null) {
+    signal.throwIfAborted();
+    const {satellite,layers,max} = selection(map);
+    if (!layers.length && satellite) return captureSatellite(map,requested,signal,progress,takeFrame,include);
+    if (!layers.length) throw Error('Нет видимых тайловых слоёв');
+    const {levels,total,z,base} = estimate(map,requested,max,include);
+    const undo = [], end = Date.now()+30000;
+    let failed = false;
+    const onError = e => { if (layers.some(l=>l.id===e.sourceId)) failed=true; };
+    const info = {name:layers.length===1 && layers[0].id==='osm' && !satellite ?
+      'OpenStreetMap' : 'Источников: '+(layers.length+Number(satellite)),z,requested,total,loaded:0,levels};
+    map.on('error',onError);
+    try {
+      layers.forEach(({source},i)=>{
+        const size=source.tileSize, old=source.calculateTileZoom, level=levels[i].z;
+        undo.push(()=>{
+          source.tileSize=size;
+          if(old===undefined) delete source.calculateTileZoom;
+          else source.calculateTileZoom=old;
+        });
+        source.tileSize=512*2**(Math.floor(map.getZoom())-level);
+        source.calculateTileZoom=()=>level;
+      });
+      map._update(true);
+      do {
+        await new Promise(resolve=>setTimeout(resolve,80));
+        signal.throwIfAborted();
+        if (failed || Date.now()>end) throw Error('Не удалось загрузить видимые слои');
+        info.loaded=levels.reduce((n,l)=>n+(map.isSourceLoaded(l.id)?l.total:0),0);
+        progress(info);
+      } while (map._sourcesDirty || info.loaded < total-(base?.total??0));
+      // Allow raster fade-in to complete before reading the frame.
+      const fade=Math.max(0,...map.getStyle().layers.filter(l=>l.type==='raster' &&
+        levels.some(s=>s.id===l.source)).map(l=>Number(l.paint?.['raster-fade-duration']??300)||0));
+      if(fade) await new Promise(resolve=>setTimeout(resolve,Math.min(fade,1000)));
+      signal.throwIfAborted();
+      let frame;
+      if(satellite){
+        const loaded=info.loaded;
+        frame=await captureSatellite(map,requested,signal,p=>{
+          info.loaded=loaded+p.loaded;info.bytes=p.bytes;progress(info);
+        },takeFrame,include);
+      }else{
+        undo.push(boostBuffer(map,z+1));
+        frame=await takeFrame();
+      }
+      signal.throwIfAborted();
+      if(!frame || failed) throw Error('Не удалось получить кадр');
+      frame.tiles={...info,loaded:total,width:frame.width,height:frame.height};
+      return frame;
+    } finally {
+      map.off('error',onError);
+      for(const restore of undo.reverse()) restore();
+      map._update(true);
+    }
+  }
+
+  async function captureSatellite(map, requested, signal, progress, takeFrame, include = null) {
     const kind = provider(requested);
     if (!kind || map.getSource(ID) || map.getLayer(ID)) throw Error('Подложка недоступна');
-    const config = kind === 'osm' ? {maxzoom:14} : providers[kind], view = plan(map, requested, config.maxzoom, include);
+    const config = providers[kind], view = plan(map, requested, config.maxzoom, include);
     if (!view) throw Error('Слишком большой охват');
     const { z } = view;
-    if (kind === 'osm') {
-      const source = map.getSource('osm');
-      if (!source) throw Error('Слой улиц ещё не готов');
-      const nativeSize=source.tileSize, old = source.calculateTileZoom, end = Date.now()+25000;
-      const info = {name:'OpenStreetMap',z,requested,total:view.total,loaded:0};
-      const restore = boostBuffer(map,z+1);
-      let failed = false;
-      const onError = e => { if (e.sourceId === 'osm') failed = true; };
-      map.on('error',onError);
-      try {
-        progress(info);
-        // Low-pitch views use tileSize directly, tilted views use calculateTileZoom.
-        source.tileSize = 512 * 2 ** (Math.floor(map.getZoom()) - z);
-        source.calculateTileZoom = () => z;
-        map._update(true);
-        do {
-          signal.throwIfAborted();
-          if (failed || Date.now()>end) throw Error('Не удалось загрузить улицы');
-          await new Promise(resolve=>setTimeout(resolve,80));
-        } while (!map.isSourceLoaded('osm') || map._sourcesDirty);
-        signal.throwIfAborted();
-        const frame = await takeFrame();
-        if (!frame || failed) throw Error('Не удалось получить кадр улиц');
-        info.loaded = info.total;
-        frame.tiles = {...info,width:frame.width,height:frame.height};
-        return frame;
-      } finally {
-        map.off('error',onError);
-        source.tileSize=nativeSize;
-        if (old === undefined) delete source.calculateTileZoom;
-        else source.calculateTileZoom = old;
-        restore();
-        map._update(true);
-      }
-    }
     const name = kind === 'hd' ? 'Esri World Imagery' : 'EOX Sentinel-2';
     const layers = map.getStyle().layers;
     const index = layers.findLastIndex(layer => bases.includes(layer.id));
@@ -231,5 +291,5 @@
       }
     }
   }
-  return { provider, plan, capture, printZoom, frameFilter };
+  return { visibleSources, selection, estimate, provider, plan, capture, printZoom, frameFilter };
 });
