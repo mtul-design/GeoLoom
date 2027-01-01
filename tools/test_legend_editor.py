@@ -126,10 +126,51 @@ def exercise(pw, url):
     dialog.get_by_text("Чистый лист", exact=True).click()
     dialog.locator("[data-insert] summary").click()
     dialog.locator('[data-add="circle"]').click()
+    surface = dialog.locator(".legend-art-stage canvas[aria-label='Холст легенды']")
+    box = surface.bounding_box()
+    left, top = box["x"], box["y"]
+    def move(x1, y1, x2, y2):
+        page.mouse.move(left+x1, top+y1)
+        page.mouse.down()
+        page.mouse.move(left+x2, top+y2, steps=6)
+        page.mouse.up()
+    move(-10, 70, 90, 70)
+    move(40, 40, 104, 40)
     dialog.locator("[data-geometry] summary").click()
-    dialog.get_by_label("X", exact=True).fill("90")
+    x = dialog.get_by_label("X", exact=True)
+    assert x.input_value() == "90"
+    page.keyboard.press("Control+z")
+    dialog.locator("[data-geometry] summary").click()
+    assert x.input_value() == "24"
+    page.keyboard.press("Control+y")
+    dialog.locator("[data-geometry] summary").click()
+    assert x.input_value() == "90"
+    page.keyboard.down("Alt")
+    move(106, 40, 109, 40)
+    page.keyboard.up("Alt")
+    dialog.locator("[data-geometry] summary").click()
+    assert x.input_value() == "93"
+    page.keyboard.press("Control+z")
+    move(130, -10, 130, 120)
+    move(90, 160, 180, 160)
+    page.keyboard.press("Control+z")
+    move(90, 170, 190, 170)
+    move(190, 170, -10, 170)
+    page.keyboard.press('Control+z')
+    page.keyboard.press('Control+z')
+    move(138, 72, 179, 118)
+    dialog.locator("[data-geometry] summary").click()
+    assert dialog.get_by_label("Высота", exact=True).input_value() == "96"
+    page.keyboard.press("Control+z")
+    dialog.locator("[data-guides]").click()
+    assert not dialog.locator("[data-guides]").is_checked()
+    dialog.locator("[data-guides]").click()
     dialog.locator("[data-insert] summary").click()
     dialog.locator('[data-add="line"]').click()
+    move(40, 40, 80, 40)
+    dialog.locator("[data-geometry] summary").click()
+    assert x.input_value() == "66"
+    page.keyboard.press("Control+z")
     dialog.locator("[data-insert] summary").click()
     dialog.locator('[data-add="text"]').click()
     dialog.get_by_label("Текст", exact=True).fill("Legend test")
@@ -149,6 +190,15 @@ def exercise(pw, url):
         "circle", "line", "text", "image"
     ], state
     assert state["items"][0]["x"] == 90
+    assert state["guides"] == {"x": [90], "y": [120]}
+    assert state["items"][0]["h"] == 52
+    assert page.evaluate("""()=>{
+      const c=new OffscreenCanvas(480,560), ctx=c.getContext('2d');
+      LegendEditor.draw(ctx);
+      return ctx.getImageData(90,510,1,1).data[3]===0 &&
+             ctx.getImageData(240,510,1,1).data[3]===0 &&
+             ctx.getImageData(460,120,1,1).data[3]===0
+    }""")
     pixel = page.evaluate("""async()=>{
       const item=JSON.parse(localStorage['geo.legendArtwork.v1']).items[3];
       await LegendEditor.imageFor(item.src).decode();

@@ -355,3 +355,13 @@
 @media(max-width:720px){.legend-art-body{grid-template-columns:minmax(0,1fr) 160px}}
 .legend-art-body [data-items] canvas,.legend-art-body [data-items] span{display:inline-block;width:28px;vertical-align:middle;text-align:center;margin-right:6px;color:#8ab9eb}
 .legend-art-body [data-properties] input[type=checkbox]{margin-left:8px;vertical-align:middle}
+.legend-art-head label{margin-left:auto;font-size:13px;cursor:pointer}
+.legend-art-head input{vertical-align:middle}
+.legend-paper{width:min(100%,500px);display:grid;grid-template-columns:20px minmax(0,1fr);grid-template-rows:20px auto;background:#24342f;box-shadow:0 2px 12px #0005}
+.legend-art-stage .legend-paper canvas{width:100%;height:auto;box-shadow:none}
+.legend-paper [data-ruler-x]{grid-column:2;grid-row:1;cursor:col-resize}
+.legend-paper [data-ruler-y]{grid-column:1;grid-row:2;cursor:row-resize}
+.legend-paper canvas:last-child{grid-column:2;grid-row:2}
+.legend-paper.no-guides{background:transparent;box-shadow:none}
+.legend-paper.no-guides [data-ruler-x],.legend-paper.no-guides [data-ruler-y]{visibility:hidden}
+.legend-paper.no-guides canvas:last-child{box-shadow:0 2px 12px #0005}

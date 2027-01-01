@@ -2,11 +2,15 @@
 window.LegendEditor = (() => {
  const key='geo.legendArtwork.v1', width=480, height=560;
  const images=new Map();
- let artwork=[], enabled=false, changed=()=>{};
+ let artwork=[], savedGuides={x:[],y:[]}, enabled=false, changed=()=>{};
  try{
   const saved=JSON.parse(localStorage.getItem(key)||'null');
   if(Array.isArray(saved?.items))artwork=LegendBlocks.split(saved.items);
   enabled=saved?.enabled===true;
+  for(const axis of ['x','y']){
+   const values=saved?.guides?.[axis];
+   if(Array.isArray(values))savedGuides[axis]=values.filter(p=>Number.isInteger(p)&&p>=0&&p<=(axis==='x'?width:16000)).slice(0,64)
+  }
  }catch{}
  function imageFor(src){
   if(!images.has(src)){
@@ -73,12 +77,13 @@ window.LegendEditor = (() => {
  function open(onSave,sections=[],title=true,mapImage){
   const current=LegendBlocks.split(LegendBlocks.fromMap(sections,title));
   const draft=structuredClone(current);
+  let guides={x:[],y:[]};
   let selected=-1,drag=null,closed=false;
   const labels={symbol:'Знак',circle:'Эллипс',line:'Линия',rectangle:'Прямоугольник',text:'Текст',image:'Изображение'};
   const dialog=document.createElement('dialog');
   dialog.className='legend-art-editor';
   dialog.innerHTML=`
-   <div class="legend-art-head"><h2>Редактор легенды</h2><button type="button" data-cancel aria-label="Закрыть">×</button></div>
+   <div class="legend-art-head"><h2>Редактор легенды</h2><label title="Вытяните линию с линейки. Alt — без привязки"><input type="checkbox" data-guides checked> Направляющие</label><button type="button" data-cancel aria-label="Закрыть">×</button></div>
    <div class="legend-art-body">
     <div class="legend-art-tools" aria-label="Инструменты">
      <div class="legend-menu">
@@ -91,14 +96,143 @@ window.LegendEditor = (() => {
      </div>
      <div data-items></div>
     </div>
-    <div class="legend-art-stage"><canvas width="480" height="560" aria-label="Холст легенды"></canvas></div>
+    <div class="legend-art-stage"><div class="legend-paper">
+     <canvas data-ruler-x aria-label="Горизонтальная линейка" title="Потяните вниз для горизонтальной направляющей"></canvas>
+     <canvas data-ruler-y aria-label="Вертикальная линейка" title="Потяните вправо для вертикальной направляющей"></canvas>
+     <canvas width="480" height="560" aria-label="Холст легенды"></canvas>
+    </div></div>
     <div class="legend-art-properties"><h3>Свойства</h3><div data-properties></div></div>
    </div>
    <div class="legend-art-foot"><output role="alert"></output><label><input type="checkbox" data-use> Использовать в экспорте</label>
     <button data-cancel>Отмена</button><button data-save>Сохранить</button></div>`;
-  const find=s=>dialog.querySelector(s), canvas=find('canvas'),ctx=canvas.getContext('2d');
+  const find=s=>dialog.querySelector(s), canvas=find('.legend-paper canvas[aria-label="Холст легенды"]'),ctx=canvas.getContext('2d');
   const use=find('[data-use]');
   use.checked=enabled||draft.length>0;
+  const showGuides=find('[data-guides]');
+  const rulers={x:find('[data-ruler-x]'),y:find('[data-ruler-y]')};
+  let guideDrag=null,aligned={};
+  const anchors=(origin,size)=>[origin,origin+size/2,origin+size];
+  function axisSize(axis){
+   return axis==='x'?width:canvas.height
+  }
+  function ruler(axis){
+   const horizontal=axis==='x',r=rulers[axis],length=axisSize(axis);
+   if(r.width!==(horizontal?length:20))r.width=horizontal?length:20;
+   if(r.height!==(horizontal?20:length))r.height=horizontal?20:length;
+   const g=r.getContext('2d');
+   g.fillStyle='#24342f';
+   g.fillRect(0,0,r.width,r.height);
+   g.fillStyle='#d9e7df';
+   g.font='10px system-ui';
+   for(let p=0;p<length;p+=10){
+    const major=p%50===0;
+    const tick=major?8:4;
+    g.fillRect(horizontal?p:20-tick,horizontal?20-tick:p,horizontal?1:tick,horizontal?tick:1);
+    if(major){
+     g.save();
+     if(!horizontal){g.translate(10,p+2);g.rotate(Math.PI/2)}
+     g.fillText(String(p),horizontal?p+2:0,9);
+     g.restore()
+    }
+   }
+   g.fillStyle='#22d3ee';
+   for(const p of guides[axis]){
+    if(horizontal)g.fillRect(p-3,13,7,7);
+    else g.fillRect(13,p-3,7,7)
+   }
+  }
+  function drawGuides(item){
+   ctx.save();
+   ctx.lineWidth=1;
+   function line(axis,pos,color,dash){
+    const x=axis==='x',p=Math.floor(pos)+.5;
+    ctx.strokeStyle=color;
+    ctx.setLineDash(dash);
+    ctx.beginPath();
+    ctx.moveTo(x?p:0,x?0:p);
+    ctx.lineTo(x?p:width,x?canvas.height:p);
+    ctx.stroke()
+   }
+   for(const axis of ['x','y']){
+    const size=axis==='x'?'w':'h';
+    line(axis,axisSize(axis)/2,'#297b8d85',[7,5]);
+    for(const pos of guides[axis])line(axis,pos,'#0086a3',[]);
+    if(item){
+     const edges=anchors(item[axis],item[size]);
+     edges.forEach((p,i)=>line(axis,p,'#2365d88c',i===1?[2,4]:[6,4]))
+    }
+    if(aligned[axis]!=null)line(axis,aligned[axis],'#c0268c',[])
+   }
+   ctx.restore()
+  }
+  function snap(axis,raw,item,resize,alt){
+   const length=axisSize(axis);
+   const size=item[axis==='x'?'w':'h'];
+   const origin=resize?item[axis]:raw;
+   const offsets=resize?[0]:[0,size/2,size];
+   const min=resize?origin+1:0;
+   const max=resize?Math.min(axis==='x'?width:16000,origin+(axis==='x'?width:1200)):length-size;
+   let value=Math.max(min,Math.min(max,raw));
+   if(alt||!showGuides.checked)return Math.round(value);
+   const targets=[...guides[axis],...anchors(0,length)];
+   for(const other of draft){
+    if(other!==item)targets.push(...anchors(other[axis],other[axis==='x'?'w':'h']))
+   }
+   const rect=canvas.getBoundingClientRect();
+   let distance=5*length/(axis==='x'?rect.width:rect.height);
+   for(const target of targets){
+    for(const offset of offsets){
+     const candidate=Math.round(target-offset);
+     const delta=Math.abs(candidate-raw);
+     if(candidate>=min&&candidate<=max&&delta<distance){
+      distance=delta;
+      value=candidate;
+      aligned[axis]=target
+     }
+    }
+   }
+   return Math.round(value)
+  }
+  function startGuide(event,axis){
+   if(event.button!==0||drag||guideDrag)return;
+   const pos=position(event)[axis==='x'?0:1];
+   const list=guides[axis];
+   const index=list.findIndex(p=>Math.abs(p-pos)<=5);
+   if(index<0&&list.length>=64)return;
+   remember();
+   guideDrag={axis,index:index<0?list.length:index};
+   if(index<0)list.push(Math.round(pos));
+   event.currentTarget.setPointerCapture(event.pointerId);
+   event.preventDefault()
+  }
+  function moveGuide(event){
+   if(!guideDrag)return;
+   const {axis,index}=guideDrag;
+   const pos=position(event)[axis==='x'?0:1];
+   guides[axis][index]=Math.round(pos);
+   paint()
+  }
+  function endGuide(){
+   if(!guideDrag)return;
+   const {axis}=guideDrag;
+   guides[axis]=[...new Set(guides[axis].filter(p=>p>=0&&p<=axisSize(axis)))];
+   guideDrag=null;
+   paint()
+  }
+  for(const axis of ['x','y']){
+   const r=rulers[axis];
+   r.onpointerdown=e=>{
+    const pos=position(e)[axis==='x'?0:1];
+    const marker=guides[axis].some(p=>Math.abs(p-pos)<=5);
+    startGuide(e,marker?axis:axis==='x'?'y':'x')
+   };
+   r.onpointermove=moveGuide;
+   r.onlostpointercapture=endGuide
+  }
+  showGuides.onchange=()=>{
+   find('.legend-paper').classList.toggle('no-guides',!showGuides.checked);
+   paint()
+  };
   const history=[],redo=[];
   function trackInput(input){
    let changed=false;
@@ -107,17 +241,18 @@ window.LegendEditor = (() => {
     if(!changed){remember();changed=true}
    },true)
   }
-  const snapshot=()=>({items:structuredClone(draft),selected,enabled:use.checked});
+  const snapshot=()=>({items:structuredClone(draft),guides:structuredClone(guides),selected,enabled:use.checked});
   const undoButton=find('[data-undo]'),redoButton=find('[data-redo]');
   function syncHistory(){
    undoButton.disabled=!history.length;
    redoButton.disabled=!redo.length
   }
   function restore(from,to){
-   if(!from.length||drag||find('dialog[open]'))return;
+   if(!from.length||drag||guideDrag||find('dialog[open]'))return;
    to.push(snapshot());
    const old=from.pop();
    draft.splice(0,draft.length,...old.items);
+   guides=old.guides;
    use.checked=old.enabled;
    syncHistory();
    select(old.selected);
@@ -147,7 +282,9 @@ window.LegendEditor = (() => {
    if(history.length>35)history.shift()
   }
   function load(items){
-   remember();draft.splice(0,draft.length,...LegendBlocks.split(structuredClone(items)));use.checked=true;
+   remember();
+   guides=items===artwork?structuredClone(savedGuides):{x:[],y:[]};
+   draft.splice(0,draft.length,...LegendBlocks.split(structuredClone(items)));use.checked=true;
    select(draft.length-1);
    for(const a of draft)if(a.src)imageFor(a.src).decode().then(paint).catch(()=>{})
   }
@@ -271,6 +408,9 @@ window.LegendEditor = (() => {
    ctx.fillStyle='#fff';ctx.fillRect(0,0,width,H);
    draw(ctx,draft);
    const item=draft[selected];
+   if(showGuides.checked){
+    ruler("x");ruler("y");drawGuides(item)
+   }
    if(item){
     ctx.save();ctx.strokeStyle='#2365d8';ctx.lineWidth=1;ctx.setLineDash([4,3]);
     ctx.strokeRect(item.x-2,item.y-2,item.w+4,item.h+4);ctx.restore();ctx.fillStyle="#2365d8";ctx.fillRect(item.x+item.w-9,item.y+item.h-9,9,9);
@@ -293,7 +433,8 @@ window.LegendEditor = (() => {
    draft.forEach((value,i)=>{
     const button=document.createElement('button');
     button.type='button';
-    const name=value.type==='symbol' ? LegendBlocks.icons[value.shape] || labels.symbol : value.text || labels[value.type];
+    const name=value.type==='symbol' ? LegendBlocks.icons[value.shape] || labels.symbol :
+     ['text','scale'].includes(value.type) ? value.text : labels[value.type];
     button.append(document.createTextNode(name));
     button.title=name;
     if(value.type==='symbol'){
@@ -404,32 +545,43 @@ window.LegendEditor = (() => {
    return [(event.clientX-r.left)*width/r.width,(event.clientY-r.top)*canvas.height/r.height]
   }
   canvas.onpointerdown=event=>{
-   if(event.button!==0)return;
+   if(event.button!==0||guideDrag)return;
    const [x,y]=position(event);
    let i=draft.length-1;
    while(i>=0){const a=draft[i];if(x>=a.x&&x<=a.x+a.w&&y>=a.y&&y<=a.y+a.h)break;i--}
+   if(i<0&&showGuides.checked){
+    const axis=guides.x.some(p=>Math.abs(p-x)<=4)?'x':guides.y.some(p=>Math.abs(p-y)<=4)?'y':null;
+    if(axis){startGuide(event,axis);return}
+   }
    select(i);
    if(i>=0){const a=draft[i];drag=[x-a.x,y-a.y,x>a.x+a.w-13&&y>a.y+a.h-13];canvas.setPointerCapture(event.pointerId)}
   };
   canvas.onpointermove=event=>{
+   if(guideDrag){moveGuide(event);return}
    if(!drag)return;
    const [x,y]=position(event),item=draft[selected];
    if(!drag[3]){remember();drag[3]=true}
+   aligned={};
    if(drag[2]){
-    item.w=Math.max(1,Math.round(Math.min(width-item.x,x-item.x)));
-    item.h=Math.max(1,Math.round(Math.min(1200,y-item.y)));paint();return
+    item.w=snap('x',x,item,true,event.altKey)-item.x;
+    item.h=snap('y',y,item,true,event.altKey)-item.y
+   }else{
+    item.x=snap('x',x-drag[0],item,false,event.altKey);
+    item.y=snap('y',y-drag[1],item,false,event.altKey)
    }
-   item.x=Math.round(Math.max(0,Math.min(width-item.w,x-drag[0])));
-   item.y=Math.round(Math.max(0,Math.min(canvas.height-item.h,y-drag[1])));paint();
+   paint();
   };
-  canvas.onlostpointercapture=()=>{drag=null;select(selected)};
+  canvas.onlostpointercapture=()=>{
+   if(guideDrag){endGuide();return}
+   drag=null;aligned={};select(selected)
+  };
   dialog.querySelectorAll('[data-cancel]').forEach(button=>button.onclick=()=>dialog.close());
   find('[data-save]').onclick=()=>{
    if(fileInput.disabled)return;
-   const next={items:draft,enabled:use.checked&&draft.length>0};
+   const next={items:draft,guides,enabled:use.checked&&draft.length>0};
    try{localStorage.setItem(key,JSON.stringify(next))}
    catch{find('output').textContent='Недостаточно места. Удалите часть изображений.';return}
-   artwork=draft;enabled=next.enabled;changed=onSave;dialog.close();onSave()
+   artwork=draft;savedGuides=guides;enabled=next.enabled;changed=onSave;dialog.close();onSave()
   };
   dialog.addEventListener('close',()=>{closed=true;dialog.remove()});
   document.body.append(dialog);dialog.showModal();select(draft.length?0:-1);
