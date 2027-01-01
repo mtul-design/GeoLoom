@@ -3464,7 +3464,7 @@
     }
     on('#mapExportObjLegendDensity', 'change', () => { if (selected !== 'legend') return; objCfg('legend').density = $('#mapExportObjLegendDensity').value; saveState(); render(); syncObjectUI(); });
     on('#mapExportObjLegendTitleScale', 'input', () => { if (selected !== 'legend') return; const v = clamp(Number($('#mapExportObjLegendTitleScale').value) || 100, 70, 150); objCfg('legend').titleScale = v; $('#mapExportObjLegendTitleScaleOut').textContent = `${v}%`; render(); saveState(); syncObjectUI(); });
-    on('#mapExportLegendEditor', 'click', () => LegendEditor.open(render));
+    on('#mapExportLegendEditor', 'click', () => LegendEditor.open(render,currentLegendModel().sections,state.legendTitle!==false,snapshot?.canvas));
     LegendEditor.onImageReady(() => { if(dom.dialog.open)render(); });
     on('#mapExportLegendTitleToggle', 'change', () => { state.legendTitle = $('#mapExportLegendTitleToggle').checked; saveState(); render(); });
     on('#mapExportLegendItemsList', 'click', e => {

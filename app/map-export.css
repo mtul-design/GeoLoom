@@ -322,3 +322,17 @@
 .legend-art-stage{display:grid;place-items:start center;overflow:auto;background:#74777b;padding:12px}
 .legend-art-stage canvas{width:min(100%,480px);height:auto;touch-action:none;box-shadow:0 2px 12px #0005}
 @media(max-width:720px){.legend-art-body{grid-template-columns:minmax(0,1fr) 140px}.legend-art-tools{grid-column:1/-1;max-height:100px}}
+.legend-art-body button,.legend-studio button{padding:6px;border:1px solid var(--rule);border-radius:7px;background:var(--surface);color:var(--text);cursor:pointer}
+.legend-art-body button:hover,.legend-studio button:hover{background:#659fea33}
+.legend-art-body [data-sources],.legend-art-body [data-blocks]{border-bottom:1px solid var(--rule);padding:0 3px 8px;margin-bottom:8px}
+.legend-art-body [data-items]{padding:4px}
+.legend-art-body [data-items] button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.legend-art-properties label{font-size:13px}
+.legend-art-properties input{padding:4px;border-radius:4px;border:1px solid var(--rule)}
+.legend-icons,.legend-stop{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px}
+.legend-icons canvas{display:block;margin:auto;background:white;border-radius:4px}
+.legend-stop{grid-template-columns:1fr 1fr 30px}
+.legend-stop input{min-width:0}
+.legend-studio{background:var(--surface);color:var(--text);border:1px solid var(--rule);border-radius:12px}
+.legend-studio canvas{display:block;max-height:62vh;max-width:80vw;touch-action:none;cursor:crosshair;margin:10px auto}
+.legend-studio::backdrop{background:#0009}
