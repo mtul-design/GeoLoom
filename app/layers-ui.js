@@ -7,7 +7,7 @@
  const $ = (sel, root = document) => root.querySelector(sel);
  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
- const GROUP_ORDER = ['base','vector','basemaps','satellite','relief','earth','climate','weather','data','society','places','events'];
+ const GROUP_ORDER = ['base','world3d','vector','basemaps','satellite','relief','earth','climate','weather','data','society','places','events'];
  const DEFAULT_PINNED = ['satellite','osm','osmOverlay','city','line','water','contours','opentopo','worldcover','night',...weatherLayerIds];
  const LEGACY = new Set(['osmOverlay','city','line','water','contours','worldcover','night',...weatherLayerIds]);
  const ICON = {
@@ -123,9 +123,11 @@
  for (const id of ['satellite','osm','osmOverlay','city','line','water','contours','worldcover','night',...weatherLayerIds]) LAYERS.push({ id, ...BASE_META[id] });
  for (const [id, cfg] of Object.entries(OPEN_RASTERS)) LAYERS.push({ id, ...cfg });
  for (const [id, cfg] of Object.entries(OPEN_VECTORS)) LAYERS.push({ id, ...cfg });
+ LAYERS.push(...worldLayers);
  const LAYER_BY_ID = new Map(LAYERS.map((l) => [l.id, l]));
- const GROUPS = typeof OPEN_GROUPS !== 'undefined' ? OPEN_GROUPS : {};
+ const GROUPS = {...OPEN_GROUPS,world3d:{label:'3D-мир',desc:'Объёмные слои карты'}};
  const LIB_THEMES = [
+  { id: 'world3d', label: '3D-мир', icon: 'earth', groups: ['world3d'] },
   { id: 'maps', label: 'Карты и снимки', icon: 'base', groups: ['base', 'vector', 'basemaps', 'satellite'] },
   { id: 'nature', label: 'Рельеф и вода', icon: 'earth', groups: ['relief', 'earth'] },
   { id: 'climate-weather', label: 'Климат и погода', icon: 'weather', groups: ['climate', 'weather'] },
@@ -139,6 +141,7 @@
   { id: 'custom', label: 'Мои слои', icon: 'layers' }
  ];
  const CAT_DESC = {
+  world3d: 'Приблизьте район и наклоните карту. Здания и деревья требуют подключения к интернету.',
   all: 'Все доступные слои карты. Зелёная метка «Включён» и лёгкий зелёный фон карточки показывают слои, которые сейчас видны на карте; звезда закрепляет слой на панели.',
   active: 'Слои, которые сейчас включены и видны на карте. Переключатель в карточке выключает и снова включает слой.',
   pinned: 'Слои, закреплённые на панели «Карта и слои».',
@@ -179,6 +182,7 @@
    if (typeof input.onchange === 'function') input.onchange(); else applyLayers();
    return;
   }
+  if(id==='terrain'){toggleTerrain(on);return}
   preferences[id] = on;
   applyLayers();
  }
@@ -222,7 +226,7 @@
   if (typeof map !== 'undefined' && map.getLayer && map.getLayer(id)) map.setPaintProperty(id, 'raster-opacity', v / 100);
  }
  const defaults = ['night','worldcover',...Object.keys(OPEN_RASTERS),...weatherLayerIds,
-  'contours','water','line','osmOverlay','city',...Object.keys(OPEN_VECTORS)];
+  'contours','water','line','osmOverlay','city',...Object.keys(OPEN_VECTORS),'buildings3d','trees3d','places3d'];
  function stackLayers() {
   const layers = defaults.map(id => ({ ...LAYER_BY_ID.get(id), on: isLayerOn(id) }));
   const visible = new Set(rows.filter(isVisible).map(r => r.layerId));

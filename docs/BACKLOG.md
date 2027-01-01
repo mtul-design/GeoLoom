@@ -4,7 +4,7 @@
 
 **Публичный выпуск GeoLoom 1.0.8** · Ветка `main`, тег `v1.0.8`, коммит выпуска `06cc229`.
 
-Ярлыки на рабочем столе и в меню «Пуск» открывают `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\artifacts\GeoLoom-Legend-20270102\GeoLoom.exe`. Резервные копии — 1.0.7 в `GeoLoom-backup-before-RC1` и 1.0.8 RC1 в `artifacts\RC1-60b4026`.
+Ярлыки на рабочем столе и в меню «Пуск» открывают `W:\ВАЖНОЕ\AI projects\GeoLoom-optimization\GeoLoom\GeoLoom.exe`. Резервные копии — 1.0.7 в `GeoLoom-backup-before-RC1` и 1.0.8 RC1 в `artifacts\RC1-60b4026`.
 
 ## Возврат к предыдущим версиям
 

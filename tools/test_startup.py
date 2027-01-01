@@ -52,7 +52,8 @@ with sync_playwright() as pw:
         document.querySelectorAll('#layerBaseList .lui-base-card.on').length===1 &&
         [...document.querySelectorAll('#layerBaseList .layer-thumb img')].length===2 &&
         [...document.querySelectorAll('#layerBaseList .layer-thumb img')].every(img=>img.complete && img.naturalWidth>0) &&
-        document.querySelectorAll('#pinnedContent > .lui-qgroup').length===4
+        document.querySelectorAll('#pinnedContent > .lui-qgroup').length===5 &&
+        document.querySelectorAll('#pinnedContent [data-qgroup=world3d]').length===1
     """)
     page.evaluate("setSatelliteMode('sentinel')")
     page.wait_for_function("map.getLayoutProperty('overview','visibility')==='visible' && !map.getLayer('hdBase')")
