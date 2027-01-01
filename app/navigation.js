@@ -608,8 +608,13 @@ function terrainWheelLimit(p){
  const floor=cameraFloor(tr);
  const margin=diving&&floor.ground<0?diveMargin:cameraMargin;
  const vertical=Math.max(0,floor.height-floor.safe);
- if(!Number.isFinite(range)||range<=0)range=vertical+margin;
- const gap=Math.min(Math.max(0,range-margin),vertical);
+ // Only the downward component consumes clearance. Near the horizon the
+ // eye can travel forward even when it cannot descend any further.
+ const down=Math.max(0,Math.cos(tr.pitchInRadians));
+ const length=2*Math.PI*orbitEarthRadius*Math.cos(tr.center.lat*Math.PI/180)*tr.cameraToCenterDistance/tr.worldSize;
+ const available=down>1e-6?vertical/down:Infinity;
+ if(!Number.isFinite(range)||range<=0)range=Math.min(length,available)+margin;
+ const gap=Math.min(Math.max(0,range-margin),available);
  // Bound the entire pending wheel move to a fraction of the available
  // clearance. A rate reduction alone can still accumulate across events.
  const step=Math.min(.25,.25*gap/range);
@@ -617,6 +622,24 @@ function terrainWheelLimit(p){
  const exponent=Math.max(1.2,Math.min(1.4,Number(options.zoomExponent)||Number(defaultOptions.zoomExponent)));
  return {factor:Math.pow(gap/(gap+braking),exponent),advance:-Math.log2(1-step)}
 }
+// MapLibre 5.15 retargets a wheel animation at each notch. Carry its
+// velocity across notches and ease to rest within the original time window.
+const nativeWheelEase=map.scrollZoom._smoothOutEasing;
+let wheelMotion=null;
+map.scrollZoom._smoothOutEasing=function(duration){
+ if(!map.terrain){wheelMotion=null;return nativeWheelEase.call(this,duration)}
+ const start=this._lastWheelEventTime,delta=this._targetZoom-this._startZoom;
+ let slope=0;
+ if(wheelMotion&&delta){
+  const prev=wheelMotion,u=(start-prev.start)/prev.duration;
+  if(u>=0&&u<1){
+   const velocity=(1-u)*(6*u+prev.slope*(1-3*u))*prev.delta/prev.duration;
+   slope=Math.min(2,Math.max(0,velocity*duration/delta))
+  }
+ }
+ wheelMotion={start,delta,duration,slope};
+ return u=>u*u*(3-2*u)+slope*u*(1-u)*(1-u)
+};
 canvas.addEventListener('wheel',e=>{
  if(orbit||look){e.preventDefault();e.stopPropagation();return}
  if(mapLocked)return;

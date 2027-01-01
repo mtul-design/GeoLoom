@@ -111,6 +111,30 @@ def run(pw,port):
         return next
     }""")
     ev('void map.setMaxPitch(179.9)')
+    # Same zoom, mouse position and wheel notch, with open ground ahead.
+    # Compare real eye travel, not the zoom value or screen displacement.
+    ev("""()=>{
+        window.originalGround=GeoScene.elevation;
+        GeoScene.elevation=()=>0;
+        window.originalPoint=map.terrain.pointCoordinate;
+        map.terrain.pointCoordinate=()=>null;
+    }""")
+    distances=[]
+    for pitch in (0,78,90):
+        ev('pitch=>{map.jumpTo({zoom:14,pitch,bearing:0,elevation:70})}',pitch)
+        p.wait_for_timeout(800)
+        before=state()
+        p.mouse.move(480,270)
+        p.mouse.wheel(0,-120)
+        p.wait_for_timeout(900)
+        end=state()
+        distances.append(math.dist(before[4:],end[4:]))
+        print('wheel travel',pitch,distances[-1],flush=True)
+        p.wait_for_timeout(300)
+        assert math.dist(state()[4:],end[4:])<.05
+        assert ev('cameraAltitude()')>=69.99
+    ev('GeoScene.elevation=originalGround;map.terrain.pointCoordinate=originalPoint;footprint=null')
+    assert min(distances)>0 and max(distances)/min(distances)<1.07,distances
     for pitch,y in [(95.3,150),(95.3,430),(90,270),(107,150),(85,270)]:
         ev('pitch=>{map.jumpTo({zoom:9.7,pitch,bearing:91.8})}',pitch)
         p.wait_for_timeout(1200)
