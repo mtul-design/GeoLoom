@@ -374,3 +374,6 @@ def patch_camera_controls(path):
     path.write_bytes(data)
 
 patch_camera_controls(out/'maplibre-gl.js')
+
+from patch_slope import patch_slope
+patch_slope(out/'maplibre-gl.js')

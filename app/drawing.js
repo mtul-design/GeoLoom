@@ -103,6 +103,21 @@ function draw(){
   window.ImageOverlay?.syncObjects?.(visible);
   const features=[];
   for(const r of visible)drawingFeatures(r,features);
+  // Keep symbols and the 3D scene independent of draped geometry.
+  const areas=new Set(),paths=new Set();
+  for(const {properties:{role,layerId}} of features){
+   if(role==='area')areas.add(layerId);
+   if(role==='path')paths.add(layerId)
+  }
+  for(const [layerId,ids] of drawingLayers){
+   for(const id of ids){
+    const type=map.getLayer(id)?.type;
+    if(type!=='line'&&type!=='fill')continue;
+    const visible=(id==='path'||id.startsWith('path-')?paths:areas).has(layerId);
+    if((map.getLayoutProperty(id,'visibility')!=='none')!==visible)
+     map.setLayoutProperty(id,'visibility',visible?'visible':'none')
+   }
+  }
   source.setData({type:'FeatureCollection',features});
   const order=new Map(book.layers.map((l,i)=>[l.id,i]));
   const raised=visible.filter(r=>areaRow(r)&&(r.threeD||r.baseMode==='sea'||r.base)).sort((a,b)=>order.get(b.layerId)-order.get(a.layerId));

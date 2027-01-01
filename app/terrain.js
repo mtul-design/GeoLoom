@@ -465,6 +465,47 @@ function restoreTerrain(){
  lightActive=!!map.getLayer('sunlight');
  setTerrainLightVisible(true)
 }
+function makeRttSelector(){
+ let previous=new Set();
+ return (renderer,layers)=>{
+  const source=layers.includes('hd')?'hd':layers.includes('satellite')?'satellite':null;
+  const total=renderer._renderableTiles.length;
+  if(!source&&renderer._renderableLayerIds.some(id=>id==='hd'||id==='satellite'))return;
+  if(!source||map.getZoom()<11||map.getPitch()<45||total>32||options.graphicsQuality==='low'){
+   previous.clear();return
+  }
+  if(activeTiles>2&&!previous.size)return;
+  const coords=renderer._coordsAscending[source];
+  const candidates=[];
+  for(const {tileID} of renderer._renderableTiles){
+   const {z}=tileID.canonical;
+   const images=coords?.[tileID.key];
+   if(!images?.some(id=>id.canonical.z>=z+2))continue;
+   const {span,area}=screenFootprint(tileID.canonical);
+   if(span<512||!area)continue;
+   const pressure=images.some(id=>id.canonical.z>=z+3)?2:1;
+   // Long projected edges near the eye must not dominate screen area.
+   const score=area*pressure*Math.min(1.5,span/512)*(previous.has(tileID.key)?1.15:1);
+   candidates.push({key:tileID.key,score})
+  }
+  candidates.sort((a,b)=>b.score-a.score);
+  // Avoid pushing a previously cacheable view over the batch boundary.
+  const count=3;
+  // During a gesture reuse resident slots. Grow by at most one per frame
+  // as imagery arrives, then finish the selection on the last loaded frame.
+  const moving=map.isMoving()&&graphicsPreset().ringMotion;
+  const allowance=moving?0:activeTiles>0?1:count;
+  let additions=0;
+  const chosen=new Set();
+  for(const candidate of candidates){
+   if(chosen.size===count)break;
+   if(!previous.has(candidate.key)&&++additions>allowance)continue;
+   chosen.add(candidate.key)
+  }
+  previous=chosen;
+  return previous
+ }
+}
 function configureTerrain(){
  // The pinned MapLibre patch reads this before constructing the RTT pool.
  map.getSource('heightmap').geoLoomRttSize=terrainTextureSize();
@@ -474,6 +515,7 @@ function configureTerrain(){
  map.setTerrain({source:'heightmap',exaggeration:1});
  // Limit the terrain grid subdivisions per edge according to graphics quality.
  const terrain=map.terrain;
+ terrain.geoSelectRtt=makeRttSelector();
  terrain.meshSize=graphicsPreset().terrainMesh;
  terrain.geoGrid=id=>terrainGrid(terrain,id);
  terrain.geoVisibility=terrainVisibility(terrain)

@@ -358,6 +358,66 @@ function viewLod(zoom,distance,height,centerDistance,fov){
  // Preserve strict preset ordering for diagnostics; MapLibre still rounds to level.
  return level+bias*.01
 }
+// Project a 3x3 lattice using the resident DEM. Ignore edges outside the
+// viewport and clamp near-plane outliers before comparing texel density.
+const footprints=new Map();
+const projectedNodes=new Map();
+function clearFootprints(){footprints.clear();projectedNodes.clear()}
+map.on('sourcedata',e=>{if(e.sourceId==='heightmap')clearFootprints()});
+map.on('terrain',clearFootprints);
+map.on('resize',clearFootprints);
+let footprintElevation;
+function checkProjectionHeight(){
+ const h=map.transform.elevation;
+ if(h!==footprintElevation){footprintElevation=h;clearFootprints()}
+}
+map.on('move',clearFootprints);
+function screenFootprint({x,y,z}){
+ checkProjectionHeight();
+ const key=z+'/'+x+'/'+y;
+ if(footprints.has(key))return footprints.get(key);
+ const n=2**z,t=map.transform,w=t.width,h=t.height;
+ const points=[];
+ let span=0,area=0;
+ for(let j=0;j<=2;j++)for(let i=0;i<=2;i++){
+  // Dyadic coordinates coincide exactly across neighbours and LODs.
+  const u=(x+i*.5)/n,v=(y+j*.5)/n,node=u+','+v;
+  let p=projectedNodes.get(node);
+  if(!p){
+   p=t.locationToScreenPoint(new maplibregl.MercatorCoordinate(u,v).toLngLat(),map.terrain);
+   if(projectedNodes.size<8192)projectedNodes.set(node,p)
+  }
+  points.push(p);
+  if(!i||!j)continue;
+  const a=points.at(-2),b=points.at(-4),c=points.at(-5);
+  const left=Math.max(0,Math.min(a.x,b.x,c.x,p.x)),right=Math.min(w,Math.max(a.x,b.x,c.x,p.x));
+  const top=Math.max(0,Math.min(a.y,b.y,c.y,p.y)),bottom=Math.min(h,Math.max(a.y,b.y,c.y,p.y));
+  if(!(right>left&&bottom>top))continue;
+  const edge=Math.max(a.dist(p),b.dist(p),c.dist(a),c.dist(b));
+  if(edge>4*Math.max(w,h))continue;
+  span=Math.max(span,2*edge);
+  area+=(right-left)*(bottom-top)
+ }
+ const result={span,area:Math.min(w*h,area)};
+ if(footprints.size<2048)footprints.set(key,result);
+ return result
+}
+// MapLibre starts only a subset of the image protocols at once. Rank the
+// mixed-zoom cover before that throttle, in a common Mercator coordinate space.
+function prioritizeSlope(ids){
+ if(!map.terrain||map.getZoom()<12||map.getPitch()<50||options.graphicsQuality==='low'||ids.length<2)return;
+ checkProjectionHeight();
+ const p=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),scale=map.transform.worldSize/map.transform.width;
+ const scores=new Map();
+ for(const id of ids){
+  const {x,y,z}=id.canonical,n=2**z,dx=Math.abs((x+.5)/n-p.x);
+  const distance=Math.hypot(Math.max(0,Math.min(dx,1-dx)-.5/n),Math.max(0,Math.abs((y+.5)/n-p.y)-.5/n));
+  const projected=footprints.get(z+'/'+x+'/'+y)??footprints.get((z-1)+'/'+(x>>1)+'/'+(y>>1));
+  const benefit=projected?Math.min(1,projected.area/65536):0;
+  scores.set(id,distance*scale/(1+benefit))
+ }
+ ids.sort((a,b)=>scores.get(a)-scores.get(b))
+}
 function esriLod(zoom,distance,height,centerDistance,fov){
  const level=viewLod(zoom,distance,height,centerDistance,fov);
  if(centerDistance<=0)return level;
@@ -1305,6 +1365,7 @@ function configureRasterLod(id){
   return (fast||frameMs>35)&&d>c*(fast?.32:1)?level-1:level
  };
  if(id==='hd')source.calculateTileZoom=esriLod
+ if(id==='hd'||id==='satellite')source.geoLoomPrioritize=prioritizeSlope
 }
 function raster(id,active){
  const config=providers[id];
