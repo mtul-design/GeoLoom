@@ -52,16 +52,24 @@ function depthTriangle(buffer,a,b,c){
 function terrainDepthPyramid(){
  const m=map.transform.currentTransform?._globeViewProjMatrixNoCorrection;
  if(!m||!map.terrain)return null;
- const buffer=new Float32Array(4096).fill(Infinity),levels=[buffer];
+ const buffer=new Float32Array(4096).fill(Infinity),levels=[buffer],rows=new Map();
  for(const {tileID} of map.terrain.tileManager.getRenderableTiles().slice(0,64)){
   if(!map.terrain.tileManager.getSourceTile(tileID,true)?.dem)continue;
   const {z,x,y}=tileID.canonical,n=2**z,points=[];
-  for(let j=0;j<=4;j++)for(let i=0;i<=4;i++){
-   const k=points.length;
-   points.push(depthPoint(m,(x+i/4)/n,(y+j/4)/n));
-   if(!i||!j)continue;
-   depthTriangle(buffer,points[k-6],points[k-5],points[k]);
-   depthTriangle(buffer,points[k-6],points[k],points[k-1])
+  // Adjacent tiles share edge samples. Keep only exact Mercator coordinates
+  // from this pass, including points behind the eye (null).
+  for(let j=0;j<=4;j++){
+   const v=(y+j/4)/n;
+   if(!rows.has(v))rows.set(v,new Map());
+   const row=rows.get(v);
+   for(let i=0;i<=4;i++){
+    const u=(x+i/4)/n,k=points.length;
+    if(!row.has(u))row.set(u,depthPoint(m,u,v));
+    points.push(row.get(u));
+    if(!i||!j)continue;
+    depthTriangle(buffer,points[k-6],points[k-5],points[k]);
+    depthTriangle(buffer,points[k-6],points[k],points[k-1])
+   }
   }
  }
  for(let w=32;w>=1;w>>=1){
@@ -89,7 +97,7 @@ map.on('sourcedata',e=>{
  if(e.sourceId!=='heightmap'||depthTimer||map.getPitch()<35)return;
  depthTimer=setTimeout(()=>{
   depthTimer=0;
-  if(map.isMoving()||map.getPitch()<35||!map.terrain)return;
+  if(map.isMoving()||map.getPitch()<35||!map.terrain||!demQueue.some(job=>job.priority==='auto'))return;
   terrainDepth=terrainDepthPyramid();
   for(const job of demQueue){
    if(job.priority!=='auto'||!terrainBehindRidge(job.z,job.x,job.y))continue;
@@ -189,9 +197,6 @@ function trimDemSamples(){
   sampleBytes-=demSamples.get(first).data.byteLength;demSamples.delete(first)
  }
 }
-// WCS returns signed mean depth in metres. Its grid is geographic, north
-// first, and the server snaps requested corners to its native pixel grid.
-function marineLat(y){return Math.atan(Math.sinh(Math.PI*(1-2*y)))*180/Math.PI}
 function marineRequest(z,x,y){
  const n=2**z;
  const w=Math.max(-70.5,x/n*360-180),e=Math.min(43,(x+1)/n*360-180);
@@ -202,45 +207,31 @@ function marineRequest(z,x,y){
   '&subset=Long('+w.toFixed(7)+','+e.toFixed(7)+')&subset=Lat('+b.toFixed(7)+','+t.toFixed(7)+')'+
   '&scaleSize=i('+size(e-w)+'),j('+size(t-b)+')&format=text/plain'
 }
-function parseMarineGrid(text){
- const parts=text.split(/Band 0:\s*/);
- const bounds=parts[0].match(/GeneralBounds\[\(([-.\deE+]+),\s*([-.\deE+]+)\),\s*\(([-.\deE+]+),\s*([-.\deE+]+)\)\]/);
- if(!bounds||parts.length!==2)throw Error('EMODnet WCS');
- const [w,b,e,t]=bounds.slice(1).map(Number);
- const rows=parts[1].trim().split(/\r?\n/),h=rows.length;
- const width=rows[0].trim().split(/\s+/).length;
- if(h>260||width>260||!(w<e&&b<t&&w>=-71&&e<=44&&b>=10&&t<=90))throw Error('EMODnet bounds');
- const data=new Float32Array(h*width);
- for(let j=0;j<h;j++){
-  const row=rows[j].trim().split(/\s+/);
-  if(row.length!==width)throw Error('EMODnet row');
-  for(let i=0;i<width;i++)data[j*width+i]=Number(row[i])
- }
- return {w,b,e,t,width,h,data}
+// Clone the input so a worker failure or cancellation leaves the original
+// DEM intact. Transfer the merged pixels back only once the grid is valid.
+let marineWorker,marineSequence=0;
+const marineReplies=new Map();
+function disableMarineWorker(){
+ marineWorker?.terminate();marineWorker=null;
+ for(const finish of marineReplies.values())finish(null)
 }
-function mergeMarine(img,z,x,y,grid){
- const {w,b,e,t,width,h,data}=grid,n=2**z,d=img.data;
- let changed=0;
- for(let j=0;j<img.height;j++){
-  const lat=marineLat((y+(j+.5)/img.height)/n);
-  if(lat<b-.00053||lat>t+.00053)continue;
-  const v=Math.max(0,Math.min(h-1,(t-lat)*h/(t-b)-.5)),r=Math.floor(v),fy=v-r;
-  for(let i=0;i<img.width;i++){
-   const k=4*(j*img.width+i);
-   if(d[k]>128||d[k]===128&&(d[k+1]||d[k+2]))continue;
-   const lon=(x+(i+.5)/img.width)/n*360-180;
-   if(lon<w-.00053||lon>e+.00053)continue;
-   const u=Math.max(0,Math.min(width-1,(lon-w)*width/(e-w)-.5)),c=Math.floor(u),fx=u-c;
-   const a=r*width+c,l=Math.min(r+1,h-1)*width+c,dx=Number(c+1<width);
-   const north=data[a]*(1-fx)+data[a+dx]*fx,south=data[l]*(1-fx)+data[l+dx]*fx;
-   let depth=north*(1-fy)+south*fy;
-   if(!Number.isFinite(depth))depth=data[Math.round(v)*width+Math.round(u)];
-   if(!(depth<0&&depth>=-11500))continue;
-   const code=Math.round((32768+depth)*256);
-   d[k]=code>>16;d[k+1]=(code>>8)&255;d[k+2]=code&255;changed++
-  }
+function processMarine(img,z,x,y,text){
+ if(marineWorker===undefined){
+  try{
+   const worker=marineWorker=new Worker('marine-worker.js?v=1');
+   worker.onmessage=({data})=>marineReplies.get(data.id)?.(data);
+   worker.onerror=worker.onmessageerror=disableMarineWorker
+  }catch{disableMarineWorker()}
  }
- return changed
+ if(!marineWorker)return null;
+ return new Promise(resolve=>{
+  const id=++marineSequence,timer=setTimeout(disableMarineWorker,6000);
+  marineReplies.set(id,result=>{
+   clearTimeout(timer);marineReplies.delete(id);resolve(result)
+  });
+  try{marineWorker.postMessage({id,img,z,x,y,text})}
+  catch{disableMarineWorker()}
+ })
 }
 const marineQueue=[];
 let marineActive=0;
@@ -272,8 +263,16 @@ function marineDepth(img,z,x,y,job){
     if((bytes+=value.length)>2000000){await reader.cancel();return false}
     text+=decoder.decode(value,{stream:true})
    }
-   const grid=parseMarineGrid(text+decoder.decode());
-   img.marineSamples=mergeMarine(img,z,x,y,grid);
+   signal.throwIfAborted();
+   text+=decoder.decode();
+   const result=await processMarine(img,z,x,y,text);
+   signal.throwIfAborted();
+   if(!result){
+    img.marineSamples=mergeMarine(img,z,x,y,parseMarineGrid(text));
+    return true
+   }
+   if(result.invalid||result.pixels?.length!==img.data.length)return false;
+   img.data.set(result.pixels);img.marineSamples=result.samples;
    return true
   }});
   marineQueue.sort((a,b)=>demRank(a.job.priority)-demRank(b.job.priority));drainMarine()
@@ -530,6 +529,17 @@ function terrainVisibility(terrain){
   }
  }
 }
+// In the pinned MapLibre globe transform the public cameraPosition getter
+// allocates a fresh vector. Reuse only the altitude for identical eye XYZ.
+let meshEye;
+function meshAltitude(tr){
+ const p=tr.isGlobeRendering&&tr.currentTransform?._cameraPosition;
+ if(!p)return cameraAltitude();
+ if(!meshEye||p[0]!==meshEye.x||p[1]!==meshEye.y||p[2]!==meshEye.z){
+  meshEye={x:p[0],y:p[1],z:p[2],height:cameraAltitude()}
+ }
+ return meshEye.height
+}
 // Bound projected height error by the entire DEM range plus globe sagitta.
 // Never simplify missing data, polar caps, or the user's export mesh.
 function terrainGrid(terrain,id){
@@ -541,7 +551,7 @@ function terrainGrid(terrain,id){
  const width=2*Math.PI*R/n/Math.cosh(Math.PI*(1-2*(y+(y<n/2?1:0))/n));
  const size=Math.max(8,Math.ceil(full/2));
  const span=(dem.max-dem.min)*terrain.exaggeration+width*width/(4*R*size*size);
- const distance=cameraAltitude()-dem.max*terrain.exaggeration;
+ const distance=meshAltitude(tr)-dem.max*terrain.exaggeration;
  return distance>0&&span*tr.cameraToCenterDistance*devicePixelRatio<.65*distance?size:full
 }
 function switchDem(){
@@ -587,6 +597,8 @@ function syncTerrainLight(){
 // Hillshade stays visible while tilting so relief detail does not disappear
 // during a gesture.
 map.on('webglcontextlost',()=>{
+ clearTimeout(depthTimer);depthTimer=0;terrainDepth=null;
+ map.terrain?.geoVisibility?.clear();
  clearTimeout(terrainErrorTimer);
  clearTimeout(terrainRetryTimer);terrainRetryTimer=0;
  cancelPanMotion();cursorRequest?.abort()

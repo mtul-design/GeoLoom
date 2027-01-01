@@ -15,7 +15,8 @@ let logInLog=false,logHostFlushed=false,logUiBound=false,logMapBound=false,logFe
 function perfZero(){
  return {
   frames:{total:0,over50:0,p95:0,frameMs:16},
-  queue:{enqueued:0,started:0,completed:0,failed:0,aborted:0,waitTotalMs:0,waitSamples:0,networkTotalMs:0,networkSamples:0,active:0,queued:0,maxActive:0,high:0,auto:0,low:0},
+  queue:{enqueued:0,started:0,completed:0,failed:0,aborted:0,abortedActive:0,abortedBeforeStart:0,
+   waitTotalMs:0,waitSamples:0,networkTotalMs:0,networkSamples:0,active:0,queued:0,maxActive:0,high:0,auto:0,low:0},
   cache:{reserveHits:0,reserveMisses:0,hdReserveHits:0,hdReserveMisses:0,demHits:0,demMisses:0,idbHits:0,idbMisses:0,reserveBytes:0,hdReserveBytes:0,reserveLimitBytes:0,hdReserveLimitBytes:0,reserveEvictions:0,hdReserveEvictions:0,demSampleBytes:0,demSampleLimitBytes:16*1024*1024},
   prefetch:{stored:0,consumed:0,forecastStored:0,forecastConsumed:0,aborted:0,passes:0,active:0},
   dem:{requests:0,hits:0,misses:0,aborted:0,decodeMs:0,decodeCount:0,active:0,queued:0,maxActive:0,high:0,auto:0,low:0},

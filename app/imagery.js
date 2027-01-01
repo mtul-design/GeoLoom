@@ -752,21 +752,20 @@ async function warmNearby(target=null,allowMoving=false){
  }
  if(warmed&&typeof logEvent==='function')logEvent('debug','cache',(mode==='forecast'?'Прогнозная предзагрузка ':'Фоновая предзагрузка ')+(id==='hd'?'Esri':'Sentinel'),{source:id,mode,candidates:candidates.length,ancestors:ancestors.length,stored:warmed,reserve:id==='hd'?hdReserve.size:reserve.size,bytes:id==='hd'?hdReserveBytes:reserveBytes})
 }
-const NET_SAMPLE_WINDOW=8,NET_SLOW_ON=200,NET_SLOW_OFF=160,NET_MIN_SAMPLES=6;
+const NET_SAMPLE_WINDOW=8,NET_SLOW_ON=200,NET_SLOW_OFF=160,NET_MIN_SAMPLES=6,NET_STALE_MS=5000;
 let networkSlow=false,rasterNetMs=0,demNetMs=0,networkSamples=0;
-const netRasterSamples=[],netDemSamples=[],netAllSamples=[];
+const netRaster={samples:[],last:0,slow:false},netDem={samples:[],last:0,slow:false};
 function netMedian(list){
  const a=[...list].sort((x,y)=>x-y);
  return a.length?a[Math.floor((a.length-1)/2)]:0
 }
-function pushNetSample(list,ms){list.push(ms);if(list.length>NET_SAMPLE_WINDOW)list.shift()}
 function networkSnapshot(){
  const c=connectionInfo();
  return {rasterMs:+rasterNetMs.toFixed(1),demMs:+demNetMs.toFixed(1),samples:networkSamples,slow:networkSlow,speculativeAllowed:isSpeculationAllowed(),effectiveType:c.effectiveType,saveData:c.saveData}
 }
 function resetNetworkState(){
  networkSlow=false;rasterNetMs=0;demNetMs=0;networkSamples=0;
- netRasterSamples.length=0;netDemSamples.length=0;netAllSamples.length=0
+ for(const source of [netRaster,netDem]){source.samples.length=0;source.slow=false;source.last=0}
 }
 function onNetworkSlowChange(slow){
  if(slow){stopWarmup();stopForecast();esriWarmAbort?.abort()}
@@ -776,12 +775,21 @@ function onNetworkSlowChange(slow){
 function recordNetworkSample(kind,ms){
  if(!Number.isFinite(ms)||ms<=0)return;
  networkSamples++;
- pushNetSample(netAllSamples,ms);
- if(kind==='dem'){pushNetSample(netDemSamples,ms);demNetMs=netMedian(netDemSamples)}
- else{pushNetSample(netRasterSamples,ms);rasterNetMs=netMedian(netRasterSamples)}
- const med=netMedian(netAllSamples);
- if(!networkSlow&&networkSamples>=NET_MIN_SAMPLES&&med>NET_SLOW_ON){networkSlow=true;onNetworkSlowChange(true)}
- else if(networkSlow&&networkSamples>=NET_MIN_SAMPLES&&med<NET_SLOW_OFF){networkSlow=false;onNetworkSlowChange(false)}
+ // A burst of fast raster responses must not mask a congested DEM (or vice versa).
+ const now=performance.now(),source=kind==='dem'?netDem:netRaster;
+ for(const s of [netRaster,netDem])if(s.samples.length&&now-s.last>NET_STALE_MS){
+  s.samples.length=0;s.slow=false;
+  if(s===netDem)demNetMs=0;else rasterNetMs=0
+ }
+ source.last=now;
+ const samples=source.samples;
+ samples.push(ms);if(samples.length>NET_SAMPLE_WINDOW)samples.shift();
+ if(kind==='dem')demNetMs=netMedian(samples);else rasterNetMs=netMedian(samples);
+ let votes=0;
+ for(const t of samples)if(source.slow?t<NET_SLOW_OFF:t>NET_SLOW_ON)votes++;
+ if(votes>=NET_MIN_SAMPLES)source.slow=!source.slow;
+ const slow=netRaster.slow||netDem.slow;
+ if(slow!==networkSlow){networkSlow=slow;onNetworkSlowChange(slow)}
 }
 function tileFetchLimit(){return networkSlow?16:(ringZoom&&frameMs>45?16:24)}
 document.addEventListener('visibilitychange',()=>{
@@ -796,9 +804,11 @@ try{
 }catch{}
 // MapLibre decides which tiles cover the view. Rank network work from
 // both providers together; keep speculative work out of the visible queue.
-const tileQueue=[];
+const tileQueue=[],deferredTiles=new Set();
 let activeTiles=0,frameMs=16,lastFrame=0;
 map.on('render',()=>{
+ // After MapLibre prunes stale tiles, release the surviving edges immediately.
+ if(!ringZoom&&deferredTiles.size)for(const job of deferredTiles)job.enqueue();
  const now=performance.now(),dt=now-lastFrame;lastFrame=now;
  if(dt>0&&dt<500){perfFrame(dt);if(map.isMoving()&&dt<200)frameMs=.8*frameMs+.2*dt}
 });
@@ -863,26 +873,37 @@ function queueTile(url,key,signal,priority,owner){
  return new Promise((resolve,reject)=>{
   const job={url,key,signal,priority:p,rank,resolve,reject,started:false,abortCounted:false};
   if(owner){owner.request=job;job.transient=owner.transient}
-  job.countAbort=()=>{if(!job.abortCounted){job.abortCounted=true;perfInc('queue','aborted')}};
+  job.countAbort=()=>{
+   if(job.abortCounted)return;
+   job.abortCounted=true;perfInc('queue','aborted');
+   perfInc('queue',job.started?'abortedActive':'abortedBeforeStart')
+  };
   job.cancel=()=>{
+   if(deferredTiles.delete(job))clearTimeout(job.timer);
    const i=tileQueue.indexOf(job);
    if(i>=0){tileQueue.splice(i,1);perfInc('queue',job.priority,-1)}
    if(!job.started)job.countAbort();
    reject(signal.reason)
   };
+  if(signal.aborted){job.cancel();return}
   signal.addEventListener('abort',job.cancel,{once:true});
-  function enqueue(){
+  job.enqueue=()=>{
+   if(deferredTiles.delete(job))clearTimeout(job.timer);
    if(!signal.aborted){
     job.enqueuedAt=performance.now();tileQueue.push(job);
     perfInc('queue','enqueued');perfInc('queue',job.priority);scheduleTileDrain()
    }
   }
-  // Let fast fly-through tiles expire before they consume a connection.
-  if(ringZoom&&Math.abs(zoomSpeed)>2&&rank>1.5&&p==='auto'){
-   const timer=setTimeout(enqueue,Math.min(220,Math.round(45*Math.abs(zoomSpeed))));
-   signal.addEventListener('abort',()=>clearTimeout(timer),{once:true})
+  // Use physical tile distance here, not the queue's low-zoom rank discount.
+  // If a measured raster fetch outlasts an entire zoom level, let MapLibre
+ // prune intermediate neighbours too. Never hold the focus or exports.
+ const speed=Math.abs(zoomSpeed);
+ const outpaced=netRaster.slow&&rasterNetMs*speed>1000;
+ if(ringZoom&&speed>2&&!focus&&(distance>1.5||outpaced)&&p==='auto'&&!job.transient){
+   deferredTiles.add(job);
+   job.timer=setTimeout(job.enqueue,Math.min(220,Math.round(60*speed)))
   }
-  else enqueue()
+  else job.enqueue()
  })
 }
 // Share compressed bytes, never the transferable buffer given to MapLibre.
@@ -895,14 +916,15 @@ async function readTile(key,signal,priority,eox,origin,meta){
  if(!eox){if(ready)consumePrefetch('hd',key);perfInc('cache',ready?'hdReserveHits':'hdReserveMisses')}
  if(ready)return ready.slice(0);
  let job=pending.get(key);
- if(job&&priority!=='low')job.priority=priority;
+ if(job&&(priority==='high'||job.priority==='low'))job.priority=priority;
  const queued=job?.request;
- if(queued&&!queued.started&&queued.priority==='low'&&priority!=='low'){
-  perfInc('queue','low',-1);
-  queued.priority=priority==='high'?'high':'auto';
-  queued.rank=queued.priority==='high'?-1:tileDistance(...key.split('/').map(Number));
-  perfInc('queue',queued.priority);
-  drainTiles()
+ if(queued&&!queued.started&&queued.priority!==job.priority){
+  const deferred=deferredTiles.has(queued);
+  if(!deferred)perfInc('queue',queued.priority,-1);
+  queued.priority=job.priority;
+  queued.rank=queued.priority==='high'?Math.min(-1,queued.rank):tileDistance(...key.split('/').map(Number));
+  if(deferred)queued.enqueue();
+  else{perfInc('queue',queued.priority);scheduleTileDrain()}
  }
  if(!job){
   if(meta)meta.newJob=true;
@@ -987,7 +1009,7 @@ map.on('zoom',()=>{
  lastZoomTime=now;
  const direction=Math.sign(zoom-previous);
  if(zoom===previous)return;
- if(document.hidden||connectionsConstrained()){stopForecast();return}
+ if(!isSpeculationAllowed()){stopForecast();return}
  const preset=graphicsPreset(),detail=detailShift(),maxLevel=(preset.maxLevel??16)+Math.max(0,detail),tileZoom=zoom+Math.log2(512/(id==='hd'?hdTileSize():preset.restTileSize));
  const z=Math.min(Math.round(maxLevel),providers[id].maxzoom,Math.round(tileZoom+preset.lodBias+detail)+direction);
  if(id==='satellite'&&z<ONLINE_MIN_ZOOM)return;

@@ -31,6 +31,8 @@
  };
  check();
  send({renderer,ready,firstAfterScripts:await first,baseAndHeight:performance.now(),
+  startupLongestTask:long.reduce((peak,ms)=>Math.max(peak,ms),0),
+  startupOver100:long.filter(ms=>ms>100).length,
   dpr:devicePixelRatio,w:canvas.width,h:canvas.height,objects:rows.length,
   air:options.airQuality,clouds:preferences.cloudMode,mesh:map.terrain.meshSize,
   height:map.queryTerrainElevation(center),stats:perfSnapshot()});

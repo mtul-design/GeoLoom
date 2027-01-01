@@ -19,14 +19,18 @@ def run(browser, url):
       await repaint();
       await repaint();
     }""")
-    assert ev("""() => {
-      const old=activeTiles, key='14/8160/5412';
+    assert ev("""async () => {
+      const key='14/8160/5412';
+      await cacheGet(key);
+      const old=activeTiles;
       activeTiles=tileFetchLimit()+2;
       const bg=new AbortController(), visible=new AbortController();
       try {
         readHD(key,bg.signal,'low').catch(()=>{});
         readHD(key,visible.signal,'auto').catch(()=>{});
         bg.abort();
+        // readHD resolves the asynchronous disk lookup before entering the queue.
+        await Promise.resolve();
         const jobs=tileQueue.filter(j=>j.key===key);
         return jobs.length===1 && jobs[0].priority==='auto' && jobs[0].rank===tileDistance(14,8160,5412);
       } finally {visible.abort();activeTiles=old}

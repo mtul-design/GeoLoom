@@ -22,15 +22,27 @@ function loadNaturalEarth(id){
  const job=(async()=>{
   await neIdle();
   const url=new URL('data/'+(neFiles[id]||id)+'.json',location.href).href;
-  // Only place search needs a JS copy. Let MapLibre workers fetch and
-  // index the other collections without cloning them through the UI.
-  if(id!=='cities'&&location.protocol!=='file:')return map.getSource(id).setData(url,true);
+  // The local WebView origin lets the map worker read the original GeoJSON
+  // independently of the search index. Keep only the URL in the map style.
+  const localWorker=location.protocol!=='file:';
+  if(localWorker){
+   const source=map.getSource(id);
+   if(id!=='cities')return source.setData(url,true);
+   source.setData(url)
+  }
   const res=await fetch(url);
   if(!res.ok)throw Error('Данные '+id+' HTTP '+res.status);
-  const text=await res.text();
-  await neIdle();
-  const data=JSON.parse(text);
-  if(id==='cities'){citiesData=data;indexPlaces(data.features);if($('search').value.trim().length>=2)$('search').oninput()}
+  let data;
+  if(id==='cities'){
+   data=await indexPlaces(res);
+   if($('search').value.trim().length>=2)$('search').oninput();
+   if(localWorker)return data;
+   await neIdle()
+  }else{
+   const text=await res.text();
+   await neIdle();
+   data=JSON.parse(text)
+  }
   const source=map.getSource(id);
   if(source)source.setData(data);
   return data
@@ -344,25 +356,56 @@ function show(ids,b){for(const id of ids)map.setLayoutProperty(id,'visibility',b
 $('world').onclick=()=>map.flyTo({...home,duration:1300});
 const placeKey=s=>s.toLowerCase().replaceAll('ё','е').replace(/[\s.\-‐‑–—'’]+/gu,'');
 let placeNames=[],placeAliases=[];
-const nameLengths=new Map(),placePairs=new Map();
-function indexPlaces(features){
- placeNames=features.map(f=>placeKey(f.properties.title));
- placeAliases=[];nameLengths.clear();placePairs.clear();
- for(let i=0;i<placeNames.length;i++){
-  const n=placeNames[i].length;
-  if(!nameLengths.has(n))nameLengths.set(n,[]);
-  nameLengths.get(n).push(i);
-  for(let j=1;j<n;j++){
-   const pair=placeNames[i].slice(j-1,j+1);
-   if(!placePairs.has(pair))placePairs.set(pair,[]);
-   const list=placePairs.get(pair);
-   if(list.at(-1)!==i)list.push(i)
+let nameLengths=new Map(),placePairs=new Map();
+function* placeBatches(bytes){
+ // prepare_places.py emits compact, sorted Point features. Cut only at a
+ // feature boundary (quotes in titles are escaped), even across UTF-8 reads.
+ const decoder=new TextDecoder('utf-8',{fatal:true});
+ const header='{"type":"FeatureCollection","features":[',chunk=64*1024;
+ let pending='';
+ for(let offset=0;offset<bytes.length;offset+=chunk){
+  const more=offset+chunk<bytes.length;
+  pending+=decoder.decode(bytes.subarray(offset,offset+chunk),{stream:more});
+  const end=more?pending.lastIndexOf(',{"type":"Feature",'):pending.length;
+  if(end<0)throw new SyntaxError('Некорректный формат каталога мест');
+  const batch=JSON.parse(pending.slice(0,end)+(more?']}':''));
+  if(more)pending=header+pending.slice(end+1);
+  if(batch.type!=='FeatureCollection'||!Array.isArray(batch.features))throw new SyntaxError('Некорректный формат каталога мест');
+  yield batch.features
+ }
+}
+async function indexPlaces(response){
+ const bytes=new Uint8Array(await response.arrayBuffer());
+ const features=[],names=[],aliases=[],lengths=new Map(),pairs=new Map();
+ let deadline=performance.now()+4;
+ for(const batch of placeBatches(bytes)){
+  for(const feature of batch){
+   const i=features.length;
+   features.push(feature);
+   const title=feature.properties.title,short=title.replace(/^(озеро|река|гора|остров|море) /i,'');
+   if(short!==title)aliases.push({name:placeKey(short),i});
+   const name=placeKey(title),n=name.length;
+   names.push(name);
+   if(!lengths.has(n))lengths.set(n,[]);
+   lengths.get(n).push(i);
+   for(let j=1;j<n;j++){
+    const pair=name.slice(j-1,j+1);
+    let list=pairs.get(pair);
+    if(!list)pairs.set(pair,list=[]);
+    if(list[list.length-1]!==i)list.push(i)
+   }
+  }
+  if(performance.now()>=deadline){
+   await (globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0)));
+   deadline=performance.now()+4
   }
  }
- for(let i=0;i<features.length;i++){
-  const title=features[i].properties.title,short=title.replace(/^(озеро|река|гора|остров|море) /i,'');
-  if(short!==title)placeAliases.push({name:placeKey(short),i})
- }
+ if(!features.length)throw new SyntaxError('Каталог мест пуст');
+ // Publish only after the final batch so a late parse error or a search
+ // between slices can never expose a partial ranking or mismatched IDs.
+ placeNames=names;placeAliases=aliases;nameLengths=lengths;placePairs=pairs;
+ citiesData={type:'FeatureCollection',features};
+ return citiesData
 }
 function keyboardRu(s){
  const en="qwertyuiop[]asdfghjkl;'zxcvbnm,.";

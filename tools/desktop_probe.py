@@ -68,7 +68,9 @@ $title
         logs = Path(os.environ["LOCALAPPDATA"]) / "GeoLoom"
         rows = []
         samples = []
-        for file in logs.glob("DesktopVulkan*Tests/Logs/GeoLoom-*.jsonl"):
+        profile = "UnifiedRC1SoakTests" if args.soak else (
+            "UnifiedRC1D3DTests" if mode == "d3d11" else "UnifiedRC1TerrainTests")
+        for file in (logs / profile / "Logs").glob("GeoLoom-*.jsonl"):
             if file.stat().st_mtime < time.time() - (time.monotonic()-started) - 2:
                 continue
             records = file.read_text(encoding='utf-8-sig').splitlines()

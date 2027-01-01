@@ -82,13 +82,13 @@ function packOceanDepth(mask,dem,dx,dy,scale,size){
  void main(){
   vec3 ray=normalize(F+p.x*R+p.y*U);
   float r2=dot(eye,eye);
-  result=vec4(0.0);
-  if(r2<=1.0)return;
+  // Transparent fragments must not count towards the visibility query.
+  if(r2<=1.0)discard;
   float mid=-dot(eye,ray);
   float disc=mid*mid-(r2-1.0);
-  if(disc<=0.0||mid<=0.0)return;
+  if(disc<=0.0||mid<=0.0)discard;
   float tOcean=mid-sqrt(disc);
-  if(tOcean<=0.0)return;
+  if(tOcean<=0.0)discard;
   vec3 ocean=eye+ray*tOcean;
   vec3 N=normalize(ocean);
   float lat=asin(clamp(N.y,-1.0,1.0));
@@ -97,12 +97,12 @@ function packOceanDepth(mask,dem,dx,dy,scale,size){
   vec2 tc=merc*maskN;
   float tx=floor(tc.x),ty=floor(tc.y);
   float dx=mod(tx-maskRect.x+maskN,maskN),dy=ty-maskRect.y;
-  if(dx<0.0||dx>=maskRect.z||dy<0.0||dy>=maskRect.w)return;
+  if(dx<0.0||dx>=maskRect.z||dy<0.0||dy>=maskRect.w)discard;
   vec2 tileUv=fract(tc);
   int layer=int(dy*maskRect.z+dx+0.5);
   vec4 maskData=texture(oceanMask,vec3(tileUv,float(layer)));
   float water=maskData.r;
-  if(water<0.35)return;
+  if(water<0.35)discard;
   float depthMeters=maskData.a>.01?dot(maskData.gb,vec2(256.0,1.0))*63.75/maskData.a:0.0;
   float strength=mix(0.05,1.0,smoothstep(5.0,100.0,depthMeters));
   vec3 east=vec3(N.z,0.0,-N.x);
@@ -121,6 +121,7 @@ function packOceanDepth(mask,dem,dx,dy,scale,size){
    vec2 kd=k/mag,kp=vec2(-kd.y,kd.x);
    float fi=float(i);
    float fade=1.0-smoothstep(.26,.68,foot*mag);
+   if(fade==0.0)continue;
    float cw=1.35*sin(PI*2.0*dot(kp,q)*(.35+.07*fi)+fi*1.9+t*.07*(fi+1.0))
            +.75*sin(PI*2.0*(dot(kp,q)*.63+dot(kd,q)*.21)+fi*3.1-t*.11)
            +.42*sin(PI*2.0*(dot(kp,q)*1.7+dot(kd,q)*.6)+fi*4.3+t*.17);
@@ -289,7 +290,19 @@ function packOceanDepth(mask,dem,dx,dy,scale,size){
   const y1=Math.min(n-1,Math.floor(latTile(Math.max(-85.05,south),z)));
   return {x0,x1,y0,y1,cols:x1-x0+1,rows:y1-y0+1,n}
  }
- let retryAfter=Infinity;
+ let retryAfter=Infinity,retryTimer=0,retryDelay=500;
+ function cancelRetry(){
+  clearTimeout(retryTimer);retryTimer=0
+ }
+ // A static view with no visible water has no animation clock. Wake it
+ // once when a failed mask or incomplete depth can be retried.
+ function retryMask(delay){
+  cancelRetry();
+  retryTimer=setTimeout(()=>{
+   retryTimer=0;nextMaskCheck=0;retryAfter=0;
+   if(!document.hidden&&oceanSurfaceEnabled())map.triggerRepaint()
+  },delay)
+ }
  function requestMask(){
   const zoom=map.getZoom();
   if(zoom<4)return;
@@ -302,13 +315,14 @@ function packOceanDepth(mask,dem,dx,dy,scale,size){
   if(!spec)return;
   const key=demIndex+':'+spec.z+':'+((spec.x0%spec.n)+spec.n)%spec.n+':'+spec.y0+':'+spec.cols+':'+spec.rows;
   if(key===maskKey&&maskReady&&performance.now()<retryAfter){
+   if(Number.isFinite(retryAfter)&&!retryTimer)retryMask(retryAfter-performance.now());
    if(pendingLoading||pendingUpload){
     pendingAbort?.abort();pendingAbort=null;pendingLoading=false;pendingKey='';pendingSpec=null;pendingUpload=null;requestSerial++;
    }
    return
   }
   if((pendingLoading||pendingUpload)&&key===pendingKey)return;
-  pendingAbort?.abort();
+  cancelRetry();pendingAbort?.abort();
   const ctrl=pendingAbort=new AbortController(),serial=++requestSerial;
   const tiles=[];
   pendingKey=key;pendingSpec=spec;pendingLoading=true;pendingUpload=null;
@@ -346,12 +360,17 @@ function packOceanDepth(mask,dem,dx,dy,scale,size){
   }
   Promise.all(tasks).then(()=>{
    if(ctrl.signal.aborted||serial!==requestSerial)return;
+   retryDelay=500;
    retryAfter=retry?performance.now()+60000:Infinity;
+   if(retry)retryMask(60000);
    pendingLoading=false;pendingUpload=tiles;pendingAbort=null;map.triggerRepaint()
   }).catch(()=>{
    if(ctrl.signal.aborted||serial!==requestSerial)return;
    pendingLoading=false;pendingKey='';pendingSpec=null;pendingUpload=null;pendingAbort=null;
-   nextMaskCheck=performance.now()+500;map.triggerRepaint()
+   ctrl.abort();
+   nextMaskCheck=performance.now()+retryDelay;
+   retryMask(retryDelay);
+   retryDelay=Math.min(30000,retryDelay*2)
   })
  }
  const WAVE_ALT_EDGE=1050000,WAVE_ALT_START=1000000,WAVE_ALT_FULL=150000,WAVE_ALT_MIN_FADE=.55;
@@ -367,13 +386,38 @@ function packOceanDepth(mask,dem,dx,dy,scale,size){
   return WAVE_ALT_MIN_FADE+(1-WAVE_ALT_MIN_FADE)*s
  }
  let wet=false;
+ // A tile can include coastline entirely outside the viewport. Test the actual
+ // draw once per stationary view, without reading pixels or waiting for the GPU.
+ let query=null,viewKey='',visible=null;
+ function resetVisibility(gpu){
+  if(query&&gpu)gpu.deleteQuery(query);
+  query=null;viewKey='';visible=null
+ }
+ function checkVisibility(gpu,cam){
+  if(map.isMoving()){
+   if(viewKey)resetVisibility(gpu);
+   return
+  }
+  const key=[gpu.drawingBufferWidth,gpu.drawingBufferHeight,...map.transform.cameraPosition,
+   ...cam.F,...cam.R,...cam.U].join(',');
+  if(key!==viewKey){resetVisibility(gpu);viewKey=key}
+  if(query&&gpu.getQueryParameter(query,gpu.QUERY_RESULT_AVAILABLE)){
+   const samples=gpu.getQueryParameter(query,gpu.QUERY_RESULT);
+   visible=samples!==0&&samples!==false;
+   gpu.deleteQuery(query);query=null
+  }
+ }
  function oceanSurfaceEnabled(){
   return typeof preferences!=='undefined'&&preferences.terrain&&preferences.oceanSurface!==false&&preferences.oceanOpacity!==0&&cameraAltitude()>0
  }
  const layer={
   id:'water-surface',type:'custom',renderingMode:'2d',
   onAdd(){program=null},
-  onRemove(_,gpu){if(program){gpu.deleteTexture(program.texture);gpu.deleteProgram(program.program)}program=null},
+  onRemove(_,gpu){
+   cancelRetry();resetVisibility(gpu);
+   if(program){gpu.deleteTexture(program.texture);gpu.deleteProgram(program.program)}
+   program=null
+  },
   render(gpu){
    if(typeof lookSkyBasis==='function'&&lookSkyBasis())return;
    if(!oceanSurfaceEnabled())return;
@@ -381,6 +425,7 @@ function packOceanDepth(mask,dem,dx,dy,scale,size){
    const fade=waveAltitudeFade(alt);
    if(fade<=0)return;
    if(pendingUpload){
+    resetVisibility(gpu);
     if(!program)program=compileWater(gpu);
     gpu.activeTexture(gpu.TEXTURE0);gpu.bindTexture(gpu.TEXTURE_2D_ARRAY,program.texture);
     for(const {layer,data} of pendingUpload)
@@ -399,6 +444,8 @@ function packOceanDepth(mask,dem,dx,dy,scale,size){
    if(!maskReady||!wet)return;
    const cam=skyCamera();
    if(!cam)return;
+   checkVisibility(gpu,cam);
+   if(visible===false)return;
    if(!program)program=compileWater(gpu);
    const u=program.uniforms;
    gpu.useProgram(program.program);
@@ -415,12 +462,16 @@ function packOceanDepth(mask,dem,dx,dy,scale,size){
    gpu.disable(gpu.DEPTH_TEST);
    gpu.enable(gpu.BLEND);
    gpu.blendFunc(gpu.ONE,gpu.ONE_MINUS_SRC_ALPHA);
+   const target=gpu.ANY_SAMPLES_PASSED;
+   const probe=viewKey&&visible===null&&!query&&!gpu.getQuery(target,gpu.CURRENT_QUERY)&&gpu.createQuery();
+   if(probe){query=probe;gpu.beginQuery(target,query)}
    gpu.drawArrays(gpu.TRIANGLES,0,3);
+   if(probe)gpu.endQuery(target);
    schedule()
   }
  };
  function active(){
-  if(document.hidden||!oceanSurfaceEnabled()||!maskReady||!wet)return false;
+  if(document.hidden||!oceanSurfaceEnabled()||!maskReady||!wet||visible===false)return false;
   const fade=waveAltitudeFade(cameraAltitude());
   return fade>0&&!(typeof lookSkyBasis==='function'&&lookSkyBasis())
  }
@@ -438,14 +489,19 @@ function packOceanDepth(mask,dem,dx,dy,scale,size){
   if(!map.getLayer(layer.id))map.addLayer(layer,layerBefore(layer.id))
  };
  map.on('webglcontextlost',()=>{
+  cancelRetry();resetVisibility();
   cancelAnimationFrame(frame);frame=0;program=null;
   pendingAbort?.abort();pendingAbort=null;pendingLoading=false;pendingUpload=null;
   pendingKey='';pendingSpec=null;requestSerial++;nextMaskCheck=0;
   maskKey='';maskSpec=null;maskReady=false;wet=false
  });
+ document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&oceanSurfaceEnabled()){nextMaskCheck=0;map.triggerRepaint()}
+ });
  mapReady.then(()=>{
   addWaterLayer();
   map.on('movestart',()=>{
+   cancelRetry();retryDelay=500;
    if(pendingLoading||pendingUpload){
     pendingAbort?.abort();pendingAbort=null;pendingLoading=false;pendingUpload=null;pendingKey='';pendingSpec=null;requestSerial++
    }

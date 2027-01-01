@@ -24,9 +24,15 @@ with sync_playwright() as pw:
           const idle=await Promise.race([done,new Promise(r=>setTimeout(()=>r(false),6000))]);
           const dt=frames.slice(1).map((t,i)=>t-frames[i]).sort((a,b)=>a-b);
           const id=desiredSatellite()||'overview', manager=map.style.tileManagers[id];
-          const levels=manager.getRenderableIds().map(k=>manager._inViewTiles.getTileById(k).tileID.canonical.z);
-          if(!idle || map.getSource(id).tileSize!==256 || !levels.includes(Math.min(z+1,map.getSource(id).maxzoom)))
-            throw Error('Incomplete refinement at '+z+': '+levels);
+          // Higher detail presets may refine past z+1. Require that the
+          // centre itself is covered at the requested resolution or better.
+          const center=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
+          const levels=manager.getRenderableIds().map(k=>manager._inViewTiles.getTileById(k))
+            .filter(t=>t.hasData()).map(t=>t.tileID.canonical)
+            .filter(t=>t.x===Math.floor(center.x*2**t.z)&&t.y===Math.floor(center.y*2**t.z))
+            .map(t=>t.z);
+          if(!idle || map.getSource(id).tileSize!==256 || !levels.some(level=>level>=Math.min(z+1,map.getSource(id).maxzoom)))
+            throw Error('Incomplete refinement at '+z+' idle='+idle+' tileSize='+map.getSource(id).tileSize+': '+levels);
           return [Math.round(frames.length*1000/(end-start)), Math.round(dt[Math.floor(.95*dt.length)]),idle?Math.round(performance.now()-end):null]
         }""", z),len([r for r in rec.requests if 'sentinel/' in r['url'] or r['kind']=='raster']),flush=True)
     page.wait_for_function("""['borders','lakes','rivers'].every(id=>map.querySourceFeatures(id).length>0)""")

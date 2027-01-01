@@ -431,6 +431,123 @@ def network_adaptation_flow(pw, url):
     browser.close()
 
 
+def network_stability_flow(pw, url):
+    perf.mock_assets()
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    ctx, page, errors = perf.open_page(
+        browser, url, perf.Recorder(),
+        layers={'space': False, 'base': 'satellite', 'satelliteMode': 'sentinel',
+                'terrain': False, 'contours': False}, viewport=(960, 540))
+    perf.wait_ready_idle(page)
+    result = page.evaluate("""() => {
+      stopWarmup(); stopForecast();
+      const results = [];
+      for (const [slow, fast] of [['dem', 'raster'], ['raster', 'dem']]) {
+        resetNetworkState();
+        const burst = (kind, ms, count = 8) => {
+          for (let i = 0; i < count; ++i) recordNetworkSample(kind, ms);
+          return networkSnapshot().slow;
+        };
+        results.push([burst(slow, 270), burst(fast, 25), burst(slow, 270),
+                      burst(slow, 25, 4), burst(slow, 270, 4), burst(slow, 25)]);
+      }
+      return results;
+    }""")
+    assert result == [[True, True, True, True, True, False]] * 2, result
+    stale = page.evaluate("""() => {
+      resetNetworkState();
+      for (let i = 0; i < 8; ++i) recordNetworkSample('dem', 280);
+      const now = performance.now.bind(performance);
+      performance.now = () => now() + 30000;
+      try {
+        for (let i = 0; i < 8; ++i) recordNetworkSample('raster', 25);
+        return networkSnapshot().slow;
+      } finally { delete performance.now; }
+    }""")
+    assert not stale, 'An inactive DEM source must not keep raster throttled'
+    forecasts = page.evaluate("""() => {
+      map.jumpTo({center:[40,50], zoom:10});
+      stopForecast();
+      for (let i=0;i<8;i++) recordNetworkSample('raster',350);
+      ringZoom=true;lastZoom=9;lastZoomTime=performance.now()-100;
+      map.fire('zoom');
+      const count=predictions.size;
+      stopForecast();ringZoom=false;
+      return count
+    }""")
+    assert forecasts == 0, 'Slow connections must not start another predictive download'
+    assert not errors, errors
+    browser.close()
+
+
+def zoom_queue_flow(pw, url):
+    perf.mock_assets()
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    ctx, page, errors = perf.open_page(
+        browser, url, perf.Recorder(),
+        layers={'space': False, 'base': 'satellite', 'satelliteMode': 'sentinel',
+                'terrain': False, 'contours': False}, viewport=(960, 540))
+    perf.wait_ready_idle(page)
+    result = page.evaluate("""async () => {
+      stopWarmup(); stopForecast(); window.__perfReset();
+      const p = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
+      const key = offset => [8, Math.floor(p.x * 256) + offset, Math.floor(p.y * 256)].join('/');
+      const seen = [], realFetch = window.fetch;
+      window.fetch = async (url, options) => {
+        seen.push(url);
+        if (url === 'active') return new Promise((_, reject) => {
+          options.signal.addEventListener('abort', () => reject(options.signal.reason), {once: true});
+        });
+        return new Response(new Uint8Array(32), {status: url === 'failure' ? 500 : 200});
+      };
+      ringZoom = true; zoomSpeed = 4;
+      const ac = new AbortController(), signal = new AbortController().signal;
+      // At 5 levels/s a 300 ms download cannot finish on the current level.
+      resetNetworkState();
+      for(let i=0;i<8;i++)recordNetworkSample('raster',300);
+      zoomSpeed=5;
+      const near=key(p.x*256%1<.5?-1:1);
+      const shortLived=queueTile('intermediate',near,ac.signal,'auto').catch(e=>e.name);
+      const stale = queueTile('stale', key(3), ac.signal, 'auto').catch(e => e.name);
+      const edge = queueTile('edge', key(4), signal, 'auto');
+      const focus = queueTile('focus', key(0), signal, 'auto');
+      const urgent = queueTile('urgent', key(5), signal, 'high');
+      const shared = readTile(key(6), signal, 'auto', true);
+      const promoted = readTile(key(6), signal, 'high', true);
+      reservePut('hd', key(7), new Uint8Array(27).buffer);
+      const cached = await readHD(key(7), signal, 'auto');
+      await Promise.resolve();
+      const during = seen.slice();
+      ac.abort();
+      ringZoom = false; zoomSpeed = 0;
+      map.fire('render');
+      await Promise.resolve();
+      const settled = seen.slice();
+      await Promise.all([focus, urgent, shared, promoted, edge]);
+      const active = new AbortController();
+      const request = queueTile('active', key(1), active.signal, 'auto').catch(e => e.name);
+      await Promise.resolve();
+      active.abort();
+      const cancelled = await request;
+      const failure = await queueTile('failure', key(1), signal, 'auto').catch(e => e.message);
+      window.fetch = realFetch;
+      return {during, settled, cached: cached.byteLength, shortLived:await shortLived, aborted: await stale, cancelled, failure,
+              queue: window.__perfSnapshot().queue};
+    }""")
+    assert not errors, errors
+    assert result['shortLived']=='AbortError' and 'intermediate' not in result['during'], result
+    assert result['during'][0] == 'focus' and 'urgent' in result['during'], result
+    assert len(result['during']) == 3 and 'edge' not in result['during'] and 'stale' not in result['during'], result
+    assert result['settled'] == [*result['during'], 'edge'], result
+    assert result['cached'] == 27 and result['aborted'] == result['cancelled'] == 'AbortError', result
+    assert '500' in result['failure'], result
+    q = result['queue']
+    assert q['abortedBeforeStart'] == 2 and q['abortedActive'] == q['failed'] == 1, q
+    assert q['aborted'] == 3 and q['started'] == 6 and q['completed'] == 4, q
+    assert q['queued'] == q['active'] == q['high'] == q['auto'] == 0, q
+    browser.close()
+
+
 def mode_switch_flow(pw, url):
     perf.mock_assets()
     browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -572,6 +689,8 @@ FLOWS = {
     'dem_priority_flow': dem_priority_flow,
     'contours_atomic_flow': contours_atomic_flow,
     'network_adaptation_flow': network_adaptation_flow,
+    'network_stability_flow': network_stability_flow,
+    'zoom_queue_flow': zoom_queue_flow,
     'mode_switch_flow': mode_switch_flow,
     'guard_midpass_flow': guard_midpass_flow,
     'throttle_frame_flow': throttle_frame_flow,

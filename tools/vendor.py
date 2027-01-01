@@ -374,3 +374,23 @@ def patch_camera_controls(path):
     path.write_bytes(data)
 
 patch_camera_controls(out/'maplibre-gl.js')
+
+def patch_local_geojson(path):
+    # Keep the source URL for immutable local catalogues. Explicit getData()
+    # still reads the complete dataset back from the worker on demand.
+    data = path.read_bytes()
+    old = b'return t.request&&(o.data=e),'
+    assert data.count(old) == 1
+    path.write_bytes(data.replace(old, b'return t.request&&!["cities","land","lakes","rivers","borders"].includes(t.source)&&(o.data=e),'))
+
+patch_local_geojson(out/'maplibre-gl.js')
+
+def patch_dem_reload(path):
+    # A live DEM actor must decode the replacement too, otherwise a source
+    # reload leaves the old elevations in place and never reaches loaded.
+    data = path.read_bytes()
+    old = b'if(!e.actor||"expired"===e.state){e.actor=this.dispatcher.getActor();const t=yield e.actor.sendAsync({type:"LDT"'
+    new = b'{e.actor??=this.dispatcher.getActor();const t=yield e.actor.sendAsync({type:"LDT"'
+    assert data.count(old) == 1
+    path.write_bytes(data.replace(old, new))
+patch_dem_reload(out/'maplibre-gl.js')

@@ -51,16 +51,48 @@ def run(pw, port):
         print('North Sea',value,flush=True)
         assert value[0] and -60<value[1]<-20
     p.route("**/wcs?**",lambda r:r.fulfill(body="Grid bounds: GeneralBounds[(3, 53), (8, 56)]\nContents:\nBand 0:\n-41.5 NaN\n-42 -43",headers={"Access-Control-Allow-Origin":"*"}))
-    assert p.evaluate("""async()=>{
+    marine=p.evaluate("""async()=>{
       const img=new ImageData(2,2);
       img.data.set([128,0,0,255,126,0,0,255,128,9,0,255,128,0,0,255]);
       const grid=parseMarineGrid('Grid bounds: GeneralBounds[(3, 53), (8, 56)]\\nContents:\\nBand 0:\\n-41.5 NaN\\n-42 -43');
       const actual=new ImageData(2,2);
       actual.data.set(img.data);
+      const originalParse=parseMarineGrid,originalMerge=mergeMarine;
+      let uiCalls=0;
+      parseMarineGrid=(...args)=>{uiCalls++;return originalParse(...args)};
+      mergeMarine=(...args)=>{uiCalls++;return originalMerge(...args)};
       const ok=await marineDepth(actual,10,526,328,{controller:new AbortController(),priority:'high'});
-      return ok&&actual.marineSamples===3&&actual.data[8]===128&&actual.data[9]===9&&grid.data[0]===-41.5&&Number.isNaN(grid.data[1])&&
-        !marineRequest(10,30,500)&&marineRequest(10,526,328).includes('emodnet__mean')
+      parseMarineGrid=originalParse;mergeMarine=originalMerge;
+      mergeMarine(img,10,526,328,grid);
+      return {uiCalls,correct:ok&&actual.marineSamples===3&&actual.data[8]===128&&actual.data[9]===9&&
+        actual.data.every((v,i)=>v===img.data[i])&&grid.data[0]===-41.5&&Number.isNaN(grid.data[1])&&
+        !marineRequest(10,30,500)&&marineRequest(10,526,328).includes('emodnet__mean')}
     }""")
+    print('marine',marine,flush=True)
+    # Abort after dispatch, then simulate a worker failure. Neither may
+    # detach or partially overwrite the original full-resolution DEM.
+    recovery=p.evaluate("""async()=>{
+      const post=Worker.prototype.postMessage,controller=new AbortController();
+      const img=new ImageData(512,512);
+      img.data.fill(0);img.data.set([128,9,0,255]);
+      try{
+        Worker.prototype.postMessage=function(...args){
+          post.apply(this,args);
+          if(args[0]?.img)controller.abort()
+        };
+        const ok=await marineDepth(img,10,526,328,{controller,priority:'high'});
+        const intact=controller.signal.aborted&&!ok&&img.data.length===1048576&&
+           img.data[1]===9&&img.data[4]===0&&img.marineSamples===undefined;
+        Worker.prototype.postMessage=function(...args){
+          if(args[0]?.img)throw Error('worker failed');
+          post.apply(this,args)
+        };
+        const recovered=await marineDepth(img,10,526,328,{controller:new AbortController(),priority:'high'});
+        return {intact,recovered,samples:img.marineSamples,land:img.data[1]}
+      }finally{Worker.prototype.postMessage=post}
+    }""")
+    print('recovery',recovery,flush=True)
+    assert recovery==dict(intact=True,recovered=True,samples=512*512-1,land=9),recovery
     depth=p.evaluate('GeoScene.elevation([-150,30])')
     print('floor',depth,flush=True)
     assert depth==-512
@@ -91,8 +123,15 @@ def run(pw, port):
     p.evaluate("void map.triggerRepaint()")
     p.wait_for_timeout(500)
     print('visibility',p.evaluate('map.terrain.geoVisibility?.stats'),flush=True)
-    assert p.evaluate('''()=>{
+    pyramid=p.evaluate('''()=>{
+      const terrain=map.terrain,original=terrain.getElevationForLngLatZoom,locations=new Set();
+      let samples=0;
+      terrain.getElevationForLngLatZoom=function(ll,zoom){
+        locations.add(ll.lng+'/'+ll.lat);samples++;
+        return original.call(this,ll,zoom)
+      };
       const z=terrainDepthPyramid();
+      terrain.getElevationForLngLatZoom=original;
       if(!z||z.length!==7||!z[0].some(Number.isFinite))return false;
       for(let i=1;i<z.length;i++){
         const w=64>>i;
@@ -101,8 +140,11 @@ def run(pw, port):
           if(z[i][j]!==Math.max(d[a],d[a+1],d[a+2*w],d[a+2*w+1]))return false
         }
       }
-      return true
+      return {samples,unique:locations.size}
     }''')
+    print('pyramid',pyramid,flush=True)
+    assert marine['correct'] and marine['uiCalls']==0,marine
+    assert pyramid and pyramid['samples']==pyramid['unique']>0,pyramid
     assert not errors,errors[:2]
     browser.close()
 

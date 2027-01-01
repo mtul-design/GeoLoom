@@ -446,13 +446,19 @@ def delay_init(delay):
     return r"""
 (() => {
   const delay = %d;
-  if (!delay) return;
+  window.__tileAborts = 0;
   const nativeFetch = window.fetch;
   window.fetch = async function(input, init) {
     const u = String(input && input.url ? input.url : input);
     if (/tiles\.maps\.eox\.at|arcgisonline\.com|elevation-tiles-prod|mapterhorn\.com|hotosm\.org|cop-dem-glo-30|terrarium/.test(u)) {
-      await new Promise(r => setTimeout(r, delay));
-      init?.signal?.throwIfAborted();
+      try {
+        if (delay) await new Promise(r => setTimeout(r, delay));
+        init?.signal?.throwIfAborted();
+        return await nativeFetch.apply(this, arguments);
+      } catch (error) {
+        if (error?.name === 'AbortError' || init?.signal?.aborted) window.__tileAborts++;
+        throw error;
+      }
     }
     return nativeFetch.apply(this, arguments);
   };
@@ -516,16 +522,24 @@ async leg => {
   const poll = setInterval(check, 25);
   const frames = [];
   const onFrame = () => { if (moving) frames.push(performance.now()); };
+  window.__tileAborts = 0;
   map.on('render', onFrame);
   window.__lt.length = 0;
   const start = performance.now();
-  map.panBy([360, 0], {duration: 1600, easing: t => t});
+  map.panBy([360, 0], {duration: 1600, easing: t => t, essential: true});
   await wait(700);
+  // easeTo cancels the previous pan synchronously, including its moveend.
+  map.stop();
   const finalMove = new Promise(r => map.once('moveend', r));
-  map.easeTo({center: leg.target, zoom: leg.endZoom, pitch: leg.pitch, bearing: 0, duration: 650, easing: t => t});
+  map.easeTo({center: leg.target, zoom: leg.endZoom, pitch: leg.pitch, bearing: 0,
+              duration: 650, easing: t => t, essential: true});
   await Promise.race([finalMove, wait(4000)]);
+  if (map.isMoving() || Math.abs(map.getZoom() - leg.endZoom) > .01) throw Error('Incomplete network zoom');
   end = performance.now();
   moving = false;
+  // Only measure coverage of the destination, never the previous viewport.
+  state.centerAt = state.fullAt = null;
+  check();
   while (performance.now() - end < 6500 && (state.centerAt === null || state.fullAt === null)) await wait(25);
   check();
   await wait(60);
@@ -538,7 +552,8 @@ async leg => {
   return {
     centerMs: state.centerAt === null ? null : Math.round(state.centerAt - end),
     fullMs: state.fullAt === null ? null : Math.round(state.fullAt - end),
-    holes, targetZ, minFullZ,
+    holes, targetZ, minFullZ, tileAborts: window.__tileAborts,
+    over100: gaps.filter(ms => ms > 100).length,
     fps: +(frames.length * 1000 / duration).toFixed(1),
     frameP95: gaps.length ? +gaps[Math.min(gaps.length - 1, Math.ceil(gaps.length * .95) - 1)].toFixed(1) : 0,
     ltCount: lt.length, ltMax: +(Math.max(0, ...lt.map(x => x.dur))).toFixed(1),
@@ -678,7 +693,7 @@ def aggregate(results):
     network = results.get('network', [])
     for leg in NETWORK_LEGS:
         name = leg['name']
-        for k in ['centerMs', 'fullMs', 'holes', 'fps', 'frameP95', 'ltCount', 'ltMax', 'elapsedMs',
+        for k in ['centerMs', 'fullMs', 'holes', 'tileAborts', 'over100', 'fps', 'frameP95', 'ltCount', 'ltMax', 'elapsedMs',
                   'rasterRequests', 'rasterBytes', 'demRequests', 'demBytes', 'reserveBytes',
                   'hdReserveBytes', 'reserveLimitBytes', 'hdReserveLimitBytes', 'prefetchStored',
                   'prefetchConsumed', 'prefetchHitRate']:
