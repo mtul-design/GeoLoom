@@ -29,13 +29,26 @@ const LegendBlocks=(()=>{
   }
   return items
  }
+ function split(items){
+  return items.flatMap(item=>{
+   if(!['symbol','sample'].includes(item.type)||!item.text)return [item];
+   const w=Math.min(62,item.w*.33);
+   const sign={...item,w,type:item.type==='sample'?'image':'symbol'};
+   delete sign.text;
+   const caption=block('text',item.text,item.x+w+10,item.y,Math.max(1,item.w-w-10),item.h);
+   caption.size=item.size;
+   caption.fill=item.fill;
+   caption.centered=true;
+   return [sign,caption]
+  })
+ }
  function paint(c,a){
   const {w,h,size,shape,stroke,weight}=a;
   c.translate(a.x,a.y);c.beginPath();c.rect(0,0,w,h);c.clip();
   c.font=(a.bold?'bold ':'')+size+'px '+(a.serif?'Georgia':'system-ui');
   c.textBaseline='middle';c.fillStyle=a.fill;
   if(a.type==='text'){
-   let line='',y=size*.7;
+   let line='',y=a.centered?h/2:size*.7;
    for(const word of a.text.split(' ')){
     if(line&&c.measureText(line+' '+word).width>w){c.fillText(line,0,y,w);line='';y+=size*1.3}
     line+=(line?' ':'')+word
@@ -60,8 +73,7 @@ const LegendBlocks=(()=>{
    }
    return
   }
-  const sw=Math.min(62,w*.33),mid=h/2;
-  c.fillText(a.text,sw+10,mid,Math.max(1,w-sw-10));
+  const sw=w,mid=h/2;
   c.strokeStyle=c.fillStyle=stroke;c.lineWidth=weight;c.lineCap='round';c.lineJoin='round';
   c.beginPath();
   if(a.points){
@@ -83,5 +95,5 @@ const LegendBlocks=(()=>{
    c.fillText(({star:'✪',plane:'✈',dot:'●',mountain:'▲',text:'Aa'})[shape]||'●',sw/2,mid,sw)
   }
  }
- return {icons,block,scale,atlas,fromMap,paint}
+ return {icons,block,scale,atlas,fromMap,paint,split}
 })();

@@ -49,13 +49,33 @@ def exercise(pw, url):
     page.wait_for_function("MapExport.info().legend.sections.length > 0", timeout=5000)
     sections = page.evaluate("MapExport.info().legend.sections")
     assert dialog.locator("[data-items] button").count() >= len(sections)
+    assert page.evaluate("""()=>{
+      const pair=LegendBlocks.split([{...LegendBlocks.block('symbol','Река',20,30,300,36)}])
+      return pair.length===2 && pair[0].w===62 && pair[1].x===92 && pair[1].text==='Река'
+    }""")
     dialog.locator("[data-items] button").first.click()
     dialog.get_by_label("Текст", exact=True).fill("Карта")
+    dialog.locator("[data-layout] summary").click()
     dialog.get_by_text("Атлас", exact=True).click()
     dialog.locator("[data-items] button").first.click()
     dialog.get_by_label("Отметки 1", exact=True).fill("2500")
+    dialog.locator("[data-insert] summary").click()
     dialog.get_by_text("+ Знак и подпись", exact=True).click()
+    dialog.locator("[data-icons] summary").click()
     dialog.locator(".legend-icons").get_by_text("Река", exact=True).click()
+    dialog.locator("[data-items] button").last.click()
+    assert dialog.get_by_label("Текст", exact=True).input_value() == "Дорога"
+    dialog.locator("[data-geometry] summary").click()
+    x = dialog.get_by_label("X", exact=True)
+    old_x = x.input_value()
+    x.fill("230")
+    page.keyboard.press("Control+z")
+    dialog.locator("[data-geometry] summary").click()
+    assert x.input_value() == old_x
+    page.keyboard.press("Control+y")
+    dialog.locator("[data-geometry] summary").click()
+    assert x.input_value() == "230"
+    dialog.locator("[data-insert] summary").click()
     dialog.get_by_text("Обвести на карте").click()
     studio = dialog.locator(".legend-studio")
     box = studio.locator("canvas").bounding_box()
@@ -78,12 +98,23 @@ def exercise(pw, url):
     dialog.get_by_text("Образец с подписью").click()
     studio.get_by_text("Применить").click()
     dialog.get_by_label("Текст", exact=True).fill("Лесной массив")
+    page.keyboard.press("Control+z")
+    assert dialog.get_by_label("Текст", exact=True).input_value() == "Лес"
+    page.keyboard.press("Control+y")
+    assert dialog.get_by_label("Текст", exact=True).input_value() == "Лесной массив"
+    page.keyboard.press("Control+z")
+    page.keyboard.press("Control+Shift+z")
+    assert dialog.get_by_label("Текст", exact=True).input_value() == "Лесной массив"
     dialog.locator("[data-save]").click()
     assert page.evaluate("""async()=>{
       const b=await MapExport.exportBlob()
       return b.size>1000 && b.type==='image/png'
     }""")
+    items = page.evaluate("JSON.parse(localStorage['geo.legendArtwork.v1']).items")
+    assert [a['type'] for a in items[-2:]] == ['image','text']
+    assert all(not a.get('text') for a in items if a['type']=='symbol')
     page.click("#mapExportLegendEditor")
+    dialog.locator("[data-layout] summary").click()
     dialog.get_by_text("Сохранённая", exact=True).click()
     dialog.get_by_text("Лесной массив", exact=False).first.wait_for()
     for data in [b"bad", bytes(12*1024*1024+1)]:
@@ -91,10 +122,15 @@ def exercise(pw, url):
             {"name": "bad.png", "mimeType": "image/png", "buffer": data}
         )
         dialog.locator("output").filter(has_text="Не удалось открыть файл").wait_for()
+    dialog.locator("[data-layout] summary").click()
     dialog.get_by_text("Чистый лист", exact=True).click()
+    dialog.locator("[data-insert] summary").click()
     dialog.locator('[data-add="circle"]').click()
+    dialog.locator("[data-geometry] summary").click()
     dialog.get_by_label("X", exact=True).fill("90")
+    dialog.locator("[data-insert] summary").click()
     dialog.locator('[data-add="line"]').click()
+    dialog.locator("[data-insert] summary").click()
     dialog.locator('[data-add="text"]').click()
     dialog.get_by_label("Текст", exact=True).fill("Legend test")
     dialog.locator('input[type=file]').set_input_files(

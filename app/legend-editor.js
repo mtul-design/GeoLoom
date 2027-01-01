@@ -5,7 +5,7 @@ window.LegendEditor = (() => {
  let artwork=[], enabled=false, changed=()=>{};
  try{
   const saved=JSON.parse(localStorage.getItem(key)||'null');
-  if(Array.isArray(saved?.items))artwork=saved.items;
+  if(Array.isArray(saved?.items))artwork=LegendBlocks.split(saved.items);
   enabled=saved?.enabled===true;
  }catch{}
  function imageFor(src){
@@ -26,12 +26,7 @@ window.LegendEditor = (() => {
    ctx.strokeStyle=stroke;
    ctx.lineWidth=weight;
    ctx.beginPath();
-   if(item.type==='sample'){
-    const image=imageFor(item.src),w=Math.min(62,item.w*.33);
-    if(image.naturalWidth)ctx.drawImage(image,x,y,w,h);
-    ctx.font=item.size+'px system-ui';ctx.textBaseline='middle';
-    ctx.fillText(item.text,x+w+10,y+h/2,Math.max(1,item.w-w-10))
-   }else if(['symbol','scale','text'].includes(item.type))LegendBlocks.paint(ctx,item);
+   if(['symbol','scale','text'].includes(item.type))LegendBlocks.paint(ctx,item);
    else if(item.type==='image'){
     const image=imageFor(item.src);
     if(image.complete&&image.naturalWidth)ctx.drawImage(image,x,y,w,h);
@@ -76,19 +71,24 @@ window.LegendEditor = (() => {
  }
  const extent=items=>Math.min(16000,Math.ceil(items.reduce((h,a)=>Math.max(h,a.y+a.h+12),height)));
  function open(onSave,sections=[],title=true,mapImage){
-  const current=LegendBlocks.fromMap(sections,title);
+  const current=LegendBlocks.split(LegendBlocks.fromMap(sections,title));
   const draft=structuredClone(current);
   let selected=-1,drag=null,closed=false;
-  const labels={circle:'Эллипс',line:'Линия',rectangle:'Прямоугольник',text:'Текст',image:'Изображение'};
+  const labels={symbol:'Знак',circle:'Эллипс',line:'Линия',rectangle:'Прямоугольник',text:'Текст',image:'Изображение'};
   const dialog=document.createElement('dialog');
   dialog.className='legend-art-editor';
   dialog.innerHTML=`
    <div class="legend-art-head"><h2>Редактор легенды</h2><button type="button" data-cancel aria-label="Закрыть">×</button></div>
    <div class="legend-art-body">
     <div class="legend-art-tools" aria-label="Инструменты">
-     <div data-sources></div><div data-blocks></div><button data-add="circle">Эллипс</button><button data-add="line">Линия</button>
+     <div class="legend-menu">
+      <details data-layout><summary>Макет</summary><div data-sources></div></details>
+      <details data-insert><summary>Добавить</summary><div data-blocks></div><button data-add="circle">Эллипс</button><button data-add="line">Линия</button>
      <button data-add="rectangle">Прямоугольник</button><button data-add="text">Текст</button>
      <label>Фото / PDF · Ctrl+V<input type="file" accept=".pdf,image/png,image/jpeg,image/webp"></label>
+      </details>
+      <div class="legend-history"><button data-undo title="Ctrl+Z">↶ Отменить</button><button data-redo title="Ctrl+Y / Ctrl+Shift+Z">↷ Повторить</button></div>
+     </div>
      <div data-items></div>
     </div>
     <div class="legend-art-stage"><canvas width="480" height="560" aria-label="Холст легенды"></canvas></div>
@@ -99,74 +99,118 @@ window.LegendEditor = (() => {
   const find=s=>dialog.querySelector(s), canvas=find('canvas'),ctx=canvas.getContext('2d');
   const use=find('[data-use]');
   use.checked=enabled||draft.length>0;
-  const history=[];
+  const history=[],redo=[];
+  function trackInput(input){
+   let changed=false;
+   input.onfocus=()=>{changed=false};
+   input.addEventListener('input',()=>{
+    if(!changed){remember();changed=true}
+   },true)
+  }
+  const snapshot=()=>({items:structuredClone(draft),selected,enabled:use.checked});
+  const undoButton=find('[data-undo]'),redoButton=find('[data-redo]');
+  function syncHistory(){
+   undoButton.disabled=!history.length;
+   redoButton.disabled=!redo.length
+  }
+  function restore(from,to){
+   if(!from.length||drag||find('dialog[open]'))return;
+   to.push(snapshot());
+   const old=from.pop();
+   draft.splice(0,draft.length,...old.items);
+   use.checked=old.enabled;
+   syncHistory();
+   select(old.selected);
+   dialog.focus()
+  }
+  undoButton.onclick=()=>restore(history,redo);
+  redoButton.onclick=()=>restore(redo,history);
+  syncHistory();
+  dialog.onkeydown=e=>{
+   if(!e.ctrlKey||e.altKey||e.metaKey||find('dialog[open]'))return;
+   if(e.code!=='KeyZ'&&e.code!=='KeyY')return;
+   e.preventDefault();
+   e.stopPropagation();
+   if(e.code==='KeyY'||e.shiftKey)redoButton.click();
+   else undoButton.click()
+  };
+  dialog.addEventListener('click',e=>{
+   const menu=e.target.closest('.legend-menu details');
+   for(const d of dialog.querySelectorAll('.legend-menu details[open]')){
+    if(d!==menu||e.target.closest('button'))d.open=false
+   }
+  });
   function remember(){
-   history.push({items:structuredClone(draft),selected});
+   history.push(snapshot());
+   redo.length=0;
+   syncHistory();
    if(history.length>35)history.shift()
   }
   function load(items){
-   remember();draft.splice(0,draft.length,...structuredClone(items));use.checked=true;
+   remember();draft.splice(0,draft.length,...LegendBlocks.split(structuredClone(items)));use.checked=true;
    select(draft.length-1);
    for(const a of draft)if(a.src)imageFor(a.src).decode().then(paint).catch(()=>{})
   }
   function action(parent,text,fn){
    const b=document.createElement('button');b.textContent=text;b.onclick=fn;parent.append(b);return b
   }
+  use.addEventListener('click',()=>{remember();history.at(-1).enabled=!use.checked});
   const sources=find('[data-sources]');
   action(sources,'Из карты',()=>load(current));
   action(sources,'Сохранённая',()=>load(artwork)).disabled=!artwork.length;
   action(sources,'Атлас',()=>load(LegendBlocks.atlas()));
   action(sources,'Чистый лист',()=>load([]));
-  action(sources,'↶ Отменить',()=>{
-   const old=history.pop();if(!old)return;
-   draft.splice(0,draft.length,...old.items);select(old.selected)
-  });
   const tools=find('[data-blocks]');
   function insert(item){
    if(draft.length>=Math.max(100,current.length+30)){find('output').textContent='Лимит объектов';return}
-   remember();draft.push(item);use.checked=true;select(draft.length-1)
+   const objects=LegendBlocks.split([item]);
+   remember();draft.push(...objects);use.checked=true;select(draft.length-objects.length)
   }
   action(tools,'+ Шкала',()=>insert(LegendBlocks.scale()));
   action(tools,'+ Знак и подпись',()=>insert(LegendBlocks.block('symbol','Дорога',24,24,320,36)));
   action(tools,'Обвести на карте',()=>studio(mapImage,true));
   function options(a,props){
-   const button=(name,fn)=>action(props,name,()=>{remember();fn();select(selected)});
-   action(props,'Дублировать',()=>insert({...structuredClone(a),x:Math.min(width-a.w,a.x+8),y:a.y+a.h+4}));
+   const menu=group(props,'Объект','object');
+   const button=(name,fn)=>action(menu,name,()=>{remember();fn();select(selected)});
+   action(menu,'Дублировать',()=>insert({...structuredClone(a),x:Math.min(width-a.w,a.x+8),y:a.y+a.h+4}));
    for(const [name,x] of [['Слева',12],['По центру',(width-a.w)/2],['Справа',width-a.w-12]])
     button(name,()=>a.x=Math.max(0,Math.round(x)));
    if(a.type==='symbol'){
-    const grid=document.createElement('div');grid.className='legend-icons';props.append(grid);
+    const grid=document.createElement('div');grid.className='legend-icons';group(props,'Библиотека знаков','icons').append(grid);
     for(const [shape,label] of Object.entries(LegendBlocks.icons)){
      const b=action(grid,label,()=>{remember();a.shape=shape;delete a.points;select(selected)});
      b.setAttribute('aria-pressed',String(!a.points&&shape===a.shape));
      const icon=document.createElement('canvas');icon.width=68;icon.height=30;
-     LegendBlocks.paint(icon.getContext('2d'),{...a,x:0,y:0,w:188,h:30,shape,points:null});b.prepend(icon)
+     LegendBlocks.paint(icon.getContext('2d'),{...a,x:0,y:0,w:68,h:30,shape,points:null});b.prepend(icon)
     }
    }
-   if(a.type==='sample')action(props,'Кадрировать',()=>studio(imageFor(a.src),false,a,true));
    if(a.type==='image'){
     action(props,'Кадрировать',()=>studio(imageFor(a.src),false,a));
     action(props,'Образец с подписью',()=>studio(imageFor(a.src),false,a,true))
    }
    if(a.type!=='scale')return;
+   const scaleProps=group(props,'Шкала','scale');
+   scaleProps.parentElement.open=true;
    function rows(key,title){
     const values=a[key],colors=key==='stops';
-    const heading=document.createElement('strong');heading.textContent=title;props.append(heading);
+    const heading=document.createElement('strong');heading.textContent=title;scaleProps.append(heading);
     values.forEach((value,i)=>{
-     const row=document.createElement('div');row.className='legend-stop';props.append(row);
+     const row=document.createElement('div');row.className='legend-stop';scaleProps.append(row);
      const input=document.createElement('input');input.type=colors?'color':'text';input.value=colors?value[1]:value.label;
      input.setAttribute('aria-label',title+' '+(i+1));input.maxLength=32;
-     input.onfocus=remember;input.oninput=()=>{value[colors?1:'label']=input.value;paint()};row.append(input);
+     trackInput(input);input.oninput=()=>{value[colors?1:'label']=input.value;paint()};row.append(input);
      if(!colors||!a.steps){
       const p=document.createElement('input');p.type='number';p.min=0;p.max=100;p.step='any';p.title='Положение, %';
-      p.value=+(100*value[colors?0:'at']).toFixed(2);p.onfocus=remember;
+      p.value=+(100*value[colors?0:'at']).toFixed(2);trackInput(p);
       p.oninput=()=>{if(p.value&&p.validity.valid){value[colors?0:'at']=+p.value/100;paint()}};row.append(p)
      }
      action(row,'×',()=>{remember();values.splice(i,1);select(selected)}).disabled=values.length<=(colors?2:0)
     });
-    button('+ '+title,()=>{
+    action(scaleProps,'+ '+title,()=>{
+     remember();
      values.push(colors?[1,'#5892bd']:{at:1,label:'0'});
      values.forEach((v,i)=>v[colors?0:'at']=i/Math.max(1,values.length-1))
+     select(selected)
     }).disabled=values.length>=64
    }
    rows('ticks','Отметки');rows('stops','Цвета')
@@ -207,7 +251,15 @@ window.LegendEditor = (() => {
      }
      insert({...LegendBlocks.block('symbol','Мой знак',24,24,340,58),points})
     }else{
-     remember();if(sample&&target.type!=='sample')Object.assign(target,LegendBlocks.block('sample','Лес',Math.min(target.x,150),target.y,320,36));target.src=c.toDataURL('image/webp',.94);imageFor(target.src).decode().then(paint);select(selected)
+     remember();
+     const src=c.toDataURL('image/webp',.94);
+     if(sample){
+      const item={...LegendBlocks.block('sample','Лес',Math.min(target.x,150),target.y,320,36),src};
+      draft.splice(selected,1,...LegendBlocks.split([item]));
+      selected++
+     }else target.src=src;
+     imageFor(src).decode().then(paint);
+     select(selected)
     }
     d.close()
    });
@@ -224,50 +276,83 @@ window.LegendEditor = (() => {
     ctx.strokeRect(item.x-2,item.y-2,item.w+4,item.h+4);ctx.restore();ctx.fillStyle="#2365d8";ctx.fillRect(item.x+item.w-9,item.y+item.h-9,9,9);
    }
   }
+  function group(parent,label,id){
+   const details=document.createElement('details');
+   details.dataset[id]='';
+   const summary=document.createElement('summary');
+   summary.textContent=label;
+   const content=document.createElement('div');
+   details.append(summary,content);
+   parent.append(details);
+   return content
+  }
   function select(index){
    selected=index;
    const item=draft[index],props=find('[data-properties]'),list=find('[data-items]');
    list.replaceChildren();props.replaceChildren();
    draft.forEach((value,i)=>{
     const button=document.createElement('button');
-    button.type='button';button.textContent=(i+1)+'. '+(value.type==='image'?labels.image:['symbol','scale','text','sample'].includes(value.type)?value.text:labels[value.type]);
+    button.type='button';
+    const name=value.type==='symbol' ? LegendBlocks.icons[value.shape] || labels.symbol : value.text || labels[value.type];
+    button.append(document.createTextNode(name));
+    button.title=name;
+    if(value.type==='symbol'){
+     const preview=document.createElement('canvas');
+     preview.width=32;
+     preview.height=20;
+     LegendBlocks.paint(preview.getContext('2d'),{...value,x:0,y:0,w:32,h:20});
+     button.prepend(preview)
+    }else if(value.type==='text'){
+     const icon=document.createElement('span');
+     icon.textContent='T';
+     icon.setAttribute('aria-hidden','true');
+     button.prepend(icon)
+    }
     button.setAttribute('aria-pressed',String(i===index));
     button.onclick=()=>select(i);list.append(button);
    });
    if(item){
+    let fields=props;
     function field(label,key,type,min,max){
      const wrapper=document.createElement('label'),input=document.createElement('input');
      wrapper.textContent=label;input.type=type;
      if(type==='number'){input.min=min;input.max=max;input.step=1}
      if(type==='checkbox')input.checked=item[key];else input.value=item[key];
-     input.onfocus=remember;
+     trackInput(input);
      input.oninput=()=>{
       if(type==='number'&&(!input.validity.valid||!Number.isFinite(input.valueAsNumber)))return;
       if(type==='text'&&input.value.length>2000){input.value=item[key];return}
       item[key]=type==='number'?input.valueAsNumber:type==='checkbox'?input.checked:input.value;
-      if(type==='text')list.children[index].textContent=(index+1)+'. '+item.text;
+      if(type==='text'){
+       const row=list.children[index];
+       row.lastChild.textContent=item.text;
+       row.title=item.text
+      }
       if(key==='vertical')[item.w,item.h]=[Math.min(width-item.x,item.h),item.w];
       if(key==='steps'||key==='vertical')select(index);else paint()
      };
-     wrapper.append(input);props.append(wrapper);
+     wrapper.append(input);fields.append(wrapper);
     }
+    fields=group(props,'Положение и размер','geometry');
     field('X','x','number',0,width);field('Y','y','number',0,10000);
     field('Ширина','w','number',1,width);field('Высота','h','number',1,1200);
-    if(['text','symbol','scale','sample'].includes(item.type)){field('Текст','text','text');field('Размер шрифта','size','number',8,96)}
-    if(item.type!=='image'&&item.type!=='line')field('Цвет заливки','fill','color');
+    fields=props;
+    if(['text','scale'].includes(item.type)){field('Текст','text','text');field('Размер шрифта','size','number',8,96)}
+    if(!['image','line','symbol'].includes(item.type))field('Цвет заливки','fill','color');
     if(item.type==='scale'){field('Вертикально','vertical','checkbox');field('Ступени','steps','checkbox')}
     if(item.type==='text'){field('Жирный','bold','checkbox');field('С засечками','serif','checkbox')}
-    if(!['image','text','scale','sample'].includes(item.type)){
+    if(!['image','text','scale'].includes(item.type)){
      field('Обводка','stroke','color');field('Толщина','weight','number',0,24);
      if(!['line','symbol'].includes(item.type))field('Показывать заливку','filled','checkbox');
     }
     options(item,props);
+    const objectMenu=find('[data-object] div');
     for(const [text,delta] of [['На уровень выше',1],['На уровень ниже',-1],['Удалить',0]]){
      const button=document.createElement('button');button.textContent=text;
      const target=index+delta;
      button.disabled=delta!==0&&(target<0||target>=draft.length);
      button.onclick=()=>{remember();draft.splice(index,1);if(delta)draft.splice(target,0,item);select(delta?target:Math.min(index,draft.length-1))};
-     props.append(button);
+     objectMenu.append(button);
     }
    }
    paint();
@@ -324,11 +409,12 @@ window.LegendEditor = (() => {
    let i=draft.length-1;
    while(i>=0){const a=draft[i];if(x>=a.x&&x<=a.x+a.w&&y>=a.y&&y<=a.y+a.h)break;i--}
    select(i);
-   if(i>=0){remember();const a=draft[i];drag=[x-a.x,y-a.y,x>a.x+a.w-13&&y>a.y+a.h-13];canvas.setPointerCapture(event.pointerId)}
+   if(i>=0){const a=draft[i];drag=[x-a.x,y-a.y,x>a.x+a.w-13&&y>a.y+a.h-13];canvas.setPointerCapture(event.pointerId)}
   };
   canvas.onpointermove=event=>{
    if(!drag)return;
    const [x,y]=position(event),item=draft[selected];
+   if(!drag[3]){remember();drag[3]=true}
    if(drag[2]){
     item.w=Math.max(1,Math.round(Math.min(width-item.x,x-item.x)));
     item.h=Math.max(1,Math.round(Math.min(1200,y-item.y)));paint();return
