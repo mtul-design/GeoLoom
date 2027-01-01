@@ -143,3 +143,11 @@ test('visible tile sources respect visibility, zoom, opacity and shared IDs', ()
   const map={getZoom:()=>8,getStyle:()=>({layers}),getSource:id=>({type:id==='f'?'vector':'raster',maxzoom:12})};
   assert.deepEqual(visibleSources(map).map(s=>s.id),['a','f']);
 });
+
+test('PNG detail uses the placed map and actual tile pixel size', () => {
+  const { printZoom } = require('../app/export-tiles.js');
+  const view = {clientWidth: 1400, clientHeight: 700};
+  const placed = {w: 2800, h: 1400};
+  assert.equal(printZoom(8, view, placed, 256), 10);
+  assert.equal(printZoom(8, view, placed, 512), 9);
+});

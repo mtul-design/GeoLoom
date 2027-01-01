@@ -16,10 +16,13 @@
     return { tileSize: 512 * 2 ** Math.min(0, Math.floor(zoom) - z), maxzoom: z,
       minzoom: 0, roundZoom: true, calculateTileZoom: () => z };
   }
-  function printZoom(zoom, canvas, page) {
+  function zoomForPixels(zoom, ratio, tileSize) {
+    return Math.max(0, Math.ceil(zoom + Math.log2(512 * Math.max(1, ratio) / tileSize)));
+  }
+  function printZoom(zoom, canvas, page, tileSize = 256) {
     // A 256 px XYZ tile covers 512 CSS pixels at the same MapLibre zoom.
     const ratio = Math.max(page.w / canvas.clientWidth, page.h / canvas.clientHeight, 1);
-    return Math.max(0, Math.ceil(zoom + 1 + Math.log2(ratio)));
+    return zoomForPixels(zoom, ratio, tileSize);
   }
   // Convert the printed frame to a perimeter in XYZ coordinates. For each
   // tile row clip boundary segments to that strip, including partial tiles.
@@ -99,10 +102,10 @@
     return () => apply(previous);
   }
 
-  function boostBuffer(map, z) {
+  function boostBuffer(map, z, pixelRatio) {
     const c = map.getCanvas(), w = c.clientWidth, h = c.clientHeight;
     const native = c.width / w;
-    const ratio = Math.min(8192 / Math.max(w, h), Math.sqrt(24000000 / (w * h)), 2 ** (z - map.getZoom() - 1));
+    const ratio = Math.min(8192 / Math.max(w, h), Math.sqrt(24000000 / (w * h)), pixelRatio ?? 2 ** (z - map.getZoom() - 1));
     if (!(ratio > native + .05) || !map._resizeCanvas || !map.painter?.resize) return () => {};
     // Same drawing-buffer path as navigation.js, without synthetic move events.
     const resize = r => { map._resizeCanvas(w, h, r); map.painter.resize(w, h, r); map.triggerRepaint(); };
@@ -136,32 +139,44 @@
     return {satellite,layers,max,count:layers.length+Number(satellite)};
   }
 
-  function estimate(map, requested, max, include) {
+  function estimate(map, requested, max, include, printRatio = null) {
     const {satellite,layers} = selection(map);
     const base = satellite ? plan(map,requested,Math.min(max,providers.hd.maxzoom),include) : null;
     const levels = layers.map(({id,max:cap,source})=>{
-      const level = plan(map,Math.max(requested,source.minzoom||0),cap);
+      // Vector tiles carry zoom-dependent features and labels. Keep the map's
+      // native selection and render those features at the output resolution.
+      if (source.type === 'vector') {
+        const tiles = map.coveringTiles({tileSize:source.tileSize, minzoom:source.minzoom,
+          maxzoom:cap, roundZoom:source.roundZoom, terrain:map.terrain});
+        return {id, z:tiles[0]?.canonical.z ?? Math.min(cap, Math.floor(map.getZoom())),
+          total:0, native:true};
+      }
+      const target = printRatio === null ? requested : zoomForPixels(map.getZoom(), printRatio, source.tileSize);
+      const level = plan(map,Math.max(Math.ceil(target),source.minzoom||0),cap);
       if (!level || level.z < (source.minzoom||0)) throw Error('Слишком большой охват');
       return {id,...level};
     });
-    return {z:Math.max(base?.z??0,...levels.map(l=>l.z)),
+    const rasterLevels = levels.filter(l => !l.native).map(l => l.z);
+    const z = base || rasterLevels.length ? Math.max(base?.z ?? 0, ...rasterLevels) : requested;
+    return {z,
       total:(base?.total??0)+levels.reduce((sum,l)=>sum+l.total,0),levels,base};
   }
 
-  async function capture(map, requested, signal, progress, takeFrame, include = null) {
+  async function capture(map, requested, signal, progress, takeFrame, include = null, printRatio = null) {
     signal.throwIfAborted();
     const {satellite,layers,max} = selection(map);
-    if (!layers.length && satellite) return captureSatellite(map,requested,signal,progress,takeFrame,include);
+    if (!layers.length && satellite) return captureSatellite(map,requested,signal,progress,takeFrame,include,printRatio);
     if (!layers.length) throw Error('Нет видимых тайловых слоёв');
-    const {levels,total,z,base} = estimate(map,requested,max,include);
+    const {levels,total,z,base} = estimate(map,requested,max,include,printRatio);
     const undo = [], end = Date.now()+30000;
     let failed = false;
     const onError = e => { if (layers.some(l=>l.id===e.sourceId)) failed=true; };
     const info = {name:layers.length===1 && layers[0].id==='osm' && !satellite ?
-      'OpenStreetMap' : 'Источников: '+(layers.length+Number(satellite)),z,requested,total,loaded:0,levels};
+      'OpenStreetMap' : 'Источников: '+(layers.length+Number(satellite)),z,requested,total,loaded:0,levels,baseZoom:base?.z};
     map.on('error',onError);
     try {
       layers.forEach(({source},i)=>{
+        if (levels[i].native) return;
         const size=source.tileSize, old=source.calculateTileZoom, level=levels[i].z;
         undo.push(()=>{
           source.tileSize=size;
@@ -178,7 +193,7 @@
         if (failed || Date.now()>end) throw Error('Не удалось загрузить видимые слои');
         info.loaded=levels.reduce((n,l)=>n+(map.isSourceLoaded(l.id)?l.total:0),0);
         progress(info);
-      } while (map._sourcesDirty || info.loaded < total-(base?.total??0));
+      } while (map._sourcesDirty || layers.some(l=>!map.isSourceLoaded(l.id)));
       // Allow raster fade-in to complete before reading the frame.
       const fade=Math.max(0,...map.getStyle().layers.filter(l=>l.type==='raster' &&
         levels.some(s=>s.id===l.source)).map(l=>Number(l.paint?.['raster-fade-duration']??300)||0));
@@ -189,9 +204,9 @@
         const loaded=info.loaded;
         frame=await captureSatellite(map,requested,signal,p=>{
           info.loaded=loaded+p.loaded;info.bytes=p.bytes;progress(info);
-        },takeFrame,include);
+        },takeFrame,include,printRatio);
       }else{
-        undo.push(boostBuffer(map,z+1));
+        undo.push(boostBuffer(map,requested,printRatio));
         frame=await takeFrame();
       }
       signal.throwIfAborted();
@@ -205,7 +220,7 @@
     }
   }
 
-  async function captureSatellite(map, requested, signal, progress, takeFrame, include = null) {
+  async function captureSatellite(map, requested, signal, progress, takeFrame, include = null, printRatio = null) {
     const kind = provider(requested);
     if (!kind || map.getSource(ID) || map.getLayer(ID)) throw Error('Подложка недоступна');
     const config = providers[kind], view = plan(map, requested, config.maxzoom, include);
@@ -272,7 +287,7 @@
         map.on('error', error); map.on('render', check); map.triggerRepaint();
       });
       controller.signal.throwIfAborted();
-      restore = boostBuffer(map, z);
+      restore = boostBuffer(map, z, printRatio);
       const frame = await takeFrame();
       if (!frame || info.failed || !map.isSourceLoaded(ID)) throw Error('Не удалось получить кадр');
       info.total = info.loaded;

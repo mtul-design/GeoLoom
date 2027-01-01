@@ -106,6 +106,8 @@ def run():
                         ...(vector?{'source-layer':'roads'}:{}),
                         layout:{visibility:id==='hidden'?'none':'visible'}});
                 }
+                await new Promise(resolve=>map.once('idle',resolve));
+                const originalVectorLevels=[...new Set(requests.filter(u=>u.includes('roads/')).map(u=>u.split('/')[3]))];
                 const source=map.getSource('forest-test'), old=source.calculateTileZoom;
                 const ctrl=new AbortController();
                 const capture=()=>ExportTiles.capture(map,15,ctrl.signal,()=>{},async()=>({width:1,height:1}));
@@ -118,16 +120,39 @@ def run():
                 ctrl.abort();
                 let cancelled=false;
                 try{await pending}catch(e){cancelled=e.name==='AbortError'}
-                return {standalone:standalone.tiles.levels,cancelled,restored:source.tileSize===512&&source.calculateTileZoom===old,
+                return {originalVectorLevels,standalone:standalone.tiles.levels,cancelled,restored:source.tileSize===512&&source.calculateTileZoom===old,
                     levels:frame.tiles.levels,urls:[...new Set(requests.map(u=>u.split('/').slice(2,4).join('/')))]};
             }""")
             print(result,flush=True)
             assert {s['id']:s['z'] for s in result['standalone']} == {
-                'forest-test':16,'water-test':14,'roads-test':16}
-            assert {'forest/16','roads/16'} <= set(result['urls'])
+                'forest-test':16,'water-test':14,'roads-test':13}
+            assert {'forest/16','roads/13'} <= set(result['urls'])
             assert result['cancelled'] and result['restored']
-            assert {'forest/15','water/14','roads/15'} <= set(result['urls'])
+            assert {'forest/15','water/14','roads/13'} <= set(result['urls'])
+            assert {u.split('/')[1] for u in result['urls'] if u.startswith('roads/')} == set(result['originalVectorLevels'])
             assert not any(u.startswith('hidden/') for u in result['urls'])
+            p.evaluate('MapExport.open()')
+            p.wait_for_function('MapExport.snapshotInfo().ready')
+            p.evaluate("""()=>{
+                mapExportOrientation.value='landscape';
+                mapExportOrientation.dispatchEvent(new Event('change'));
+                mapExportDpi.value='300';
+                mapExportDpi.dispatchEvent(new Event('change'));
+                mapExportPrintLOD.click();
+            }""")
+            p.wait_for_function('MapExport.snapshotInfo().ready || !mapExportTileConfirm.hidden')
+            if p.evaluate('!mapExportTileConfirm.hidden'):
+                p.evaluate('mapExportTileConfirm.click()')
+            p.wait_for_function('MapExport.snapshotInfo().ready', timeout=45000)
+            output = p.evaluate("""async()=>{
+                const shot=MapExport.snapshotInfo();
+                const png=await createImageBitmap(await MapExport.exportBlob());
+                return {width:png.width,height:png.height,tiles:shot.tiles,frame:shot.width};
+            }""")
+            print(output,flush=True)
+            assert (output['width'],output['height']) == (3508,2480)
+            assert output['frame'] > 1050
+            assert next(l for l in output['tiles']['levels'] if l['id']=='roads-test')['z']==13
             assert not errors,errors
             ctx.close()
             browser.close()

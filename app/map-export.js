@@ -604,18 +604,21 @@
     $('#mapExportTileStop').hidden = !tileController;
     if (!error) $('#mapExportTileConfirm').hidden = true;
     const meter = $('#mapExportTileProgress');
-    meter.max = info?.total || 1; meter.value = info?.loaded || 0;
+    meter.max = info?.total || 1; meter.value = info && !info.total ? 1 : info?.loaded || 0;
     const name = sources.layers.length ? 'Тайловых источников: ' + sources.count : ExportTiles.provider(z) === 'hd' ? 'Esri World Imagery' : 'EOX Sentinel-2';
-    const label = info ? `${info.name} · z${info.z} · ${info.levels ? "≈ " : ""}${info.loaded}/${info.total}` : 'Локальный снимок';
+    const label = info ? `${info.name} · z${info.z} · ${info.total ? (info.levels ? "≈ " : "") + info.loaded + "/" + info.total : "Векторная карта"}` : 'Локальный снимок';
     dom.tileBadge.textContent = label;
     $('#mapExportDetailView').hidden = !snapshot?.tiles;
     $('#mapExportPrintLOD').disabled = !available;
+    const levels = info?.levels?.map(l => (l.native ? 'Вектор' : 'Растр') + ' z' + l.z) || [];
+    if (info?.baseZoom != null) levels.unshift('Спутник z' + info.baseZoom);
+    const detail = levels.length ? ' · ' + [...new Set(levels)].join(', ') : '';
     const volume = info?.bytes ? ' · ' + (info.bytes / 1048576).toFixed(1) + ' МиБ' : '';
     const size = info?.width ? ' · ' + info.width + ' × ' + info.height + ' px' : '';
     $('#mapExportTileStatus').textContent = error || (!sources.count ? 'Нет видимых тайловых слоёв.'
       : !available ? 'Не удалось определить доступные уровни тайлов.'
-      : info ? label + size + volume + (info.cropped ? ' · по рамке' : '') + (info.heights != null ? ' · высоты z' + info.heights : '') + (info.z < info.requested ? ' · запрошен z' + info.requested + ', сохранён весь кадр' : '')
-      : `${name} · для всего кадра до z${tileLimit}. ${sources.layers.length ? 'Уровень ограничен отдельно для каждого источника.' : 'Выше z14 используется Esri.'}`);
+      : info ? label + detail + size + volume + (info.cropped ? ' · по рамке' : '') + (info.heights != null ? ' · высоты z' + info.heights : '') + (info.z < info.requested ? ' · выбран z' + info.requested + ', сохранён весь кадр' : '')
+      : `${name} · для всего кадра до z${tileLimit}. ${sources.layers.length ? 'Растр по источникам. Вектор и подписи в масштабе карты.' : 'Выше z14 используется Esri.'}`);
     if (info && !error) dom.loadingText.textContent = label;
     return available && tilesEnabled ? z : null;
   }
@@ -632,7 +635,7 @@
     ctx.drawImage(image, left, top, c.width, c.height, 0, 0, c.width, c.height);
   }
   function footprintKey() {
-    return JSON.stringify([state.format, state.orientation, state.margins, state.map, state.projection, state.projectionSystem]);
+    return JSON.stringify([state.format, state.orientation, state.dpi, state.margins, state.map, state.projection, state.projectionSystem]);
   }
   let plannedFootprint = '';
   function queueTiles() {
@@ -685,18 +688,21 @@
       const sources = ExportTiles.selection(map);
       tileLimit = null;
       const footprint = footprintKey();
-      let include = null;
+      let include = null, printRatio = null;
       if (sources.count && map.getCanvas()?.clientWidth && map.getCanvas()?.clientHeight) {
         const max = sources.max;
-        printLevel = Math.min(max, ExportTiles.printZoom(map.getZoom(), map.getCanvas(), pxDims()));
         try {
+          const {w,h} = pageDims(), frame = getFrame(w,h), canvas = map.getCanvas();
+          const cssW = canvas.clientWidth, cssH = canvas.clientHeight;
+          const source = {cssW, cssH, camera, center: mapCamera().center, transform: map.transform,
+            canvas, metersPerPixel: centerScale(cssW, cssH)};
+          const placement = computePlacement(frame, source);
+          const pixels = {w:placement.dw * state.dpi / 25.4, h:placement.dh * state.dpi / 25.4};
+          printLevel = Math.min(max, ExportTiles.printZoom(map.getZoom(), canvas, pixels));
+          if (state.tileZoom == null) printRatio = pixels.w / cssW;
           if (sources.satellite && map.getZoom() >= 2) {
-            const {w,h} = pageDims(), frame = getFrame(w,h), canvas = map.getCanvas();
-            const cssW = canvas.clientWidth, cssH = canvas.clientHeight;
-            const source = {cssW, cssH, camera, center: mapCamera().center, transform: map.transform,
-              canvas, metersPerPixel: centerScale(cssW, cssH)};
             const projected = GeoLoomProj.raster(source, state.projection, state.projectionSystem, true);
-            include = ExportTiles.frameFilter(map, frame, computePlacement(frame, source), projected);
+            include = ExportTiles.frameFilter(map, frame, placement, projected);
           }
           tileLimit = ExportTiles.plan(map, max, max, include)?.z ?? null;
         }
@@ -705,7 +711,7 @@
       const z = tileUI();
       let snap;
       let estimate = null;
-      try { if (z != null) estimate = ExportTiles.estimate(map, z, tileLimit, include); }
+      try { if (z != null) estimate = ExportTiles.estimate(map, z, tileLimit, include, printRatio); }
       catch { tilesEnabled = false; tileError = "Слишком большой охват видимых слоёв. Приблизьте карту."; }
       if (estimate && estimate.total > Math.max(128, approvedCount)) {
         const button = $('#mapExportTileConfirm');
@@ -714,7 +720,7 @@
         button.dataset.count = String(estimate.total);
         button.textContent = 'Загрузить · ' + estimate.total + ' шт. · z' + estimate.z;
         tilesEnabled = false;
-        tileError = (include ? 'По рамке листа. ' : 'Весь вид карты. ') + 'Учтены видимые тайловые источники. Высоты и изолинии загружаются отдельно. Около ' + Math.ceil(estimate.total * 40 / 1024) +
+        tileError = (include ? 'Спутник по рамке листа. ' : 'Весь вид карты. ') + 'Учтены растровые источники. Векторные слои сохраняют масштаб карты. Высоты и изолинии загружаются отдельно. Около ' + Math.ceil(estimate.total * 40 / 1024) +
           ' МиБ при 40 КиБ на тайл. Спутник до 64 МиБ. Показан обычный снимок.';
       } else if (estimate) {
         const job = tileController = new AbortController();
@@ -725,10 +731,10 @@
           if (token !== viewSeq) return;
           snap = await ExportTiles.capture(map, z, job.signal, info => {
             if (token === viewSeq) tileUI(info, '', sources);
-          }, take, include);
+          }, take, include, printRatio);
           snap.tiles.heights = heights;
           snap.tiles.cropped = !!include;
-          if (include) plannedFootprint = footprint;
+          if (include || printRatio !== null) plannedFootprint = footprint;
         } catch (err) {
           if (token !== viewSeq) return;
           tilesEnabled = false;
@@ -740,7 +746,7 @@
       }
       if (!snap) snap = await take();
       if (token !== viewSeq) return;
-      if (include && z != null && footprint !== footprintKey()) {
+      if ((include || printRatio !== null) && z != null && footprint !== footprintKey()) {
         tilesEnabled = true; queueTiles(); return;
       }
       if (snap) snapshot = { ...snap, token };
@@ -2452,7 +2458,7 @@
         <div id="mapExportTilesPane" class="mx-map-pane" hidden>
           <label class="mx-check"><input id="mapExportTilesOn" type="checkbox"><span>Загружать реальные тайлы</span></label>
           <div class="mx-field">
-            <label class="field-head" for="mapExportLOD"><span>Детализация (LOD), зум тайлов</span><output id="mapExportLODOut">Авто</output></label>
+            <label class="field-head" for="mapExportLOD"><span>Детализация (LOD)</span><output id="mapExportLODOut">Авто</output></label>
             <input id="mapExportLOD" type="range" min="0" max="19" step="1">
           </div>
           <button type="button" id="mapExportPrintLOD">Подобрать для PNG</button>
@@ -2464,7 +2470,7 @@
             <p class="hint">Фрагмент снимка 1:1 · наведите курсор на карту</p>
             <canvas id="mapExportDetail" width="216" height="132" aria-label="Детали загруженной карты"></canvas>
           </div>
-          <p class="hint">Для чёткого снимка выберите формат листа и DPI, затем нажмите «Подобрать для PNG». Границы карты сохраняются. Свыше 128 тайлов — только после подтверждения. Учитываются видимые растровые и векторные источники, до 1 024 тайлов на источник. Для спутника лимит 64 МиБ. Слои используют свой предел детализации. Для «Улиц» доступны векторные тайлы до z14. Для спутника выше z14 используется Esri.</p>
+          <p class="hint">«Подобрать для PNG» учитывает размер карты на листе и DPI. Векторные объекты и подписи сохраняют масштаб карты. Границы карты сохраняются. Свыше 128 тайлов — только после подтверждения. До 1 024 тайлов на растровый источник. Для спутника лимит 64 МиБ. Слои используют свой предел детализации. Для «Улиц» доступны векторные тайлы до z14. Для спутника выше z14 используется Esri.</p>
         </div>
         <div id="mapExportGridPane" class="mx-map-pane" hidden>
         <p class="hint">Пунктирные изогоны соединяют точки с одинаковым магнитным склонением.</p>
@@ -2750,7 +2756,7 @@
     if (!dom || !dom.dialog.open) return;
     if (plannedFootprint && plannedFootprint !== footprintKey() && snapshot) {
       plannedFootprint = '';
-      if (snapshot?.tiles?.cropped || !$('#mapExportTileConfirm').hidden) {
+      if ((snapshot?.tiles && (snapshot.tiles.cropped || state.tileZoom == null)) || !$('#mapExportTileConfirm').hidden) {
         tilesEnabled = true; queueTiles(); return;
       }
     }
