@@ -82,8 +82,23 @@ def exercise(pw, url):
     page.mouse.wheel(0,-240)
     page.wait_for_function("z=>map.getZoom()>z",arg=before["z"])
     assert region.bounding_box() == bounds
+    # A pending tile outside the swatch must not block capture of the visible frame.
+    page.evaluate("""()=>{
+      map.addLayer({id:'qa-swatch',type:'background',paint:{'background-color':'#ee12ac'}})
+      window.originalLoaded=map.areTilesLoaded
+      map.areTilesLoaded=()=>false
+    }""")
     dialog.locator("[data-accept]").click()
     dialog.get_by_text("Вернуть исходную заливку").wait_for(timeout=20000)
+    page.evaluate("()=>{map.areTilesLoaded=window.originalLoaded;map.removeLayer('qa-swatch')}")
+    page.wait_for_function("""()=>{
+      const c=document.querySelector('.legend-paper canvas[aria-label="Холст легенды"]')
+      const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data
+      let count=0
+      for(let i=0;i<pixels.length;i+=4)
+        if(pixels[i]===238 && pixels[i+1]===18 && pixels[i+2]===172 && ++count>100)return true
+      return false
+    }""")
     assert abs(page.evaluate("map.getZoom()")-before["z"])<0.0001
     page.keyboard.press("Control+z")
     dialog.get_by_text("Заливка с карты",exact=True).wait_for()

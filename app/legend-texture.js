@@ -33,7 +33,9 @@ function pickLegendTexture(parent, map, item, save) {
   parent.focus()
  }
  function capture() {
-  if(!dialog.open || map.isMoving() || !map.areTilesLoaded())return;
+  // Read the displayed WebGL frame during render, before its buffer is cleared.
+  // Unrelated pending tiles must not prevent copying the visible selection.
+  if(!dialog.open)return;
   try {
    const area = box.getBoundingClientRect(), view = canvas.getBoundingClientRect();
    const sx = canvas.width/view.width, sy = canvas.height/view.height;
@@ -56,10 +58,11 @@ function pickLegendTexture(parent, map, item, save) {
  dialog.querySelector('[data-reject]').onclick=restore;
  accept.onclick=()=>{
   accept.disabled=true;
-  status.textContent='Загрузка карты…';
+  map.stop();
+  status.textContent='Сохранение фрагмента…';
   timeout=setTimeout(()=>{
    map.off('render',capture);
-   status.textContent='Проверьте загрузку слоёв и повторите';
+   status.textContent='Карта не обновилась. Повторите захват';
    accept.disabled=false
   },15000);
   map.on('render',capture);
