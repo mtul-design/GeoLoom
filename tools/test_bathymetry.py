@@ -26,14 +26,18 @@ def run(pw, port):
       };
       const old=map.terrain.pointCoordinate;
       map.terrain.pointCoordinate=()=>null;
-      const rate=wheel();
+      // Measure braking relative to the configured unbraked wheel speed.
+      const speed=Number(options.zoomSpeed);
+      const expected=terrainWheelLimit(new maplibregl.Point(480,270)).factor;
+      const rate=wheel()/speed;
       map.terrain.pointCoordinate=old;
-      return {rate,major:levels.filter(s=>s.major).map(s=>s.elevation),minor:levels.some(s=>s.elevation===-7&&!s.major),
+      return {rate,expected,major:levels.filter(s=>s.major).map(s=>s.elevation),minor:levels.some(s=>s.elevation===-7&&!s.major),
         shade:!!map.getLayer('sunlight'),step:contourInterval(17)}
     }""")
     print('probe',probe,flush=True)
     assert probe['major']==[-200,-100,0,100,200] and probe['minor'] and probe['step']==5
     assert probe['shade'] and 0<probe['rate']<1
+    assert abs(probe['rate']-probe['expected'])<1e-8
     p.wait_for_timeout(500)
     p.evaluate("void map.jumpTo({zoom:18})")
     if os.getenv('LIVE_EMODNET'):

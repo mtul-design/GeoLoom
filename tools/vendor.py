@@ -353,3 +353,24 @@ def patch_horizon_tiles(path):
     path.write_bytes(data.replace(old,b'g=Math.max(1e-10,Math.abs(s.z-o.z)),v=Math.hypot(f,g)'))
 
 patch_horizon_tiles(out/'maplibre-gl.js')
+
+def patch_camera_controls(path):
+    data = path.read_bytes()
+    # GeoLoom extends the native pitch past 85 degrees. The center ray can
+    # miss the globe entirely. Zoom about the existing target in this range.
+    for old, new in [
+        (b'o&&!r.isPointOnMapSurface(u)&&(u=r.centerPoint)',
+         b'o&&(r.pitch>85||!r.isPointOnMapSurface(u))&&(u=r.centerPoint)'),
+        (b'const a=e.around,r=i.screenPointToLocation(a);',
+         b'const a=e.around,r=i.pitch>85?null:i.screenPointToLocation(a);'),
+        (b'const s=i.zoom-o;if(0===s)return;const n=t.bK(i.center.lng,r.lng)',
+         b'const s=i.zoom-o;if(!r||0===s)return;const n=t.bK(i.center.lng,r.lng)'),
+        # Propagate the original exception but release the queue for the next frame.
+        (b'for(const i of t)if(!i.cancelled&&(i.callback(e),this._cleared))break;this._cleared=!1,this._currentlyRunning=!1;',
+         b'try{for(const i of t)if(!i.cancelled&&(i.callback(e),this._cleared))break;}finally{this._cleared=!1,this._currentlyRunning=!1;}'),
+    ]:
+        assert data.count(old) == 1, old
+        data = data.replace(old, new)
+    path.write_bytes(data)
+
+patch_camera_controls(out/'maplibre-gl.js')

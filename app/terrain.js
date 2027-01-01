@@ -816,7 +816,9 @@ map.on('render',()=>{
   // Damped vertical response with bounded acceleration and terminal speed.
   const goal=Math.sign(desired-h)*Math.min(120,Math.sqrt(400*Math.abs(desired-h)),4*Math.abs(desired-h));
   flight.speed+=Math.max(-300*dt,Math.min(300*dt,goal-flight.speed));
-  const step=flight.speed*dt;
+  // Limit visible settling after a slow frame. Collision clearance below
+  // remains immediate, even when it requires a larger lift.
+  const step=flight.speed*Math.min(dt,1/25);
   h+=Math.sign(step)===Math.sign(desired-h)?Math.sign(step)*Math.min(Math.abs(step),Math.abs(desired-h)):0;
   panSettle=true;map.triggerRepaint()
  }else{flight.speed=0;panSettle=null}

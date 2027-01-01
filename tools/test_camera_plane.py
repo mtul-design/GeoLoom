@@ -101,6 +101,33 @@ def run(pw,port):
     p.keyboard.up('Shift')
     assert state()==before
     assert not errors,errors
+    ev('setLocked(false)')
+    assert ev("""()=>{
+        const q=new map._renderTaskQueue.constructor();
+        let next=false;
+        q.add(()=>{throw Error('test frame')});
+        try{q.run();return false}catch(e){if(e.message!=='test frame')throw e}
+        q.add(()=>{next=true});q.run();
+        return next
+    }""")
+    ev('void map.setMaxPitch(179.9)')
+    for pitch,y in [(95.3,150),(95.3,430),(90,270),(107,150),(85,270)]:
+        ev('pitch=>{map.jumpTo({zoom:9.7,pitch,bearing:91.8})}',pitch)
+        p.wait_for_timeout(1200)
+        initial=state()
+        p.mouse.move(480,y)
+        p.mouse.wheel(0,120)
+        p.wait_for_timeout(1500)
+        after=state()
+        print('wheel',pitch,y,initial[:3],after[:3],errors[:2],flush=True)
+        assert not errors,errors[:2]
+        assert all(map(math.isfinite,after)) and after[2]<initial[2]-.001
+        p.mouse.wheel(0,-120)
+        p.wait_for_timeout(800)
+        assert not errors,errors[:2]
+        assert ev("""async()=>{const rendered=new Promise(r=>map.once('render',()=>r(true)));
+            map.triggerRepaint();
+            return Promise.race([rendered,new Promise(r=>setTimeout(()=>r(false),3000))])}""")
     b.close()
 
 

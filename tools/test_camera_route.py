@@ -87,6 +87,8 @@ def run(pw,port):
         print(name,json.dumps(data),flush=True)
         if not BASE:
             assert data['maxZoom']>=MAX_ZOOM-.01 and data['samples'] and data['min']>=69.95, data
+            if not LIVE:
+                assert data['jumps']==0, data
         p.evaluate('center=>{map.jumpTo({center,zoom:14,pitch:70,bearing:0})}',[lng,lat])
         p.wait_for_timeout(3500 if LIVE else 800)
         suffix=('live' if LIVE else 'local')+('-base' if BASE else '-test')
