@@ -748,8 +748,9 @@ function verticalPose(t,height){
  return {center,bearing:t.bearing+turn/rad,zoom:t.zoom+Math.log2(Math.cos(lat)/Math.cos(a)),
   elevation:Math.sqrt(r*r-side*side)-R-vertical}
 }
-let diving=false;
+let diving=false,surfacing=false;
 function setDive(on){
+ surfacing=diving&&!on&&cameraAltitude()<0;
  diving=on;footprint=null;manualHeight=null;cancelPanMotion();
  for(const button of document.querySelectorAll('[data-dive]')){
   button.textContent=on?'Всплыть':'Погрузиться';
@@ -790,6 +791,27 @@ map.on('dragstart',()=>{
 });
 map.on('moveend',()=>{if(!map.dragPan?.isActive?.())panElevation=null});
 window.addEventListener('blur',cancelPanMotion);
+// Check the eye's path, not just its destination. One wheel frame can
+// traverse both sides of a ridge, especially with a buried orbit target.
+function blockedWheelPath(from,to){
+ if(Math.min(from.height,to.height)>12000)return false;
+ const d=from.ll.distanceTo(to.ll);
+ const steps=Math.min(96,Math.ceil(d/40));
+ const dl=((to.ll.lng-from.ll.lng+540)%360)-180;
+ for(let i=1;i<steps;i++){
+  const u=i/steps;
+  const p=new maplibregl.LngLat(from.ll.lng+dl*u,from.ll.lat+(to.ll.lat-from.ll.lat)*u).wrap();
+  const ground=GeoScene.elevation(p.toArray());
+  const h=from.height+(to.height-from.height)*u;
+  if(ground===null){
+   if(to.height<from.height&&h<(from.ground??flight.ground??0)+2*cameraMargin)return true;
+   continue
+  }
+  const margin=diving&&ground<0?diveMargin:cameraMargin;
+  if(h<ground+margin-.01)return true
+ }
+ return false
+}
 map.transformCameraUpdate=t=>{
  if(look||orbit&&!orbit.plane)return {elevation:t.elevation};
  if(!terrainActive&&!GeoScene.hasObstacles()){
@@ -797,7 +819,14 @@ map.transformCameraUpdate=t=>{
   return {elevation:retry?map.transform.elevation:orbit?manualHeight??t.elevation:0}
  }
  const floor=cameraFloor(t);
- // Keep the lift between pointer samples. Only the time-based descent may release it.
+ if(map.terrain&&map.scrollZoom.isZooming()){
+  const current=map.transform,from=cameraFloor(current);
+  const missing=floor.ground===null&&floor.height<from.height&&floor.height<from.safe+cameraMargin;
+  if(missing||blockedWheelPath(from,floor)){
+   return {center:current.center,zoom:current.zoom,bearing:current.bearing,pitch:current.pitch,elevation:current.elevation}
+  }
+ }
+ // Keep the lift between pointer samples while dragging over a ridge.
  const reference=panElevation===null?t.elevation:Math.max(panElevation,map.transform.elevation);
  const required=Math.max(floor.safe,floor.height+reference-t.elevation);
  return floor.height<required?verticalPose(t,required):{}
@@ -809,8 +838,11 @@ map.on('render',()=>{
  flight.last=floor.ll;flight.time=now;
  if(floor.ground!==null)flight.ground=floor.ground;
  const locked=look||skyLook||orbit;
- const base=panElevation??manualHeight??diveTarget(floor);
- const desired=locked||floor.ground===null?floor.height:Math.max(floor.ahead,floor.height+base-t.elevation);
+ // Orbit elevation describes the target, not a desired eye altitude.
+ // Never drift back down to a stale target after the user stops moving.
+ if(surfacing&&floor.height>=cameraMargin-.01)surfacing=false;
+ const target=surfacing?cameraMargin:diving?floor.height+diveTarget(floor)-t.elevation:floor.height;
+ const desired=locked||floor.ground===null?floor.height:Math.max(floor.ahead,target);
  let h=floor.height;
  if(!locked&&Math.abs(desired-h)>.01){
   // Damped vertical response with bounded acceleration and terminal speed.
