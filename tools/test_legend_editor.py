@@ -55,6 +55,35 @@ def exercise(pw, url):
     }""")
     dialog.locator("[data-items] button").first.click()
     dialog.get_by_label("Текст", exact=True).fill("Карта")
+    columns = dialog.evaluate("""d=>['.legend-art-tools','.legend-art-stage','.legend-art-properties']
+        .map(q=>d.querySelector(q).getBoundingClientRect().x)""")
+    assert columns[0] < columns[1] < columns[2]
+    dialog.get_by_label("Шрифт", exact=True).select_option("Georgia")
+    dialog.get_by_label("Начертание", exact=True).select_option("700")
+    dialog.get_by_label("Толщина обводки", exact=True).fill("2")
+    dialog.locator("[data-grid]").check()
+    dialog.get_by_role("button", name="Цвет текста", exact=True).click()
+    page.locator("#mapExportColorHex").fill("#117744")
+    page.locator("#mapExportColorApply").click()
+    assert dialog.locator(".legend-color").first.inner_text() == "#117744"
+    dialog.locator("[data-grid]").uncheck()
+    dialog.locator('[data-create=rectangle]').click()
+    dialog.get_by_text("Заливка с карты",exact=True).click()
+    dialog.locator("[data-reject]").click()
+    dialog.get_by_text("Заливка с карты",exact=True).click()
+    region=dialog.locator(".texture-box")
+    bounds=region.bounding_box()
+    region.hover()
+    page.mouse.down()
+    page.mouse.move(bounds["x"]+150,bounds["y"]+70)
+    page.mouse.up()
+    assert region.bounding_box()["x"] > bounds["x"]
+    dialog.locator("[data-accept]").click()
+    dialog.get_by_text("Вернуть исходную заливку").wait_for()
+    page.keyboard.press("Control+z")
+    dialog.get_by_text("Заливка с карты",exact=True).wait_for()
+    page.keyboard.press("Control+y")
+    dialog.get_by_text("Вернуть исходную заливку").wait_for()
     dialog.locator("[data-layout] summary").click()
     dialog.get_by_text("Атлас", exact=True).click()
     dialog.locator("[data-items] button").first.click()
@@ -65,15 +94,12 @@ def exercise(pw, url):
     dialog.locator(".legend-icons").get_by_text("Река", exact=True).click()
     dialog.locator("[data-items] button").last.click()
     assert dialog.get_by_label("Текст", exact=True).input_value() == "Дорога"
-    dialog.locator("[data-geometry] summary").click()
     x = dialog.get_by_label("X", exact=True)
     old_x = x.input_value()
     x.fill("230")
     page.keyboard.press("Control+z")
-    dialog.locator("[data-geometry] summary").click()
     assert x.input_value() == old_x
     page.keyboard.press("Control+y")
-    dialog.locator("[data-geometry] summary").click()
     assert x.input_value() == "230"
     dialog.locator("[data-insert] summary").click()
     dialog.get_by_text("Обвести на карте").click()
@@ -136,19 +162,15 @@ def exercise(pw, url):
         page.mouse.up()
     move(-10, 70, 90, 70)
     move(40, 40, 104, 40)
-    dialog.locator("[data-geometry] summary").click()
     x = dialog.get_by_label("X", exact=True)
     assert x.input_value() == "90"
     page.keyboard.press("Control+z")
-    dialog.locator("[data-geometry] summary").click()
     assert x.input_value() == "24"
     page.keyboard.press("Control+y")
-    dialog.locator("[data-geometry] summary").click()
     assert x.input_value() == "90"
     page.keyboard.down("Alt")
     move(106, 40, 109, 40)
     page.keyboard.up("Alt")
-    dialog.locator("[data-geometry] summary").click()
     assert x.input_value() == "93"
     page.keyboard.press("Control+z")
     move(130, -10, 130, 120)
@@ -159,7 +181,6 @@ def exercise(pw, url):
     page.keyboard.press('Control+z')
     page.keyboard.press('Control+z')
     move(138, 72, 179, 118)
-    dialog.locator("[data-geometry] summary").click()
     assert dialog.get_by_label("Высота", exact=True).input_value() == "96"
     page.keyboard.press("Control+z")
     dialog.locator("[data-guides]").click()
@@ -167,8 +188,8 @@ def exercise(pw, url):
     dialog.locator("[data-guides]").click()
     dialog.locator("[data-insert] summary").click()
     dialog.locator('[data-add="line"]').click()
+    dialog.get_by_label("Толщина обводки",exact=True).fill("2")
     move(40, 40, 80, 40)
-    dialog.locator("[data-geometry] summary").click()
     assert x.input_value() == "66"
     page.keyboard.press("Control+z")
     dialog.locator("[data-insert] summary").click()
@@ -207,6 +228,25 @@ def exercise(pw, url):
       return Array.from(x.getImageData(item.x+item.w/2,item.y+item.h/2,1,1).data);
     }""")
     assert pixel[0] > 230 and pixel[1] < 30 and pixel[2] < 30 and pixel[3] == 255, pixel
+    page.evaluate("""()=>{
+        window.parts=['osm','opentopo'].flatMap(id=>[
+          {kind:'heading',id:'layer:'+id,label:id},
+          {kind:'symbol',id:id+':s0',shape:'line',color:'#077337',label:'Road '+id}
+        ]);
+        LegendEditor.open(()=>{},parts,true)
+    }""")
+    for layer in ['osm','opentopo']:
+        dialog.locator('[data-items] button').filter(has_text='Road '+layer).click()
+        dialog.get_by_label('Текст',exact=True).fill('Edited '+layer)
+    dialog.locator('[data-save]').click()
+    page.wait_for_selector('.legend-art-editor',state='detached')
+    parts=page.evaluate("parts")
+    page.reload()
+    library.wait_ready(page)
+    page.evaluate("sections=>{window.parts=sections}",parts)
+    for layer in ['osm','opentopo']:
+        result=page.evaluate("""id=>LegendEditor.forMap(parts.filter(s=>s.id.includes(id)),true).items.map(a=>a.text)""",layer)
+        assert [x for x in result if x and x.startswith('Edited')] == ['Edited '+layer],result
     print(f"Legend PDF pixel and draggable scene persistence OK, row size {row_size}")
     browser.close()
 

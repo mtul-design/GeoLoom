@@ -1548,12 +1548,19 @@
       labels: renderCtx ? renderCtx.labels.slice() : []
     };
   }
+  function legendDimensions(pageWidth, frameHeight, aspect) {
+    const initial = clamp(pageWidth * .23,44,62);
+    const fitted = initial * Math.min(1,frameHeight * .68 / Math.max(1,initial * aspect));
+    const scale = Math.min(state.scales.legend || 1,Math.max(.35,frameHeight * .95 / Math.max(1,fitted * aspect)));
+    return {w:fitted * scale,h:fitted * scale * aspect};
+  }
   function buildLegendPlan(st, model, showTitle) {
     const c = renderCtx.ctx, L = st.legend, O = objCfg('legend'), bs = clamp((Number(O.fontScale) || 100) / 100, .65, 1.6), ts = clamp((Number(O.titleScale) || 100) / 100, .65, 1.5);
     const dens = O.density === 'compact' ? .82 : O.density === 'spacious' ? 1.24 : 1, unit = (bs * .55 + .45) * dens;
-    if(window.LegendEditor?.active()){
-      const W=62,H=W*LegendEditor.height/LegendEditor.width;
-      return { W,H,artwork:true };
+    const artwork=window.LegendEditor?.forMap(model.sections,showTitle);
+    if(artwork){
+      const W=62,H=W*artwork.height/LegendEditor.width;
+      return { W,H,artwork };
     }
     const W = 62, padX = 4.4, padY = 3.4, innerW = W - padX * 2, titleFont = fontChoice(O.font, L.titleFont), bodyFont = fontChoice(O.font, L.bodyFont), tickFont = fontChoice(O.font, L.tickFont);
     const titleH = showTitle ? L.titleS * ts * 1.15 : 0;
@@ -1605,9 +1612,9 @@
     if(plan.artwork){
       c.save();
       c.translate(box.x,box.y);
-      c.scale(box.w/LegendEditor.width,box.h/LegendEditor.height);
-      c.fillStyle='#fff';c.fillRect(0,0,LegendEditor.width,LegendEditor.height);
-      LegendEditor.draw(c);
+      c.scale(box.w/LegendEditor.width,box.h/plan.artwork.height);
+      c.fillStyle='#fff';c.fillRect(0,0,LegendEditor.width,plan.artwork.height);
+      LegendEditor.draw(c,plan.artwork.items);
       c.restore();
       return;
     }
@@ -2192,10 +2199,10 @@
     }
     const legendModel = legendFor(snap && snap.legend ? snap.legend.sections : [], topo);
     const legendPlan = buildLegendPlan(st, legendModel, state.legendTitle !== false); renderCtx.legendPlan = legendPlan;
-    let baseLw = clamp(W * .23, 44, 62), baseLh = legendPlan.H * (baseLw / 62);
-    const fitH = Math.min(1, (F.h * .68) / Math.max(1, baseLh)); baseLw *= fitH; baseLh *= fitH;
-    const ls = state.scales.legend || 1, effLs = Math.min(ls, Math.max(.35, (F.h * .95) / Math.max(1, baseLh)));
-    const legendBox = placeBox('legend', baseLw * effLs, baseLh * effLs, objectFrame, W, H, st);
+    const legendSize = legendDimensions(W,F.h,legendPlan.H / 62);
+    const baseLw = Math.min(clamp(W * .23,44,62), F.h * .68 * 62 / legendPlan.H);
+    const baseLh = legendPlan.H * baseLw / 62;
+    const legendBox = placeBox('legend', legendSize.w, legendSize.h, objectFrame, W, H, st);
     const nsDim = northBoxBase(), ns = state.scales.north || 1;
     const effNs = Math.min(ns, Math.max(.35, (F.h * .95) / Math.max(1, nsDim.h)));
     const northBox = placeBox('north', nsDim.w * effNs, nsDim.h * effNs, objectFrame, W, H, st);
@@ -3031,7 +3038,7 @@
     if (target === 'paper') { const def = normHex(STYLES[state.style].paper); state.paper = norm === def ? null : norm; syncPaperUI(); }
     else if (owner) { const cfg = objCfg(owner); if (target === 'ink') cfg.ink = norm; else if (target === 'accent') cfg.accentColor = norm; }
   }
-  function applyPickerPreview() { const norm = normHex(pickerDraft.hex); if (!norm) return; setPickerTargetValue(pickerTarget, pickerOwner, norm); render(); if (pickerOwner) syncObjectUI(); }
+  function applyPickerPreview() { if (legendPicker) return; const norm = normHex(pickerDraft.hex); if (!norm) return; setPickerTargetValue(pickerTarget, pickerOwner, norm); render(); if (pickerOwner) syncObjectUI(); }
   function positionColorPop() {
     if (!colorPop || colorPop.hidden) return; const anchor = pickerAnchor || $('#mapExportPaperPick'); if (!anchor) return;
     const host = colorPop.offsetParent;
@@ -3045,6 +3052,30 @@
     const left = clamp(beside >= inset ? beside : r.right - x + gap, inset, Math.max(inset, maxLeft));
     const top = clamp(r.top - y, inset, Math.max(inset, maxTop));
     colorPop.style.left = `${Math.round(left)}px`; colorPop.style.top = `${Math.round(top)}px`;
+  }
+  let legendPicker = null;
+  function pickLegendColor(anchor, color, apply) {
+    if (!colorPop.hidden) closeColorPicker(false);
+    const panel = document.createElement('dialog');
+    panel.className = 'legend-color-picker';
+    const parent = colorPop.parentNode;
+    dom.dialog.append(panel);
+    panel.append(colorPop);
+    legendPicker = {panel, parent, apply};
+    panel.oncancel = e => { e.preventDefault(); closeColorPicker(false); };
+    panel.onpointerdown = e => { if(e.target === panel) closeColorPicker(false); };
+    panel.showModal();
+    pickerTarget = 'legend';
+    pickerOwner = null;
+    pickerAnchor = anchor;
+    $('#mapExportColorHsv').hidden = false;
+    pickerExpanded = true;
+    $('#mapExportColorMore').setAttribute('aria-expanded','true');
+    $('#mapExportColorAuto').hidden = true;
+    $('#mapExportColorTitle').textContent = 'Цвет легенды';
+    setPickerDraftFromColor(normHex(color) || '#000000');
+    colorPop.hidden = false;
+    positionColorPop();
   }
   function openColorPicker(target = 'paper', anchor = null) {
     if (!colorPop) return; if (!colorPop.hidden) closeColorPicker(false);
@@ -3069,6 +3100,18 @@
     if (!colorPop || colorPop.hidden) return;
     const target = pickerTarget, owner = pickerOwner, anchor = pickerAnchor || $('#mapExportPaperPick'), orig = pickerOriginal, draft = normHex(pickerDraft.hex);
     colorPop.hidden = true; if (anchor && anchor.setAttribute) anchor.setAttribute('aria-expanded', 'false'); const pp = $('#mapExportPaperPick'); if (pp) pp.setAttribute('aria-expanded', 'false');
+    if (legendPicker) {
+      const {panel, parent, apply} = legendPicker;
+      legendPicker = null;
+      parent.append(colorPop);
+      panel.close();
+      panel.remove();
+      pickerTarget = 'paper';
+      pickerAnchor = null;
+      if (commit && draft) apply(draft);
+      anchor.focus();
+      return;
+    }
     if (commit) { setPickerTargetValue(target, owner, draft); saveState(); }
     else if (mapColors[target]) {
       if (target === 'frameColor') state.frame.color = orig.color;
@@ -3472,7 +3515,13 @@
     }
     on('#mapExportObjLegendDensity', 'change', () => { if (selected !== 'legend') return; objCfg('legend').density = $('#mapExportObjLegendDensity').value; saveState(); render(); syncObjectUI(); });
     on('#mapExportObjLegendTitleScale', 'input', () => { if (selected !== 'legend') return; const v = clamp(Number($('#mapExportObjLegendTitleScale').value) || 100, 70, 150); objCfg('legend').titleScale = v; $('#mapExportObjLegendTitleScaleOut').textContent = `${v}%`; render(); saveState(); syncObjectUI(); });
-    on('#mapExportLegendEditor', 'click', () => LegendEditor.open(render,currentLegendModel().sections,state.legendTitle!==false,snapshot?.canvas));
+    on('#mapExportLegendEditor', 'click', () => LegendEditor.open(render,currentLegendModel().sections,state.legendTitle!==false,snapshot?.canvas, {
+      pickColor:pickLegendColor,
+      frameWidth(height) {
+        const {w,h}=pageDims(), frame=getFrame(w,h);
+        return legendDimensions(w,frame.h,height / LegendEditor.width).w;
+      }
+    }));
     LegendEditor.onImageReady(() => { if(dom.dialog.open)render(); });
     on('#mapExportLegendTitleToggle', 'change', () => { state.legendTitle = $('#mapExportLegendTitleToggle').checked; saveState(); render(); });
     on('#mapExportLegendItemsList', 'click', e => {

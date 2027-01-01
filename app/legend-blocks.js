@@ -20,6 +20,7 @@ const LegendBlocks=(()=>{
    const type=({symbol:'symbol',row:'symbol',scale:'scale',image:'image'})[s.kind]||'text';
    const h=type==='scale'?78:type==='image'?Math.min(430,420*s.sheet.h/s.sheet.w):s.kind==='note'?23*Math.ceil(text.length/43)+5:32;
    const a=block(type,text,26,y,428,h);
+   a.layer=LegendPresets.source(s);
    if(type==='image'){a.src=s.sheet.src;a.w=h*s.sheet.w/s.sheet.h}
    if(type==='symbol')Object.assign(a,{stroke:s.color,shape:s.shape||'fill',weight:Math.round((s.width||1.5)*3)});
    if(type==='scale')Object.assign(a,{ticks:s.ticks||[],steps:s.steps,stops:s.colors?.length?s.colors.map((c,i)=>[i/Math.max(1,s.colors.length-1),c]):s.stops});
@@ -39,21 +40,36 @@ const LegendBlocks=(()=>{
    caption.size=item.size;
    caption.fill=item.fill;
    caption.centered=true;
+   caption.layer=item.layer;
    return [sign,caption]
   })
+ }
+ function family(a){
+  if(a.type==='text')return 'text';
+  if(a.type==='line'||a.type==='symbol'&&(a.points||['rail','river','dash','line'].includes(a.shape)))return 'line';
+  return 'block'
  }
  function paint(c,a){
   const {w,h,size,shape,stroke,weight}=a;
   c.translate(a.x,a.y);c.beginPath();c.rect(0,0,w,h);c.clip();
-  c.font=(a.bold?'bold ':'')+size+'px '+(a.serif?'Georgia':'system-ui');
+  c.font=(a.fontWeight||(a.bold?700:400))+' '+size+'px '+(a.font||(a.serif?'Georgia':'system-ui'));
   c.textBaseline='middle';c.fillStyle=a.fill;
   if(a.type==='text'){
+   function write(value){
+    if(a.outlineWidth>0){
+     c.strokeStyle=a.outline||'#172331';
+     c.lineWidth=a.outlineWidth*2;
+     c.lineJoin='round';
+     c.strokeText(value,0,y,w)
+    }
+    c.fillText(value,0,y,w)
+   }
    let line='',y=a.centered?h/2:size*.7;
    for(const word of a.text.split(' ')){
-    if(line&&c.measureText(line+' '+word).width>w){c.fillText(line,0,y,w);line='';y+=size*1.3}
+    if(line&&c.measureText(line+' '+word).width>w){write(line);line='';y+=size*1.3}
     line+=(line?' ':'')+word
    }
-   c.fillText(line,0,y,w);return
+   write(line);return
   }
   if(a.type==='scale'){
    c.fillText(a.text,0,size*.65,w);
@@ -76,8 +92,14 @@ const LegendBlocks=(()=>{
   const sw=w,mid=h/2;
   c.strokeStyle=c.fillStyle=stroke;c.lineWidth=weight;c.lineCap='round';c.lineJoin='round';
   c.beginPath();
+  function strokeLine(){
+   if(a.outlineWidth>0){
+    c.save();c.strokeStyle=a.outline||'#172331';c.lineWidth=weight+2*a.outlineWidth;c.stroke();c.restore()
+   }
+   c.stroke()
+  }
   if(a.points){
-   for(const [x,y] of a.points)c.lineTo(3+x*(sw-6),3+y*(h-6));c.stroke()
+   for(const [x,y] of a.points)c.lineTo(3+x*(sw-6),3+y*(h-6));strokeLine()
   }else if(shape==='tree'){
    c.translate(sw/2,mid);c.scale(Math.min(sw,h)/32,Math.min(sw,h)/32);
    c.moveTo(0,-14);c.lineTo(9,0);c.lineTo(5,0);c.lineTo(12,10);
@@ -88,12 +110,12 @@ const LegendBlocks=(()=>{
    if(shape==='dash')c.setLineDash([8,6]);
    for(let i=3;i<sw-2;i++)c.lineTo(i,mid+(shape==='river'?4*Math.sin(i*.22):0));
    if(shape==='rail')for(let i=10;i<sw;i+=14){c.moveTo(i,mid-6);c.lineTo(i,mid+6)}
-   c.stroke()
+   strokeLine()
   }else{
    c.textAlign='center';c.font='bold '+Math.min(h*.83,30)+'px "Segoe UI Symbol",sans-serif';
    if(shape==='text'){c.lineWidth=2;c.strokeStyle='#334155';c.strokeText('Aa',sw/2,mid,sw)}
    c.fillText(({star:'✪',plane:'✈',dot:'●',mountain:'▲',text:'Aa'})[shape]||'●',sw/2,mid,sw)
   }
  }
- return {icons,block,scale,atlas,fromMap,paint,split}
+ return {family,icons,block,scale,atlas,fromMap,paint,split}
 })();
