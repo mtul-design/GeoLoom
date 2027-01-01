@@ -26,7 +26,8 @@ with sync_playwright() as pw:
           const id=desiredSatellite()||'overview', manager=map.style.tileManagers[id];
           const levels=manager.getRenderableIds().map(k=>manager._inViewTiles.getTileById(k).tileID.canonical.z);
           if(!idle || map.getSource(id).tileSize!==256 || !levels.includes(Math.min(z+1,map.getSource(id).maxzoom)))
-            throw Error('Incomplete refinement at '+z+': '+levels);
+            throw Error('Incomplete refinement at '+z+' source='+id+' idle='+idle+
+              ' tileSize='+map.getSource(id).tileSize+' levels='+[...new Set(levels)]);
           return [Math.round(frames.length*1000/(end-start)), Math.round(dt[Math.floor(.95*dt.length)]),idle?Math.round(performance.now()-end):null]
         }""", z),len([r for r in rec.requests if 'sentinel/' in r['url'] or r['kind']=='raster']),flush=True)
     page.wait_for_function("""['borders','lakes','rivers'].every(id=>map.querySourceFeatures(id).length>0)""")

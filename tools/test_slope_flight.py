@@ -47,7 +47,8 @@ FLIGHT = """async seconds=>{
  };
  const center=[6.760547,45.821596];
  const sample=()=>stats.push({time:performance.now()-start,heap:performance.memory?.usedJSHeapSize,
-  pending:hdPending.size,cache:hdReserve.size,dem:sampleBytes,footprints:footprints.size});
+  pending:hdPending.size,cache:hdReserve.size,dem:sampleBytes,footprints:footprints.size,
+  projected:projectedNodes.size});
  map.on('render',watch);
  const poses=[];
  for(const height of [5420,7000,10000,20000,50000,100000]){
@@ -94,6 +95,7 @@ FLIGHT = """async seconds=>{
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--seconds', type=int, default=60)
+    parser.add_argument('--label', default='slope-flight')
     args = parser.parse_args()
     perf.mock_assets()
     buf = io.BytesIO()
@@ -110,7 +112,7 @@ def main():
             perf.wait_ready_idle(page)
             page.wait_for_function('map.style.tileManagers.hdBase?.getRenderableIds().length')
             result = page.evaluate(FLIGHT, args.seconds)
-            out = Path('artifacts/slope-flight.json')
+            out = Path('artifacts') / (Path(args.label).name + '.json')
             out.parent.mkdir(exist_ok=True)
             out.write_text(json.dumps(result, indent=1))
             print({k:v for k,v in result.items() if k not in ('poses','stats')})
@@ -118,7 +120,7 @@ def main():
             assert not result['holes'] and not result['contextLost']
             assert result['requestsWithDelay']>0
             assert 0 < result['peak'] <= 60*1024**2 and result['active']<=26
-            assert all(s['cache']<=40 and s['dem']<=16*1024**2 and s['footprints']<=2048
+            assert all(s['cache']<=40 and s['dem']<=16*1024**2 and s['footprints']<=2048 and s['projected']<=8192
                        for s in result['stats'])
             assert all(abs(p['actual']/p['height']-1)<.05 for p in result['poses'])
             browser.close()

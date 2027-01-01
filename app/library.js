@@ -266,6 +266,18 @@ function draw(){
   vertices(id,kind,route,color);
   if(mode==='path'&&route.length>1)for(const d of pathDivisions(route))point({id,kind:'divider',role:'divider',label:d.label,color},d.pos)
  }
+ // Empty draped layers still allocate a terrain pass for every visible tile.
+ const polygons=feats.filter(f=>f.geometry.type==='Polygon');
+ const geometryLayers={
+  'shape-3d':polygons.some(f=>f.properties.threeD),
+  'shape-fill':polygons.some(f=>f.properties.twoD),
+  'shape-outline':polygons.length>0,
+  path:feats.some(f=>f.geometry.type==='LineString')
+ };
+ for(const [id,visible] of Object.entries(geometryLayers)){
+  if(map.getLayer(id)&&(map.getLayoutProperty(id,'visibility')!=='none')!==visible)
+   map.setLayoutProperty(id,'visibility',visible?'visible':'none')
+ }
  source.setData({type:'FeatureCollection',features:feats});
  lastDrawRows=rows;lastDrawKey=key;lastDrawSource=source;
  syncSelectionState();

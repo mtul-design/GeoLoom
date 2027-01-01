@@ -311,9 +311,11 @@ function presetMotionSharp(){return graphicsPreset().ringMotion===0}
 // Project a 3x3 lattice using the resident DEM. Ignore edges outside the
 // viewport and clamp near-plane outliers before comparing texel density.
 const footprints=new Map(),refinedNodes=new Set();
-map.on('sourcedata',e=>{if(e.sourceId==='heightmap')footprints.clear()});
-map.on('resize',()=>footprints.clear());
-map.on('move',()=>footprints.clear());
+const projectedNodes=new Map();
+function clearFootprints(){footprints.clear();projectedNodes.clear()}
+map.on('sourcedata',e=>{if(e.sourceId==='heightmap')clearFootprints()});
+map.on('resize',clearFootprints);
+map.on('move',clearFootprints);
 function screenFootprint({x,y,z}){
  const key=z+'/'+x+'/'+y;
  if(footprints.has(key))return footprints.get(key);
@@ -321,8 +323,13 @@ function screenFootprint({x,y,z}){
  const points=[];
  let span=0,area=0;
  for(let j=0;j<=2;j++)for(let i=0;i<=2;i++){
-  const ll=new maplibregl.MercatorCoordinate((x+i*.5)/n,(y+j*.5)/n).toLngLat();
-  const p=t.locationToScreenPoint(ll,map.terrain);
+  // Dyadic coordinates coincide exactly across neighbours and LODs.
+  const u=(x+i*.5)/n,v=(y+j*.5)/n,node=u+','+v;
+  let p=projectedNodes.get(node);
+  if(!p){
+   p=t.locationToScreenPoint(new maplibregl.MercatorCoordinate(u,v).toLngLat(),map.terrain);
+   if(projectedNodes.size<8192)projectedNodes.set(node,p)
+  }
   points.push(p);
   if(!i||!j)continue;
   const a=points.at(-2),b=points.at(-4),c=points.at(-5);

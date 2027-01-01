@@ -6,6 +6,11 @@ def patch_slope(path):
     data = path.read_bytes()
     # Pass the current quadtree node without constructing a second hierarchy.
     replacements = [
+        # Hidden draped layers can share a source with visible symbols.
+        # Their coordinates are never stamped by renderLayer, so including
+        # them invalidates every terrain texture on every frame.
+        ('this._coordsAscendingStr={};for(const t of e._order)',
+         'this._coordsAscendingStr={};for(const t of this._renderableLayerIds)'),
         # Rank before the engine's own image-request throttle.
         ('calculateTileZoom:this._source.calculateTileZoom}),this._source.hasTile',
          'calculateTileZoom:this._source.calculateTileZoom}),this._source.geoLoomPrioritize?.(a),this._source.hasTile'),

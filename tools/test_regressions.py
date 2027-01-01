@@ -217,6 +217,30 @@ def cache_and_library(pw, url):
     assert lib['a']['sets'] == 0 and lib['a']['state']['selected'] and lib['b']['sets'] == 0 and lib['b']['state']['editing'], lib
     assert lib['c']['sets'] == 0 and not lib['c']['state']['editing'], lib
     assert lib['immediate'] == '3' and lib['debounced'] == '1', lib
+    visibility = page.evaluate("""() => {
+      const saved = rows.slice(), mine = $('mine');
+      const state = () => {
+        draw();
+        return ['path','shape-fill','shape-outline','shape-3d'].map(
+          id => map.getLayoutProperty(id,'visibility') !== 'none');
+      };
+      mine.checked = true;
+      const line = state();
+      mine.checked = false;
+      const hidden = state();
+      mine.checked = true;
+      const square = {id:'probe',kind:'square',pts:[[6,45]],size:20,height:30};
+      rows.splice(0,rows.length,square);
+      const flat = state();
+      rows[0] = {...square,threeD:true};
+      const raised = state();
+      rows.splice(0,rows.length,...saved);
+      return {line,hidden,flat,raised,restored:state()};
+    }""")
+    assert visibility['line'][0] and visibility['line'] == visibility['restored'], visibility
+    assert not any(visibility['hidden']), visibility
+    assert visibility['flat'] == [False, True, True, False], visibility
+    assert visibility['raised'] == [False, False, True, True], visibility
     assert not errors, errors
     browser.close()
 

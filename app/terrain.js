@@ -167,6 +167,21 @@ function trimRttSlots(pool,capacity){
   slot.texture.destroy();slot.fbo.destroy()
  }
 }
+// Protect later cache hits from earlier misses in MapLibre's LRU walk.
+function protectRttSlots(renderer,selected){
+ const stack=renderer._stacks.length-1;
+ for(const pool of [renderer.pool,renderer.detailPool]){
+  const keep=new Set();
+  for(const tile of renderer._renderableTiles){
+   const slot=tile.rtt[stack];
+   if(slot&&slot.detail===(pool===renderer.detailPool)&&
+      slot.detail===selected.has(tile.tileID.key)&&pool._objects[slot.id]?.stamp===slot.stamp)
+    keep.add(slot.id)
+  }
+  if(keep.size&&keep.size<pool._recentlyUsed.length)
+   pool._recentlyUsed.sort((a,b)=>Number(keep.has(a))-Number(keep.has(b)))
+ }
+}
 function makeRttSelector(){
  let previous=new Set();
  return (renderer,layers)=>{
@@ -183,7 +198,10 @@ function makeRttSelector(){
   }
   // Avoid repeatedly compositing a large target while a burst of child
   // images is still arriving. Existing promoted slots remain available.
-  if(activeTiles>2&&!previous.size)return;
+  if(activeTiles>2&&!previous.size){
+   protectRttSlots(renderer,previous);
+   return
+  }
   const coords=renderer._coordsAscending[source];
   const candidates=[];
   for(const {tileID} of renderer._renderableTiles){
@@ -218,6 +236,7 @@ function makeRttSelector(){
   const slots=Math.max(previous.size,Math.min((30-pool._size)/4,spare,count));
   trimRttSlots(renderer.detailPool,slots);
   trimRttSlots(pool,30-4*slots);
+  protectRttSlots(renderer,previous);
   return previous
  }
 }
@@ -392,6 +411,6 @@ map.on('render',()=>{
  if(!terrainActive||!map.terrain||look||skyLook)return;
  const t=map.transform,h=globeElevation(t);
  if(Number.isFinite(h)&&Math.abs(h-t.elevation)>.5){
-  t.setElevation(h);footprints.clear();map.triggerRepaint()
+  t.setElevation(h);clearFootprints();map.triggerRepaint()
  }
 });

@@ -35,14 +35,14 @@ class TileTraffic:
 
 class SlopeRecorder(perf.Recorder):
     live = False
-    baseline = False
+    revision = None
 
     def handle(self, route, request):
         url = urlparse(request.url)
-        if self.baseline and url.hostname == '127.0.0.1' and url.path in (
-                '/terrain.js', '/imagery.js', '/vendor/maplibre-gl.js'):
+        if self.revision and url.hostname == '127.0.0.1' and url.path in (
+                '/terrain.js', '/imagery.js', '/vendor/maplibre-gl.js', '/library.js'):
             return route.fulfill(body=subprocess.check_output(
-                ['git', 'show', 'b25f291:app'+url.path]), content_type='application/javascript')
+                ['git', 'show', self.revision+':app'+url.path]), content_type='application/javascript')
         if self.live and url.scheme == 'https' and (
                 (url.hostname == 's3.amazonaws.com' and url.path.startswith('/elevation-tiles-prod/terrarium/'))
                 or url.hostname == 'server.arcgisonline.com'):
@@ -51,10 +51,58 @@ class SlopeRecorder(perf.Recorder):
             return route.continue_()
         super().handle(route, request)
 
+# Optional instrumentation. Count submissions without forcing GPU completion.
+PROFILE = """() => {
+ const gl=map.painter.context.gl, calls={},restore=[];
+ for(const name of ['drawElements','drawArrays','texImage2D','texSubImage2D','readPixels']){
+  const original=gl[name];
+  calls[name]=0;
+  gl[name]=function(...args){calls[name]++;return original.apply(this,args)};
+  restore.push(()=>{gl[name]=original})
+ }
+ const decode=window.createImageBitmap, times=[];
+ window.createImageBitmap=function(...args){
+  const start=performance.now();
+  return decode.apply(this,args).finally(()=>times.push(performance.now()-start))
+ };
+ window.stopSlopeProfile=()=>{
+  restore.forEach(fn=>fn());
+  window.createImageBitmap=decode;
+  times.sort((a,b)=>a-b);
+  return {calls,bitmapCount:times.length,bitmapP95:times[Math.floor(times.length*.95)]??null}
+ }
+}"""
+
 TRACE = """() => {
  const start=performance.now(),frames=[],seen=new Map();
  let queuePeak=0,activePeak=0,first=null;
+ let rt=map.painter.renderToTexture,normal=0,detail=0;
+ let lastNormal=rt?.pool._stamp||0,lastDetail=rt?.detailPool?._stamp||0;
+ const dataEvents={};
+ function onData(e){
+  if(e.dataType==='style'||e.tile){
+   const key=e.sourceId||'style';
+   dataEvents[key]=(dataEvents[key]||0)+1
+  }
+ }
+ map.on('data',onData);
+ const transform=map.transform, project=transform.locationToScreenPoint;
+ let projections=0;
+ transform.locationToScreenPoint=function(...args){
+  projections++;
+  return project.apply(this,args)
+ };
  function frame(){
+  if(rt!==map.painter.renderToTexture){
+   rt=map.painter.renderToTexture;
+   lastNormal=lastDetail=0
+  }
+  if(rt){
+   normal+=rt.pool._stamp-lastNormal;
+   detail+=(rt.detailPool?._stamp||0)-lastDetail;
+   lastNormal=rt.pool._stamp;
+   lastDetail=rt.detailPool?._stamp||0
+  }
   const ms=performance.now()-start;
   frames.push(ms);
   queuePeak=Math.max(queuePeak,tileQueue.length);
@@ -71,9 +119,11 @@ TRACE = """() => {
  map.on('render',frame);
  window.slopeTrace=()=>{
   map.off('render',frame);
+  map.off('data',onData);
+  transform.locationToScreenPoint=project;
   const intervals=frames.slice(1).map((t,i)=>t-frames[i]).sort((a,b)=>a-b);
   const percentile=p=>intervals[Math.floor(intervals.length*p)]??null;
-  return {first,activePeak,queuePeak,frames:frames.length,p95:percentile(.95),
+  return {first,activePeak,queuePeak,projections,normal,detail,dataEvents,stacks:rt?._stacks,frames:frames.length,p95:percentile(.95),
    p99:percentile(.99),fps:1000*intervals.length/(frames.at(-1)-frames[0]),seen:[...seen.values()]}
  }
 }"""
@@ -128,8 +178,12 @@ def main():
     parser.add_argument('label')
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--live', action='store_true')
-    parser.add_argument('--baseline', action='store_true')
+    versions = parser.add_mutually_exclusive_group()
+    versions.add_argument('--baseline', action='store_true')
+    versions.add_argument('--before-engine', action='store_true', help='Serve renderer from 8ff387b')
     parser.add_argument('--revisit', action='store_true')
+    parser.add_argument('--steady', action='store_true', help='Measure 90 forced repaints after loading')
+    parser.add_argument('--profile', action='store_true', help='Count GL calls and time main-window bitmap decoding')
     parser.add_argument('--quality', choices=['low','medium','high'], default='medium')
     parser.add_argument('--altitude', type=float)
     parser.add_argument('--pose', nargs=4, type=float, default=[6.760547,45.821596,14.8,115])
@@ -148,7 +202,7 @@ def main():
         for pitch in args.pitch:
             rec = SlopeRecorder()
             rec.live = args.live
-            rec.baseline = args.baseline
+            rec.revision = 'b25f291' if args.baseline else '8ff387b' if args.before_engine else None
             ctx, page, errors = perf.open_page(browser, f'http://127.0.0.1:{port}/index.html',
                 rec, layers=dict(base='satellite', satelliteMode='esri', terrain=True,
                                  space=False, contours=False),
@@ -156,6 +210,8 @@ def main():
             perf.wait_ready_idle(page)
             rec.requests.clear()
             traffic = TileTraffic(page)
+            if args.profile:
+                page.evaluate(PROFILE)
             page.evaluate(TRACE)
             elapsed = page.evaluate("""async ([pitch,lng,lat,zoom,bearing,altitude])=>{
               document.querySelector('#detailPanel').style.display='none';
@@ -172,8 +228,24 @@ def main():
               })
             }""", [pitch,*args.pose,args.altitude])
             page.wait_for_function('!!map.terrain && map.style.tileManagers.hd', timeout=30000)
+            profile = page.evaluate('window.stopSlopeProfile()') if args.profile else None
             row = page.evaluate(SAMPLE)
-            row.update(pitch=pitch, pose=args.pose, live=args.live, baseline=args.baseline,
+            if profile:
+                row['profile'] = profile
+            if args.steady:
+                page.evaluate(TRACE)
+                row['steady'] = page.evaluate("""() => new Promise(resolve=>{
+                 let left=90;
+                 function repaint(){
+                  if(--left) return map.triggerRepaint();
+                  map.off('render',repaint);
+                  resolve(window.slopeTrace())
+                 }
+                 map.on('render',repaint);
+                 map.triggerRepaint()
+                })""")
+                del row['steady']['seen']
+            row.update(pitch=pitch, pose=args.pose, live=args.live, baseline=args.baseline, revision=rec.revision,
                        quality=args.quality, idle=round(elapsed) if elapsed else None,
                        requests=rec.count(lambda r:r['kind']=='raster'),
                        encodedBytes=traffic.bytes, cancelled=traffic.cancelled, failed=traffic.failed)
