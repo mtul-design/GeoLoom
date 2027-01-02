@@ -187,6 +187,7 @@
    return;
   }
   preferences[id] = on;
+  if(on)window.CustomLayers?.activate(id);
   applyLayers();
  }
  function setPinned(id, on) {
@@ -226,6 +227,7 @@
   if (!LAYER_BY_ID.has(id) || !OPEN_RASTERS[id]) return;
   const v = Math.max(10, Math.min(100, Number(value) || 80));
   (preferences.paperOpacity ??= {})[id] = v;
+  if(window.CustomLayers?.vector(OPEN_RASTERS[id])&&preferences[id])return CustomLayers.render(id,true);
   if (typeof map !== 'undefined' && map.getLayer && map.getLayer(id)) map.setPaintProperty(id, 'raster-opacity', v / 100);
  }
  const defaults = ['night','worldcover',...Object.keys(OPEN_RASTERS),...weatherLayerIds,
@@ -496,7 +498,7 @@
   const control = base
    ? `<button class="lui-base-action ${on ? 'is-active' : ''}" type="button" data-action="activate" ${on ? 'aria-current="true"' : ''} title="${on ? 'Сейчас это основная карта' : 'Сделать основной картой'}">${on ? '✓ Основная карта' : 'Сделать основной'}</button>`
    : `<button class="lui-vis-toggle" type="button" role="switch" aria-checked="${on}" data-action="toggle" title="${on ? 'Выключить слой' : 'Включить слой'}"><span class="lui-switch-ui" aria-hidden="true"></span><span>${on ? 'Включён' : 'Выключен'}</span></button>`;
-  const raster = !!OPEN_RASTERS[layer.id];
+  const raster = !!OPEN_RASTERS[layer.id]&&!window.CustomLayers?.terrain(layer);
   const alpha = raster ? (typeof paperAlpha === 'function' ? paperAlpha(layer.id) : (layer.opacity ?? 80)) : 0;
   const more = `
     <div class="lui-block"><span class="lui-more-label">О слое</span><p>${esc(layer.details)}</p></div>

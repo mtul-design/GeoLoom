@@ -6,15 +6,37 @@ const demProviders=[
 let demIndex=0,terrainActive=false,demReady=false,demFailed=false,lightActive=false;
 function terrainStartZoom(){return 6-Math.log2(2.25*Number(options.terrainRange))}
 let minTerrainZoom=terrainStartZoom();
-function activeDem(){return demProviders[demIndex]}
+let customDem=null,customRevision=0;
+function activeDem(){return customDem||demProviders[demIndex]}
+function selectCustomDem(record){
+ if((customDem?.id??null)===(record?.id??null))return;
+ clearTimeout(terrainErrorTimer);clearTimeout(terrainRetryTimer);terrainRetryTimer=0;
+ if(terrainActive){
+  removeSunlight();map.terrain?.geoVisibility?.clear();map.setTerrain(null);
+  if(map.getSource('heightmap'))map.removeSource('heightmap');
+ }
+ cursorRequest?.abort();cancelAllDemPending();
+ customDem=record?{...record,name:record.title}:null;
+ customRevision++;demSampleRevision++;terrainActive=false;demReady=false;demFailed=false;
+ updateTerrain();
+}
+function terrainRGBToTerrarium(bytes){
+ for(let i=0;i<bytes.length;i+=4){
+  const rgb=bytes[i]*65536+bytes[i+1]*256+bytes[i+2];
+  const code=Math.min(16777215,Math.round((22768+rgb/10)*256));
+  bytes[i]=code>>16;bytes[i+1]=(code>>8)&255;bytes[i+2]=code&255;
+ }
+}
 function terrainAttribution(){
+ if(customDem)return customDem.attribution;
  return activeDem().attribution+' · <a href="https://emodnet.ec.europa.eu/en/bathymetry">EMODnet Bathymetry Consortium · DTM 2024</a> · CC BY 4.0'
 }
 // The cursor, terrain and camera share signed Terrarium heights.
 const demSamples=new Map(),demPending=new Map(),demQueue=[];
 const DEM_MAX_ACTIVE=4,DEM_PRIORITY_RANK={high:0,auto:1,low:2};
 let demSampleRevision=0,sampleBytes=0,cursorRequest,activeDemTiles=0,demJobSeq=0;
-function demKey(z,x,y){return [demIndex,z,x,y].join('/')}
+function demSourceKey(){return customDem?'custom'+customRevision:demIndex}
+function demKey(z,x,y){return [demSourceKey(),z,x,y].join('/')}
 function terrainPriority(z,x,y){
  const c=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),n=2**z;
  const dx=Math.abs(c.x*n-x-.5),dy=Math.abs(c.y*n-y-.5);
@@ -137,7 +159,7 @@ function queueDemFetch(job,url){
   job.start=()=>{
    job.started=true;activeDemTiles++;perfInc('dem','requests');perfMax('dem','maxActive',activeDemTiles);
    const started=performance.now();
-   fetch(url,{signal,priority:job.priority}).then(res=>{
+   (job.provider?CustomLayers.requestData(job.provider,url,signal):fetch(url,{signal,priority:job.priority})).then(res=>{
     if(!res.ok)throw Error('DEM HTTP '+res.status);
     job.until=tileExpiry(res,90);
     // Mapzen's static AWS tiles often provide only Last-Modified. Use a
@@ -288,6 +310,7 @@ function marineDepth(img,z,x,y,job){
  })
 }
 async function fetchDemTile(z,x,y,signal,priority='auto'){
+ if(customDem&&(+z<customDem.minzoom||+z>customDem.maxzoom))throw Error('Масштаб вне диапазона источника высот.');
  const key=demKey(z,x,y);
  const cached=demSamples.get(key);
  if(cached&&bufferExpiry.get(cached)<=Date.now()){
@@ -298,11 +321,12 @@ async function fetchDemTile(z,x,y,signal,priority='auto'){
  const p=demPriority(priority);
  let job=demPending.get(key);
  if(!job){
-  const url=activeDem().url.replace('{z}',z).replace('{x}',x).replace('{y}',y);
-  job={z:+z,x:+x,y:+y,controller:new AbortController(),users:0,priority:p,seq:++demJobSeq,queued:false,started:false};
+  const provider=customDem;
+  const url=provider?CustomLayers.address(provider,+z,+x,+y):activeDem().url.replace('{z}',z).replace('{x}',x).replace('{y}',y);
+  job={provider,z:+z,x:+x,y:+y,controller:new AbortController(),users:0,priority:p,seq:++demJobSeq,queued:false,started:false};
   job.data=(async()=>{
    const diskKey='dem:'+key,epoch=cacheEpoch;
-   const stored=await cacheGet(diskKey);
+   const stored=provider?null:await cacheGet(diskKey);
    job.controller.signal.throwIfAborted();
    let blob=stored?new Blob([stored]):await queueDemFetch(job,url);
    job.controller.signal.throwIfAborted();
@@ -318,15 +342,16 @@ async function fetchDemTile(z,x,y,signal,priority='auto'){
    const cv=new OffscreenCanvas(bmp.width,bmp.height),ctx=cv.getContext('2d',{willReadFrequently:true});
    ctx.drawImage(bmp,0,0);bmp.close();
    const img=ctx.getImageData(0,0,cv.width,cv.height);
-   await correctIcyBay(img,z,x,y);
+   if(provider?.format==='mapbox')terrainRGBToTerrarium(img.data);
+   if(!provider)await correctIcyBay(img,z,x,y);
    perfStats.dem.decodeMs+=performance.now()-decodeStart;perfInc('dem','decodeCount');
-   const marineOK=await marineDepth(img,+z,+x,+y,job);
+   const marineOK=!!provider||await marineDepth(img,+z,+x,+y,job);
    job.controller.signal.throwIfAborted();
    if(!marineOK)img.marineFallback=true;
    if(epoch!==cacheEpoch||job.reusable===false)return img;
    const until=job.until||bufferExpiry.get(stored)||cacheIndex.get(diskKey)?.until;
    if(until||!marineOK)bufferExpiry.set(img,marineOK?until:Date.now()+60000);
-   if(job.until)blob.arrayBuffer().then(buf=>{
+   if(!provider&&job.until)blob.arrayBuffer().then(buf=>{
     if(epoch===cacheEpoch)cachePut(diskKey,buf,job.until)
    }).catch(()=>{});
    demSamples.set(key,img);demSampleRevision++;sampleBytes+=img.data.byteLength;
@@ -378,7 +403,8 @@ async function fetchDemTile(z,x,y,signal,priority='auto'){
 function demPointLocation(p){
  const pos=maplibregl.MercatorCoordinate.fromLngLat(p);
  if(pos.y<0||pos.y>=1)return null;
- const z=Math.min(8,Math.max(4,Math.floor(map.getZoom())));
+ const preferred=Math.min(8,Math.max(4,Math.floor(map.getZoom())));
+ const z=customDem?Math.max(customDem.minzoom,Math.min(customDem.maxzoom,preferred)):preferred;
  const x=level=>Math.floor(pos.x*2**level)%2**level,y=level=>Math.floor(pos.y*2**level);
  return {pos,z,x:x(z),y:y(z),at:level=>[x(level),y(level)]}
 }
@@ -434,7 +460,7 @@ function handleTerrainError(e){
  if(e.sourceId!=='heightmap')return false;
  if(!map.style?._loaded||e.error?.name==='AbortError'||!terrainActive||demFailed)return true;
  demFailed=true;
- if(demIndex+1<demProviders.length){
+ if(!customDem&&demIndex+1<demProviders.length){
   if(typeof logIssue==='function')logIssue('terrain','DEM '+activeDem().name+': '+(e.error?.message||'ошибка загрузки тайлов'),e.error||null,{sourceId:'heightmap',provider:activeDem().name,demIndex,next:demProviders[demIndex+1].name});
   terrainErrorTimer=setTimeout(()=>switchDem(),0);
   return true
@@ -462,7 +488,7 @@ function handleTerrainError(e){
 }
 function addTerrainSource(){
  const d=activeDem();
- map.addSource('heightmap',{type:'raster-dem',encoding:'terrarium',tileSize:d.tileSize,maxzoom:d.maxzoom,tiles:['dem://{z}/{x}/{y}'],attribution:terrainAttribution()});
+ map.addSource('heightmap',{type:'raster-dem',encoding:'terrarium',minzoom:d.minzoom??0,tileSize:d.tileSize,maxzoom:d.maxzoom,tiles:['dem://{z}/{x}/{y}'],attribution:terrainAttribution()});
  configureTerrain()
 }
 function restoreTerrain(){
@@ -523,7 +549,7 @@ function configureTerrain(){
  // MapLibre sets elevation to the first DEM sample (usually zero on
  // startup) even with centerClampedToGround disabled.
  const reference=map.transform.elevation;
- map.setTerrain({source:'heightmap',exaggeration:1});
+ map.setTerrain({source:'heightmap',exaggeration:customDem?.heightScale??1});
  map.transform.setElevation(reference);
  // Limit the terrain grid subdivisions per edge according to graphics quality.
  const terrain=map.terrain;
@@ -599,7 +625,7 @@ function terrainGrid(terrain,id){
  return distance>0&&span*tr.cameraToCenterDistance*devicePixelRatio<.65*distance?size:full
 }
 function switchDem(){
- if(!map.style?._loaded||demIndex+1>=demProviders.length||!terrainActive)return;
+ if(customDem||!map.style?._loaded||demIndex+1>=demProviders.length||!terrainActive)return;
  cancelAllDemPending();
  const from=activeDem().name;
  demIndex++;demReady=false;demFailed=false;

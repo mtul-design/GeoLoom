@@ -300,7 +300,7 @@ function packOceanDepth(mask,dem,dx,dy,scale,size){
    if(b.cols*b.rows<=MAX_LAYERS){spec={z,...b};break}
   }
   if(!spec)return;
-  const key=demIndex+':'+spec.z+':'+((spec.x0%spec.n)+spec.n)%spec.n+':'+spec.y0+':'+spec.cols+':'+spec.rows;
+  const key=demSourceKey()+':'+spec.z+':'+((spec.x0%spec.n)+spec.n)%spec.n+':'+spec.y0+':'+spec.cols+':'+spec.rows;
   if(key===maskKey&&maskReady&&performance.now()<retryAfter){
    if(pendingLoading||pendingUpload){
     pendingAbort?.abort();pendingAbort=null;pendingLoading=false;pendingKey='';pendingSpec=null;pendingUpload=null;requestSerial++;
@@ -317,7 +317,7 @@ function packOceanDepth(mask,dem,dx,dy,scale,size){
   for(let row=0;row<spec.rows;row++){
    for(let col=0;col<spec.cols;col++){
     const x=((spec.x0+col)%spec.n+spec.n)%spec.n,y=spec.y0+row;
-    const ckey=demIndex+':'+spec.z+'/'+x+'/'+y;
+    const ckey=demSourceKey()+':'+spec.z+'/'+x+'/'+y;
     let data=maskCache.get(ckey);
     const layer=row*spec.cols+col;
     if(data){

@@ -8,6 +8,10 @@ with sync_playwright() as pw:
     page.set_default_timeout(6000)
     page.on("pageerror", lambda e: print("ERROR", str(e)))
     page.route("https://**/*", lambda route: route.abort())
+    # Export waits for all visible sources, including the user raster.
+    page.route("https://example.org/**", lambda route: route.fulfill(
+        path=APP / "data/layer-previews/usgs-quakes.png", content_type="image/png",
+        headers={"Access-Control-Allow-Origin": "*"}))
     page.goto(f"http://127.0.0.1:{port}/index.html")
     wait_ready(page)
     def make_drag():
@@ -63,13 +67,15 @@ with sync_playwright() as pw:
     page.wait_for_function("map.getSource('osm') && map.isSourceLoaded('osm')")
     result=page.evaluate('''async()=>{
         const src=map.getSource('osm'),size=src.tileSize;
+        const native=map.coveringTiles({tileSize:size,minzoom:src.minzoom,maxzoom:src.maxzoom,
+          roundZoom:src.roundZoom,terrain:map.terrain})[0].canonical.z;
         const frame=await ExportTiles.capture(map,9,new AbortController().signal,()=>{},async()=>({
           ids:map.style.tileManagers.osm.getRenderableIds().map(id=>map.style.tileManagers.osm.getTileByID(id).tileID.canonical.z)
         }));
-        return [frame.tiles.name,frame.ids.length,[...new Set(frame.ids)],src.tileSize===size]
+        return [frame.tiles.name,frame.ids.length,[...new Set(frame.ids)],src.tileSize===size,native,frame.tiles.levels.find(l=>l.id.startsWith("custom-"))?.z]
     }''')
     print(result)
-    assert result[1]>0 and 9 in result[2] and result[3]
+    assert result[1]>0 and result[4] in result[2] and result[3] and result[5]==9
     if live:
         print(responses)
         assert 200 in responses

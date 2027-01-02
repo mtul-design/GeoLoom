@@ -50,7 +50,7 @@ maplibregl.addProtocol('slope',async({url},controller)=>{
 });
 function syncSlope(){
  const dem=activeDem(),id=slopeGradientId();
- const key=preferences.slope?JSON.stringify([dem.name,ColorLibrary.stops(id)]):'';
+ const key=preferences.slope?JSON.stringify([demSourceKey(),ColorLibrary.stops(id)]):'';
  if(key===slopeKey&&!!map.getLayer('slope')===!!key)return;
  if(map.getLayer('slope'))map.removeLayer('slope');
  if(map.getSource('slope'))map.removeSource('slope');
@@ -58,7 +58,7 @@ function syncSlope(){
  if(!key)return;
  slopeColors=ColorLibrary.sampleColors(id,64).map(c=>parseInt(c.slice(1),16));
  map.addSource('slope',{type:'raster',tiles:['slope://'+slopeRevision+'/{z}/{x}/{y}'],
-  tileSize:dem.tileSize,minzoom:6,maxzoom:dem.maxzoom,attribution:dem.attribution});
+  tileSize:dem.tileSize,minzoom:Math.min(dem.maxzoom,Math.max(6,dem.minzoom??0)),maxzoom:dem.maxzoom,attribution:dem.attribution});
  map.addLayer({id:'slope',type:'raster',source:'slope',minzoom:6,
   paint:{'raster-opacity':slopeOpacity()/100,'raster-opacity-transition':{duration:0,delay:0},'raster-fade-duration':0}},layerBefore('slope'))
 }

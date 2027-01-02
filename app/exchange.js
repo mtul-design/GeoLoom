@@ -1,7 +1,7 @@
 'use strict';
 window.Exchange=(()=>{
  const formats={geojson:'GeoJSON',csv:'CSV · UTF-8',kml:'KML',gpx:'GPX',zip:'Shapefile · ZIP',gpkg:'GeoPackage'};
- const inputFormats={geojson:'GeoJSON',json:'GeoJSON',csv:'CSV',tsv:'CSV · TSV',txt:'Текстовая таблица',kml:'KML',gpx:'GPX',zip:'Shapefile · ZIP',gpkg:'GeoPackage',xlsx:'Excel · XLSX'};
+ const inputFormats={kmz:'KMZ',geojson:'GeoJSON',json:'GeoJSON',csv:'CSV',tsv:'CSV · TSV',txt:'Текстовая таблица',kml:'KML',gpx:'GPX',zip:'Shapefile · ZIP',gpkg:'GeoPackage',xlsx:'Excel · XLSX'};
  const maxBytes=32000000, maxFeatures=50000;
  const host=window.chrome?.webview, encoder=new TextEncoder();
  const check=(ok,message)=>{if(!ok)throw new Error(message)};
@@ -323,7 +323,7 @@ window.Exchange=(()=>{
   const drop=element('div',form);drop.className='exDrop';drop.tabIndex=0;drop.setAttribute('role','button');
   const dropText=element('div',drop,'','exDropText');
   const fileInput=element('input',drop);fileInput.type='file';fileInput.className='sr-only';fileInput.tabIndex=-1;
-  fileInput.accept=csvOnly?'.csv,.tsv':'.geojson,.json,.csv,.tsv,.txt,.kml,.gpx,.gpkg,.zip,.xlsx';
+  fileInput.accept=csvOnly?'.csv,.tsv':'.geojson,.json,.csv,.tsv,.txt,.kml,.kmz,.gpx,.gpkg,.zip,.xlsx';
   fileInput.onchange=()=>{const f=fileInput.files?.[0];if(f)load(f)};
   drop.onclick=()=>{if(!busy)fileInput.click()};
   drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();drop.click()}};
@@ -579,6 +579,14 @@ window.Exchange=(()=>{
      const text=ImportTables.decodeText(new Uint8Array(await f.arrayBuffer()));
      setStatus('');analyzeFeatureCollection(JSON.parse(text));return
     }
+    if(fmt==='kmz'){
+     const archive=await ImportTables.unzipEntries(new Uint8Array(await f.arrayBuffer()));
+     const files=archive.entries.filter(e=>/\.kml$/i.test(e.name)&&!e.name.startsWith('__MACOSX/'));
+     const main=files.find(e=>/^doc\.kml$/i.test(e.name))||(files.length===1&&files[0]);
+     check(main,'В KMZ нужен doc.kml или единственный документ KML.');
+     const bytes=await ImportTables.readZipEntry(archive,main,ImportTables.MAX_BYTES);
+     setStatus('');analyzeFeatureCollection(readXML(ImportTables.decodeText(bytes),true));return
+    }
     if(fmt==='kml'||fmt==='gpx'){
      const text=ImportTables.decodeText(new Uint8Array(await f.arrayBuffer()));
      setStatus('');analyzeFeatureCollection(readXML(text,fmt==='kml'));return
@@ -647,7 +655,7 @@ window.Exchange=(()=>{
  }
  function open(csvOnly=false){
   const picker=document.createElement('input');picker.type='file';picker.dataset.private='';
-  picker.accept=csvOnly?'.csv,.tsv':'.geojson,.json,.csv,.tsv,.txt,.kml,.gpx,.gpkg,.zip,.xlsx';
+  picker.accept=csvOnly?'.csv,.tsv':'.geojson,.json,.csv,.tsv,.txt,.kml,.kmz,.gpx,.gpkg,.zip,.xlsx';
   picker.onchange=()=>{const file=picker.files[0];picker.remove();if(file)openWizard(file,csvOnly)};
   picker.click()
  }

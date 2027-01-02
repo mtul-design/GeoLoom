@@ -249,7 +249,9 @@ function contourTiles(){
  if(exportContourPlan)return exportContourPlan;
  const zoom=map.getZoom();
  if(zoom<CONTOUR_MIN_ZOOM)return null;
- const demZ=Math.min(12,Math.max(6,Math.floor(zoom)-1)),n=2**demZ;
+ const d=activeDem();
+ if(zoom<(d.minzoom??0))return null;
+ const demZ=Math.min(d.maxzoom,Math.max(d.minzoom??0,Math.min(12,Math.max(6,Math.floor(zoom)-1)))),n=2**demZ;
  if(map.getPitch()>18){
   const t=map.transform,w=innerWidth,h=innerHeight,counts=new Map();
   for(let j=0;j<=6;j++)for(let i=0;i<=6;i++){
@@ -309,14 +311,14 @@ async function updateContours(){
   }
   return
  }
- const planKey=demIndex+'|'+plan.interval+'|'+plan.step+'|'+plan.tiles.map(t=>t.join('/')).join(',');
+ const planKey=demSourceKey()+'|'+plan.interval+'|'+plan.step+'|'+plan.tiles.map(t=>t.join('/')).join(',');
  if(planKey===contourLastKey){
   perfInc('contours','cached');
   map.fire('contoursupdated',{serial,cached:true,features:contourLastCount});
   return
  }
  const results=await Promise.allSettled(plan.tiles.map(async([z,x,y])=>{
-  const key=demIndex+'/'+z+'/'+x+'/'+y+'/'+plan.step+'/'+plan.interval;
+  const key=demSourceKey()+'/'+z+'/'+x+'/'+y+'/'+plan.step+'/'+plan.interval;
   const hit=contourCacheGet(key);
   if(hit)return hit;
   const img=await fetchDemTile(z,x,y,ctrl.signal);

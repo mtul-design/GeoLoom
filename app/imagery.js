@@ -1445,6 +1445,7 @@ function configureRasterLod(id){
  if(id==='hd'||id==='satellite')source.geoLoomPrioritize=prioritizeSlope
 }
 function raster(id,active){
+ if(window.CustomLayers?.render(id,active))return;
  const config=providers[id];
  if(!active){
   if(map.getLayer(id))map.removeLayer(id);
@@ -1471,7 +1472,6 @@ function syncRasterOverlays(){
   const wanted=!!preferences[id],on=wanted&&!covered.has(id);
   const input=$(id);if(input)input.checked=wanted;
   raster(id,on);
-  if(on)map.setPaintProperty(id,'raster-opacity',paperAlpha(id)/100)
  }
 }
 // Esri's public coverage index is global. No viewport coordinates are sent.

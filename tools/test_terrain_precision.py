@@ -20,15 +20,16 @@ def run(pw, port):
         layers=dict(terrain=True,space=False,contours=False,water=False),viewport=(960,540))
     perf.wait_ready_idle(p)
     p.evaluate("""()=>{
-      map.jumpTo({center:[38.4066,44.657],zoom:16,elevation:500,pitch:65,bearing:10});
+      window.probePose={center:[38.4066,44.657],zoom:16,elevation:500,pitch:65,bearing:10};
+      map.jumpTo(window.probePose);
       map.addSource('probe',{type:'geojson',data:{type:'LineString',coordinates:[[38.37,44.657],[38.44,44.657]]}});
       map.addLayer({id:'probe',source:'probe',type:'line',paint:{'line-color':'#ff00ff','line-width':12}})
     }""")
     p.wait_for_function('terrainActive&&demReady')
     perf.wait_ready_idle(p)
     p.wait_for_timeout(1200)
-    # Freeze the camera at the reference height after DEM loading.
-    p.evaluate("panElevation=500;map.transform.setElevation(500);map.triggerRepaint()")
+    # DEM loading may rebase the orbit pivot. Restore the entire measured pose.
+    p.evaluate("panElevation=500;map.jumpTo(window.probePose);map.transform.setElevation(500);map.triggerRepaint()")
     p.wait_for_timeout(900)
     data=p.screenshot()
     (perf.ROOT/'artifacts'/'terrain-probe.png').write_bytes(data)

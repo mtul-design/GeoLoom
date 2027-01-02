@@ -68,7 +68,7 @@ function layerDetails(id){
  const weather=weatherLayerIds.includes(id);
  $('weatherOptions').hidden=!weather;
  if(weather&&typeof fillWeatherDetails==='function')fillWeatherDetails(id);
- paperId=typeof paperLayers!=='undefined'&&paperLayers.includes(id)?id:null;
+ paperId=typeof paperLayers!=='undefined'&&paperLayers.includes(id)&&!window.CustomLayers?.terrain(OPEN_RASTERS[id])?id:null;
  $('paperLevel').hidden=!paperId;
  if(paperId){
   $('paperOpacity').value=paperAlpha(id);
@@ -161,6 +161,7 @@ $('paperOpacity').oninput=()=>{
  const value=Number($('paperOpacity').value);
  $('paperPercent').textContent=value+'%';
  (preferences.paperOpacity??={})[paperId]=value;
+ if(window.CustomLayers?.vector(OPEN_RASTERS[paperId])&&preferences[paperId])CustomLayers.render(paperId,true);
  if(map.getLayer(paperId))map.setPaintProperty(paperId,'raster-opacity',value/100);
  if(typeof rasterCoverageChanged==='function'&&rasterCoverageChanged())applyImagery()
 };
