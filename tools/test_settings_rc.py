@@ -17,10 +17,13 @@ def run():
             p.goto(f'http://127.0.0.1:{port}/index.html',wait_until='domcontentloaded')
             p.wait_for_function("typeof openSettings==='function' && typeof preferences==='object'")
             p.evaluate('atlasReady')
+            assert p.evaluate("approachRate(100)<approachRate(1000) && approachRate(1000)<approachRate(10000)")
+            assert p.evaluate("Math.abs(minTerrainZoom-(6-Math.log2(2.25)))<1e-8")
             p.evaluate('openSettings()')
             defaults=p.evaluate('({base:preferences.base,mode:preferences.satelliteMode,osm:preferences.osmEnabled,terrain:preferences.terrain,contours:preferences.contours,ocean:preferences.oceanSurface,detail:options.detailFactor})')
-            assert defaults==dict(base="satellite", mode="esri", osm=True,terrain=True, contours=True, ocean=False,detail="1"),defaults
-            assert p.evaluate("compareVersions('1.0.8','1.0.8-rc.2')>0 && compareVersions('1.0.8-rc.10','1.0.8-rc.2')>0")
+            assert defaults==dict(base="satellite", mode="esri", osm=True,terrain=True, contours=True, ocean=False,detail="2.25"),defaults
+            # Release selection now belongs to the desktop host.
+            assert p.evaluate("$('appVersion').textContent==='Web' && $('updateCheck').disabled")
             p.locator('#options').screenshot(path='artifacts/prefs.png')
             for size in [(1536,793),(1100,750),(390,640)]:
                 p.set_viewport_size(dict(zip(['width','height'],size)))
@@ -44,7 +47,7 @@ def run():
             p.click('#settingsForm button[type=submit]')
             assert p.evaluate("options.precision==='6' && options.updateFrequency==='manual'")
             p.evaluate("openSettings('updateCheck')")
-            assert p.evaluate("document.activeElement.id==='updateCheck'")
+            assert p.evaluate("$('updateCheck').disabled && $('options').open")
             p.click('#cancelSettings')
             p.evaluate('''() => {
                 preferences.base='osm';preferences.terrain=false;saveLayerPreferences();
@@ -53,12 +56,12 @@ def run():
             calls=[]
             p.on('request',lambda r:calls.append(r.url) if 'releases/latest' in r.url else None)
             p.reload(wait_until='domcontentloaded')
-            p.wait_for_function("typeof preferences==='object' && typeof updateState==='object'")
-            assert p.evaluate("options.precision==='6' && preferences.base==='osm' && !preferences.terrain && updateState.status==='idle'")
+            p.wait_for_function("typeof preferences==='object' && typeof initUpdate==='function'")
+            assert p.evaluate("options.precision==='6' && preferences.base==='osm' && !preferences.terrain && $('updateCheck').disabled")
             assert not calls,calls
             p.evaluate('atlasReady')
             p.evaluate('''() => {openSettings();$('defaults').click()}''')
-            assert p.evaluate("document.getElementById('detailFactor').value==='1' && document.getElementById('appearance').value==='dark'")
+            assert p.evaluate("!document.getElementById('detailFactor') && document.getElementById('terrainRange').value==='1' && document.getElementById('appearance').value==='dark'")
             p.evaluate("document.documentElement.dataset.theme='light';document.getElementById('appearance').value='light'")
             p.locator('#options').screenshot(path='artifacts/prefs-light.png')
             assert not errors,errors

@@ -1,16 +1,17 @@
-const defaultOptions={tileRam:'512',tileDisk:window.__geoLoomAppInfo?.host?'10':'0',cacheLimit:'500',airQuality:'2',visibilityKm:'50',graphicsQuality:'medium',detailFactor:'1',precision:'4',updateFrequency:'daily',startup:'last',notation:'decimal',units:'metric',sensitivity:'1',zoomSpeed:'3.2',zoomBraking:'30',zoomExponent:'1.25',invert:false,scaleVisible:true,coordsVisible:true};
+const defaultOptions={tileRam:'512',tileDisk:window.__geoLoomAppInfo?.host?'10':'0',cacheLimit:'500',airQuality:'2',visibilityKm:'50',graphicsQuality:'medium',detailFactor:'2.25',terrainRange:'1',precision:'4',updateFrequency:'daily',startup:'last',notation:'decimal',units:'metric',sensitivity:'1',zoomSpeed:'3.2',zoomBraking:'30',zoomExponent:'1.25',invert:false,scaleVisible:true,coordsVisible:true};
 // Graphics presets control LOD detail, terrain mesh subdivisions, sky resolution and raster tile LOD.
 const graphicsPresets={
- low:{lodBias:-.45,lodDrop:1.45,ringNearRho:.14,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:24,skyDpr:1,zoomTileSize:512,restTileSize:512,reserveBytes:8*1024*1024,hdReserveBytes:12*1024*1024,detailFactor:0},
- medium:{lodBias:-.25,lodDrop:1,ringNearRho:.15,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:36,skyDpr:1.5,zoomTileSize:512,restTileSize:256,reserveBytes:16*1024*1024,hdReserveBytes:24*1024*1024,detailFactor:0},
- high:{lodBias:0,lodDrop:.55,ringNearRho:.16,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:48,skyDpr:2,zoomTileSize:256,restTileSize:256,reserveBytes:24*1024*1024,hdReserveBytes:32*1024*1024,detailFactor:1.75}
+ low:{lodBias:-.45,lodDrop:1.45,ringNearRho:.14,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:24,skyDpr:1,zoomTileSize:512,restTileSize:512,reserveBytes:8*1024*1024,hdReserveBytes:12*1024*1024},
+ medium:{lodBias:-.25,lodDrop:1,ringNearRho:.15,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:36,skyDpr:1.5,zoomTileSize:512,restTileSize:256,reserveBytes:16*1024*1024,hdReserveBytes:24*1024*1024},
+ high:{lodBias:0,lodDrop:.55,ringNearRho:.16,ringDrops:[1.35,2,3.2,5.5,10],ringMotion:1,maxLevel:16,terrainMesh:48,skyDpr:2,zoomTileSize:256,restTileSize:256,reserveBytes:24*1024*1024,hdReserveBytes:32*1024*1024}
 };
-let options={...defaultOptions},savedOptions={};
-try{const saved=JSON.parse(localStorage.geoOptions||'{}');savedOptions=saved;
+let options={...defaultOptions};
+try{const saved=JSON.parse(localStorage.geoOptions||'{}');
  for(const k of Object.keys(defaultOptions))if(Object.hasOwn(saved,k))options[k]=saved[k]}catch(error){
  if(typeof logIssue==='function')logIssue('storage','Настройки приложения повреждены: '+error.message,error,{key:'geoOptions'})
 }
-if(Object.hasOwn(savedOptions,'graphicsQuality')&&!Object.hasOwn(savedOptions,'detailFactor'))options.detailFactor=String(graphicsPreset().detailFactor||0);
+options.detailFactor=defaultOptions.detailFactor;
+options.terrainRange=normalizeTerrainRange(options.terrainRange);
 // Preserve the previous layer preference until the first settings save.
 try{
  const legacy=JSON.parse(localStorage['geo.layers']||'{}').airQuality;
@@ -33,27 +34,13 @@ function terrainTextureSize(){
  return options.graphicsQuality==='low'?256:512
 }
 function graphicsPreset(){return graphicsPresets[options.graphicsQuality]||graphicsPresets.medium}
-const DETAIL_MIN=-2,DETAIL_MAX=2,DETAIL_STEP=.25;
-function normalizeDetailFactor(value){
+function detailFactor(){return Number(defaultOptions.detailFactor)}
+function normalizeTerrainRange(value){
  const n=Number(value);
- return Number.isFinite(n)?Math.round(Math.max(DETAIL_MIN,Math.min(DETAIL_MAX,n))/DETAIL_STEP)*DETAIL_STEP:0
+ return n>=1&&n<=4?String(Math.round(n*4)/4):defaultOptions.terrainRange
 }
-function detailFactor(){return normalizeDetailFactor(options.detailFactor)}
-function formatDetailFactor(value){
- const n=Math.round(value*100)/100;
- return (n>0?'+':'')+String(n).replace('-','−').replace('.',',')
-}
-function detailDefault(){
- const preset=graphicsPresets[$('graphicsQuality')?.value||options.graphicsQuality]||graphicsPreset();
- return normalizeDetailFactor(preset.detailFactor??0)
-}
-function syncDetailControl(value=detailFactor()){
- const slider=$('detailFactor'),out=$('detailValue');
- if(!slider)return;
- const v=normalizeDetailFactor(value);
- slider.value=String(v);
- if(out)out.textContent=formatDetailFactor(v);
- slider.setAttribute('aria-valuetext',formatDetailFactor(v)+' · сдвиг LOD')
+function showTerrainRange(){
+ $('terrainRangeValue').textContent=Number($('terrainRange').value).toLocaleString('ru-RU')+'×'
 }
 let detailFrame=0;
 function scheduleDetailUpdate(){
@@ -63,14 +50,6 @@ function scheduleDetailUpdate(){
   if(typeof map==='undefined'||!map?.style?._loaded)return;
   map._update(true);map.triggerRepaint()
  })
-}
-function setupDetailControl(){
- const slider=$('detailFactor');
- if(!slider)return;
- syncDetailControl();
- slider.oninput=()=>syncDetailControl(slider.value);
- slider.ondblclick=()=>syncDetailControl(detailDefault());
- $('graphicsQuality')?.addEventListener('change',()=>syncDetailControl(detailDefault()))
 }
 function initialCamera(home){
  if(options.startup==='don')return {center:[40.2,50.7],zoom:5.35};
@@ -128,7 +107,7 @@ function fillSettings(data,theme){
  for(const k of Object.keys(defaultOptions)){
   const el=$(k);if(!el)continue;el[el.type==='checkbox'?'checked':'value']=data[k]
  }
- syncDetailControl(Number(data.detailFactor));
+ showTerrainRange();
  showCacheLimit();showZoomOptions();refreshSettingsHints()
 }
 function applyGraphics(){
@@ -146,7 +125,6 @@ function applyGraphics(){
  if(typeof trimReserves==='function')trimReserves();
  if(typeof resizeSky==='function')resizeSky();
  if(typeof queueSky==='function')queueSky();
- syncDetailControl();
  scheduleDetailUpdate();
  map.triggerRepaint()
 }
@@ -170,7 +148,7 @@ function openSettings(focusId){
  if(focusId){const el=$(focusId);jumpToPreference(el.closest('section'));el.focus()}
 }
 function setupSettings(){
- setupDetailControl();
+ $('terrainRange').oninput=showTerrainRange;
  for(const id of ['zoomSpeed','zoomBraking','zoomExponent'])$(id).oninput=showZoomOptions;
  const category=document.createElement('select');
  category.id='prefsCategory';
@@ -182,18 +160,18 @@ function setupSettings(){
  category.onchange=()=>jumpToPreference($(category.value));
  $('prefsNav').append(category);
  $('settingsForm').addEventListener('change',refreshSettingsHints);
- $('detailReset').onclick=()=>syncDetailControl(detailDefault());
  $('cancelSettings').onclick=()=>$('options').close();
  $('cacheLimit').oninput=showCacheLimit;
- $('closeOptions').onclick=()=>{syncDetailControl();$('options').close()};
- $('options').addEventListener('close',()=>syncDetailControl());
+ $('closeOptions').onclick=()=>$('options').close();
  $('defaults').onclick=()=>{fillSettings(defaultOptions,'dark');if(typeof logEvent==='function')logEvent('info','settings','Сброшены значения настроек по умолчанию')};
  $('settingsForm').onsubmit=e=>{
   e.preventDefault();
   for(const key of Object.keys(defaultOptions)){
    const el=$(key);if(!el)continue;options[key]=el.type==='checkbox'?el.checked:el.value
   }
-  options.detailFactor=String(normalizeDetailFactor(options.detailFactor));
+  options.detailFactor=defaultOptions.detailFactor;
+  options.terrainRange=normalizeTerrainRange(options.terrainRange);
+  minTerrainZoom=terrainStartZoom();
   document.documentElement.dataset.theme=$('appearance').value;
   try{localStorage.geoOptions=JSON.stringify(options);localStorage.geoTheme=$('appearance').value;if(typeof logEvent==='function')logEvent('info','settings','Настройки сохранены',{theme:options.appearance||$('appearance').value,units:options.units,notation:options.notation,graphicsQuality:options.graphicsQuality,detailFactor:options.detailFactor,airQuality:options.airQuality,visibilityKm:options.visibilityKm});}catch(error){
    if(typeof logIssue==='function')logIssue('storage','Не удалось сохранить настройки: '+error.message,error,{key:'geoOptions'});

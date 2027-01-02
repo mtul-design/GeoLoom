@@ -61,16 +61,19 @@ try:
             if not baseline:
                 assert page.evaluate('peak===24 && maplibregl.config.MAX_PARALLEL_IMAGE_REQUESTS_PER_FRAME===frameLimit')
             assert page.evaluate('Math.abs(map.getZoom()-14)<.01 && maplibregl.getMaxParallelImageRequests()===before')
-        for zoom in (11.2,11.60,11.63,11.76):
+        for zoom in (11.2,11.35,11.38,11.51):
             page.evaluate("""zoom=>new Promise(resolve=>{
              map.once('idle',()=>resolve(true));map.jumpTo({center:[42.4343,43.324],zoom})
             })""",zoom)
             levels=page.evaluate("""()=>{
               const m=map.style.tileManagers.hd;
-              return [...new Set(m.getRenderableIds().map(k=>m.getTileByID(k).tileID.canonical.z))]
+              const p=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter());
+              const tiles=m.getRenderableIds().map(k=>m.getTileByID(k).tileID.canonical);
+              const focus=tiles.filter(t=>Math.floor(p.x*2**t.z)===t.x&&Math.floor(p.y*2**t.z)===t.y);
+              return {focus:Math.max(...focus.map(t=>t.z)),min:Math.min(...tiles.map(t=>t.z))}
             }""")
             print(zoom,levels,flush=True)
-            assert levels==[13 if zoom>=(11.75 if baseline else 11.613) else 12]
+            assert levels['min']>=13 and levels['focus']==(14 if zoom>=(11.5 if baseline else 11.363) else 13)
         if not baseline:
             page.evaluate("""()=>{
              const m=map.style.tileManagers.hd, retry=m._reloadTile.bind(m);

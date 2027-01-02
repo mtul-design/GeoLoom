@@ -597,6 +597,7 @@ canvas.addEventListener('auxclick',e=>e.preventDefault());
 // Slow only inward motion. The reference is terrain, never editor objects.
 // During a DEM refresh use the last valid terrain clearance instead of
 // restarting at full speed when the GPU picking buffer has no sample.
+function approachRate(gap){return .4+.6*gap/(gap+2000)}
 function terrainWheelLimit(p){
  const tr=map.transform;
  const ll=map.terrain.pointCoordinate(p)?.toLngLat();
@@ -620,7 +621,10 @@ function terrainWheelLimit(p){
  const step=Math.min(.25,.25*gap/range);
  const braking=Math.max(10,Math.min(650,Number(options.zoomBraking)||Number(defaultOptions.zoomBraking)));
  const exponent=Math.max(1.2,Math.min(1.4,Number(options.zoomExponent)||Number(defaultOptions.zoomExponent)));
- return {factor:Math.pow(gap/(gap+braking),exponent),advance:-Math.log2(1-step)}
+ const factor=Math.pow(gap/(gap+braking),exponent);
+ // Gradually reduce inward speed over the last few kilometres.
+ const approach=approachRate(gap);
+ return {factor:factor*approach,outward:factor,advance:-Math.log2(1-step*approach)}
 }
 // MapLibre 5.15 retargets a wheel animation at each notch. Carry its
 // velocity across notches and ease to rest within the original time window.
@@ -644,13 +648,14 @@ canvas.addEventListener('wheel',e=>{
  if(orbit||look){e.preventDefault();e.stopPropagation();return}
  if(mapLocked)return;
  dismiss();cancelPanMotion();
- const inward=map.terrain&&e.deltaY<0;
+ const inward=e.deltaY<0;
  const limit=map.terrain?terrainWheelLimit(xy(e)):null;
  // Keep enough outward motion to leave the collision boundary.
- const factor=limit?Math.max(inward?0:.18,limit.factor):1;
+ const factor=limit?(inward?limit.factor:Math.max(.18,limit.outward)):
+  inward?approachRate(Math.max(0,cameraAltitude())):1;
  const rate=factor*Math.max(.5,Math.min(4,Number(options.zoomSpeed)||Number(defaultOptions.zoomSpeed)));
  // Bound outstanding zoom as well as the new delta during a wheel burst.
- map.scrollZoom.geoMaxAdvance=inward?limit.advance:Infinity;
+ map.scrollZoom.geoMaxAdvance=inward&&limit?limit.advance:Infinity;
  map.scrollZoom.setWheelZoomRate(rate/450);
  map.scrollZoom.setZoomRate(rate/100)
 },{passive:false,capture:true});

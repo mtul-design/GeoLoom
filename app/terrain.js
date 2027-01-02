@@ -4,7 +4,8 @@ const demProviders=[
  {name:'Copernicus GLO-30',tileSize:256,maxzoom:12,url:'https://api.imagery.hotosm.org/raster/collections/cop-dem-glo-30/tiles/WebMercatorQuad/{z}/{x}/{y}.png?assets=data&algorithm=terrarium',attribution:'<a href="https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM">Рельеф © Copernicus DEM GLO-30 (DLR/Airbus, ESA)</a>'}
 ];
 let demIndex=0,terrainActive=false,demReady=false,demFailed=false,lightActive=false;
-const minTerrainZoom=6;
+function terrainStartZoom(){return 6-Math.log2(2.25*Number(options.terrainRange))}
+let minTerrainZoom=terrainStartZoom();
 function activeDem(){return demProviders[demIndex]}
 function terrainAttribution(){
  return activeDem().attribution+' · <a href="https://emodnet.ec.europa.eu/en/bathymetry">EMODnet Bathymetry Consortium · DTM 2024</a> · CC BY 4.0'

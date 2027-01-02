@@ -458,8 +458,17 @@ function prioritizeSlope(ids){
  ids.sort((a,b)=>scores.get(a)-scores.get(b))
 }
 function esriLod(zoom,distance,height,centerDistance,fov){
- const level=viewLod(zoom,distance,height,centerDistance,fov);
+ let level=viewLod(zoom,distance,height,centerDistance,fov);
  if(centerDistance<=0)return level;
+ // With the fixed boost, an extra near ring at moderate pitch can exceed
+ // four source pixels per screen pixel. Keep full detail at the focus
+ // and taper the distant part by its perspective scale.
+ const tilt=height/centerDistance;
+ if(zoom>=12&&tilt>=.55&&tilt<.9){
+  const scale=Math.hypot(distance,height)/centerDistance;
+  const target=imageryLevel(zoom,(graphicsPreset().lodBias||0)+detailShift());
+  if(target-zoom>2)level=Math.min(level,target-(scale>1.18?1:0))
+ }
  const bias=(graphicsPreset().lodBias||0)+detailShift();
  // Distance is measured to the nearest edge of a quadtree node. Allow
  // the parent of the focus tile to subdivide even at oblique angles.
@@ -689,7 +698,7 @@ function schedulePredictedDem(target,signal){
  if(!preferences.terrain&&!(typeof contourActive!=='undefined'&&contourActive))return;
  const maxZ=Math.min(activeDem().maxzoom??12,12);
  if(maxZ<minTerrainZoom)return;
- const z=Math.max(minTerrainZoom,Math.min(maxZ,Math.floor(map.getZoom())-1));
+ const z=Math.max(Math.ceil(minTerrainZoom),Math.min(maxZ,Math.floor(map.getZoom())-1));
  const n=2**z,x=((Math.floor(target.x*n)%n)+n)%n,y=Math.max(0,Math.min(n-1,Math.floor(target.y*n)));
  const keys=new Set();
  const add=(zz,xx,yy)=>{
