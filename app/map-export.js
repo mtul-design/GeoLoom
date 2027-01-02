@@ -40,15 +40,7 @@
       scale: { bg: 'rgba(247,242,231,.92)', border: 'rgba(29,45,68,.5)', bw: .22, radius: .3, font: MONO, weight: 500, text: '#1d2d44', on: '#1d2d44', off: '#f7f2e7' },
       pos: { title: 'tc', legend: 'bl', north: 'tr', scale: 'bc' }
     },
-    military: {
-      label: 'Генштаб', desc: 'Песочная бумага, плотная рамка и сжатый гротеск.',
-      paper: '#f3eed8', ink: '#292720', muted: '#5f5a4c', accent: '#b8792e', accent2: '#b8792e', dark: false,
-      mapRadius: 0, frameKind: 'military',
-      title: { layout: 'left', font: COND, weight: 700, size: 7.8, upper: true, subFont: COND, subWeight: 700, subSize: 2.95, subItalic: false, subUpper: true, authorSize: 2.05, bg: 'rgba(246,241,223,.95)', border: 'rgba(41,39,32,.7)', bw: .35, radius: 0, padX: 4.4, padY: 3.0, minW: 98, maxW: 156, accent: 'banner', accentW: .65, accentColor: '#292720' },
-      legend: { bg: 'rgba(246,241,223,.95)', border: 'rgba(41,39,32,.65)', bw: .3, radius: 0, titleFont: COND, titleW: 700, titleS: 3.9, titleUpper: true, bodyFont: COND, bodyW: 700, bodyS: 2.35, tickFont: MONO, tickS: 1.95, accent: 'top', accentW: .65, accentColor: '#292720' },
-      scale: { bg: 'rgba(246,241,223,.9)', border: 'rgba(41,39,32,.65)', bw: .24, radius: 0, font: MONO, weight: 500, text: '#292720', on: '#292720', off: '#f3eed8' },
-      pos: { title: 'tl', legend: 'br', north: 'tr', scale: 'bl' }
-    },
+    military: { label: 'Генштаб', desc: 'Книжный лист · Гаусс–Крюгер · километровая сетка' },
     swiss: {
       label: 'Швейцарская', desc: 'Светлый лист и коричневые горизонтали для гор и походов.',
       paper: '#fafaf6', ink: '#26332c', muted: '#67726b', accent: '#9f7856', accent2: '#526a80', dark: false,
@@ -113,6 +105,8 @@
       pos: { title: 'tl', legend: 'bl', north: 'tr', scale: 'br' }
     }
   };
+  // The preset uses the same renderer as a manually configured clean sheet.
+  STYLES.military = { ...STYLES.clean, ...STYLES.military };
   for (const [id, st] of Object.entries(STYLES)) st.id = id;
 
   // ---------- helpers ----------
@@ -371,10 +365,47 @@
       if (isObj(p) && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))) out.positions[k] = { x: clamp(Number(p.x), 0, 1), y: clamp(Number(p.y), 0, 1) };
     }
     out.view = pick(get('view'), ['style', 'sheet', 'map', 'text', 'object'], 'style');
+    if (style === 'military' && isObj(src.previousSheet)) {
+      out.previousSheet = sheetFields(sanitize({ ...sheetFields(src.previousSheet), style: 'clean' }));
+    }
     return out;
   }
   function loadState() {
     try { const raw = localStorage.getItem(STORE_KEY); return raw ? sanitize(JSON.parse(raw)) : defaultState(); } catch { return defaultState(); }
+  }
+  // Only restore fields owned by the sheet. Text, map crop, DPI and layer data stay live.
+  function sheetFields(s) {
+    const { camera, projection, projectionSystem, orientation, margins, overflow, show, frame,
+      grid, coordFont, coordFontFamily, coordWeight, coordPlace, coordOffsetX, coordOffsetY, scaleCfg, northCfg } = s;
+    return { camera, projection, projectionSystem, orientation, margins, overflow, show, frame,
+      grid, coordFont, coordFontFamily, coordWeight, coordPlace, coordOffsetX, coordOffsetY, scaleCfg, northCfg };
+  }
+  function applyStaffSheet(s) {
+    const d = defaultState();
+    Object.assign(s, sheetFields(d), {
+      projection: 'utm', projectionSystem: 'gk', margins: { t: 30, b: 49, l: 10, r: 10 },
+      coordFont: 2.2, coordFontFamily: 'cond', coordPlace: 'frame',
+      frame: { ...d.frame, nomenclature: s.frame.nomenclature, lines: 2, minute: true,
+        corners: true, labels: 'all', inset: 0, gap: 1.3, width: .4, color: '#191918' },
+      grid: { ...d.grid, mode: 'gk', stepMeters: 1, format: 'ddm', labels: 'all',
+        lineColor: '#191918', lineWidth: .14, opacity: 76, haloColor: '#ffffff', haloWidth: .25 },
+      scaleCfg: { ...d.scaleCfg, named: true },
+      northCfg: { ...d.northCfg, diagram: true, gridN: true }
+    });
+    for (const key of ['title', 'legend', 'scale', 'watermark']) {
+      Object.assign(s.objStyles[key], { fill: false, border: false });
+    }
+    for (const key of ['title', 'legend', 'scale']) {
+      Object.assign(s.objStyles[key], { font: 'cond', ink: '#191918' });
+    }
+    Object.assign(s.objStyles.title, { accent: false, align: 'center', upper: true, weight: 'bold', fontScale: 80 });
+    Object.assign(s.objStyles.legend, { accent: false, density: 'compact' });
+    s.objStyles.north.ring = false;
+    s.objStyles.scale.segments = 5;
+    s.scales = staffScales();
+  }
+  function staffScales() {
+    return { title: .65, legend: .55, north: .6, scale: 1, watermark: .55 };
   }
   let state = loadState();
   function saveState() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch {} }
@@ -987,6 +1018,15 @@
     const code = (st.pos && st.pos[key]) || { title: 'tl', legend: 'bl', north: 'tr', scale: 'br', watermark: 'br' }[key] || 'tl';
     const p = state.positions && state.positions[key];
     if (p) return { x: clampAxis(p.x * W, w, W), y: clampAxis(p.y * H, h, H), w, h };
+    // Default anchors only. The regular X/Y inputs and drag positions always win.
+    if (st.id === 'military') {
+      const col = key === 'north' ? .15 : key === 'legend' ? .85 : .5;
+      const bottom = H - state.margins.b + 7;
+      const y = key === 'title' ? (F.y - 7 - h) / 2 : key === 'watermark' ? H - h - 3 :
+        key === 'legend' ? bottom : bottom + 3;
+      const mm = (v, size, limit) => clampAxis(Math.round(v * 2) / 2, size, limit);
+      return { x: mm(W * col - w / 2, w, W), y: mm(y, h, H), w, h };
+    }
     // водяной знак по умолчанию стоит в правом нижнем углу карты
     if (key === 'watermark') return { x: clampAxis(F.x + F.w - w - 4, w, W), y: clampAxis(F.y + F.h - h - 4, h, H), w, h };
     const def = placeDefault(code, w, h, F, W, H, state.overflow, state.overflowOffset);
@@ -1098,7 +1138,6 @@
     const t = clamp((state.mapTint || 0) / 100, 0, 1); if (t <= 0) return 'none';
     switch (st.frameKind) {
       case 'atlas': return `saturate(${1 - .1 * t}) sepia(${.08 * t}) contrast(${1 + .02 * t})`;
-      case 'military': return `saturate(${1 - .3 * t}) sepia(${.16 * t}) contrast(${1 + .02 * t}) brightness(${1 - .02 * t})`;
       case 'swiss': return `saturate(${1 - .14 * t}) contrast(${1 + .03 * t}) brightness(${1 + .02 * t})`;
       case 'marine': return `saturate(${1 + .05 * t}) contrast(${1 + .02 * t})`;
       case 'engineering': return `grayscale(${t}) contrast(${1 + .05 * t}) brightness(${1 + .12 * t})`;
@@ -1360,7 +1399,7 @@
   function drawCoordLabels(c, F, st) {
     const ctxR = renderCtx; if (!ctxR || !ctxR.topoAvailable) return null;
     const fs = clamp(Number(state.coordFont) || 3.2, 1.2, 5);
-    const mono = st.frameKind === 'military' || st.frameKind === 'engineering';
+    const mono = st.frameKind === 'engineering';
     const family = state.coordFontFamily !== 'auto' ? fontChoice(state.coordFontFamily, mono ? MONO : SANS) : SANS;
     const weight = Number(state.coordWeight) || 600, place = state.coordPlace === 'frame' ? 'frame' : 'inside';
     const offX = clamp(Number(state.coordOffsetX) || 0, -40, 40), offY = clamp(Number(state.coordOffsetY) || 0, -40, 40);
@@ -1744,12 +1783,6 @@
       const g = c.createRadialGradient(W * .5, H * .44, Math.min(W, H) * .12, W * .5, H * .5, Math.max(W, H) * .72);
       g.addColorStop(0, 'rgba(255,255,255,.35)'); g.addColorStop(.65, 'rgba(255,255,255,.05)'); g.addColorStop(1, 'rgba(108,84,44,.12)');
       c.fillStyle = g; c.fillRect(0, 0, W, H);
-    } else if (kind === 'military') {
-      const g = c.createRadialGradient(W * .5, H * .45, Math.min(W, H) * .1, W * .5, H * .5, Math.max(W, H) * .72);
-      g.addColorStop(0, 'rgba(255,252,232,.25)'); g.addColorStop(1, 'rgba(81,63,33,.14)');
-      c.fillStyle = g; c.fillRect(0, 0, W, H);
-      c.strokeStyle = 'rgba(41,39,32,.035)'; c.lineWidth = .16;
-      for (let i = 0; i < 16; i++) { const y = (i + .5) / 16 * H; c.beginPath(); c.moveTo(0, y + Math.sin(i * 5.1) * 1.2); c.lineTo(W, y + Math.cos(i * 3.3) * 1.2); c.stroke(); }
     } else if (kind === 'swiss') {
       c.strokeStyle = 'rgba(159,120,86,.25)'; c.lineWidth = .28;
       for (let k = 0; k < 4; k++) {
@@ -1810,9 +1843,6 @@
       rect(F.x, F.y, F.w, F.h, ink, .5); c.strokeStyle = ink; c.lineWidth = .22; c.strokeRect(F.x + 1.65, F.y + 1.65, F.w - 3.3, F.h - 3.3);
       ticks(.35, 18, 1.25, ink, .18);
       for (const [x, y] of [[F.x, F.y], [F.x + F.w, F.y], [F.x, F.y + F.h], [F.x + F.w, F.y + F.h]]) { c.fillStyle = ink; c.fillRect(x - .65, y - .65, 1.3, 1.3); }
-    } else if (st.frameKind === 'military') {
-      rect(F.x, F.y, F.w, F.h, ink, .7); c.strokeStyle = ink; c.lineWidth = .2; c.strokeRect(F.x + 1.45, F.y + 1.45, F.w - 2.9, F.h - 2.9);
-      ticks(.35, 12, 1.05, ink, .2); ticks(1.45, 24, 1.5, ink, .16);
     } else if (st.frameKind === 'swiss') {
       rect(F.x, F.y, F.w, F.h, hexToRgba(ink, .8), .32); c.strokeStyle = st.accent; c.lineWidth = .22; c.beginPath();
       for (let x = F.x + 27; x < F.x + F.w - 1; x += 27) { c.moveTo(x, F.y); c.lineTo(x, F.y + 1); }
@@ -2036,7 +2066,6 @@
         else if (variant === 'minimal') { arrow(ink, accent, 5.25, 2.7, 1.9); nFont = fontStr(700, 2.55, SANS); }
         else { circle('rgba(247,242,231,.92)', ink, .32); arrow(ink, accent, 4.55, 2.15, 1.75); }
       } else if (kind === 'atlas') { circle('rgba(247,242,231,.92)', ink, .32); c.save(); c.beginPath(); c.arc(cx, cy, r - 1.15, 0, Math.PI * 2); c.strokeStyle = hexToRgba(ink, .45); c.lineWidth = .16; c.stroke(); c.restore(); star(4.6, ink, accent); nFont = fontStr(700, 2.7, SERIF); }
-      else if (kind === 'military') { circle('rgba(246,241,223,.94)', ink, .36); c.strokeStyle = ink; c.lineWidth = .24; c.beginPath(); for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { c.moveTo(cx + dx * (r - .3), cy + dy * (r - .3)); c.lineTo(cx + dx * (r + 1.25), cy + dy * (r + 1.25)); } c.stroke(); arrow(ink, accent); nFont = fontStr(700, 2.65, COND); }
       else if (kind === 'swiss') { circle('rgba(250,250,246,.94)', accent, .32); arrow(ink, accent, 4.5, 2.1, 1.55); c.strokeStyle = accent; c.lineWidth = .22; c.beginPath(); c.moveTo(cx - 2.6, cy + 3.5); c.lineTo(cx + 2.6, cy + 3.5); c.stroke(); nFont = fontStr(700, 2.45, SANS); nColor = accent; }
       else if (kind === 'marine') { circle('rgba(244,250,251,.92)', accent, .34); c.save(); c.beginPath(); c.arc(cx, cy, r - 1.15, 0, Math.PI * 2); c.strokeStyle = accent2; c.lineWidth = .2; c.stroke(); c.restore(); star(4.7, accent, accent2); nFont = fontStr(700, 2.7, SERIF); nColor = accent; }
       else if (kind === 'engineering') { circle('rgba(255,255,255,.95)', ink, .3); c.strokeStyle = hexToRgba(ink, .35); c.lineWidth = .17; c.beginPath(); c.moveTo(cx - r, cy); c.lineTo(cx + r, cy); c.moveTo(cx, cy - r); c.lineTo(cx, cy + r); c.stroke(); arrow(ink, '#8a8a8a', 4.3, 2.0, 1.5); nFont = fontStr(600, 2.35, MONO); }
@@ -2183,7 +2212,9 @@
     c.fillStyle = paper; c.fillRect(0, 0, W, H);
     drawPaperDecor(c, W, H, st, paper);
     const F = getFrame(W, H);
-    const attrLay = layoutAttribution(c, F, snap ? snap.credits : '', st);
+    const cornerPad = state.show.frame && state.frame.corners ? Math.min(F.w / 4, 12 * state.coordFont) : 0;
+    const creditFrame = { ...F, x: F.x + cornerPad, w: F.w - 2 * cornerPad };
+    const attrLay = layoutAttribution(c, creditFrame, snap ? snap.credits : '', st);
     // Keep default objects clear of credits without changing the map crop.
     const objectFrame = attrLay ? { ...F, h: F.h - attrLay.h } : F;
     setupRenderContext(c, W, H, F, st, snap);
@@ -2801,7 +2832,8 @@
       else if (key === hoverKey && !dragging) drawSelection(ctx, b, false);
     }
     if (guides) drawGuides(ctx, guides, dims.w, dims.h);
-    const moved = Object.keys(state.positions).length > 0 || OBJ_KEYS.some(k => (state.scales[k] || 1) !== 1);
+    const defaults = state.style === 'military' ? staffScales() : null;
+    const moved = Object.keys(state.positions).length > 0 || OBJ_KEYS.some(k => state.scales[k] !== (defaults?.[k] ?? 1));
     if (dom.resetLayout) dom.resetLayout.hidden = !moved;
     updateMeta();
   }
@@ -2824,8 +2856,7 @@
     if (st.frameKind === 'engineering') { g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = 1; for (let x = pad; x <= pad + mw; x += mw / 4) { g.beginPath(); g.moveTo(x, pad); g.lineTo(x, pad + mh); g.stroke(); } for (let y = pad; y <= pad + mh; y += mh / 4) { g.beginPath(); g.moveTo(pad, y); g.lineTo(pad + mw, y); g.stroke(); } }
     g.restore();
     g.strokeStyle = st.frameKind === 'marine' ? st.accent : st.ink; g.lineWidth = Math.max(1.5, W * .009); g.strokeRect(pad, pad, mw, mh);
-    if (st.frameKind === 'atlas' || st.frameKind === 'military' || st.frameKind === 'marine' || st.frameKind === 'engraving') { g.lineWidth = 1; g.strokeRect(pad + 4, pad + 4, mw - 8, mh - 8); }
-    if (st.frameKind === 'military') { g.fillStyle = st.ink; for (let x = pad + 5; x < pad + mw - 4; x += 8) { g.fillRect(x, pad - 1, 4, 2.5); g.fillRect(x, pad + mh - 1.5, 4, 2.5); } }
+    if (st.frameKind === 'atlas' || st.frameKind === 'marine' || st.frameKind === 'engraving') { g.lineWidth = 1; g.strokeRect(pad + 4, pad + 4, mw - 8, mh - 8); }
     g.save(); g.fillStyle = st.title.bg; const tw = mw * (st.title.layout === 'center' ? .62 : .55), th = mh * .18, tx = st.title.layout === 'center' ? pad + (mw - tw) / 2 : pad + 6, ty = pad + 7;
     g.fillRect(tx, ty, tw, th); g.fillStyle = st.accent; if (st.title.accent === 'bar') g.fillRect(tx + 2, ty + 2, 2.5, th - 4); else if (st.title.accent === 'top') g.fillRect(tx + 2, ty + 2, tw - 4, 2.2); else { g.fillRect(tx + 2, ty + 2, tw - 4, 1.2); g.fillRect(tx + 2, ty + th - 3.2, tw - 4, 1.2); }
     g.fillStyle = st.ink; g.fillRect(tx + 8, ty + th * .28, tw * .55, 3.2); g.fillStyle = hexToRgba(st.ink, .7); g.fillRect(tx + 8, ty + th * .6, tw * .38, 2); g.restore();
@@ -2851,15 +2882,26 @@
     }
   }
   function selectStyle(id) {
-    if (!STYLES[id] || id === state.style) return;
+    if (!STYLES[id] || (id === state.style && id !== 'military')) return;
+    const camera = state.camera;
+    if (id === 'military') state.previousSheet ??= sheetFields(state);
+    else if (state.previousSheet) {
+      const code = state.frame.nomenclature;
+      Object.assign(state, state.previousSheet);
+      state.frame.nomenclature = code;
+      delete state.previousSheet;
+    }
     hideColorPickerSilent(); state.style = id; state.paper = null; state.mapTint = 0;
     const st = STYLES[id];
     state.radii = { legend: st.legend.radius, title: st.title.radius, scale: st.scale.radius, watermark: 1.6 };
     state.scales = { title: 1, legend: 1, north: 1, scale: 1, watermark: 1 };
     state.objStyles = defaultObjStyles(); state.zOrder = DEFAULT_Z.slice(); state.positions = {};
     state.legendOrder = []; state.legendHidden = []; state.legendTitle = true;
+    if (id === 'military') applyStaffSheet(state);
     selected = null; hoverKey = null; guides = null; dragging = null;
+    clampMarginsForPage();
     syncControls(); render(); syncObjectUI(); saveState();
+    if (camera !== state.camera) refreshView(true);
   }
 
   // ---------- tabs / UI sync ----------
@@ -3375,7 +3417,7 @@
       state.camera = btn.dataset.mxCamera; syncProjectionUI(); saveState(); syncSegs(); refreshView(true);
     });
     on('#mapExportRefresh', 'click', () => refreshView(true));
-    on('#mapExportResetLayout', 'click', () => { state.positions = {}; state.scales = { title: 1, legend: 1, north: 1, scale: 1, watermark: 1 }; selected = null; hoverKey = null; guides = null; dragging = null; saveState(); render(); syncObjectUI(); });
+    on('#mapExportResetLayout', 'click', () => { state.positions = {}; state.scales = state.style === 'military' ? staffScales() : defaultState().scales; selected = null; hoverKey = null; guides = null; dragging = null; saveState(); render(); syncObjectUI(); });
     $$('.mx-chips [data-mx-toggle]').forEach(btn => btn.addEventListener('click', () => {
       const key = btn.dataset.mxToggle; state.show[key] = !state.show[key];
       if (!state.show[key] && ['title', 'legend', 'north', 'scale'].includes(key) && selected === key) selected = null;
@@ -3420,7 +3462,7 @@
     on('#mapExportFrameMinute', 'change', () => { state.frame.minute = $('#mapExportFrameMinute').checked; saveState(); syncFrameUI(); render(); });
     on('#mapExportFrameSubdiv', 'change', () => { state.frame.subdivisions = $('#mapExportFrameSubdiv').checked; saveState(); render(); });
     on('#mapExportFrameCorners', 'change', () => { state.frame.corners = $('#mapExportFrameCorners').checked; saveState(); render(); });
-    on('#mapExportFrameLabelsAll', 'change', () => { state.frame.labels = $('#mapExportFrameLabelsAll').checked ? 'all' : 'top-left'; saveState(); render(); });
+    on('#mapExportFrameLabelsAll', 'change', () => { state.frame.labels = $('#mapExportFrameLabelsAll').checked ? 'all' : 'top-left'; if (state.style === 'military') { state.grid.labels = state.frame.labels; syncGridUI(); } saveState(); render(); });
     on('#mapExportFrameNeighbors', 'change', () => { state.frame.neighbors = $('#mapExportFrameNeighbors').checked; saveState(); render(); });
     on('#mapExportFrameNomenclature', 'input', () => { state.frame.nomenclature = $('#mapExportFrameNomenclature').value.slice(0, 24); saveState(); render(); });
     on('#mapExportFrameWidth', 'input', () => { state.frame.width = clamp(Number($('#mapExportFrameWidth').value) || .5, .2, 2); $('#mapExportFrameWidthOut').textContent = `${fmtOne(state.frame.width)} мм`; render(); saveState(); });
@@ -3458,7 +3500,7 @@
     });
     on('#mapExportGridStyle', 'change', () => { state.grid.style = pick($('#mapExportGridStyle').value, ['solid', 'dashed', 'cross'], 'solid'); saveState(); render(); });
     on('#mapExportGridFormat', 'change', () => { state.grid.format = pick($('#mapExportGridFormat').value, ['dd', 'dms', 'ddm'], 'dd'); saveState(); render(); });
-    on('#mapExportGridLabelPos', 'change', () => { state.grid.labels = $('#mapExportGridLabelPos').value === 'all' ? 'all' : 'top-left'; saveState(); render(); });
+    on('#mapExportGridLabelPos', 'change', () => { state.grid.labels = $('#mapExportGridLabelPos').value === 'all' ? 'all' : 'top-left'; if (state.style === 'military') { state.frame.labels = state.grid.labels; syncFrameUI(); } saveState(); render(); });
     on('#mapExportGridStepLon', 'change', () => { state.grid.stepLon = clamp(Number($('#mapExportGridStepLon').value) || 0, 0, 30); $('#mapExportGridStepLon').value = String(state.grid.stepLon); saveState(); render(); });
     on('#mapExportGridStepLat', 'change', () => { state.grid.stepLat = clamp(Number($('#mapExportGridStepLat').value) || 0, 0, 30); $('#mapExportGridStepLat').value = String(state.grid.stepLat); saveState(); render(); });
     on('#mapExportGridStepMeters', 'change', () => { state.grid.stepMeters = clamp(Math.round(Number($('#mapExportGridStepMeters').value) || 50), 1, 500); $('#mapExportGridStepMeters').value = String(state.grid.stepMeters); saveState(); render(); });
@@ -3492,6 +3534,14 @@
       if (key === 'legend') { state.legendOrder = []; state.legendHidden = []; state.legendTitle = true; }
       if (key === 'scale') state.scaleCfg = { numeric: true, named: false, linear: true, transverse: false, units: ['km'], manualDenom: 0 };
       if (key === 'north') state.northCfg = { trueN: true, magnetic: true, gridN: false, diagram: false };
+      if (state.style === 'military') {
+        const preset = defaultState();
+        applyStaffSheet(preset);
+        state.objStyles[key] = preset.objStyles[key];
+        state.scales[key] = preset.scales[key];
+        if (key === 'scale') state.scaleCfg = preset.scaleCfg;
+        if (key === 'north') state.northCfg = preset.northCfg;
+      }
       guides = null; dragging = null; hoverKey = null; saveState(); render(); syncObjectUI();
     });
     on('#mapExportObjVisible', 'change', () => { if (!selected || selected === 'watermark') return; state.show[selected] = $('#mapExportObjVisible').checked; saveState(); syncChips(); render(); syncObjectUI(); });

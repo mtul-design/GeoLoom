@@ -18,7 +18,7 @@ function harness() {
     layerCatalog: { opentopo: ['OpenTopoMap'] }, localStorage: { getItem: () => '{"attribution":false}' } };
   const api = vm.runInNewContext(src.slice(0, src.lastIndexOf('  buildDom();')) + `
   dom=domStub;
-  return {snapAxis,zoneFor,formatGeoCoord,normLon,refreshView,exportBlob,activeSources,baseLegendModel,attributionText,layoutAttribution,centerScale,fileName};
+  return {state,applyStaffSheet,placeBox,pageDims,getFrame,measureTitle,sanitize,STYLES,snapAxis,zoneFor,formatGeoCoord,normLon,refreshView,exportBlob,activeSources,baseLegendModel,attributionText,layoutAttribution,centerScale,fileName};
   })()`, env);
   return { api, env, ctx, dom, style, map, events, text };
 }
@@ -150,4 +150,38 @@ test('PNG detail uses the placed map and actual tile pixel size', () => {
   const placed = {w: 2800, h: 1400};
   assert.equal(printZoom(8, view, placed, 256), 10);
   assert.equal(printZoom(8, view, placed, 512), 9);
+});
+
+test('staff sheet uses editable clean style settings, places objects in margins and honours drag', () => {
+  const { api, ctx } = harness();
+  const s = api.state, style = api.STYLES.military;
+  s.style = 'military';
+  s.title = 'Васильков и окрестности '.repeat(5);
+  s.orientation = 'landscape';
+  s.camera = 'tilt';
+  api.applyStaffSheet(s);
+  assert.equal(s.camera, 'top');
+  assert.equal(s.orientation, 'portrait');
+  const restored = api.sanitize(s);
+  for (const key of ['frame','grid','scales','objStyles','northCfg','scaleCfg']) assert.deepEqual(restored[key],s[key]);
+  for (const key of ['title','legend','scale','frameKind','paper']) assert.equal(style[key],api.STYLES.clean[key]);
+  for (const format of ['A5', 'A4', 'A3', 'Letter']) {
+    s.format = format;
+    const {w,h} = api.pageDims(), frame = api.getFrame(w,h);
+    const box = (key,x,y) => api.placeBox(key,x*s.scales[key],y*s.scales[key],frame,w,h,style);
+    const title = api.measureTitle(ctx,style,108);
+    const head = box('title',title.cardW,title.cardH);
+    assert.ok(head.y + head.h <= frame.y - 7);
+    assert.ok(Math.abs(head.x + head.w / 2 - w / 2) <= .25);
+    const north = box('north',64,42), scale = box('scale',62,20), legend = box('legend',55,72);
+    for (const b of [north,scale,legend]) {
+      assert.ok(b.y >= frame.y + frame.h + 7 && b.y + b.h <= h);
+    }
+    assert.ok(north.x + north.w < scale.x && scale.x + scale.w < legend.x);
+    s.positions.legend = {x:.1,y:.3};
+    const moved = box('legend',55,72);
+    assert.equal(moved.h,legend.h);
+    assert.equal(moved.x,w * .1);
+    delete s.positions.legend;
+  }
 });

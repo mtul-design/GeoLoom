@@ -224,11 +224,12 @@ def run(pw, port):
 
     # --- 10 style presets: distinct preview, expected paper, updated UI ---
     expected_papers = {
-        'clean': '#ffffff', 'atlas': '#f7f2e7', 'military': '#f3eed8', 'swiss': '#fafaf6', 'marine': '#f2f7f8',
+        'clean': '#ffffff', 'atlas': '#f7f2e7', 'military': '#ffffff', 'swiss': '#fafaf6', 'marine': '#f2f7f8',
         'engineering': '#ffffff', 'science': '#f7f8f5', 'engraving': '#ead9b4', 'dark': '#171b1f', 'poster': '#f7efe1',
     }
     style_hashes = set()
     tab(p, 'style')
+    previous_sheet = p.evaluate('MapExport.state()')
     for style, paper in expected_papers.items():
         p.click(f'#mapExportStyleGrid [data-mx-style="{style}"]')
         p.wait_for_timeout(40)
@@ -237,6 +238,15 @@ def run(pw, port):
         style_hashes.add(cur['hash'])
         st = p.evaluate('MapExport.state()')
         assert st['style'] == style and st['paper'] == paper, (style, st['style'], st['paper'])
+        if style == 'military':
+            assert (st['camera'], st['orientation'], st['projection'], st['projectionSystem']) == ('top', 'portrait', 'utm', 'gk')
+            assert st['grid']['mode'] == 'gk' and st['grid']['labels'] == 'all' and st['coordPlace'] == 'frame'
+            assert st['frame']['minute'] and st['frame']['corners'] and st['frame']['lines'] == 2
+            assert st['scaleCfg']['named'] and st['northCfg']['diagram']
+            assert p.evaluate('MapExport.labels().length > 0')
+        if style == 'swiss':
+            for key in ('camera', 'orientation', 'projection', 'projectionSystem', 'margins', 'grid', 'frame', 'scaleCfg', 'northCfg'):
+                assert st[key] == previous_sheet[key], key
         assert p.get_attribute(f'#mapExportStyleGrid [data-mx-style="{style}"]', 'aria-pressed') == 'true'
         assert p.inner_text('#mapExportPaperHex') == paper.upper()
     select_style(p, 'clean')
