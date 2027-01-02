@@ -391,7 +391,11 @@ const ColorLibrary=(()=>{
  function open(focus){
   if(!dialog)dialog=buildDialog();
   if(!dialog.open)dialog.showModal();
-  if(focus==='profile'){selectedGradient=state.assignments.profileHeight;render();const t=dialog.querySelector('#clAssignprofileHeight');if(t)t.focus({preventScroll:true})}
+  if(gradient(focus?.gradientId)){
+   selectedGradient=focus.gradientId;render();
+   dialog.querySelector('.clGradItem.on')?.scrollIntoView({block:'nearest'})
+  }
+  else if(focus==='profile'){selectedGradient=state.assignments.profileHeight;render();const t=dialog.querySelector('#clAssignprofileHeight');if(t)t.focus({preventScroll:true})}
   else render()
  }
  function bindSettings(){
