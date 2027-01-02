@@ -193,7 +193,7 @@
 
  function layerList(){
   const active=LayersUI.stackLayers().filter(l=>l.on);
-  const order=new Map(active.map((l,i)=>[l.id,i+2]));
+  const order=LayerStack.numbers(active);
   const built=LayersUI.layers.map(l=>({id:l.id,name:l.title,type:l.group,visible:LayersUI.isLayerOn(l.id),
    opacity:Object.hasOwn(OPEN_RASTERS,l.id)?paperAlpha(l.id)/100:undefined,order:l.group==='base'?1:order.get(l.id)}));
   return [...book.layers.filter(l=>!l.deleted).map(l=>({id:l.id,name:l.name,visible:!l.hidden,

@@ -8,7 +8,8 @@ def run(pw, url):
     perf.mock_assets()
     browser = pw.chromium.launch(channel='msedge', headless=True)
     ctx, p, errors = perf.open_page(browser, url, perf.Recorder(), library=[],
-                                    layers={'space': False, 'terrain': False, 'contours': False})
+                                    extra_init="""if (!localStorage.getItem('geo.layers'))
+                                    localStorage.setItem('geo.layers', JSON.stringify({space:false,terrain:false,contours:false}));""")
     ev = p.evaluate
     ev('atlasReady')
     p.wait_for_function('typeof map !== "undefined" && map.loaded()')
@@ -17,8 +18,25 @@ def run(pw, url):
     p.click('#layersBtn')
     assert p.locator('#layers').is_visible()
 
+    # A fully opaque OpenTopoMap may suppress only lower layers.
+    ev("Object.assign(preferences,{opentopo:true,worldcover:true,stackOrder:['worldcover','opentopo']});applyLayers()")
+    assert not ev("!!map.getLayer('worldcover')")
+    ev('''() => {
+      const input=document.querySelector('[data-layer="worldcover"] .stack-rank');
+      input.value=document.querySelector('[data-layer="opentopo"] .stack-rank').value;
+      input.dispatchEvent(new Event('change',{bubbles:true}));
+    }''')
+    above = "map.getLayersOrder().indexOf('worldcover') > map.getLayersOrder().indexOf('opentopo') && !!map.getLayer('opentopo')"
+    assert ev(above)
+    p.reload()
+    ev('atlasReady')
+    p.wait_for_function(above)
+    ev("Object.assign(preferences,{opentopo:false,worldcover:false});applyLayers()")
+    if not p.locator('#layers').is_visible():
+        p.click('#layersBtn')
     # Quick legend access in the WorldCover row (group is collapsed by default).
-    p.locator('.lui-qgroup[data-qgroup="data"]>summary').click()
+    if not p.locator('.lui-qrow[data-layer="worldcover"]').is_visible():
+        p.locator('.lui-qgroup[data-qgroup="data"]>summary').click()
     wc_row = p.locator('.lui-qrow[data-layer="worldcover"]')
     assert wc_row.locator('.legendBtn').is_visible()
     wc_row.locator('.legendBtn').click()

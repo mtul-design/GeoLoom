@@ -216,6 +216,7 @@ function renderUserLayers(){
  }
  const select=(l,f='')=>{if(canTarget(l.id,f))changeBook({activeLayer:l.id,activeFolder:f})};
  const live=book.layers.filter(l=>!l.deleted);
+ const ranks=window.LayersUI ? LayerStack.numbers(LayersUI.stackLayers()) : new Map();
  for(const [i,l] of live.entries()){
   const source=()=>rows.filter(r=>!r.deleted&&r.layerId===l.id);
   const rename=(g,fn)=>{const name=prompt('Новое имя',g.name)?.trim();if(name)fn(name)};
@@ -239,6 +240,11 @@ function renderUserLayers(){
     ['Экспорт',exportLayer],
     ['В корзину',()=>trashGroup(l)]
    ]);
+  const badge=document.createElement('span');
+  badge.dataset.userRank='user:'+l.id;
+  badge.title='Приоритет слоя';
+  badge.textContent=ranks.get(badge.dataset.userRank)??'—';
+  line.prepend(badge);
   line.draggable=true;line.ondragstart=e=>e.dataTransfer.setData('application/x-geoloom-layer',l.id);
   line.ondragover=e=>e.preventDefault();
   line.ondrop=e=>{e.preventDefault();reorderLayer(e.dataTransfer.getData('application/x-geoloom-layer'),book.layers.indexOf(l))};

@@ -95,7 +95,9 @@ const LayerStack = (() => {
   return owner.get(id) || id;
  }
  function priority(id) {
-  const rank = ranks.get(key(id));
+  const ownerId = key(id);
+  const rank = ranks.get(ownerId);
+  if (rank != null && isUser(ownerId)) return 10000 + rank;
   if (rank == null) return undefined;
   // Preserve the internal OSM order and keep editor handles above the stack.
   const part = layerPriorityOverrides.get(id) === LAYER_PRIORITY.osmLabels ? .5 : 0;
@@ -107,15 +109,24 @@ const LayerStack = (() => {
   if (Array.isArray(saved)) for (const id of saved) {
    if (available.has(id)) { result.push(available.get(id)); available.delete(id); }
   }
-  return result.concat([...available.values()]);
+  return result.concat([...available.values()]).sort((a,b) => isUser(a.id) - isUser(b.id));
+ }
+ const isUser = id => id.startsWith('user:');
+ function numbers(layers) {
+  let builtin = 2, user = 10000;
+  const result = new Map();
+  for (const l of layers) if (l.on) result.set(l.id,isUser(l.id) ? user++ : builtin++);
+  return result;
  }
  function insert(layers, id, number) {
-  const visible = layers.filter(l => l.on).map(l => l.id);
+  const first = isUser(id) ? 10000 : 2;
+  const eligible = l => l.on && isUser(l.id) === isUser(id);
+  const visible = layers.filter(eligible).map(l => l.id);
   const from = visible.indexOf(id);
-  if (from < 0 || !Number.isInteger(number) || number < 2 || number > visible.length + 1) return null;
-  visible.splice(number - 2,0,...visible.splice(from,1));
+  if (from < 0 || !Number.isInteger(number) || number < first || number >= first + visible.length) return null;
+  visible.splice(number - first,0,...visible.splice(from,1));
   let i = 0;
-  return layers.map(l => l.on ? visible[i++] : l.id);
+  return layers.map(l => eligible(l) ? visible[i++] : l.id);
  }
  function sync(layers) {
   ranks = new Map(layers.map((l,i) => [l.id,i]));
@@ -129,7 +140,7 @@ const LayerStack = (() => {
    ids.splice(i,0,...ids.splice(ids.indexOf(wanted[i]),1));
   }
  }
- return {ordered,insert,priority,sync,custom};
+ return {ordered,numbers,insert,priority,sync,custom};
 })();
 
 function layerPriority(id){
@@ -188,13 +199,13 @@ function normalizeDrapeOrder(){
  drapeOrderBusy=true;
  try{
   const order=map.getLayersOrder();
-  const ground=[],above=[];
-  for(const id of order)(isDrapeLayer(id)?ground:above).push(id);
+  const ground=[],above=[],objects=[];
+  for(const id of order)(LayerStack.custom.has(id)?objects:isDrapeLayer(id)?ground:above).push(id);
   const rank=(a,b)=>{
    const pa=layerPriority(a),pb=layerPriority(b);
    return pa===pb?0:pa===Infinity?1:pb===Infinity?-1:pa-pb
   };
-  const desired=[...ground.sort(rank),...above.sort(rank)];
+  const desired=[...ground.sort(rank),...above.sort(rank),...objects.sort(rank)].sort((a,b)=>Number(layerPriority(a)===Infinity)-Number(layerPriority(b)===Infinity));
   if(order.every((id,i)=>id===desired[i]))return;
   // Appending layers to the top in desired order produces exactly that order.
   for(const id of desired)rawMoveLayer(id);

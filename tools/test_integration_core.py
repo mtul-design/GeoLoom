@@ -94,7 +94,8 @@ def run(pw, url):
         assert item['kind'] == kind and item['opacity'] == .4
     path = '/objects/' + item['id']
     assert request('PATCH', path, center=[41, 43], size=100, rotate=45)['points'] == [[41, 43]]
-    assert request('PATCH', lid, order=2)['order'] == 2
+    request('PATCH', lid, 400, order=2)
+    assert request('PATCH', lid, order=10000)['order'] == 10000
     request('DELETE', path)
     request('GET', path, 404)
     assert ev('rows.some(r => r.deleted)')

@@ -940,6 +940,7 @@ function applyLayers(){
  saveLayerPreferences();
 }
 function saveLayerPreferences(){
+ if(typeof rasterCoverageChanged==='function' && rasterCoverageChanged())applyImagery();
  if(typeof syncLayersUI==='function')syncLayersUI();
  try{localStorage.setItem(layerKey,JSON.stringify(preferences))}catch(error){
   if(typeof logIssue==='function')logIssue('storage','Настройки слоёв не сохранены: '+error.message,error,{stage:'save',key:layerKey});

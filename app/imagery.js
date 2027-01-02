@@ -1250,9 +1250,10 @@ function paperRasterAlpha(id){
  return typeof paperAlpha==='function'?paperAlpha(id):(OPEN_RASTERS[id]?.opacity??100)
 }
 function rasterCoverState(){
- const stack=[{id:'night',on:!!preferences.night,opacity:Number(preferences.nightOpacity??65)/100,opaque:false},
+ const candidates=[{id:'night',on:!!preferences.night,opacity:Number(preferences.nightOpacity??65)/100,opaque:false},
   {id:'worldcover',on:!!preferences.worldcover,opacity:Number(preferences.worldcoverOpacity??60)/100,opaque:false}];
- for(const id of paperLayers)if(preferences[id])stack.push({id,on:true,opacity:paperRasterAlpha(id)/100,opaque:OPEN_RASTERS[id]?.opaque===true});
+ for(const id of paperLayers)if(preferences[id])candidates.push({id,on:true,opacity:paperRasterAlpha(id)/100,opaque:OPEN_RASTERS[id]?.opaque===true});
+ const stack=LayerStack.ordered(candidates,preferences.stackOrder);
  let top=stack.length-1;
  while(top>=0&&!(stack[top].opaque&&stack[top].opacity>=.995))top--;
  const covered=new Set();

@@ -263,10 +263,7 @@
   changePriority(input);
  }
  function activeNumbers(layers) {
-  const active = layers.filter(l => l.on);
-  const map = new Map();
-  active.forEach((l, i) => map.set(l.id, i + 2));
-  return { map, total: active.length };
+  return { map: LayerStack.numbers(layers), total: layers.filter(l => l.on && !l.user).length };
  }
  function weatherControlsNode() { return document.getElementById('weatherQuickControls'); }
  function parkWeatherControls() {
@@ -399,6 +396,8 @@
   ensurePinned();
   const layers = stackLayers();
   LayerStack.sync(layers);
+  const numbers = LayerStack.numbers(layers);
+  for (const badge of $$('[data-user-rank]')) badge.textContent = numbers.get(badge.dataset.userRank) ?? '—';
   LayerLegends.refresh([...LAYERS, ...layers.filter(l => l.user)]);
   renderMeteoRow();
   const sig = quickSignature(layers);
