@@ -60,6 +60,8 @@ function syncOSM(){
  if(style!==osmStyle){
   for(const {id} of osmLayers){map.removeLayer(id);forgetLayerPriority(id)}
   osmLayers.length=0;
+  if(style&&map.getSource('osm')&&map.getSource('osm').tiles?.[0]?.startsWith('street://')!==street)
+   map.removeSource('osm');
   if(!style)map.removeSource('osm');
   else buildOSM(street,dark,contrast,!useOSM);
   osmStyle=style;osmWarning=false
@@ -90,14 +92,29 @@ function refreshOSM(){
  osmWarning=false;osmStyle='';
  syncOSM()
 }
-// Only request Shortbread tiles for the current view through the browser cache.
-function osmVectorSource(){
+// Only the street base joins the last-view cache. Overlay requests retain
+// their normal browser path and never trigger speculative downloads.
+const streetUrl='https://vector.openstreetmap.org/shortbread_v1/';
+maplibregl.addProtocol('street',async({url},controller)=>{
+ const xyz=url.match(/^street:\/\/(\d+\/\d+\/\d+)$/)?.[1];
+ if(!xyz)throw Error('Некорректный адрес OSM');
+ const key='osm:'+xyz,epoch=cacheEpoch,signal=controller.signal;
+ const cached=await cacheGet(key);
+ signal.throwIfAborted();
+ if(cached)return {data:cached};
+ const res=await fetch(streetUrl+xyz+'.mvt',{signal});
+ if(!res.ok)throw Error('OSM HTTP '+res.status);
+ const data=await res.arrayBuffer(),until=tileExpiry(res,1);
+ if(epoch===cacheEpoch&&until&&data.byteLength)cachePut(key,data.slice(0),until);
+ return {data}
+});
+function osmVectorSource(base=false){
  return {type:'vector',
-  tiles:['https://vector.openstreetmap.org/shortbread_v1/{z}/{x}/{y}.mvt'],maxzoom:14,
+  tiles:[base?'street://{z}/{x}/{y}':streetUrl+'{z}/{x}/{y}.mvt'],maxzoom:14,
   attribution:'<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>'};
 }
 function buildOSM(street,dark,contrast,waterOnly=false){
- if(!map.getSource('osm'))map.addSource('osm',osmVectorSource());
+ if(!map.getSource('osm'))map.addSource('osm',osmVectorSource(street));
  function add(group,source,type,minzoom,paint,extra={},factor=1){
   const id='osm-'+group+'-'+osmLayers.length;
   const isWater=['showRivers','showLakes','riverLabels','lakeLabels'].includes(group);

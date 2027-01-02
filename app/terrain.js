@@ -140,6 +140,13 @@ function queueDemFetch(job,url){
    fetch(url,{signal,priority:job.priority}).then(res=>{
     if(!res.ok)throw Error('DEM HTTP '+res.status);
     job.until=tileExpiry(res,90);
+    // Mapzen's static AWS tiles often provide only Last-Modified. Use a
+    // conservative heuristic lifetime, never overriding explicit directives.
+    if(!job.until&&res.status===200&&url.startsWith('https://s3.amazonaws.com/elevation-tiles-prod/')&&
+       !res.headers.has('cache-control')&&!res.headers.has('expires')){
+     const age=Date.now()-Date.parse(res.headers.get('last-modified'));
+     if(age>0)job.until=Date.now()+Math.min(86400000,age*.1)
+    }
     job.reusable=!!job.until||!res.headers.get('cache-control');
     return res.blob()
    }).then(blob=>{
@@ -317,7 +324,7 @@ async function fetchDemTile(z,x,y,signal,priority='auto'){
    job.controller.signal.throwIfAborted();
    if(!marineOK)img.marineFallback=true;
    if(epoch!==cacheEpoch||job.reusable===false)return img;
-   const until=job.until||cacheIndex.get(diskKey)?.until;
+   const until=job.until||bufferExpiry.get(stored)||cacheIndex.get(diskKey)?.until;
    if(until||!marineOK)bufferExpiry.set(img,marineOK?until:Date.now()+60000);
    if(job.until)blob.arrayBuffer().then(buf=>{
     if(epoch===cacheEpoch)cachePut(diskKey,buf,job.until)

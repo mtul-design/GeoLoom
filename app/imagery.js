@@ -200,6 +200,8 @@ async function flushCacheIndex(){
 }
 async function cacheGet(key){
  key=String(key);
+ const batch=viewCache.pending.get(key);
+ if(batch)await batch;
  const epoch=cacheEpoch,hot=nearbyTiles.get(key);
  if(hot){
   const row=cacheIndex.get(key);
@@ -292,7 +294,7 @@ async function doCachePut(key,buf,until){
 }
 let cacheEpoch=0,esriWarmAbort=null;
 function clearTileCache(){
- cacheEpoch++;nearbyTiles.clear();demSamples.clear();sampleBytes=0;demSampleRevision++;stopForecast();stopWarmup();esriWarmAbort?.abort();esriWarmAbort=null;reserveClear('satellite');reserveClear('hd');
+ cacheEpoch++;viewCache.clear();nearbyTiles.clear();demSamples.clear();sampleBytes=0;demSampleRevision++;stopForecast();stopWarmup();esriWarmAbort?.abort();esriWarmAbort=null;reserveClear('satellite');reserveClear('hd');
  recentVisible.clear();resetPrefetchState();
  if(indexFlushTimer){clearTimeout(indexFlushTimer);indexFlushTimer=0}
  dirtyIndex.clear();
@@ -1237,6 +1239,7 @@ maplibregl.addProtocol('sentinel',async({url},controller)=>{
  }finally{sentinelPending.delete(key)}
 });
 let indexReady=false;
+const viewCache=lastViewCache();
 const cacheLoaded=cacheInit().finally(()=>{indexReady=true});
 const ESRI_ALTITUDE=100000,ESRI_PREWARM_ALTITUDE=130000;
 const OVERVIEW_MAX_ZOOM=6,ONLINE_MIN_ZOOM=OVERVIEW_MAX_ZOOM+1;
