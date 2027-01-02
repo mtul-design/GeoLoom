@@ -123,7 +123,7 @@
  for (const id of ['satellite','osm','osmOverlay','city','line','water','contours','worldcover','night',...weatherLayerIds]) LAYERS.push({ id, ...BASE_META[id] });
  for (const [id, cfg] of Object.entries(OPEN_RASTERS)) LAYERS.push({ id, ...cfg });
  for (const [id, cfg] of Object.entries(OPEN_VECTORS)) LAYERS.push({ id, ...cfg });
- LAYERS.push(...worldLayers,OpenMeteo.layer);
+ LAYERS.push(...worldLayers);
  const LAYER_BY_ID = new Map(LAYERS.map((l) => [l.id, l]));
  const GROUPS = {...OPEN_GROUPS,world3d:{label:'3D-мир',desc:'Объёмные слои карты'}};
  const LIB_THEMES = [
@@ -230,7 +230,7 @@
   if(window.CustomLayers?.vector(OPEN_RASTERS[id])&&preferences[id])return CustomLayers.render(id,true);
   if (typeof map !== 'undefined' && map.getLayer && map.getLayer(id)) map.setPaintProperty(id, 'raster-opacity', v / 100);
  }
- const defaults = ['night','worldcover',...Object.keys(OPEN_RASTERS),...weatherLayerIds,'openMeteo',
+ const defaults = ['night','worldcover',...Object.keys(OPEN_RASTERS),...weatherLayerIds,
   'slope','contours','water','line','osmOverlay','city',...Object.keys(OPEN_VECTORS),'buildings3d','trees3d','places3d'];
  function stackLayers() {
   const layers = defaults.map(id => ({ ...LAYER_BY_ID.get(id), on: isLayerOn(id) }));
@@ -294,26 +294,11 @@
     ${rank}
     <label title="${on ? 'Скрыть слой' : 'Показать слой'} «${title}»"><input type="checkbox" role="switch" class="lui-q-check" data-layer="${id}" ${on ? 'checked' : ''}><span class="lui-qrow-name">${title}</span></label>
     ${LayerLegends.button(layer)}
-    ${id==='openMeteo'?'':`<button class="lui-qrow-more" type="button" data-quick-settings="${id}" title="Настройки слоя «${title}»" aria-label="Настройки слоя «${title}»">⋯</button>`}
-  </div>${id==='openMeteo'?OpenMeteo.controls():''}`;
- }
- function renderMeteoRow(){
-  const title=$('#myLayers .catalogTitle');
-  if(!title)return;
-  $('#myMeteo')?.remove();
-  if(preferences.meteoRemoved)return;
-  const host=document.createElement('div');
-  host.id='myMeteo';
-  const layers=stackLayers(),numbers=activeNumbers(layers);
-  host.innerHTML=quickRowHTML(OpenMeteo.layer,numbers.map.get('openMeteo'),numbers.total+1);
-  host.querySelector('.meteo-controls').hidden=!preferences.openMeteo;
-  title.after(host);
- }
- function extraLayer(l){
-  return l.id==='openMeteo'&&!preferences.meteoRemoved?isPinned(l.id):isPinned(l.id)||isLayerOn(l.id);
+    <button class="lui-qrow-more" type="button" data-quick-settings="${id}" title="Настройки слоя «${title}»" aria-label="Настройки слоя «${title}»">⋯</button>
+  </div>`;
  }
  function groupLayers(group) {
-  return LAYERS.filter(l => l.group === group && extraLayer(l));
+  return LAYERS.filter(l => l.group === group && (isPinned(l.id) || isLayerOn(l.id)));
  }
  function quickGroupHTML(group, layers, nums) {
   const onCount = layers.filter(l => isLayerOn(l.id)).length;
@@ -345,7 +330,7 @@
    const el = document.getElementById(id);
    if (el) { el.hidden = false; el.setAttribute('aria-haspopup', 'menu'); }
   }
-  const extraGroups = GROUP_ORDER.filter((g) => g !== 'base' && LAYERS.some((l) => l.group === g && extraLayer(l)));
+  const extraGroups = GROUP_ORDER.filter((g) => g !== 'base' && LAYERS.some((l) => l.group === g && (isPinned(l.id) || isLayerOn(l.id))));
   let html = '';
   if (extraGroups.length) html = extraGroups.map((g) => quickGroupHTML(g, groupLayers(g), nums)).join('');
   else html = `<div class="lui-pinned-empty">Дополнительные слои не закреплены и не включены.<br><button class="lui-q-link" type="button" data-quick-open-cat="all">Открыть библиотеку слоёв</button></div>`;
@@ -392,7 +377,7 @@
  }
  function quickSignature(layers) {
   const user = layers.filter(l => l.user).map(l => [l.id, l.title, l.on]);
-  return JSON.stringify([preferences.meteoMetric,preferences.meteoMode,preferences.pinned, preferences.base, satelliteMode(), layers.map(l => [l.id, l.on, l.title]), user]);
+  return JSON.stringify([preferences.pinned, preferences.base, satelliteMode(), layers.map(l => [l.id, l.on, l.title]), user]);
  }
  function syncLayersUI() {
   if (!ui.ready) return;
@@ -400,7 +385,6 @@
   const layers = stackLayers();
   LayerStack.sync(layers);
   LayerLegends.refresh([...LAYERS, ...layers.filter(l => l.user)]);
-  renderMeteoRow();
   const sig = quickSignature(layers);
   if (sig !== ui.quickSig) {
    const active = document.activeElement;
@@ -484,7 +468,7 @@
  }
  function categoryLayers(cat) {
   if (cat === 'all') return LAYERS;
-  if (cat === 'custom') return LAYERS.filter(l => l.custom && (l.id!=='openMeteo'||!preferences.meteoRemoved));
+  if (cat === 'custom') return LAYERS.filter((l) => l.custom);
   if (cat === 'active') return LAYERS.filter((l) => isLayerOn(l.id));
   if (cat === 'pinned') return LAYERS.filter((l) => isPinned(l.id));
   const theme = LIB_THEMES.find((t) => t.id === cat);
@@ -516,11 +500,10 @@
    : `<button class="lui-vis-toggle" type="button" role="switch" aria-checked="${on}" data-action="toggle" title="${on ? 'Выключить слой' : 'Включить слой'}"><span class="lui-switch-ui" aria-hidden="true"></span><span>${on ? 'Включён' : 'Выключен'}</span></button>`;
   const raster = !!OPEN_RASTERS[layer.id]&&!window.CustomLayers?.terrain(layer);
   const alpha = raster ? (typeof paperAlpha === 'function' ? paperAlpha(layer.id) : (layer.opacity ?? 80)) : 0;
-  const meteo=layer.id==='openMeteo';
   const more = `
     <div class="lui-block"><span class="lui-more-label">О слое</span><p>${esc(layer.details)}</p></div>
     ${raster ? `<label class="lui-opacity"><span>Непрозрачность <output data-op-output="${layer.id}">${alpha}%</output></span><input type="range" min="10" max="100" step="5" value="${alpha}" data-opacity="${layer.id}" aria-label="Непрозрачность слоя «${esc(layer.title)}»"></label>` : ''}
-    <div class="lui-more-row"><div class="lui-block"><span class="lui-more-label">Источник и лицензия</span><p>${esc(layer.source)} · ${esc(layerLicense(layer))} · <a href="${esc(layer.url)}" target="_blank" rel="noopener noreferrer">открыть источник ↗</a></p></div>${meteo ? `<button class="lui-btn lui-small" type="button" data-action="membership">${preferences.meteoRemoved?'Добавить в «Мои слои»':'Убрать из «Моих слоёв»'}</button>` : base ? '' : `<button class="lui-btn lui-small" type="button" data-action="settings" data-settings="${layer.id}">Настройки и легенда…</button>`}</div>`;
+    <div class="lui-more-row"><div class="lui-block"><span class="lui-more-label">Источник и лицензия</span><p>${esc(layer.source)} · ${esc(layerLicense(layer))} · <a href="${esc(layer.url)}" target="_blank" rel="noopener noreferrer">открыть источник ↗</a></p></div>${base ? '' : `<button class="lui-btn lui-small" type="button" data-action="settings" data-settings="${layer.id}">Настройки и легенда…</button>`}</div>`;
   return `<article class="lui-card ${pinned ? 'is-pinned' : ''} ${on ? 'is-on' : 'is-off'} ${expanded ? 'is-expanded' : ''}" data-id="${layer.id}">
     <div class="lui-main">
       <div class="lui-card-copy">
@@ -536,7 +519,6 @@
       </div>
       <div class="lui-preview" aria-hidden="true"><img src="${esc(layer.custom ? layer.preview||'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E' : 'data/layer-previews/'+(layer.id==='slope'?'terrain':layer.id)+(layer.id==='usgs-quakes'?'.png':'.webp'))}" alt="" width="480" height="365" decoding="async" draggable="false"></div>
     </div>
-    ${meteo?OpenMeteo.controls():''}
     <div class="lui-more" id="lui-more-${layer.id}" ${expanded ? '' : 'hidden'}>${more}</div>
   </article>`;
  }
@@ -593,7 +575,6 @@
   const panel = $('#layers');
   if (!panel) return;
   panel.addEventListener('change', (e) => {
-   if(e.target.dataset.meteo)return OpenMeteo.change(e.target);
    const t = e.target;
    if (t.matches('.stack-rank')) { changePriority(t); return; }
    if (t.matches('input.lui-q-check')) setLayerOn(t.dataset.layer, t.checked);
@@ -641,14 +622,6 @@
    if (!card) return;
    const id = card.dataset.id;
    const action = e.target.closest('[data-action]')?.dataset.action;
-   if(action==='membership'&&id==='openMeteo'){
-    preferences.meteoRemoved=!preferences.meteoRemoved;
-    if(preferences.meteoRemoved){
-     preferences.pinned=preferences.pinned.filter(key=>key!==id);
-     setLayerOn(id,false);
-    }else saveLayerPreferences();
-    return;
-   }
    if (action === 'pin') { setPinned(id, !isPinned(id)); return; }
    if (action === 'toggle') { setLayerOn(id, !isLayerOn(id)); return; }
    if (action === 'activate') { setLayerOn(id, true); return; }
@@ -681,7 +654,6 @@
    }
   });
   dlg.addEventListener('change', (e) => {
-   if(e.target.dataset.meteo)return OpenMeteo.change(e.target);
    const t = e.target;
    if (t.id === 'luiOnlyActive') { ui.onlyActive = t.checked; renderLibrary(); return; }
    if (t.dataset && t.dataset.opacity) { setOpacityFromUI(t.dataset.opacity, t.value); applyLayers(); }
@@ -706,7 +678,6 @@
   bindLibrary(ui.library);
   bindQuick();
   ui.ready = true;
-  map.on('style.load',OpenMeteo.sync);
   syncLayersUI();
  }
  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
@@ -714,5 +685,5 @@
  window.syncLayersUI = syncLayersUI;
  window.openLayerLibrary = openLayerLibrary;
  window.closeLayerLibrary = closeLayerLibrary;
- window.LayersUI = { renderMeteoRow, setLayerOn, setOpacityFromUI, syncOrder, stackLayers, layers: LAYERS, openLibrary: openLayerLibrary, isPinned, isLayerOn, defaultPinned: DEFAULT_PINNED.slice() };
+ window.LayersUI = { setLayerOn, setOpacityFromUI, syncOrder, stackLayers, layers: LAYERS, openLibrary: openLayerLibrary, isPinned, isLayerOn, defaultPinned: DEFAULT_PINNED.slice() };
 })();

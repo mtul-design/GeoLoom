@@ -201,7 +201,6 @@ function renderUserLayers(){
  const importFile=control('Импорт',()=>Exchange.open(),'Импорт данных');
  importFile.className='layer-import';
  const title=document.createElement('div');title.className='catalogTitle';title.append('Мои слои',importFile,create);box.append(title);
- window.LayersUI?.renderMeteoRow();
  const count=new Map();
  for(const r of rows)if(!r.deleted){
   for(const key of [r.layerId,r.folderId||r.layerId+'-none'])count.set(key,(count.get(key)||0)+1)
