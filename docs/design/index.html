@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GeoLoom · Дизайн-система</title>
+<link rel="stylesheet" href="../../app/ui.css">
+<style>
+body{display:grid;grid-template-columns:235px minmax(0,1fr);overflow:auto}
+#rail{position:sticky;top:0;height:100dvh;overflow:auto;background:var(--surface);padding:24px 16px;border-right:1px solid var(--rule)}
+#rail b{font-size:20px;display:flex;gap:10px;align-items:center}
+#rail svg{color:var(--water);width:26px;height:26px}
+#rail input,#rail button{width:100%;margin:16px 0;padding:10px;background:var(--bg);border-radius:8px}
+#rail a{display:block;color:var(--muted);padding:9px;text-decoration:none;border-radius:6px}
+#rail a:hover,#rail a.current{color:var(--water);background:var(--bg)}
+main{padding:32px clamp(16px,4vw,70px);max-width:1450px}
+main h1{font-size:clamp(28px,4vw,48px);letter-spacing:-.04em;margin:8px 0}
+main h2{font-size:22px;margin:36px 0 14px}
+main h3{margin:0 0 16px;font-size:16px;color:var(--text);text-transform:none;letter-spacing:normal}
+main p,summary,.glyph,#count{color:var(--muted);font:12px var(--mono)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:16px}
+article{min-width:0;background:var(--surface);border:1px solid var(--rule);border-radius:var(--r-panel);padding:20px}
+summary{cursor:pointer;padding-top:12px;border-top:1px solid var(--rule)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:230px;overflow:auto}
+.sample{overflow:auto;max-height:460px;padding:6px;margin-bottom:12px}
+#icons article{grid-column:1/-1}
+@media(max-width:720px){body{display:block}#rail{position:static;height:auto}#rail a{display:inline-block}main{padding-top:12px}}
+</style>
+<body>
+<div id="rail"><b data-icon="globe">GeoLoom</b>
+<input type="search" id="filter" placeholder="Поиск компонентов" aria-label="Поиск компонентов">
+<div id="links"></div><button id="theme"></button></div>
+<main><div id="count"></div><h1>Дизайн-система</h1>
+<p>Интерактивные образцы · Tab для проверки фокуса · Нажмите и удерживайте кнопку для проверки нажатия</p>
+<div id="book"></div></main>
+<script src="../../app/components.js"></script>
+<script src="examples.js"></script>
+<script src="catalog.js"></script>
+</body></html>
