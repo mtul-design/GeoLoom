@@ -26,13 +26,13 @@ function slopeRaster(raw,z,y,colors){
 function slopeGradientId(){
  return ColorLibrary.hasGradient(preferences.slopeGradient)?preferences.slopeGradient:'profile-slope'
 }
-function slopeTransparency(){
+function slopeOpacity(){
  const value=preferences.slopeTransparency;
- return Number.isFinite(value)?Math.max(0,Math.min(100,value)):38
+ return Number.isFinite(value)?100-Math.max(0,Math.min(100,value)):62
 }
 function fillSlopeOptions(){
- $('slopeTransparency').value=slopeTransparency();
- $('slopePercent').textContent=slopeTransparency()+'%';
+ $('slopeOpacity').value=slopeOpacity();
+ $('slopePercent').textContent=slopeOpacity()+'%';
  const select=$('slopeGradient');
  select.replaceChildren(...ColorLibrary.list().map(g=>new Option(g.name,g.id)));
  select.value=slopeGradientId();
@@ -60,16 +60,16 @@ function syncSlope(){
  map.addSource('slope',{type:'raster',tiles:['slope://'+slopeRevision+'/{z}/{x}/{y}'],
   tileSize:dem.tileSize,minzoom:6,maxzoom:dem.maxzoom,attribution:dem.attribution});
  map.addLayer({id:'slope',type:'raster',source:'slope',minzoom:6,
-  paint:{'raster-opacity':(100-slopeTransparency())/100,'raster-opacity-transition':{duration:0,delay:0},'raster-fade-duration':0}},layerBefore('slope'))
+  paint:{'raster-opacity':slopeOpacity()/100,'raster-opacity-transition':{duration:0,delay:0},'raster-fade-duration':0}},layerBefore('slope'))
 }
 $('slopeLibrary').onclick=()=>ColorLibrary.open({gradientId:slopeGradientId()});
-$('slopeTransparency').oninput=()=>{
- const value=$('slopeTransparency').valueAsNumber;
- preferences.slopeTransparency=value;
+$('slopeOpacity').oninput=()=>{
+ const value=$('slopeOpacity').valueAsNumber;
+ preferences.slopeTransparency=100-value;
  $('slopePercent').textContent=value+'%';
- if(map.getLayer('slope'))map.setPaintProperty('slope','raster-opacity',(100-value)/100)
+ if(map.getLayer('slope'))map.setPaintProperty('slope','raster-opacity',value/100)
 };
-$('slopeTransparency').onchange=()=>saveLayerPreferences();
+$('slopeOpacity').onchange=()=>saveLayerPreferences();
 $('slopeGradient').onchange=()=>{
  preferences.slopeGradient=$('slopeGradient').value;
  fillSlopeOptions();applyLayers()

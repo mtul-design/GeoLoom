@@ -261,9 +261,9 @@ footer{gap:8px;background:none;border:0;border-radius:0;box-shadow:none;padding:
 #osm .layer-thumb:before{content:'';position:absolute;inset:0;background:linear-gradient(35deg,transparent 42%,#eda854 42% 48%,transparent 48%),repeating-linear-gradient(120deg,transparent 0 10px,#fffc 10px 12px),repeating-linear-gradient(30deg,transparent 0 14px,#fffa 14px 16px)}
 .panel-foot{display:flex;align-items:center;justify-content:space-between}
 .check-group{border:1px solid var(--rule);border-radius:13px;padding:6px}
-#osmStrength{display:grid;grid-template-columns:1fr auto;gap:6px;font-size:12px;padding:12px 8px;border-top:1px solid var(--rule)}
-#osmStrength input{grid-column:1/-1;width:100%;margin:0;accent-color:var(--water)}
-#osmPercent{font-variant-numeric:tabular-nums;color:var(--water)}
+#osmStrength,#slopeStrength{display:grid;grid-template-columns:1fr auto;gap:6px;font-size:12px;padding:12px 8px;border-top:1px solid var(--rule)}
+#osmStrength input,#slopeStrength input{grid-column:1/-1;width:100%;margin:0;accent-color:var(--water)}
+#osmPercent,#slopePercent{font-variant-numeric:tabular-nums;color:var(--water)}
 /* Shape tools, edit bar and menu */
 #wcLevel{display:grid;grid-template-columns:1fr auto;gap:6px;font-size:12px;padding:12px 8px;border-top:1px solid var(--rule)}
 #wcLevel input{grid-column:1/-1;width:100%;margin:0;accent-color:var(--water)}
@@ -430,8 +430,8 @@ aside,#shapeMenu{top:94px;max-height:calc(100dvh - 144px)}
 #paperLevel{display:grid;grid-template-columns:1fr auto;gap:8px}
 #paperOpacity{grid-column:1/-1;width:100%;accent-color:var(--water)}
 #slopeLibrary{width:100%;margin:2px 0 4px;color:var(--water)}
-#slopeOptions .range-row,#contourOptions .range-row{display:grid;grid-template-columns:1fr auto;gap:8px}
-#slopeOptions input[type=range],#contourOptions input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--water)}
+#contourOptions .range-row{display:grid;grid-template-columns:1fr auto;gap:8px}
+#contourOptions input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--water)}
 #contourColor{width:42px;height:26px;padding:2px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);cursor:pointer}
 #legend{line-height:1.55}
 #legend span{display:flex;gap:8px;align-items:center;margin-top:3px}

@@ -38,18 +38,18 @@ with sync_playwright() as pw:
     assert page.evaluate("activeContourWidth()===.1 && activeContourColor()==='#dd2255' && !!map.getLayer('contourLabels')")
     page.evaluate("LayersUI.setLayerOn('slope',true);layerDetails('slope')")
     page.select_option('#slopeGradient','thermal')
-    assert page.input_value('#slopeTransparency') == '38'
+    assert page.input_value('#slopeOpacity') == '62'
     revision = page.evaluate('slopeRevision')
-    page.locator('#slopeTransparency').press('End')
+    page.locator('#slopeOpacity').press('Home')
     assert page.evaluate("map.getPaintProperty('slope','raster-opacity')===0")
-    page.locator('#slopeTransparency').press('Home')
+    page.locator('#slopeOpacity').press('End')
     assert page.evaluate("map.getPaintProperty('slope','raster-opacity')===1")
-    page.locator('#slopeTransparency').press('ArrowRight')
+    page.locator('#slopeOpacity').press('ArrowLeft')
     assert page.evaluate('slopeRevision') == revision
     page.click('#slopeLibrary')
     assert page.locator('#colorLibrary .clGradItem.on').get_attribute('data-grad-id') == 'thermal'
     page.click('#colorLibrary .clClose')
-    assert page.is_visible('#slopeTransparency')
+    assert page.is_visible('#slopeOpacity')
     page.wait_for_function("overlayErrors.length || map.style.tileManagers.slope.getRenderableIds().length>0")
     page.wait_for_function("overlayErrors.length || map.queryRenderedFeatures({layers:['contourLabels']}).length>0")
     assert not page.evaluate('overlayErrors'), page.evaluate('overlayErrors')
