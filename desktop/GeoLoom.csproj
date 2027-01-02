@@ -15,7 +15,17 @@
     <Content Include="../docs/openapi.json" Link="docs/openapi.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../mcp_server/*.py;../mcp_server/requirements.txt" Link="mcp_server/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3537.50" />
-    <Content Include="../app/**/*" Exclude="../app/*.cmd;../app/*.png" Link="app/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../app/*.js;../app/*.css;../app/index.html;../app/qa.html;../app/GeoLoom.ico;../app/tokens.json" Link="app/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../app/brand/geoloom.png" Link="app/brand/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../app/data/*.json;../app/data/icy-bay.bin" Link="app/data/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../app/data/lake-depth/*.bin;../app/data/lake-depth/*.json" Link="app/data/lake-depth/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../app/data/layer-previews/*.webp;../app/data/layer-previews/usgs-quakes.png" Link="app/data/layer-previews/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../app/data/sentinel/**/*.jpg" Link="app/data/sentinel/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../app/data/sky/*.jpg;../app/data/sky/*.webp" Link="app/data/sky/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../app/fonts/*.woff2;../app/fonts/*.txt;../app/fonts/*.css" Link="app/fonts/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../app/vendor/maplibre-gl.js;../app/vendor/maplibre-gl.css;../app/vendor/LICENSE.txt" Link="app/vendor/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../app/vendor/pdfjs/LICENSE" Link="app/vendor/pdfjs/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../app/vendor/pdfjs/build/*.js" Link="app/vendor/pdfjs/build/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../docs/LICENSES.md" Link="LICENSES.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="ExcludeUnusedWpfControl" BeforeTargets="ResolveAssemblyReferences">

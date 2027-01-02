@@ -13,6 +13,13 @@
 .env*
 *.key
 *.pfx
+*.pem
+*.p12
+*.jks
+*.keystore
+*.jsonl
+*.local.env
+secrets.json
 /app/*.png
 /artifacts/
 /archive/mvp/prototype/*.txt

@@ -50,6 +50,7 @@ try {
     } else {
         & $dotnet publish "$PSScriptRoot/GeoLoom.csproj" -c Release -r win-x64 --self-contained true "-p:Version=$Version" "-p:SourceRevisionId=$repo" "-p:UpdateChannel=$Channel" "-p:BuildNumber=$BuildNumber" "-p:BuildDate=$stamp" "-p:UpdatePublicKey=$public" -p:DebugType=None -p:DebugSymbols=false -o $publish
         if ($LASTEXITCODE) { throw 'Publish failed.' }
+        if ($Channel -eq 'Stable') { & "$PSScriptRoot/sign.ps1" "$publish/GeoLoom.exe" }
     }
     if ((Get-Item "$publish/GeoLoom.exe").VersionInfo.ProductVersion -notlike "$Version+$repo*") { throw 'Build metadata mismatch.' }
     $notes = (git -C $root log -10 --format='%s' $repo) -join [Environment]::NewLine
@@ -57,6 +58,8 @@ try {
     $notes = $notes.Substring(0,[Math]::Min(8000,$notes.Length))
     [IO.File]::WriteAllText("$out/CHANGELOG.md",$notes)
     [IO.Compression.ZipFile]::CreateFromDirectory($publish,"$base.zip")
+    python "$root/tools/test_release_contents.py" $publish "$base.zip"
+    if ($LASTEXITCODE) { throw "Package verification failed" }
     $hash = (Get-FileHash -LiteralPath "$base.zip" -Algorithm SHA256).Hash
     [IO.File]::WriteAllText("$base.sha256","$hash  GeoLoom-$Channel.zip")
     $manifest = [ordered]@{

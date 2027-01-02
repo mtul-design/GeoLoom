@@ -17,6 +17,7 @@ $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+(?:\.\d+)?$') {
     throw "Версия должна быть в формате x.y.z или x.y.z.w: $Version"
 }
+if (!$UpdatePublicKey) { throw 'Stable installer requires a trusted update key.' }
 $versionQuad = if ($Version.Split('.').Count -eq 4) { $Version } else { "$Version.0" }
 
 $scriptDir = $PSScriptRoot
@@ -86,6 +87,7 @@ Write-Host "Публикация self-contained win-x64 (.NET 10), ревизи�
 & $dotnet publish (Join-Path $scriptDir 'GeoLoom.csproj') -c $Configuration -r win-x64 --self-contained true `
     "-p:Version=$Version" "-p:UpdateChannel=Stable" "-p:BuildNumber=$BuildNumber" "-p:BuildDate=$BuildDate" "-p:UpdatePublicKey=$UpdatePublicKey" "-p:SourceRevisionId=$sourceRevision" "-p:DebugType=None" "-p:DebugSymbols=false" -o $publishDir
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish завершился с кодом $LASTEXITCODE" }
+& "$scriptDir/sign.ps1" "$publishDir/GeoLoom.exe"
 $publishedVersion = (Get-Item -LiteralPath (Join-Path $publishDir 'GeoLoom.exe')).VersionInfo.ProductVersion
 if ($publishedVersion -notlike "*+$sourceRevision*") {
     throw "Версия опубликованного GeoLoom.exe не содержит SHA ревизии: $publishedVersion"
@@ -121,10 +123,13 @@ $manifest = @(
 )
 $manifest | Set-Content -Encoding UTF8 (Join-Path $artifactsDir 'uninstall-files.nsh')
 Write-Host 'Сборка установщика NSIS...'
+python "$repoRoot/tools/test_release_contents.py" $publishDir
+if ($LASTEXITCODE) { throw "Package verification failed" }
 & $makensis /V2 "/DAPP_VERSION=$Version" "/DVERSION_QUAD=$versionQuad" (Join-Path $scriptDir 'installer\GeoLoom.nsi')
 if ($LASTEXITCODE -ne 0) { throw "makensis завершился с кодом $LASTEXITCODE" }
 if (-not (Test-Path -LiteralPath $outFile)) { throw "Установщик не создан: $outFile" }
 
+& "$scriptDir/sign.ps1" $outFile
 $hash = (Get-FileHash -LiteralPath $outFile -Algorithm SHA256).Hash.ToLowerInvariant()
 $sumFile = Join-Path $artifactsDir "GeoLoom-Setup-$Version.sha256"
 "$hash  GeoLoom-Setup-$Version.exe" | Set-Content -LiteralPath $sumFile -Encoding Ascii

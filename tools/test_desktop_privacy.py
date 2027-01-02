@@ -10,7 +10,7 @@ def main():
         browser = pw.chromium.launch(channel='msedge')
         rec = perf.Recorder()
         ctx, page, errors = perf.open_page(browser, f'http://127.0.0.1:{port}/index.html', rec,
-            extra_init="window.__geoLoomAppInfo={channel:'desktop-vulkan',profile:'DesktopVulkan',host:true,canInstall:false}")
+            extra_init="window.__geoLoomAppInfo={updateChannel:'Development',profile:'DesktopVulkan',host:true,canInstall:false}")
         perf.wait_ready_idle(page)
         out = page.evaluate(r"""async () => {
           const message='HTTP 503 https://maps.eox.at/12/1234/5678.jpg?BBOX=secretA&token=secretB';
@@ -18,12 +18,12 @@ def main():
           const e=logEvent('warn','network',message,sample,'Error at C:\\Users\\secretE\\dir\\ui.js');
           logMerge([{...e,seq:e.seq-500,message:'file:///C:/Users/secretF/notes?key=secretG',data:sample}]);
           const text=logsText(logEntries)+logsJsonl(logEntries)+JSON.stringify(logPending);
-          await checkForUpdates(true);
+          $('updateCheck').click();
           return {leak:text.match(/secret[A-Z]|1234\/5678|32\.98765|51\.87654/g),provider:text.includes('maps.eox.at'),
                   status:e.data.status,ms:e.data.ms,channel:$('appVersionMeta').textContent};
         }""")
         assert out['leak'] is None and out['provider'] and out['status']==503 and out['ms']==19, out
-        assert 'DesktopVulkan' in out['channel'] and not any('releases/latest' in r['url'] for r in rec.requests), out
+        assert page.locator('#updateCheck').is_disabled() and 'Development' in out['channel'] and not any('releases/latest' in r['url'] for r in rec.requests), out
         page.route("https://mapproxy.terrascope.be/**", lambda route: route.fulfill(status=503))
         cover = """async () => {
           const protocol=maplibregl.config.REGISTERED_PROTOCOLS.worldcover;
