@@ -69,7 +69,7 @@ const builtInLayerPriority={
  'geoloom-export-detail':(LAYER_PRIORITY.base+LAYER_PRIORITY.oceanSurface)/2,
  'water-surface':LAYER_PRIORITY.oceanSurface,
  night:LAYER_PRIORITY.night, worldcover:LAYER_PRIORITY.worldcover, sunlight:LAYER_PRIORITY.sunlight,
- contours:LAYER_PRIORITY.contours, lakes:LAYER_PRIORITY.water, rivers:LAYER_PRIORITY.water,
+ slope:9.9, contourLabels:10, contours:LAYER_PRIORITY.contours, lakes:LAYER_PRIORITY.water, rivers:LAYER_PRIORITY.water,
  borders:LAYER_PRIORITY.borders, cities:LAYER_PRIORITY.cities, 'air-volume':LAYER_PRIORITY.atmosphere
 };
 const layerPriorityOverrides=new Map();
@@ -79,7 +79,7 @@ function forgetLayerPriority(id){layerPriorityOverrides.delete(id)}
 // a layer restores its position. Only visible entries receive consecutive numbers.
 const LayerStack = (() => {
  const owner = new Map([
-  ['cities','city'],['borders','line'],['lakes','water'],['rivers','water'],
+  ['contourLabels','contours'],['cities','city'],['borders','line'],['lakes','water'],['rivers','water'],
   ['open-airports','ourairports'],['open-quakes','usgs-quakes']
  ]);
  const custom = new Map();

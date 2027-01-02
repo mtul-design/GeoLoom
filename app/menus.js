@@ -1,5 +1,6 @@
 const naturalEarth='https://www.naturalearthdata.com/';
 const layerCatalog={
+ slope:['Крутизна склона','https://registry.opendata.aws/terrain-tiles/','Угол наклона по модели высот. 0° — горизонтальная поверхность, 90° — отвесная. Доступно с z6.'],
  osmOverlay:['OpenStreetMap','https://www.openstreetmap.org/','Оранжевые линии — главные дороги. Пунктир — железные дороги. При приближении видны здания и названия улиц.'],
  city:['Города и природа','https://www.geonames.org/','Города, сёла, реки, озёра, горы, острова и другие природные объекты. На схеме при приближении используются подписи OpenStreetMap.'],
  line:['Границы',naturalEarth,'Линии государственных границ. Положение на карте обобщено.'],
@@ -52,7 +53,7 @@ function layerDetails(id){
  }
  $('originLink').href=url;
  $('originLink').textContent='Источник · '+new URL(url).hostname.replace(/^www\./,'')+' ↗';
- for(const [section,key] of Object.entries({osmOptions:'osmOverlay',waterOptions:'water',cityOptions:'city',wcLevel:'worldcover',lightLevel:'night',contourOptions:'contours'}))
+ for(const [section,key] of Object.entries({osmOptions:'osmOverlay',waterOptions:'water',cityOptions:'city',wcLevel:'worldcover',lightLevel:'night',slopeOptions:'slope',contourOptions:'contours'}))
   $(section).hidden=key!==id;
  if(id==='contours'&&typeof activeContourColor==='function'){
   const width=activeContourWidth();
@@ -60,8 +61,10 @@ function layerDetails(id){
   $('contourThicknessValue').textContent=contourWidthLabel(width);
   $('contourDensity').value=activeContourDensity();
   $('contourDensityValue').textContent=activeContourDensity()+' м';
-  $('contourColor').value=activeContourColor()
+  $('contourLabels').checked=!!preferences.contourLabels;
+  showContourColor()
  }
+ if(id==='slope')fillSlopeOptions();
  const weather=weatherLayerIds.includes(id);
  $('weatherOptions').hidden=!weather;
  if(weather&&typeof fillWeatherDetails==='function')fillWeatherDetails(id);
@@ -181,6 +184,20 @@ $('contourDensity').onchange=()=>{
  preferences.contourMeters=$('contourDensity').valueAsNumber;
  $('contourDensity').oninput();applyLayers()
 };
+function showContourColor(){
+ const b=$('contourColor');
+ b.value=activeContourColor();
+ b.querySelector('i').style.background=b.value;
+ b.querySelector('span').textContent=b.value.toUpperCase()
+}
+$('contourLabels').onchange=()=>{preferences.contourLabels=$('contourLabels').checked;applyLayers()};
+$('contourColor').onclick=()=>Palette.color($('contourColor'),{color:activeContourColor(),opacity:preferences.contourOpacity??100},{
+ preview:draft=>applyContourStyle(draft),
+ apply:draft=>{
+  preferences.contoursColor=draft.color;preferences.contourOpacity=draft.opacity;
+  showContourColor();applyLayers();return true
+ }
+});
 $('contourColor').oninput=()=>{
  preferences.contoursColor=$('contourColor').value;
  if(typeof applyContourStyle==='function')applyContourStyle()

@@ -221,6 +221,11 @@ const LayerLegends=(()=>{
   const l=layers.get(id);
   if(l?.custom)return {type:'classes',items:l.legend,sheet:l.legendSheet};
   if(l&&l.user)return userSpec(l)||{type:'note',text:''};
+  if(id==='slope')return {type:'scale',caption:'Крутизна склона',stops:ColorLibrary.stops(slopeGradientId()),
+   ticks:[0,30,60,90].map(v=>({at:v/90,label:v+'°'}))};
+  if(id==='contours')return {...LEGENDS.contours,items:LEGENDS.contours.items.map(item=>({
+   ...item,swatch:{...item.swatch,color:activeContourColor()}
+  }))};
   if(id==='worldcover')return worldcoverSpec();
   if((String(id).startsWith('temp')||String(id).startsWith('wind'))&&typeof WEATHER_LAYERS!=='undefined'&&WEATHER_LAYERS[id])return weatherSpec(id);
   if(LEGENDS[id])return LEGENDS[id];

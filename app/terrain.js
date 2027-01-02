@@ -472,7 +472,7 @@ function makeRttSelector(){
   const source=layers.includes('hd')?'hd':layers.includes('satellite')?'satellite':null;
   const total=renderer._renderableTiles.length;
   if(!source&&renderer._renderableLayerIds.some(id=>id==='hd'||id==='satellite'))return;
-  if(!source||map.getZoom()<11||map.getPitch()<45||total>32||options.graphicsQuality==='low'){
+  if(!source||map.getZoom()<11||total>32||options.graphicsQuality==='low'){
    previous.clear();return
   }
   if(activeTiles>2&&!previous.size)return;
@@ -598,6 +598,7 @@ function switchDem(){
  map.terrain?.geoVisibility?.clear();map.setTerrain(null);
  if(map.getSource('heightmap'))map.removeSource('heightmap');
  addTerrainSource();syncTerrainLight();
+ if(preferences.slope)syncSlope();
  setSceneStatus('terrain','Загрузка высот · '+activeDem().name+'…')
 }
 function setTerrainLightVisible(on){

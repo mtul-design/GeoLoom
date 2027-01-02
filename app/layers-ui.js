@@ -8,7 +8,7 @@
  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
  const GROUP_ORDER = ['base','world3d','vector','basemaps','satellite','relief','earth','climate','weather','data','society','places','events'];
- const DEFAULT_PINNED = ['satellite','osm','osmOverlay','city','line','water','contours','opentopo','worldcover','night',...weatherLayerIds];
+ const DEFAULT_PINNED = ['slope','satellite','osm','osmOverlay','city','line','water','contours','opentopo','worldcover','night',...weatherLayerIds];
  const LEGACY = new Set(['osmOverlay','city','line','water','contours','worldcover','night',...weatherLayerIds]);
  const ICON = {
   pin: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3Z"/></svg>',
@@ -73,7 +73,7 @@
    source: 'OpenStreetMap · Shortbread v1 · Natural Earth', url: 'https://www.openstreetmap.org/copyright'
   },
   contours: {
-   title: 'Изолинии высот', group: 'vector', preview: 'contours',
+   title: 'Изолинии высот', group: 'world3d', preview: 'contours',
    desc: 'Линии одинаковой высоты: чем ближе друг к другу, тем круче склон.',
    details: 'Основные линии через 100 м. Тонкие через 2–10 м на суше и под водой. При отдалении часть линий скрывается.',
    source: 'Mapzen · Mapterhorn · Copernicus DEM · EMODnet Bathymetry', url: 'https://registry.opendata.aws/terrain-tiles/'
@@ -155,6 +155,10 @@
 
  function ensurePinned() {
   if (!Array.isArray(preferences.pinned)) preferences.pinned = DEFAULT_PINNED.slice();
+  if (!preferences.slopeIntroduced) {
+   preferences.pinned.push('slope');
+   preferences.slopeIntroduced = true;
+  }
   const seen = new Set();
   preferences.pinned = preferences.pinned.filter((id) => LAYER_BY_ID.has(id) && !seen.has(id) && seen.add(id));
  }
@@ -182,7 +186,6 @@
    if (typeof input.onchange === 'function') input.onchange(); else applyLayers();
    return;
   }
-  if(id==='terrain'){toggleTerrain(on);return}
   preferences[id] = on;
   applyLayers();
  }
@@ -226,7 +229,7 @@
   if (typeof map !== 'undefined' && map.getLayer && map.getLayer(id)) map.setPaintProperty(id, 'raster-opacity', v / 100);
  }
  const defaults = ['night','worldcover',...Object.keys(OPEN_RASTERS),...weatherLayerIds,
-  'contours','water','line','osmOverlay','city',...Object.keys(OPEN_VECTORS),'buildings3d','trees3d','places3d'];
+  'slope','contours','water','line','osmOverlay','city',...Object.keys(OPEN_VECTORS),'buildings3d','trees3d','places3d'];
  function stackLayers() {
   const layers = defaults.map(id => ({ ...LAYER_BY_ID.get(id), on: isLayerOn(id) }));
   const visible = new Set(rows.filter(isVisible).map(r => r.layerId));

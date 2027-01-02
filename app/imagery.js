@@ -1532,7 +1532,7 @@ function syncMapCredits(){
  if(!map.style?._loaded)return;
  const credits=sceneCredits();
  if(typeof Route!=='undefined'&&Route.attribution())credits.push(Route.attribution());
- if(map.getLayer('contours')&&!map.getTerrain())credits.push(terrainAttribution());
+ if((map.getLayer('contours')||map.getLayer('slope'))&&!map.getTerrain())credits.push(terrainAttribution());
  if(['hd','hdBase','hdMid'].some(id=>map.getLayer(id)&&map.getLayoutProperty(id,'visibility')!=='none')){
   loadImageryCredits();
   const names=esriCreditText();
@@ -1583,7 +1583,7 @@ function applyImagery(){
  map.setPaintProperty('cities','text-color',['match',['get','kind'],'water',sat||night?'#b9e2ff':'#1f5f8f','relief',sat||night?'#ffe2b5':'#6f5a45','land',sat||night?'#cdeec6':'#3f6b4a',sat||night?'#ffffff':'#152b36']);
  map.setPaintProperty('cities','text-halo-color',sat||night?'#102136':'#f1f3e7');
  map.setPaintProperty('borders','line-color',sat||night?'#f7f5de':'#493b45');
- syncTerrain();syncOSM();syncWorld3d();syncContours();syncMapCredits();if(typeof syncOpenVectorLayers==='function')syncOpenVectorLayers();level();
+ syncTerrain();syncOSM();syncWorld3d();syncSlope();syncContours();syncMapCredits();if(typeof syncOpenVectorLayers==='function')syncOpenVectorLayers();level();
  if(typeof normalizeDrapeOrder==='function')normalizeDrapeOrder()
 }
 for(const id of Object.keys(baseNames))$(id).onclick=()=>{preferences.base=id;applyLayers()};

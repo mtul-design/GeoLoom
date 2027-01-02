@@ -6,7 +6,7 @@ function activeContourDensity(){
  const n=Number(contourPrefs().contourMeters);
  return Number.isInteger(n)&&n>=2&&n<=10?n:5
 }
-function activeContourWidth(){const n=Number(contourPrefs().contoursWidth);return Number.isFinite(n)&&n>=.5&&n<=4?n:1}
+function activeContourWidth(){const n=Number(contourPrefs().contoursWidth);return Number.isFinite(n)&&n>=.1&&n<=4?n:1}
 function activeContourColor(){
  const custom=contourPrefs().contoursColor;
  if(typeof validColor==='function'&&validColor(custom))return custom;
@@ -362,10 +362,16 @@ function scheduleContours(delay=140){
 function contoursWanted(){
  return !!preferences.contours
 }
-function applyContourStyle(){
+function applyContourStyle(draft){
  if(!map.getLayer('contours'))return;
  const width=activeContourWidth();
- map.setPaintProperty('contours','line-color',activeContourColor());
+ const color=draft?.color||activeContourColor(),alpha=(draft?.opacity??preferences.contourOpacity??100)/100;
+ map.setPaintProperty('contours','line-color',color);
+ map.setPaintProperty('contours','line-opacity',['case',['get','major'],.8*alpha,.45*alpha]);
+ if(map.getLayer('contourLabels')){
+  map.setPaintProperty('contourLabels','text-color',color);
+  map.setPaintProperty('contourLabels','text-opacity',alpha)
+ }
  map.setPaintProperty('contours','line-width',['interpolate',['linear'],['zoom'],
   7,['case',['get','major'],.8*width,.45*width],
   14,['case',['get','major'],1.7*width,width]])
@@ -374,6 +380,7 @@ function syncContours(){
  const on=contoursWanted();
  $('contours').checked=on;
  const want=contoursWanted();
+ if((!want||!preferences.contourLabels)&&map.getLayer('contourLabels'))map.removeLayer('contourLabels');
  if(!want){
   contourActive=false;contourDensityMode='';clearTimeout(contourTimer);contourController?.abort();
   clearContourCache();
@@ -394,6 +401,12 @@ function syncContours(){
   paint:{'line-color':'#8b5a2b','line-opacity':['case',['get','major'],.8,.45],
    'line-width':['interpolate',['linear'],['zoom'],7,['case',['get','major'],.8,.45],14,['case',['get','major'],1.7,1]]}
  },layerBefore('contours'));
+ if(preferences.contourLabels&&!map.getLayer('contourLabels'))map.addLayer({
+  id:'contourLabels',type:'symbol',source:'contours',filter:['==','major',true],
+  layout:{'symbol-placement':'line','symbol-spacing':300,'text-field':['concat',['to-string',['get','elevation']],' м'],
+   'text-font':['IBM Plex Sans Regular'],'text-size':12,'text-pitch-alignment':'viewport'},
+  paint:{'text-halo-color':'rgba(255,255,255,.9)','text-halo-width':1.4}
+ },layerBefore('contourLabels'));
  applyContourStyle();
  if(created||densityChanged)scheduleContours(0)
 }
