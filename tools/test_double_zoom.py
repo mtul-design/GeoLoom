@@ -83,7 +83,9 @@ try:
              m.getTileByID(failed).state='errored';
              m._reloadTile=(key,state)=>{calls.push(key);return retry(key,state)}
             }""")
-            page.click('#refreshTiles')
+            assert not page.locator('.zoom #refreshTiles').count()
+            page.locator('#menubar > button',has_text='Данные').click()
+            page.locator('#commands').get_by_text('Обновить тайлы карты',exact=True).click()
             page.wait_for_function("map.style.tileManagers.hd.getTileByID(failed).state==='loaded'",timeout=5000)
             assert page.evaluate("calls.length===1 && calls[0]===failed && beforeRefresh===JSON.stringify([map.getCenter(),map.getZoom(),map.getBearing(),map.getPitch()])")
         assert not errors,errors

@@ -1364,11 +1364,10 @@ function retryFailedTiles(manager){
 }
 // Retry failed requests in place. Keep successful and in-flight tiles,
 // camera, history and unsaved drawings intact.
-$('refreshTiles').onclick=()=>{
- if(!map.style?._loaded)return;
- const button=$('refreshTiles');
- button.disabled=true;
- setTimeout(()=>{button.disabled=false},1200);
+let nextTileRefresh=0;
+function refreshMapTiles(){
+ if(!map.style?._loaded||performance.now()<nextTileRefresh)return;
+ nextTileRefresh=performance.now()+1200;
  stopWarmup();stopForecast();
  clearTimeout(retryTimer);retryTimer=0;
  if(preferences.terrain&&!terrainActive)updateTerrain();
@@ -1383,7 +1382,7 @@ $('refreshTiles').onclick=()=>{
  map._update(true);
  map.triggerRepaint();
  notify(count?'Повторная загрузка участков карты: '+count:'Обновление видимых участков карты','refreshTiles')
-};
+}
 
 window.addEventListener('online',()=>{
  refreshSatellite();
