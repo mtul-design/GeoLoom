@@ -186,6 +186,7 @@ function finishLook(){
  if(pose.native)resetLookSky();
  else publishSkyLook(state,pose);
  look=null;
+ map.triggerRepaint();
  if(document.pointerLockElement===mapContainer)document.exitPointerLock();
  try{mapContainer.releasePointerCapture(state.id)}catch{}
  if(!orbit){canvas.style.cursor=mode?'crosshair':'';mapContainer.style.cursor=''}
@@ -317,7 +318,7 @@ function lookRotation(state=look){
  if(progress<1)turnFrame=requestAnimationFrame(()=>lookRotation(state));
  applyLook(state)
 }
-function applyLook(state){
+function applyLook(state,solveOnly=false){
  const {up,right,forward,radius}=state,rad=Math.PI/180,pose=lookPose(state.angle);
  const yaw=state.yaw+state.turn;
  const c=Math.cos(yaw*rad),s=Math.sin(yaw*rad);
@@ -345,6 +346,7 @@ function applyLook(state){
   // Keep the eye fixed at the zoom limits.
   const bounded=Math.max(pixels/2**map.getMaxZoom(),Math.min(scale/2**map.getMinZoom(),length));
   if(Math.abs(bounded-length)>.00001){
+   if(solveOnly)return;
    const angle=Math.acos(Math.max(-1,Math.min(1,(gap/bounded-bounded)/(2*base))))/rad;
    if((terrainActive&&length<bounded)||angle>nativeLookLimit+1e-6){
     // At max zoom a small latitude change can require more than 85°.
@@ -362,6 +364,7 @@ function applyLook(state){
   // The target may be a mountainside. Re-solving the eye height from that
   // moving target can oscillate until the whole input frame is discarded.
   const camera={center,zoom,bearing,pitch:pose.native?pitch:nativeLookLimit,elevation};
+  if(solveOnly)return camera;
   if(state===look&&terrainActive&&(look.preview||pitch>=78)&&zoom>=12)previewLook(camera);
   else{
    if(state.preview){
@@ -380,6 +383,7 @@ function finish(){
  if(!orbit)return;
  flushCameraInput();
  const id=orbit.id;orbit=null;
+ map.triggerRepaint();
  if(document.pointerLockElement===canvas)document.exitPointerLock();
  if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
  canvas.style.cursor=mode?'crosshair':'';dot(null);refreshCursor()
@@ -415,19 +419,21 @@ mapContainer.addEventListener('mousedown',e=>{
 },true);
 // Pick the visible DEM mesh, not a second intersection behind a ridge.
 // Reconstruct the pivot on the actual cursor ray to remove texel quantization.
-function orbitAnchor(t,p,length){
+function orbitAnchor(t,p){
  const ll=map.terrain?map.terrain.pointCoordinate(p)?.toLngLat():surface(p);
  if(ll){
   const h=map.queryTerrainElevation(ll)||0;
   const depth=orbitDepth(t,ll,h,p);
-  if(Number.isFinite(depth)&&depth>0&&(!map.terrain||depth<length*8)){
+  if(Number.isFinite(depth)&&depth>0){
    const ray=t.getRayDirectionFromPixel(p),r=depth*Math.hypot(1,p.dist(t.centerPoint)/t.cameraToCenterDistance);
    const [x,y,z]=Array.from(t.cameraPosition,(v,i)=>v*orbitEarthRadius+ray[i]*r);
    return {p,ll:new maplibregl.LngLat(Math.atan2(x,z)*180/Math.PI,Math.atan2(y,Math.hypot(x,z))*180/Math.PI),
     h:Math.hypot(x,y,z)-orbitEarthRadius,depth}
   }
  }
- return {p:t.centerPoint,ll:t.center,h:t.elevation,depth:length}
+ // A miss over the horizon has no physical pivot. The transform centre
+ // can be kilometres above or below the mesh after a previous orbit.
+ return null
 }
 mapContainer.addEventListener('pointerdown',e=>{
  const plane=e.button===0&&e.shiftKey&&!e.ctrlKey;
@@ -435,7 +441,8 @@ mapContainer.addEventListener('pointerdown',e=>{
  e.preventDefault();e.stopPropagation();map.stop();cancelPanMotion();
  const t=map.transform;
  const length=2*Math.PI*orbitEarthRadius*Math.cos(t.center.lat*Math.PI/180)*t.cameraToCenterDistance/t.worldSize;
- const anchor=plane?{p:t.centerPoint,ll:t.center,h:t.elevation,depth:length}:orbitAnchor(t,xy(e),length);
+ const anchor=plane?{p:t.centerPoint,ll:t.center,h:t.elevation,depth:length}:orbitAnchor(t,xy(e));
+ if(!anchor)return;
  orbit={...anchor,initialDepth:anchor.depth,plane,length,id:e.pointerId,dx:0,dy:0,x:e.clientX,y:e.clientY};
  canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';dot(plane?null:anchor.p);
  if(!plane&&e.isTrusted&&canvas.requestPointerLock){
@@ -598,9 +605,9 @@ canvas.addEventListener('auxclick',e=>e.preventDefault());
 // During a DEM refresh use the last valid terrain clearance instead of
 // restarting at full speed when the GPU picking buffer has no sample.
 function approachRate(gap){return .4+.6*gap/(gap+2000)}
-function terrainWheelLimit(p){
+function terrainWheelLimit(p,hit=map.terrain.pointCoordinate(p)){
  const tr=map.transform;
- const ll=map.terrain.pointCoordinate(p)?.toLngLat();
+ const ll=hit?.toLngLat();
  const h=ll&&GeoScene.elevation(ll.toArray());
  let range;
  if(Number.isFinite(h)){
@@ -618,7 +625,9 @@ function terrainWheelLimit(p){
  const gap=Math.min(Math.max(0,range-margin),available);
  // Bound the entire pending wheel move to a fraction of the available
  // clearance. A rate reduction alone can still accumulate across events.
- const step=Math.min(.25,.25*gap/range);
+ // A zoom increment scales the full eye-to-pivot length, even when
+ // the picked terrain is much closer than a buried rotation pivot.
+ const step=Math.min(.25,.25*gap/Math.max(range,length));
  const braking=Math.max(10,Math.min(650,Number(options.zoomBraking)||Number(defaultOptions.zoomBraking)));
  const exponent=Math.max(1.2,Math.min(1.4,Number(options.zoomExponent)||Number(defaultOptions.zoomExponent)));
  const factor=Math.pow(gap/(gap+braking),exponent);
@@ -649,7 +658,19 @@ canvas.addEventListener('wheel',e=>{
  if(mapLocked)return;
  dismiss();cancelPanMotion();
  const inward=e.deltaY<0;
- const limit=map.terrain?terrainWheelLimit(xy(e)):null;
+ const p=xy(e),t=map.transform;
+ const hit=map.terrain?.pointCoordinate(p);
+ // A missing pick can also mean the DEM is refreshing. Only reject a
+ // sky ray, preserving horizontal flight and outward wheel recovery.
+ if(inward&&map.terrain&&!hit&&t.isGlobeRendering){
+  const ray=t.getRayDirectionFromPixel(p),eye=t.cameraPosition;
+  const down=-ray.reduce((sum,v,i)=>sum+v*eye[i],0);
+  const horizontal=t.pitch===90&&p.dist(t.centerPoint)<1;
+  if(!horizontal&&(down<=0||down*down<Math.hypot(...eye)**2-1)){
+   e.preventDefault();e.stopImmediatePropagation();return
+  }
+ }
+ const limit=map.terrain?terrainWheelLimit(p,hit):null;
  // Keep enough outward motion to leave the collision boundary.
  const factor=limit?(inward?limit.factor:Math.max(.18,limit.outward)):
   inward?approachRate(Math.max(0,cameraAltitude())):1;

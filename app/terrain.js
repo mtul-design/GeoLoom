@@ -520,7 +520,11 @@ function configureTerrain(){
  map.getSource('heightmap').calculateTileZoom=(zoom,distance,height,centerDistance)=>{
   return detailLod(zoom,distance,height,centerDistance)
  };
+ // MapLibre sets elevation to the first DEM sample (usually zero on
+ // startup) even with centerClampedToGround disabled.
+ const reference=map.transform.elevation;
  map.setTerrain({source:'heightmap',exaggeration:1});
+ map.transform.setElevation(reference);
  // Limit the terrain grid subdivisions per edge according to graphics quality.
  const terrain=map.terrain;
  terrain.geoSelectRtt=makeRttSelector();
@@ -882,12 +886,30 @@ map.transformCameraUpdate=t=>{
  const required=Math.max(floor.safe,floor.height+reference-t.elevation);
  return floor.height<required?verticalPose(t,required):{}
 };
+// An off-centre orbit can leave the reference sphere far above or below
+// the mesh. Re-express the same eye and view ray against the ground sphere.
+// The perpendicular distance from Earth's centre to the ray is invariant.
+function restoreGroundRange(t,floor){
+ if(!map.terrain||diving||surfacing||t.pitch>nativeLookLimit||!t.isGlobeRendering||
+    look||skyLook||orbit||panElevation!==null||map.isMoving()||floor.ground===null)return;
+ const ground=floor.ground,range=floor.height-ground;
+ if(range<=0||Math.abs(t.elevation-ground)<range*(t.pitch===0?.25:.75))return;
+ const sin=(orbitEarthRadius+t.elevation)*Math.sin(t.pitchInRadians)/(orbitEarthRadius+ground);
+ if(sin>Math.sin(nativeLookLimit*Math.PI/180))return;
+ const angle=Math.asin(sin)*180/Math.PI;
+ const pose=applyLook({...lookFrame(t),angle,elevation:ground,turn:0},true);
+ if(!pose||Math.abs(pose.zoom-t.zoom)<1e-6)return;
+ manualHeight=pose.elevation;
+ map.jumpTo(pose);
+ return true
+}
 map.on('render',()=>{
  if(!terrainActive&&!GeoScene.hasObstacles())return;
  const t=map.transform,now=performance.now(),dt=Math.max(.001,Math.min(.08,(now-flight.time)/1000));
  const floor=cameraFloor(t,flight.last,dt);
  flight.last=floor.ll;flight.time=now;
  if(floor.ground!==null)flight.ground=floor.ground;
+ if(floor.height>=floor.safe-.001&&restoreGroundRange(t,floor))return;
  const locked=look||skyLook||orbit;
  // Orbit elevation describes the target, not a desired eye altitude.
  // Never drift back down to a stale target after the user stops moving.

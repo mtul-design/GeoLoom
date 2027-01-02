@@ -55,6 +55,7 @@ function initialCamera(home){
  if(options.startup==='don')return {center:[40.2,50.7],zoom:5.35};
  if(options.startup==='last')try{
   const c=JSON.parse(localStorage.geoView);
+  if(c&&!Number.isFinite(c.elevation))delete c.elevation;
   if(c&&Array.isArray(c.center)&&[...c.center,c.pitch,c.zoom,c.bearing].every(Number.isFinite))return c
  }catch(error){if(localStorage.geoView&&typeof logIssue==='function')logIssue('storage','Сохранённый вид повреждён: '+error.message,error,{key:'geoView'})}
  return home
@@ -67,7 +68,8 @@ function sexagesimal(p){
  return f(p[1],'N','S')+' '+f(p[0],'E','W')
 }
 function rememberView(){
- try{localStorage.geoView=JSON.stringify({center:map.getCenter().wrap().toArray(),zoom:map.getZoom(),pitch:map.getPitch(),bearing:map.getBearing()})}catch{}
+ try{localStorage.geoView=JSON.stringify({center:map.getCenter().wrap().toArray(),zoom:map.getZoom(),
+  pitch:map.getPitch(),bearing:map.getBearing(),elevation:map.terrain&&!diving?map.transform.elevation:0})}catch{}
 }
 function decimalCoordinates(p,precision){
  const digits=['2','4','6'].includes(precision)?Number(precision):4;
