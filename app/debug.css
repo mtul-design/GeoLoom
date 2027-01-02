@@ -1,0 +1,13 @@
+#geoDebugMap{position:absolute;inset:0;pointer-events:none;width:100%;height:100%}
+#geoDebug{position:fixed;left:16px;top:106px;z-index:45;width:min(330px,96vw);max-height:85vh;overflow:auto;background:#0b1c22ed;color:#effbf9;border:1px solid #668b8b88;border-radius:12px;box-shadow:0 6px 26px #0004;font:12px/1.55 Consolas,monospace}
+#geoDebug .devHead,#geoDebug .devActions{display:flex;align-items:center;justify-content:space-between;gap:4px}
+#geoDebug .devHead{padding:7px 12px;color:#75ebc4;cursor:move;touch-action:none;user-select:none;letter-spacing:1.3px;background:#1a3037}
+#geoDebug .devBody{padding:12px}
+#geoDebug.compact{width:190px}
+#geoDebug.compact .devBody,#geoDebug [hidden]{display:none}
+#geoDebug pre{font:inherit;margin:7px 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+#geoDebug canvas{display:block;width:100%;background:#0003;border-radius:4px}
+#geoDebug button{font:inherit;cursor:pointer;background:#ffffff10;color:#a6f4dd;border:1px solid #ffffff20;border-radius:6px;padding:4px 8px}
+#geoDebug button:hover{background:#ffffff24}
+#geoDebug small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#abc2c4;margin-top:8px}
+#options .lui-mark{cursor:pointer}
